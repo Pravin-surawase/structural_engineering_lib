@@ -1488,6 +1488,11 @@ def load_design_results(path: str | Path) -> dict[str, Any]:
     beams = payload.get("beams")
     if not isinstance(beams, list):
         raise ValueError("Design results missing 'beams' array")
+    if not beams:
+        raise ValueError(
+            "Design results contain no beams. "
+            "Run 'python -m structural_lib design' with at least one beam."
+        )
     return payload
 
 

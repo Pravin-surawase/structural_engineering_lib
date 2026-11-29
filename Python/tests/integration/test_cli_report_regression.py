@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 # Path to tests/fixtures/ (two levels up from tests/integration/)
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 REPORT_FIXTURES = FIXTURES / "report"
@@ -39,6 +41,54 @@ def test_cli_report_from_design_results(tmp_path: Path) -> None:
 
     expected = (REPORT_FIXTURES / "report_single_1.html").read_text(encoding="utf-8")
     assert out_html.read_text(encoding="utf-8") == expected
+
+
+@pytest.mark.parametrize("output_format", ("html", "json"))
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    (
+        ({}, "Design results missing 'beams' array"),
+        (
+            {"beams": []},
+            "Design results contain no beams. "
+            "Run 'python -m structural_lib design' with at least one beam.",
+        ),
+    ),
+)
+def test_cli_report_refuses_missing_or_empty_beams(
+    tmp_path: Path, output_format: str, payload: dict, message: str
+) -> None:
+    source = tmp_path / "design.json"
+    source.write_text(json.dumps(payload), encoding="utf-8")
+    fresh = tmp_path / "new" / f"report.{output_format}"
+    existing = tmp_path / f"existing.{output_format}"
+    previous = b"previous report contents\n"
+    existing.write_bytes(previous)
+
+    for output in (fresh, existing):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "structural_lib",
+                "report",
+                str(source),
+                "--format",
+                output_format,
+                "-o",
+                str(output),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 1
+        assert result.stdout == ""
+        assert f"Error: {message}" in result.stderr
+        assert "Report written" not in result.stderr
+
+    assert not fresh.parent.exists()
+    assert existing.read_bytes() == previous
 
 
 def test_cli_critical_from_job_output(tmp_path: Path) -> None:
