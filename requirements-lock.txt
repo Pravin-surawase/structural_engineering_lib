@@ -8,7 +8,7 @@
 #
 # To regenerate from the repository root:
 #   python3.11 -m venv <temporary-venv>
-#   <temporary-venv>/bin/python -m pip install -r requirements.txt
+#   <temporary-venv>/bin/python -m pip install -e './Python[dev]' -r requirements.txt
 #   <temporary-venv>/bin/python -m pip freeze --exclude-editable
 #
 # For a constrained refresh, seed the reviewed prior inventory with only the
@@ -17,7 +17,7 @@
 # spellings/order when projecting the verified freeze; compare normalized
 # package/version maps to ensure no unrelated inventory change.
 #
-# Generated: 2026-11-14; constrained security refresh, retained inventory
+# Generated: 2026-11-29; added the workbook test dependencies, retained prior pins
 # =============================================================================
 
 altair==6.2.2
@@ -47,6 +47,7 @@ cycler==0.12.1
 cyclopts==4.22.5
 distlib==0.4.3
 docstring_parser==0.18.0
+et_xmlfile==2.0.0
 ezdxf==1.4.4
 fastapi==0.141.1
 filelock==4.2.1
@@ -88,6 +89,7 @@ narwhals==2.24.0
 nh3==0.3.6
 nodeenv==1.10.0
 numpy==2.4.6
+openpyxl==3.1.5
 packaging==26.3
 paginate==0.5.7
 pandas==3.0.5
