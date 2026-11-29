@@ -7,7 +7,7 @@
     "new_or_changed_deviations": "FAIL_UNLESS_EXPLICITLY_REVIEWED"
   },
   "claim_surface_matrix_schema_version": "claim-surface-matrix/v1",
-  "generated": "2026-11-23",
+  "generated": "2026-11-29",
   "package_version": "0.31.1",
   "release_channel": "normal",
   "classifications": {
@@ -8860,7 +8860,8 @@
             "additionalProperties": false,
             "properties": {
               "footing_concrete_fck_nmm2": {
-                "exclusiveMinimum": 0,
+                "maximum": 40,
+                "minimum": 15,
                 "title": "Footing Concrete Fck Nmm2",
                 "type": "number"
               },
@@ -9017,7 +9018,7 @@
         "title": "IsolatedFootingInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "04dfe10c6788809bd950e72ea5ad9b968658dd807ce1f2ebd0adca63c23cd178",
+      "request_schema_sha256": "0ce58465ff9a1a450a0228a936244fb67e14536b01b5dac7fad586ef78d57e0f",
       "request_field_contracts": [
         {
           "path": "$",
