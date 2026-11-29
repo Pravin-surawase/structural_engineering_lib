@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from structural_lib.codes.is13920 import beam as ductile
-from structural_lib.core.data_types import BeamGeometry, LoadCase
+from structural_lib.core.data_types import BeamGeometry, DesignSectionType, LoadCase
 
 from . import report_svg
 
@@ -836,8 +836,20 @@ def get_stability_scorecard(data: ReportData) -> list[ScorecardItem]:
     flexure = case.get("flexure", {}) if isinstance(case.get("flexure"), dict) else {}
     shear = case.get("shear", {}) if isinstance(case.get("shear"), dict) else {}
 
-    section_type = str(flexure.get("section_type", "") or "")
+    raw_section_type = flexure.get("section_type")
+    section_type = next(
+        (
+            kind.name
+            for kind in DesignSectionType
+            if raw_section_type in (kind.value, kind.name)
+        ),
+        str(raw_section_type or ""),
+    )
     section_path = f"cases[{case_idx}].flexure.section_type"
+    asc_required = _safe_float(flexure.get("Asc_required"))
+    compression_steel_design = (
+        flexure.get("is_safe") is True and (asc_required or 0) > 0
+    )
     if not section_type:
         items.append(
             ScorecardItem(
@@ -851,9 +863,17 @@ def get_stability_scorecard(data: ReportData) -> list[ScorecardItem]:
         items.append(
             ScorecardItem(
                 "over_reinforced",
-                "WARN",
-                "over-reinforced section",
-                section_path,
+                "INFO" if compression_steel_design else "WARN",
+                (
+                    "Compression reinforcement required"
+                    if compression_steel_design
+                    else "over-reinforced section"
+                ),
+                (
+                    f"cases[{case_idx}].flexure.Asc_required"
+                    if compression_steel_design
+                    else section_path
+                ),
             )
         )
     elif section_type == "BALANCED":

@@ -4217,7 +4217,9 @@ class TestColumnDetailingBranchCoverage:
             bar_dia_mm=20,
             is_circular=True,
         )
-        assert result.is_valid
+        assert result.numeric_precheck_passed
+        assert result.physical_restraint_status == "HOLD"
+        assert not result.is_valid
 
     def test_create_column_detailing_b_zero_raises(self):
         """b_mm <= 0 raises DimensionError."""

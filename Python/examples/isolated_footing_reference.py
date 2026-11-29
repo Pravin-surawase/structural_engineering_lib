@@ -19,7 +19,7 @@ from typing import Any
 import structural_lib
 from structural_lib.core.data_types import FootingType
 
-_CASES = ("baseline", "transfer-fail", "assumption-hold")
+_CASES = ("baseline", "transfer-fail", "assumption-hold", "gross-minimum-steel")
 
 
 def request_for(case: str) -> dict[str, Any]:
@@ -76,6 +76,18 @@ def request_for(case: str) -> dict[str, Any]:
         request["dowel_diameter_mm"] = 10.0
     elif case == "assumption-hold":
         request["allowable_soil_pressure_origin"] = "assumed"
+    elif case == "gross-minimum-steel":
+        request.update(
+            {
+                "case_id": "FOOT-INDIA-1C-GROSS-MINIMUM-001",
+                "service_axial_load_kN": 450.0,
+                "factored_axial_load_kN": 837.0,
+                "minimum_overall_thickness_mm": 450.0,
+                "maximum_overall_thickness_mm": 450.0,
+                "effective_depth_offset_L_mm": 150.0,
+                "effective_depth_offset_B_mm": 150.0,
+            }
+        )
     elif case != "baseline":
         raise ValueError(f"case must be one of {_CASES}, got {case!r}")
     return request

@@ -127,6 +127,7 @@ class FootingPunchingResponse(BaseModel):
     ks: float
     utilization_ratio: float
     is_safe: bool
+    is_applicable: bool
     clause_ref: str
     warnings: tuple[str, ...]
 

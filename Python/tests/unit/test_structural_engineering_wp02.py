@@ -22,7 +22,7 @@ from structural_lib.beam import (
 
 
 def _link(*, closed: bool = True, spacing_mm: float = 100) -> TransverseLink:
-    return TransverseLink("L1", 8, 2, 2, spacing_mm, 415, closed, 230, 420)
+    return TransverseLink("L1", 8, 2, 2, spacing_mm, 415, closed, 230, 440)
 
 
 def _capacity(

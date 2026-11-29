@@ -57,6 +57,9 @@ _DETAILING_NOT_EVALUATED_REASON = (
     "DETAILING_NOT_EVALUATED: a selected passing structural thickness and "
     "directional analysis depths are required first."
 )
+_PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE = (
+    "PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE"
+)
 _EXCLUSIONS = (
     "Eccentric, partial-contact and moment-transfer cases are excluded.",
     "Combined, strap, raft and pile foundations are excluded.",
@@ -797,11 +800,15 @@ def design_concentric_isolated_footing_is456(
             reasons.append("flexure")
         if not one_way.is_safe:
             reasons.append("one_way_shear")
-        if not punching.is_safe:
+        if not punching.is_applicable:
+            reasons.append(_PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE)
+        elif not punching.is_safe:
             reasons.append("punching")
-        structural_status: Literal["PASS", "FAIL", "HOLD"] = (
-            "PASS" if not reasons else "FAIL"
-        )
+        structural_status: Literal["PASS", "FAIL", "HOLD"]
+        if reasons == [_PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE]:
+            structural_status = "HOLD"
+        else:
+            structural_status = "PASS" if not reasons else "FAIL"
         candidates.append(
             FootingDepthCandidate(
                 overall_thickness_mm=overall,
@@ -809,7 +816,9 @@ def design_concentric_isolated_footing_is456(
                 effective_depth_B_mm=d_b,
                 structural_status=structural_status,
                 one_way_shear_utilization=one_way.utilization_ratio,
-                punching_shear_utilization=punching.utilization_ratio,
+                punching_shear_utilization=(
+                    punching.utilization_ratio if punching.is_applicable else None
+                ),
                 reasons=tuple(reasons),
             )
         )
@@ -822,21 +831,34 @@ def design_concentric_isolated_footing_is456(
             selected_punching = punching
             break
 
+    held_for_punching = selected_overall is None and any(
+        candidate.structural_status == "HOLD"
+        and _PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE in candidate.reasons
+        for candidate in candidates
+    )
     failed_checks: list[str] = []
     if not bearing.is_safe:
         failed_checks.append("bearing")
-    if selected_overall is None:
+    if selected_overall is None and not held_for_punching:
         failed_checks.append("depth_selection")
     if not load_transfer.is_safe:
         failed_checks.append("load_transfer")
-    calculation_status: Literal["PASS", "FAIL", "NOT_EVALUATED"] = (
-        "PASS" if not failed_checks else "FAIL"
-    )
+    calculation_status: Literal["PASS", "FAIL", "NOT_EVALUATED"]
+    if failed_checks:
+        calculation_status = "FAIL"
+    elif selected_overall is None:
+        calculation_status = "NOT_EVALUATED"
+    else:
+        calculation_status = "PASS"
     detailing: FootingDetailingResult | None = None
     detailing_status: Literal["PASS", "FAIL", "HOLD"] = "HOLD"
     detailing_hold_reason: str | None = _DETAILING_NOT_EVALUATED_REASON
     hold_reasons: tuple[str, ...] = ()
-    status: Literal["PASS", "FAIL", "HOLD"] = "FAIL"
+    status: Literal["PASS", "FAIL", "HOLD"] = (
+        "HOLD" if calculation_status == "NOT_EVALUATED" else "FAIL"
+    )
+    if held_for_punching:
+        hold_reasons = (_PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE,)
     screening_pt_percent = (
         {
             "L": selected_flexure.pt_L_percent,

@@ -10480,6 +10480,15 @@
             "title": "Num Bars",
             "type": "integer"
           },
+          "numeric_precheck_passed": {
+            "title": "Numeric Precheck Passed",
+            "type": "boolean"
+          },
+          "physical_restraint_status": {
+            "const": "HOLD",
+            "title": "Physical Restraint Status",
+            "type": "string"
+          },
           "steel_ratio": {
             "title": "Steel Ratio",
             "type": "number"
@@ -10528,6 +10537,8 @@
           "max_tie_spacing_mm",
           "tie_spacing_ok",
           "cross_ties_needed",
+          "numeric_precheck_passed",
+          "physical_restraint_status",
           "is_valid",
           "clause_ref",
           "warnings"
@@ -20236,6 +20247,10 @@
             "title": "D Mm",
             "type": "number"
           },
+          "is_applicable": {
+            "title": "Is Applicable",
+            "type": "boolean"
+          },
           "is_safe": {
             "title": "Is Safe",
             "type": "boolean"
@@ -20278,6 +20293,7 @@
           "ks",
           "utilization_ratio",
           "is_safe",
+          "is_applicable",
           "clause_ref",
           "warnings"
         ],

@@ -38,6 +38,7 @@ def test_install_preflight_reports_origin_version_extras_and_repair(capsys) -> N
         "pdf",
         "render",
         "validation",
+        "xlsx",
     }
     if sys.platform == "win32":
         executable = report["interpreter"].replace("'", "''")
@@ -62,6 +63,7 @@ def test_install_preflight_reports_origin_version_extras_and_repair(capsys) -> N
                 "pdf": False,
                 "render": False,
                 "validation": False,
+                "xlsx": False,
             },
         ),
         (
@@ -72,16 +74,26 @@ def test_install_preflight_reports_origin_version_extras_and_repair(capsys) -> N
                 "pdf": False,
                 "render": False,
                 "validation": False,
+                "xlsx": False,
             },
         ),
         (
-            {"ezdxf", "matplotlib", "reportlab", "weasyprint", "jinja2", "jsonschema"},
+            {
+                "ezdxf",
+                "matplotlib",
+                "reportlab",
+                "weasyprint",
+                "jinja2",
+                "jsonschema",
+                "openpyxl",
+            },
             {
                 "dxf": True,
                 "report": True,
                 "pdf": True,
                 "render": True,
                 "validation": True,
+                "xlsx": True,
             },
         ),
     ],
@@ -128,6 +140,23 @@ def test_install_preflight_quotes_repair_command_for_powershell() -> None:
         r"& 'C:\Audit O''Brien\Scripts\python.exe' '-m' 'pip' 'install' "
         "'--upgrade' 'structural-lib-is456===0.31.1'"
     )
+
+
+def test_workbook_repair_uses_same_interpreter_and_version(monkeypatch) -> None:
+    from structural_lib.services import cli_install
+
+    interpreter = "/tmp/Excel Review/bin/python"
+    monkeypatch.setattr(cli_install.sys, "executable", interpreter)
+    monkeypatch.setattr(cli_install.sys, "platform", "darwin")
+
+    assert shlex.split(cli_install.xlsx_install_command()) == [
+        interpreter,
+        "-m",
+        "pip",
+        "install",
+        "--upgrade",
+        f"structural-lib-is456[xlsx]==={cli_install.get_runtime_version()}",
+    ]
 
 
 def test_unsupported_log_level_keeps_package_and_cli_available() -> None:

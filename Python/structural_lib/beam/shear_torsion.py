@@ -697,6 +697,42 @@ def check_torsion(request: TorsionCheckRequest) -> OperationResult:
             ),
             provenance=provenance,
         )
+    if action.torsion_knm != 0:
+        # Opposite link centre lines are one link diameter farther apart than
+        # their inner surfaces. This bound can disprove enclosure independently
+        # of placement and the corner bends.
+        bar_envelope_width = max(
+            bar.x_from_left_mm + bar.diameter_mm / 2 for bar in perimeter_bars
+        ) - min(bar.x_from_left_mm - bar.diameter_mm / 2 for bar in perimeter_bars)
+        bar_envelope_depth = max(
+            bar.y_from_top_mm + bar.diameter_mm / 2 for bar in perimeter_bars
+        ) - min(bar.y_from_top_mm - bar.diameter_mm / 2 for bar in perimeter_bars)
+        enclosure_pass = (
+            bar_envelope_width <= link.centre_width_mm - link.diameter_mm + 1e-9
+            and bar_envelope_depth <= link.centre_depth_mm - link.diameter_mm + 1e-9
+        )
+        if not enclosure_pass:
+            return completed_result(
+                TORSION_CHECK_OPERATION,
+                inputs,
+                {
+                    "action_row_id": action.row_id,
+                    "corner_geometry_pass": perimeter_pass,
+                    "perimeter_pass": enclosure_pass,
+                    "link_enclosure_status": "FAIL",
+                },
+                engineering=EngineeringState.FAIL,
+                diagnostics=(
+                    _diagnostic(
+                        TORSION_CHECK_OPERATION,
+                        "TORSION.LINK_ENCLOSURE",
+                        "The closed link's inside envelope is smaller than the perimeter bars.",
+                        "link",
+                        "Resolve closed-link dimensions and placement around the actual bars.",
+                    ),
+                ),
+                provenance=provenance,
+            )
     b = section_width
     depth = section_depth
     active_tension_face = Face.BOTTOM if action.m3_knm >= 0 else Face.TOP
@@ -856,6 +892,9 @@ def check_torsion(request: TorsionCheckRequest) -> OperationResult:
                 {
                     "corner_width_mm": corner_width,
                     "corner_depth_mm": corner_depth,
+                    "corner_geometry_pass": perimeter_pass,
+                    # The section inputs do not specify link placement or bend geometry.
+                    "link_enclosure_status": "HOLD",
                     "torsion_area_per_spacing_mm": required_torsion,
                     "shear_area_per_spacing_mm": required_shear,
                     "shear_floor_area_per_spacing_mm": required_floor,

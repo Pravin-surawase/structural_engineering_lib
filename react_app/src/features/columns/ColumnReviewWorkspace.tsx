@@ -4,7 +4,7 @@ import { ColumnInputEditor } from './ColumnInputEditor';
 import { DEFAULT_COLUMN_REVIEW_INPUTS } from './defaults';
 import { columnInputHash } from './identity';
 import { ColumnResultReviewer } from './ColumnResultReviewer';
-import type { ColumnReviewInputs, ColumnReviewRecord } from './types';
+import type { ColumnReviewBundle, ColumnReviewDecision, ColumnReviewInputs, ColumnReviewRecord } from './types';
 
 export interface ColumnReviewWorkspaceProps {
   initialInputs?: ColumnReviewInputs;
@@ -19,6 +19,16 @@ function downloadReviewPacket(record: ColumnReviewRecord) {
   link.download = `${record.inputs.member_label || 'column'}-review-${record.revision.input_hash}.json`;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+function columnDecision({ design, detailing }: ColumnReviewBundle): ColumnReviewDecision {
+  if (!design.is_safe || !(detailing.numeric_precheck_passed ?? detailing.is_valid)) {
+    return 'FAIL';
+  }
+  if (detailing.physical_restraint_status !== 'PASS') {
+    return 'HOLD';
+  }
+  return detailing.is_valid ? 'PASS' : 'FAIL';
 }
 
 export function ColumnReviewWorkspace({
@@ -47,11 +57,10 @@ export function ColumnReviewWorkspace({
     setRecord(null);
     try {
       const bundle = await reviewRectangularColumn(submittedInputs);
-      const decision = bundle.design.is_safe && bundle.detailing.is_valid ? 'PASS' : 'FAIL';
       setRecord({
         ...bundle,
         inputs: submittedInputs,
-        decision,
+        decision: columnDecision(bundle),
         revision: {
           request_id: requestId,
           input_hash: submittedHash,

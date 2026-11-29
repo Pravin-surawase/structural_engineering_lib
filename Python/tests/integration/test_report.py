@@ -374,6 +374,26 @@ class TestStabilityScorecard:
         status_map = {item.check: item.status for item in items}
         assert status_map["over_reinforced"] == "WARN"
 
+    @pytest.mark.parametrize("is_safe", (True, False))
+    def test_scorecard_distinguishes_compression_steel_design(
+        self, sample_output_dir: Path, is_safe: bool
+    ) -> None:
+        data = load_report_data(sample_output_dir)
+        flexure = data.results["cases"][1]["flexure"]
+        flexure.update(section_type=3, Asc_required=613.498, is_safe=is_safe)
+
+        item = next(
+            item
+            for item in get_stability_scorecard(data)
+            if item.check == "over_reinforced"
+        )
+        assert item.status == ("INFO" if is_safe else "WARN")
+        assert item.message == (
+            "Compression reinforcement required"
+            if is_safe
+            else "over-reinforced section"
+        )
+
 
 class TestUnitsSentinel:
     """Tests for units sentinel."""

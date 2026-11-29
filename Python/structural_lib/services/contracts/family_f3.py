@@ -49,7 +49,7 @@ class IsolatedActionsV1(StrictPublicModel):
 
 
 class IsolatedMaterialsReinforcementV1(StrictPublicModel):
-    footing_concrete_fck_nmm2: float = Field(gt=0)
+    footing_concrete_fck_nmm2: float = Field(ge=15, le=40)
     column_concrete_fck_nmm2: float = Field(gt=0)
     steel_fy_nmm2: float = Field(gt=0)
     dowel_count: StrictInt = Field(gt=0)

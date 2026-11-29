@@ -2,6 +2,13 @@ import { ResultLifecycleBadge } from '../../components/workbench/ResultLifecycle
 import { columnReviewCanExport, columnReviewIsCurrent } from './identity';
 import type { ColumnReviewRecord } from './types';
 
+const DISPOSITION = {
+  PASS: { label: 'CHECK PASSED', style: 'border-emerald-400/30 bg-emerald-400/10' },
+  FAIL: { label: 'CHECK FAILED', style: 'border-rose-400/30 bg-rose-400/10' },
+  HOLD: { label: 'CHECK HELD', style: 'border-amber-400/30 bg-amber-400/10' },
+  STALE: { label: 'RESULT STALE', style: 'border-white/15 bg-white/[0.03]' },
+};
+
 export interface ColumnResultReviewerProps {
   record: ColumnReviewRecord | null;
   currentInputHash: string;
@@ -44,18 +51,18 @@ export function ColumnResultReviewer({
 
   const isCurrent = columnReviewIsCurrent(record, currentInputHash, currentInputRevision);
   const canExport = columnReviewCanExport(record, currentInputHash, currentInputRevision);
-  const passed = record.decision === 'PASS' && isCurrent;
+  const disposition = DISPOSITION[isCurrent ? record.decision : 'STALE'];
   const metric = governingMetric(record);
   const warnings = [...record.design.warnings, ...record.detailing.warnings];
 
   return (
     <section className="space-y-4" aria-label="Column result review">
-      <div className={`rounded-xl border p-4 ${passed ? 'border-emerald-400/30 bg-emerald-400/10' : 'border-rose-400/30 bg-rose-400/10'}`}>
+      <div className={`rounded-xl border p-4 ${disposition.style}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs uppercase tracking-wider text-zinc-400">Adequacy disposition</p>
             <h2 className="mt-1 text-xl font-semibold text-white">
-              {isCurrent ? (record.decision === 'PASS' ? 'CHECK PASSED' : 'CHECK FAILED') : 'RESULT STALE'}
+              {disposition.label}
             </h2>
             <p className="mt-1 text-sm text-zinc-300">{inputDisposition(record)}</p>
           </div>
@@ -87,6 +94,7 @@ export function ColumnResultReviewer({
           <ReviewTerm label="Ties" value={`T${format(record.detailing.tie_dia_mm, 0)} @ ${format(record.detailing.tie_spacing_mm, 0)} mm`} />
           <ReviewTerm label="Bar spacing" value={`${format(record.detailing.bar_spacing_mm)} mm`} />
           <ReviewTerm label="Cross-ties" value={record.detailing.cross_ties_needed ? 'Required' : 'Not indicated'} />
+          <ReviewTerm label="Physical tie restraint" value={record.detailing.physical_restraint_status ?? 'HOLD'} />
         </dl>
       </div>
 

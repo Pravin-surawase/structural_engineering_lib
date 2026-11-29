@@ -16,6 +16,7 @@ from typing import Any, Literal
 from zipfile import BadZipFile
 
 from . import cli_design
+from .cli_install import xlsx_install_command
 
 PREPARED_WORKSHEET_NAME = "Beams"
 PREPARED_WORKSHEET_HEADERS = (
@@ -65,7 +66,7 @@ def _load_xlsx(path: Path) -> cli_design.CLIDesignIntakeV1:
         raise _blocked(
             "PREPARED_FLOOR_XLSX_DEPENDENCY_MISSING",
             "input",
-            "XLSX intake needs the optional dependency: pip install structural-lib-is456[xlsx].",
+            f"XLSX intake needs the optional dependency. Run: {xlsx_install_command()}",
         ) from exc
 
     raw = path.read_bytes()

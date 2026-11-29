@@ -111,8 +111,8 @@ def footing_punching_shear(
     # Check if punching perimeter exceeds footing
     if (a_mm + d_mm) >= L_mm or (b_mm + d_mm) >= B_mm:
         warnings.append(
-            "Punching perimeter extends beyond footing edges — "
-            "punching shear is not a concern for this geometry"
+            "Full-interior punching perimeter is unavailable at or beyond a "
+            "footing edge; edge/corner punching is outside this check's scope"
         )
         return FootingPunchingResult(
             tau_v_nmm2=0.0,
@@ -123,8 +123,9 @@ def footing_punching_shear(
             beta_c=beta_c,
             ks=ks,
             utilization_ratio=0.0,
-            is_safe=True,
+            is_safe=False,
             warnings=tuple(warnings),
+            is_applicable=False,
         )
 
     # IS 456 Cl 31.6.1: Shear force = total load minus load within punching perimeter

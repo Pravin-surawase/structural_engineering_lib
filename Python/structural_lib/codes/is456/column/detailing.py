@@ -589,7 +589,7 @@ def create_column_detailing(
     # ===========================================================
     # 10. Overall validity
     # ===========================================================
-    is_valid = all(
+    numeric_precheck_passed = all(
         [
             is_min_ok,
             is_max_ok,
@@ -599,6 +599,10 @@ def create_column_detailing(
             tie_dia_ok,
             tie_spacing_ok,
         ]
+    )
+
+    all_warnings.append(
+        "Physical transverse-restraint geometry is not provided; numerical detailing checks are HOLD only."
     )
 
     return ColumnDetailingResult(
@@ -621,7 +625,9 @@ def create_column_detailing(
         max_tie_spacing_mm=max_tie_spacing_mm,
         tie_spacing_ok=tie_spacing_ok,
         cross_ties_needed=cross_ties,
-        is_valid=is_valid,
+        numeric_precheck_passed=numeric_precheck_passed,
+        physical_restraint_status="HOLD",
+        is_valid=False,
         clause_ref="Cl. 26.5.3",
         warnings=tuple(all_warnings),
     )

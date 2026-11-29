@@ -44,6 +44,29 @@ def test_json_loaders_preserve_typed_requests_and_field_errors(recipe):
     assert error.value.issues
 
 
+def test_isolated_footing_reports_unsupported_grade_at_intake():
+    from structural_lib.design.is456 import isolated_footing
+
+    recipe = next(
+        recipe
+        for recipe in recipes.recipe_specs()
+        if recipe.module == isolated_footing.__name__
+    )
+    payload = deepcopy(recipe.payload)
+    materials = payload["materials_reinforcement"]
+    materials["footing_concrete_fck_nmm2"] = 40
+    request = isolated_footing.load(payload)
+    assert request.materials_reinforcement.footing_concrete_fck_nmm2 == 40
+    assert isolated_footing.design(request).calculation.depth_candidates
+
+    materials["footing_concrete_fck_nmm2"] = 45
+    with pytest.raises(InputContractError) as error:
+        isolated_footing.load(payload)
+    assert [issue.path for issue in error.value.issues] == [
+        "materials_reinforcement.footing_concrete_fck_nmm2"
+    ]
+
+
 @pytest.mark.parametrize(
     "recipe",
     [r for r in recipes.recipe_specs() if r.module.rsplit(".", 1)[-1] != "beam"],

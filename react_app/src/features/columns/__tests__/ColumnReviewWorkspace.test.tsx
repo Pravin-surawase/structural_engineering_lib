@@ -58,6 +58,8 @@ const SAFE_BUNDLE: ColumnReviewBundle = {
     max_tie_spacing_mm: 300,
     tie_spacing_ok: true,
     cross_ties_needed: false,
+    numeric_precheck_passed: true,
+    physical_restraint_status: 'PASS',
     is_valid: true,
     clause_ref: 'Cl. 26.5.3',
     warnings: [],
@@ -175,6 +177,29 @@ describe('ColumnReviewWorkspace', () => {
     expect(screen.getByText('1.4200')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Export current review packet' })).toBeDisabled();
     expect(screen.getByText(/Export held until both adequacy/)).toBeInTheDocument();
+  });
+
+  it.each([
+    [true, 'CHECK HELD'],
+    [false, 'CHECK FAILED'],
+  ] as const)('holds physical restraint independently of the numerical precheck (%s)', async (precheck, label) => {
+    const user = userEvent.setup();
+    reviewRectangularColumnMock.mockResolvedValue({
+      ...SAFE_BUNDLE,
+      detailing: {
+        ...SAFE_BUNDLE.detailing,
+        numeric_precheck_passed: precheck,
+        physical_restraint_status: 'HOLD',
+        is_valid: false,
+      },
+    });
+    render(<ColumnReviewWorkspace onExport={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Check supplied column' }));
+
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.getByText('HOLD')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export current review packet' })).toBeDisabled();
   });
 
   it('marks a prior result stale and blocks export after any input revision', async () => {

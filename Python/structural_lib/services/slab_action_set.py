@@ -564,6 +564,16 @@ def _two_way_row(
                 corner.maximum_diameter_mm,
                 corner.diameter_passed is True,
             )
+        if corner.physical_coverage_status == "HOLD":
+            checks[f"{corner.corner.value}.torsion_physical_coverage"] = (
+                SlabActionCheckV1(
+                    None,
+                    None,
+                    None,
+                    "HOLD",
+                    "Four torsion layers require explicit face, direction, offset, and extent evidence.",
+                )
+            )
     checks["support_shear"] = _shear_check(panel.shear)
     depth = min(g.d_x_mm, g.d_y_mm)
     service = _reviewed_service(
