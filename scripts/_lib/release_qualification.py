@@ -20,6 +20,7 @@ import tempfile
 import time
 import tomllib
 import zipfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,8 @@ PERFORMANCE_BUDGETS = {
 }
 SLAB_FOOTING_PROFILES = ("slab-footing-wheel", "slab-footing-sdist")
 FLOOR_REVIEW_PROFILES = ("floor-review-wheel", "floor-review-sdist")
+_SERIAL_PERFORMANCE_PROFILES = ("base", "baseline")
+_HEAVY_PROFILES = ("beam-column-wheel", "beam-column-sdist")
 
 
 def required_profiles(version: str, extras: Any) -> list[str]:
@@ -193,6 +196,135 @@ def _client_requirements(repo: Path) -> list[str]:
     return result
 
 
+def _execution_schedule(selected: list[str]) -> tuple[list[str], list[str]]:
+    """Keep performance probes exclusive and start the known long probes first."""
+
+    serial = [
+        profile for profile in _SERIAL_PERFORMANCE_PROFILES if profile in selected
+    ]
+    remaining = [profile for profile in selected if profile not in serial]
+    parallel = [profile for profile in _HEAVY_PROFILES if profile in remaining]
+    parallel.extend(profile for profile in remaining if profile not in parallel)
+    return serial, parallel
+
+
+def _qualify_profile(
+    *,
+    repo: Path,
+    wheel: Path,
+    sdist: Path,
+    version: str,
+    profile: str,
+    extras: dict[str, Any],
+    pair: dict[str, Any],
+    output_root: Path,
+    source_head: str,
+    python_tree: str,
+    verification_inputs_sha256: dict[str, str],
+    generated_client_requirements: list[str],
+    env: dict[str, str],
+) -> dict[str, Any]:
+    """Run one isolated profile without touching the shared receipt."""
+
+    started = time.perf_counter()
+    output = output_root / profile
+    try:
+        output.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=f"s5_{profile}_") as raw:
+            scratch = Path(raw)
+            venv = scratch / "venv"
+            _run([sys.executable, "-m", "venv", str(venv)], cwd=scratch, env=env)
+            python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            target = distribution_target(profile, wheel, sdist)
+            if profile in extras:
+                target += f"[{profile}]"
+            if profile == "exports":
+                target += "[dxf,render,report,pdf,validation]"
+            if profile == "examples":
+                target += "[dev,dxf,report]"
+            if profile in _HEAVY_PROFILES:
+                target += "[dev,dxf,report]"
+            if profile in FLOOR_REVIEW_PROFILES:
+                target += "[xlsx]"
+            if profile == "baseline":
+                target = "structural-lib-is456==0.25.0"
+            dependencies = (
+                generated_client_requirements if profile == "transport" else []
+            )
+            pip_report = output / "installation.json"
+            _run(
+                [
+                    str(python),
+                    "-m",
+                    "pip",
+                    "install",
+                    "--disable-pip-version-check",
+                    "--report",
+                    str(pip_report),
+                    target,
+                    *dependencies,
+                ],
+                cwd=scratch,
+                env=env,
+            )
+            _run([str(python), "-m", "pip", "check"], cwd=scratch, env=env)
+            config = {
+                "repo": str(repo),
+                "wheel": str(wheel),
+                "profile": profile,
+                "version": "0.25.0" if profile == "baseline" else version,
+                "venv": str(venv),
+                "output": str(output),
+                "package_files": {} if profile == "baseline" else pair["package_files"],
+                "budgets": PERFORMANCE_BUDGETS,
+            }
+            config_path = scratch / "probe.json"
+            config_path.write_text(json.dumps(config))
+            stdout = _run(
+                [str(python), "-I", str(PROBE), str(config_path)],
+                cwd=scratch,
+                env=env,
+            )
+            output_json = next(
+                (
+                    line.removeprefix("S5_RESULT=")
+                    for line in reversed(stdout.splitlines())
+                    if line.startswith("S5_RESULT=")
+                ),
+                None,
+            )
+            if output_json is None:
+                raise RuntimeError(
+                    f"Qualification probe returned no result for {profile}"
+                )
+            result = json.loads(output_json)
+            installed = json.loads(pip_report.read_text())["install"]
+            result["installed_distributions"] = [
+                {
+                    "name": item["metadata"]["name"],
+                    "version": item["metadata"]["version"],
+                    "archive_hashes": item.get("download_info", {})
+                    .get("archive_info", {})
+                    .get("hashes", {}),
+                }
+                for item in installed
+            ]
+            return {
+                "status": "PASS",
+                "elapsed_seconds": time.perf_counter() - started,
+                "source_head_at_execution": source_head,
+                "frozen_python_tree": python_tree,
+                "verification_inputs_sha256": verification_inputs_sha256,
+                **result,
+            }
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+        return {
+            "status": "FAIL",
+            "error": str(exc),
+            "elapsed_seconds": time.perf_counter() - started,
+        }
+
+
 def qualify_artifacts(
     *,
     repo: Path,
@@ -312,6 +444,9 @@ def qualify_artifacts(
         )
 
     def save() -> None:
+        evidence["profiles"] = {
+            name: records[name] for name in required if name in records
+        }
         passed = {name for name, value in records.items() if value["status"] == "PASS"}
         evidence["status"] = (
             "FAIL"
@@ -321,108 +456,39 @@ def qualify_artifacts(
         receipt.write_text(json.dumps(evidence, indent=2, allow_nan=False) + "\n")
 
     env = _clean_env()
-    for profile in selected:
-        started = time.perf_counter()
-        output = receipt.parent / "installed-outputs" / profile
-        output.mkdir(parents=True, exist_ok=True)
-        try:
-            with tempfile.TemporaryDirectory(prefix=f"s5_{profile}_") as raw:
-                scratch = Path(raw)
-                venv = scratch / "venv"
-                _run([sys.executable, "-m", "venv", str(venv)], cwd=scratch, env=env)
-                python = venv / (
-                    "Scripts/python.exe" if os.name == "nt" else "bin/python"
-                )
-                target = distribution_target(profile, wheel, sdist)
-                if profile in extras:
-                    target += f"[{profile}]"
-                if profile == "exports":
-                    target += "[dxf,render,report,pdf,validation]"
-                if profile == "examples":
-                    target += "[dev,dxf,report]"
-                if profile in ("beam-column-wheel", "beam-column-sdist"):
-                    target += "[dev,dxf,report]"
-                if profile in FLOOR_REVIEW_PROFILES:
-                    target += "[xlsx]"
-                if profile == "baseline":
-                    target = "structural-lib-is456==0.25.0"
-                dependencies = (
-                    evidence["generated_client_requirements"]
-                    if profile == "transport"
-                    else []
-                )
-                pip_report = output / "installation.json"
-                _run(
-                    [
-                        str(python),
-                        "-m",
-                        "pip",
-                        "install",
-                        "--disable-pip-version-check",
-                        "--report",
-                        str(pip_report),
-                        target,
-                        *dependencies,
-                    ],
-                    cwd=scratch,
-                    env=env,
-                )
-                _run([str(python), "-m", "pip", "check"], cwd=scratch, env=env)
-                config = {
-                    "repo": str(repo),
-                    "wheel": str(wheel),
-                    "profile": profile,
-                    "version": "0.25.0" if profile == "baseline" else version,
-                    "venv": str(venv),
-                    "output": str(output),
-                    "package_files": (
-                        {} if profile == "baseline" else pair["package_files"]
-                    ),
-                    "budgets": PERFORMANCE_BUDGETS,
-                }
-                config_path = scratch / "probe.json"
-                config_path.write_text(json.dumps(config))
-                stdout = _run(
-                    [str(python), "-I", str(PROBE), str(config_path)],
-                    cwd=scratch,
-                    env=env,
-                )
-                result = json.loads(
-                    next(
-                        line.removeprefix("S5_RESULT=")
-                        for line in reversed(stdout.splitlines())
-                        if line.startswith("S5_RESULT=")
-                    )
-                )
-                installed = json.loads(pip_report.read_text())["install"]
-                result["installed_distributions"] = [
-                    {
-                        "name": item["metadata"]["name"],
-                        "version": item["metadata"]["version"],
-                        "archive_hashes": item.get("download_info", {})
-                        .get("archive_info", {})
-                        .get("hashes", {}),
-                    }
-                    for item in installed
-                ]
-                records[profile] = {
-                    "status": "PASS",
-                    "elapsed_seconds": time.perf_counter() - started,
-                    "source_head_at_execution": source_head,
-                    "frozen_python_tree": python_tree,
-                    "verification_inputs_sha256": evidence[
-                        "verification_inputs_sha256"
-                    ],
-                    **result,
-                }
-        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
-            records[profile] = {
-                "status": "FAIL",
-                "error": str(exc),
-                "elapsed_seconds": time.perf_counter() - started,
-            }
+    profile_kwargs = {
+        "repo": repo,
+        "wheel": wheel,
+        "sdist": sdist,
+        "version": version,
+        "extras": extras,
+        "pair": pair,
+        "output_root": receipt.parent / "installed-outputs",
+        "source_head": source_head,
+        "python_tree": python_tree,
+        "verification_inputs_sha256": evidence["verification_inputs_sha256"],
+        "generated_client_requirements": evidence["generated_client_requirements"],
+        "env": env,
+    }
+    serial_profiles, parallel_profiles = _execution_schedule(selected)
+
+    def record_result(profile: str, result: dict[str, Any]) -> None:
+        records[profile] = result
         save()
-        print(f"S5 profile {profile}: {records[profile]['status']}", flush=True)
+        print(f"S5 profile {profile}: {result['status']}", flush=True)
+
+    for profile in serial_profiles:
+        record_result(profile, _qualify_profile(profile=profile, **profile_kwargs))
+    if parallel_profiles:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = {
+                executor.submit(
+                    _qualify_profile, profile=profile, **profile_kwargs
+                ): profile
+                for profile in parallel_profiles
+            }
+            for future in as_completed(futures):
+                record_result(futures[future], future.result())
     if (
         "base" in records
         and "baseline" in records
