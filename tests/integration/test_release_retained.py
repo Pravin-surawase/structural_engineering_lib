@@ -213,6 +213,112 @@ def test_direct_promotion_cannot_precede_exact_pypi_publication(candidate, monke
         retained.promote_draft(repo, "0.26.0", dist, evidence, "owner/repo", "123")
 
 
+def test_corrupt_late_existing_sbom_refuses_before_missing_receipt_upload(
+    candidate, monkeypatch
+):
+    """A late readback mismatch must not let an earlier missing receipt mutate."""
+    repo, dist, evidence, _, _ = candidate
+    (repo / "CHANGELOG.md").write_text("## [0.26.0]\nQualified release.\n")
+    retained.verify_retained(repo, "0.26.0", dist, evidence)
+    remote_bytes = {
+        path.name: path.read_bytes()
+        for path in [*dist.iterdir(), *evidence.iterdir()]
+        if path.name != "artifact-manifest.json"
+    }
+    remote_bytes["sbom.json"] = b"corrupt remote SBOM"
+    release = {
+        "tag_name": "v0.26.0",
+        "draft": True,
+        "target_commitish": "c" * 40,
+        "assets": [
+            {"id": index, "name": name, "state": "uploaded"}
+            for index, name in enumerate(remote_bytes)
+        ],
+    }
+    calls = []
+    monkeypatch.setattr(
+        retained, "verify_registry", lambda *args, **kwargs: {"status": "PASS"}
+    )
+
+    def fake_gh(*args, output=None):
+        if output is None:
+            return release
+        asset_id = int(args[-1].rsplit("/", 1)[-1])
+        name = release["assets"][asset_id]["name"]
+        output.write_bytes(remote_bytes[name])
+
+    monkeypatch.setattr(retained, "_gh", fake_gh)
+    monkeypatch.setattr(
+        retained.subprocess, "run", lambda args, **kwargs: calls.append(args)
+    )
+
+    with pytest.raises(ValueError, match="Existing draft asset differs: sbom.json"):
+        retained.promote_draft(repo, "0.26.0", dist, evidence, "owner/repo", "123")
+    assert calls == []
+
+
+def test_retry_after_interrupted_upload_only_adds_missing_attachments(
+    candidate, monkeypatch
+):
+    """A retry reads persisted attachments and resumes without duplicate uploads."""
+    repo, dist, evidence, _, _ = candidate
+    (repo / "CHANGELOG.md").write_text("## [0.26.0]\nQualified release.\n")
+    remote_bytes = {path.name: path.read_bytes() for path in dist.iterdir()}
+    initial_assets = set(remote_bytes)
+    uploads = []
+    edits = []
+    monkeypatch.setattr(
+        retained, "verify_registry", lambda *args, **kwargs: {"status": "PASS"}
+    )
+
+    def fake_gh(*args, output=None):
+        if output is not None:
+            name = args[-1].rsplit("/", 1)[-1]
+            output.write_bytes(remote_bytes[name])
+            return
+        return {
+            "tag_name": "v0.26.0",
+            "draft": True,
+            "target_commitish": "c" * 40,
+            "assets": [
+                {"id": name, "name": name, "state": "uploaded"} for name in remote_bytes
+            ],
+        }
+
+    def fake_run(args, *, check):
+        assert check
+        if args[:3] == ["gh", "release", "edit"]:
+            edits.append(args)
+            return
+        assert args[:3] == ["gh", "release", "upload"]
+        path = Path(args[4])
+        assert path.name not in remote_bytes
+        uploads.append(path.name)
+        remote_bytes[path.name] = path.read_bytes()
+        if path.name == "qualification-summary.json":
+            raise subprocess.CalledProcessError(1, args)
+
+    monkeypatch.setattr(retained, "_gh", fake_gh)
+    monkeypatch.setattr(retained.subprocess, "run", fake_run)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        retained.promote_draft(repo, "0.26.0", dist, evidence, "owner/repo", "123")
+    expected = {
+        path.name: path.read_bytes() for path in [*dist.iterdir(), *evidence.iterdir()]
+    }
+    remaining = expected.keys() - remote_bytes.keys()
+    completed_uploads = len(uploads)
+    assert completed_uploads and remaining
+    assert not edits
+
+    retained.promote_draft(repo, "0.26.0", dist, evidence, "owner/repo", "123")
+
+    assert set(uploads) == expected.keys() - initial_assets
+    assert set(uploads[completed_uploads:]) == remaining
+    assert remote_bytes == expected
+    assert len(edits) == 1
+
+
 @pytest.mark.parametrize("state", ["matching", "wrong-hash", "missing", "partial"])
 def test_registry_readback_requires_the_complete_exact_pair(
     candidate, monkeypatch, state
