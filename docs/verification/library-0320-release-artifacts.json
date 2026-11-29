@@ -6,7 +6,7 @@
   "build_tree_sha": "af1d8686dcda5850e5a290434e268bf734784f0a",
   "python_tree_sha": "2b60070174ad681e31eaa7ec27f1c328d505a3a1",
   "s5_merge_sha": null,
-  "s5_merge_scope": "Frozen #1140 candidate before integration; populate only after the selected source merge is known.",
+  "s5_merge_scope": "The archives were qualified on the frozen #1140 head before its merge into main.",
   "source_build_inputs_sha256": {
     "Python/pyproject.toml": "96a4a0e468f333f5b855d9412b705d336e976bce11fcc8002d4b58f9794d1cd0",
     "Python/MANIFEST.in": "b703d2df94d48815b9660e1eae7473d32c051dd5bb57bc623775a0890f3773c3",
@@ -23,7 +23,6 @@
     "status": "PASS",
     "profiles": {"base":"PASS","sdist":"PASS","dev":"PASS","dxf":"PASS","render":"PASS","report":"PASS","pdf":"PASS","validation":"PASS","cad":"PASS","pmm":"PASS","docs":"PASS","etabs":"PASS","xlsx":"PASS","exports":"PASS","transport":"PASS","examples":"PASS","baseline":"PASS","beam-column-wheel":"PASS","beam-column-sdist":"PASS","slab-footing-wheel":"PASS","slab-footing-sdist":"PASS","floor-review-wheel":"PASS","floor-review-sdist":"PASS"},
     "receipt_sha256": "45a851a4f554f01c5867a5b755b959d75bc3e57a88ec21c26711be18211003c5",
-    "receipt_path": "/Users/pravinsurawase/Documents/Codex/2026-11-29/structlib-0320-candidate-673a1a19/evidence/qualification.json",
     "performance_comparison": {"beam":{"median_ratio":0.06826501175729073,"limit":3.0,"passed":true},"batch100":{"median_ratio":0.1602852342359798,"limit":3.0,"passed":true}}
   },
   "installed_wheel_uat": {
