@@ -10,10 +10,10 @@
     "b4b64d56",
     "886871ae"
   ],
-  "scope": "FOOT-ISO-RC-V1 phases A-D1 plus reviewed exact-arithmetic, canonical transport, public-domain validation, LIB-PRO-002-E assumption/provenance, and LIB-PRO-007-P3 supported end-anchorage changes: concentric isolated-footing service, detailing, FastAPI route, and React workbench.",
-  "scope_boundary": "Report/export and catalogue closeout were not implemented in D1 and are not claimed by this receipt. The end-anchorage refresh is limited to straight bars, 90-degree bends, and standard 180-degree U-hooks with explicit approved geometry; other arrangements, mechanical anchorage, curtailment, laps, coordinates, and complete bar-bending schedules remain held.",
-  "latest_reviewed_head": "c5346927abdfca449a2e5a4e272fae99792ad1fd",
-  "latest_reviewed_tree": "2cf90b16f2e0e6b2bd69a3e357911775659564ed",
+  "scope": "FOOT-ISO-RC-V1 phases A-D1 plus reviewed exact-arithmetic, canonical transport, public-domain validation, LIB-PRO-002-E assumption/provenance, and LIB-PRO-007-P3 supported end-anchorage changes: concentric isolated-footing service, detailing, FastAPI route, and React workbench. The 0.32 refresh covers the gross-section minimum steel screen and punching applicability for a full interior perimeter.",
+  "scope_boundary": "Report/export and catalogue closeout were not implemented in D1 and are not claimed by this receipt. The end-anchorage refresh is limited to straight bars, 90-degree bends, and standard 180-degree U-hooks with explicit approved geometry; other arrangements, mechanical anchorage, curtailment, laps, coordinates, and complete bar-bending schedules remain held. Edge and corner punching remain outside the full-interior method.",
+  "latest_reviewed_head": "7cd6cb2f17f6a16b8b3f5d95e82e5109d50d190d",
+  "latest_reviewed_tree": "def222f0d6e68783f40c29cf51ea997d20188d07",
   "reviewed_refreshes": [
     {
       "task": "INDIA-2-CLOSEOUT",
@@ -44,14 +44,24 @@
       "task": "FOOTING-REVIEW-APPROVALS",
       "commit": "c5346927abdfca449a2e5a4e272fae99792ad1fd",
       "basis": "PR #1098 invalidates footing approvals when their evidence changes and preserves HOLD candidate labels and anchorage shortfall. Nine focused React tests passed on the retained bytes."
+    },
+    {
+      "task": "FOOT-01",
+      "commit": "1ebae50f7bbbb8bb75f60f560388accddbda364c",
+      "basis": "PR #1133 applies minimum gross-section steel area before the preliminary one-way shear screen in both directions. The selected-depth and final-steel controls retain that basis."
+    },
+    {
+      "task": "RELEASE-READY-032",
+      "commit": "7cd6cb2f17f6a16b8b3f5d95e82e5109d50d190d",
+      "basis": "PR #1139 holds unavailable full-interior punching perimeters, preserves independent failures and mixed-depth evidence, and transports punching applicability through FastAPI."
     }
   ],
   "required_owned_file_sha256": {
     "Python/structural_lib/codes/is456/footing/detailing.py": "a85e4fd602918adee4fbef9a573cd8b814cf0e0999f185140a11c77e42cb9551",
-    "Python/structural_lib/services/footing_api.py": "c6904b54aa094c1f988dd808f84fc88f1ed6166d29ba0598913630b5761f20c7",
-    "Python/tests/test_footing_api.py": "778df01cfcb7539a101e90753b5d9b3088cdf7b2f260452daf59657962f73dab",
+    "Python/structural_lib/services/footing_api.py": "ba3c6ec9eaae90521ccdccdefd07eee4029bcc163a2f1f580c7b55aa18c9f85a",
+    "Python/tests/test_footing_api.py": "f9c076f10cbbe2773258f2b563f24be5718812851713957513cb9195f07f21b8",
     "Python/tests/test_footing_detailing.py": "d0975e751bf176122e83b91e8469439f269aab1785e3b2950d151cc75418f851",
-    "fastapi_app/models/footing.py": "738e47d5baf6f59304ecad7ed37609fac73e8a32dfc501d15fe6c9fc6c05dfe6",
+    "fastapi_app/models/footing.py": "2acb090c3f81045e63bad5b75e2c0e7160926e0e4928f7165fa8c8ebf8795b27",
     "fastapi_app/routers/footing.py": "b141176f189ceccc9591a37b2743042e2a4be65c25ccff6dd88e3b58f1d4320f",
     "fastapi_app/tests/test_footing.py": "eb135608a354a95ee5f251260c62a521ea03cdcf463725a5cc75e1ea8852fe44",
     "react_app/src/features/footing/ConcentricIsolatedFootingPage.tsx": "7065be7cb39be4dd0008cadbcb05ba708d31ba13a65b530608f0f527f042d1a6",
