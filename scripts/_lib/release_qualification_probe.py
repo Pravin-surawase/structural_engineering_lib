@@ -308,6 +308,10 @@ def run_probe(config: dict[str, Any]) -> dict[str, Any]:
         from scripts._lib.release_slab_footing import qualify
 
         result["slab_footing_closure"] = qualify(config)
+    if profile in ("floor-review-wheel", "floor-review-sdist"):
+        from scripts._lib.release_floor_review import qualify
+
+        result["floor_review"] = qualify(config)
     if profile in ("base", "sdist", "report", "pdf", "exports", "dxf"):
         from scripts._lib.release_beam_column import qualify_consumer_journeys
 

@@ -45,6 +45,7 @@ PERFORMANCE_BUDGETS = {
     "median_regression_factor": 3.0,
 }
 SLAB_FOOTING_PROFILES = ("slab-footing-wheel", "slab-footing-sdist")
+FLOOR_REVIEW_PROFILES = ("floor-review-wheel", "floor-review-sdist")
 
 
 def required_profiles(version: str, extras: Any) -> list[str]:
@@ -63,6 +64,8 @@ def required_profiles(version: str, extras: Any) -> list[str]:
         profiles.extend(("beam-column-wheel", "beam-column-sdist"))
     if release_version >= (0, 28, 0):
         profiles.extend(SLAB_FOOTING_PROFILES)
+    if release_version >= (0, 32, 0):
+        profiles.extend(FLOOR_REVIEW_PROFILES)
     return profiles
 
 
@@ -70,7 +73,8 @@ def distribution_target(profile: str, wheel: Path, sdist: Path) -> str:
     """The source-archive journey must install the retained sdist, not the wheel."""
     return str(
         sdist
-        if profile in ("sdist", "beam-column-sdist", "slab-footing-sdist")
+        if profile
+        in ("sdist", "beam-column-sdist", "slab-footing-sdist", "floor-review-sdist")
         else wheel
     )
 
@@ -300,6 +304,13 @@ def qualify_artifacts(
             }
         )
 
+    if "floor-review-wheel" in required:
+        from .release_floor_review import input_paths
+
+        evidence["verification_inputs_sha256"].update(
+            {str(path.relative_to(repo)): sha256(path) for path in input_paths(repo)}
+        )
+
     def save() -> None:
         passed = {name for name, value in records.items() if value["status"] == "PASS"}
         evidence["status"] = (
@@ -331,6 +342,8 @@ def qualify_artifacts(
                     target += "[dev,dxf,report]"
                 if profile in ("beam-column-wheel", "beam-column-sdist"):
                     target += "[dev,dxf,report]"
+                if profile in FLOOR_REVIEW_PROFILES:
+                    target += "[xlsx]"
                 if profile == "baseline":
                     target = "structural-lib-is456==0.25.0"
                 dependencies = (
