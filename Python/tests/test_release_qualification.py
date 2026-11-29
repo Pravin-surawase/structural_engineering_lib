@@ -113,6 +113,21 @@ def test_new_archive_journeys_cannot_install_the_same_distribution(
     }
 
 
+def test_s5_schedule_reserves_performance_probes_and_starts_beam_column_first():
+    serial, parallel = qualification._execution_schedule(
+        [
+            "docs",
+            "baseline",
+            "beam-column-sdist",
+            "base",
+            "beam-column-wheel",
+            "exports",
+        ]
+    )
+    assert serial == ["base", "baseline"]
+    assert parallel == ["beam-column-wheel", "beam-column-sdist", "docs", "exports"]
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
