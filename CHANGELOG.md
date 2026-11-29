@@ -4,7 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-## [0.32.0] — Prepared candidate (unreleased; on hold)
+<a id="0320--prepared-candidate-unreleased-on-hold"></a>
+
+## [0.32.0] — 2026-11-29
 
 ### Fixed
 

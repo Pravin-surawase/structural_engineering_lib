@@ -2228,3 +2228,15 @@ The 0.32.0 candidate is not tagged or published. The public package remains
 source candidate and retains all required checks, including the 85% combined
 branch coverage gate. See the [prepared changelog](../../CHANGELOG.md#0320--prepared-candidate-unreleased-on-hold)
 and [release qualification handoff](../planning/next-session-brief.md#next-work).
+
+## v0.32.0 — Release authorized (2026-11-29)
+
+The owner's authorization covers the frozen wheel and source distribution from
+[#1140](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1140).
+Installed qualification, independent software review, and hosted checks passed
+before publication. Verify downloads of both archives from TestPyPI before
+merging #1140.
+After the merge, publish the same archives to PyPI and GitHub and verify the
+public downloads against the frozen SHA-256 records.
+
+[Retained artifact record](../verification/library-0320-release-artifacts.json) · [Exact review](../verification/library-0320-exact-candidate-review.json) · [Owner authorization](../verification/release-publication-authorization.json)
