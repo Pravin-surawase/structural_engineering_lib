@@ -78,6 +78,76 @@ def test_hosted_full_suites_bind_the_setup_python_interpreter():
     assert expected in publication
 
 
+def test_weekly_parallel_trial_combines_four_complete_python_shards():
+    workflow = yaml.safe_load(NIGHTLY.read_text(encoding="utf-8"))
+    inputs = workflow[True]["workflow_dispatch"]["inputs"]
+    jobs = workflow["jobs"]
+    serial = next(
+        step
+        for step in jobs["full-verification"]["steps"]
+        if step["name"] == "Full Python suite with coverage"
+    )
+    shard = jobs["python-shards"]
+    aggregate = jobs["python-shard-comparison"]
+    coverage = _named_step_run(
+        NIGHTLY,
+        "python-shard-comparison",
+        "Enforce 85 percent combined branch coverage",
+    )
+    shard_run = _named_step_run(
+        NIGHTLY, "python-shards", "Run Python shard with branch coverage"
+    )
+
+    assert inputs["python_trial"]["default"] == "standard"
+    assert serial["if"] == "inputs.python_trial != 'parallel'"
+    assert "--cov-fail-under=85" in serial["run"]
+    assert shard["if"] == aggregate["if"] == "inputs.python_trial == 'parallel'"
+    assert shard["strategy"]["matrix"]["shard"] == [1, 2, 3, 4]
+    assert (
+        "--hypothesis-profile=ci" in serial["run"]
+        and "--hypothesis-profile=ci" in shard_run
+    )
+    assert "--cov-branch" in shard_run and "--cov-fail-under" not in shard_run
+    assert aggregate["needs"] == "python-shards"
+    assert coverage.index("coverage combine") < coverage.index(
+        "coverage report --fail-under=85"
+    )
+    assert "python-shard-comparison" in jobs["summary"]["needs"]
+
+
+@pytest.mark.parametrize(
+    ("mode", "result", "expected_exit"),
+    [
+        ("standard", "skipped", 0),
+        ("serial", "skipped", 0),
+        ("parallel", "success", 0),
+        ("parallel", "failure", 1),
+        ("parallel", "skipped", 1),
+    ],
+)
+def test_weekly_summary_requires_successful_comparison_in_parallel_trial(
+    mode, result, expected_exit, tmp_path
+):
+    summary = _named_step_run(NIGHTLY, "summary", "Report and enforce job conclusions")
+    completed = subprocess.run(
+        [shutil.which("bash"), "-eu", "-o", "pipefail", "-c", summary],
+        env={
+            **os.environ,
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+            "FULL_RESULT": "success",
+            "PACKAGE_RESULT": "success",
+            "DEPENDENCY_RESULT": "success",
+            "DOCKER_RESULT": "success",
+            "CROSS_RESULT": "skipped",
+            "CROSS_REQUESTED": "false",
+            "PYTHON_TRIAL_MODE": mode,
+            "PYTHON_SHARD_RESULT": result,
+        },
+        check=False,
+    )
+    assert completed.returncode == expected_exit
+
+
 def test_publication_metadata_and_authorization_fail_before_release_tests():
     workflow = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))
     steps = workflow["jobs"]["validate"]["steps"]

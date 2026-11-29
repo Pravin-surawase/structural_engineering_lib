@@ -1,0 +1,388 @@
+"""Pytest evidence plugin and planner for the weekly four-shard trial.
+
+The plugin deliberately works after pytest's normal selection hooks.  It does
+not change markers, coverage, or test execution unless a validated plan and a
+shard number are supplied through the documented environment variables.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from collections import defaultdict
+from pathlib import Path
+from time import perf_counter
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import pytest
+
+SCHEMA = "structlib-weekly-python-shards/v1"
+SHARD_COUNT = 4
+
+
+def _canonical(value: object) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def _digest(value: object) -> str:
+    return hashlib.sha256(_canonical(value).encode()).hexdigest()
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected JSON object: {path}")
+    return data
+
+
+def _file_for_nodeid(nodeid: str) -> str:
+    return nodeid.split("::", 1)[0]
+
+
+def _inventory(items: list[pytest.Item]) -> list[dict[str, str]]:
+    return [
+        {"nodeid": item.nodeid, "file": _file_for_nodeid(item.nodeid)} for item in items
+    ]
+
+
+def _inventory_nodeids(inventory: object) -> list[str]:
+    if not isinstance(inventory, list):
+        raise ValueError("inventory must be a list")
+    nodeids: list[str] = []
+    for entry in inventory:
+        if not isinstance(entry, dict) or not isinstance(entry.get("nodeid"), str):
+            raise ValueError("inventory entry is missing nodeid")
+        nodeids.append(entry["nodeid"])
+    if len(nodeids) != len(set(nodeids)):
+        raise ValueError("inventory contains duplicate node IDs")
+    return nodeids
+
+
+def _outcome(report: pytest.TestReport) -> dict[str, Any]:
+    value: dict[str, Any] = {"outcome": report.outcome}
+    if hasattr(report, "wasxfail"):
+        value["wasxfail"] = str(report.wasxfail)
+    return value
+
+
+class WeeklyShardEvidence:
+    """Capture a serial baseline or select a planned post-filter shard."""
+
+    def __init__(self, report_path: Path, plan_path: Path | None, shard: int | None):
+        self.report_path = report_path
+        self.plan_path = plan_path
+        self.shard = shard
+        self.collected: list[dict[str, str]] = []
+        self.selected: list[dict[str, str]] = []
+        self.results: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+        self.started = perf_counter()
+        self.selection_error: str | None = None
+
+    def pytest_collection_modifyitems(
+        self, config: pytest.Config, items: list[pytest.Item]
+    ) -> None:
+        self.collected = _inventory(items)
+        self.selected = list(self.collected)
+        if self.plan_path is None:
+            return
+        try:
+            plan = _read_json(self.plan_path)
+            if plan.get("schema_version") != SCHEMA:
+                raise ValueError("plan schema_version is invalid")
+            if plan.get("commit") != os.environ.get("GITHUB_SHA"):
+                raise ValueError("plan commit does not match GITHUB_SHA")
+            expected = plan.get("baseline_inventory")
+            if expected != self.collected:
+                raise ValueError(
+                    "plan baseline inventory does not match post-filter collection"
+                )
+            shards = plan.get("shards")
+            selected_files = (
+                shards.get(str(self.shard)) if isinstance(shards, dict) else None
+            )
+            if not isinstance(selected_files, list) or not all(
+                isinstance(value, str) for value in selected_files
+            ):
+                raise ValueError(f"plan has no valid shard {self.shard}")
+            selected_file_set = set(selected_files)
+            selected_items = [
+                item
+                for item in items
+                if _file_for_nodeid(item.nodeid) in selected_file_set
+            ]
+            deselected = [
+                item
+                for item in items
+                if _file_for_nodeid(item.nodeid) not in selected_file_set
+            ]
+            items[:] = selected_items
+            if deselected:
+                config.hook.pytest_deselected(items=deselected)
+            self.selected = _inventory(selected_items)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            import pytest
+
+            self.selection_error = str(exc)
+            raise pytest.UsageError(f"weekly shard plan error: {exc}") from exc
+
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        self.results[report.nodeid][report.when] = {
+            **_outcome(report),
+            "duration_seconds": report.duration,
+        }
+
+    def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
+        selected_nodeids = [entry["nodeid"] for entry in self.selected]
+        phases = {nodeid: self.results.get(nodeid, {}) for nodeid in selected_nodeids}
+        duration_totals = {
+            phase: sum(
+                result.get(phase, {}).get("duration_seconds", 0.0)
+                for result in phases.values()
+            )
+            for phase in ("setup", "call", "teardown")
+        }
+        payload = {
+            "schema_version": SCHEMA,
+            "commit": os.environ.get("GITHUB_SHA"),
+            "shard": self.shard,
+            "collected_inventory": self.collected,
+            "selected_inventory": self.selected,
+            "collection_digest": _digest(self.collected),
+            "selected_digest": _digest(self.selected),
+            "phase_results": phases,
+            "duration_totals_seconds": duration_totals,
+            "test_duration_seconds": sum(duration_totals.values()),
+            "wall_duration_seconds": perf_counter() - self.started,
+            "pytest_exit": int(exitstatus),
+            "selection_error": self.selection_error,
+        }
+        self.report_path.parent.mkdir(parents=True, exist_ok=True)
+        self.report_path.write_text(
+            json.dumps(payload, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+        )
+
+
+WeeklyShardEvidence.pytest_collection_modifyitems.pytest_impl = {"trylast": True}
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    import pytest
+
+    raw_report = os.environ.get("STRUCTLIB_WEEKLY_REPORT")
+    if not raw_report:
+        return
+    raw_plan = os.environ.get("STRUCTLIB_WEEKLY_PLAN")
+    raw_shard = os.environ.get("STRUCTLIB_WEEKLY_SHARD")
+    if bool(raw_plan) != bool(raw_shard):
+        raise pytest.UsageError(
+            "STRUCTLIB_WEEKLY_PLAN and STRUCTLIB_WEEKLY_SHARD must be supplied together"
+        )
+    shard: int | None = None
+    if raw_shard:
+        try:
+            shard = int(raw_shard)
+        except ValueError as exc:
+            raise pytest.UsageError("STRUCTLIB_WEEKLY_SHARD must be 1..4") from exc
+        if shard not in range(1, SHARD_COUNT + 1):
+            raise pytest.UsageError("STRUCTLIB_WEEKLY_SHARD must be 1..4")
+    config.pluginmanager.register(
+        WeeklyShardEvidence(
+            Path(raw_report), Path(raw_plan) if raw_plan else None, shard
+        ),
+        "structlib-weekly-python-shards",
+    )
+
+
+def _validate_baseline(
+    baseline: dict[str, Any], commit: str
+) -> tuple[list[dict[str, str]], dict[str, float]]:
+    if baseline.get("schema_version") != SCHEMA:
+        raise ValueError("baseline schema_version is invalid")
+    if baseline.get("commit") != commit:
+        raise ValueError("baseline commit does not match")
+    if baseline.get("shard") is not None or baseline.get("pytest_exit") != 0:
+        raise ValueError("baseline must be a passing serial report")
+    inventory = baseline.get("selected_inventory")
+    nodeids = _inventory_nodeids(inventory)
+    if baseline.get("collected_inventory") != inventory:
+        raise ValueError("baseline must retain the full serial collection")
+    phases = baseline.get("phase_results")
+    if not isinstance(phases, dict) or set(phases) != set(nodeids):
+        raise ValueError("baseline has missing phase results")
+    durations: dict[str, float] = defaultdict(float)
+    for nodeid in nodeids:
+        node_phases = phases[nodeid]
+        if not isinstance(node_phases, dict) or not node_phases:
+            raise ValueError(f"baseline has no phase result for {nodeid}")
+        if not {"setup", "teardown"} <= set(node_phases):
+            raise ValueError(
+                f"baseline has incomplete setup/teardown phases for {nodeid}"
+            )
+        if (
+            node_phases["setup"].get("outcome") == "passed"
+            and "call" not in node_phases
+        ):
+            raise ValueError(f"baseline has no call phase after setup for {nodeid}")
+        for phase in node_phases.values():
+            if not isinstance(phase, dict) or not isinstance(
+                phase.get("duration_seconds"), (int, float)
+            ):
+                raise ValueError(f"baseline has invalid duration for {nodeid}")
+            durations[_file_for_nodeid(nodeid)] += float(phase["duration_seconds"])
+    return list(inventory), durations
+
+
+def make_plan(baseline_path: Path, out_path: Path, commit: str) -> dict[str, Any]:
+    baseline = _read_json(baseline_path)
+    inventory, durations = _validate_baseline(baseline, commit)
+    files = sorted({entry["file"] for entry in inventory})
+    buckets: list[list[str]] = [[] for _ in range(SHARD_COUNT)]
+    totals = [0.0] * SHARD_COUNT
+    for filename in sorted(files, key=lambda value: (-durations[value], value)):
+        index = min(range(SHARD_COUNT), key=lambda value: (totals[value], value))
+        buckets[index].append(filename)
+        totals[index] += durations[filename]
+    plan = {
+        "schema_version": SCHEMA,
+        "commit": commit,
+        "baseline_inventory": inventory,
+        "baseline_digest": _digest(inventory),
+        "shards": {
+            str(index + 1): sorted(bucket) for index, bucket in enumerate(buckets)
+        },
+        "estimated_duration_seconds": {
+            str(index + 1): totals[index] for index in range(SHARD_COUNT)
+        },
+    }
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(
+        json.dumps(plan, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+    )
+    return plan
+
+
+def compare(
+    baseline_path: Path, plan_path: Path, shards_dir: Path, commit: str
+) -> dict[str, Any]:
+    baseline = _read_json(baseline_path)
+    inventory, _ = _validate_baseline(baseline, commit)
+    plan = _read_json(plan_path)
+    if plan.get("schema_version") != SCHEMA or plan.get("commit") != commit:
+        raise ValueError("plan schema or commit does not match")
+    if plan.get("baseline_inventory") != inventory:
+        raise ValueError("plan baseline inventory does not match")
+    found: dict[int, Path] = {}
+    for path in shards_dir.rglob("pytest-*.json"):
+        suffix = path.stem.removeprefix("pytest-")
+        if suffix in {"1", "2", "3", "4"}:
+            number = int(suffix)
+            if number in found:
+                raise ValueError(f"duplicate shard report pytest-{number}.json")
+            found[number] = path
+    if set(found) != set(range(1, SHARD_COUNT + 1)):
+        raise ValueError("expected exactly pytest-1.json through pytest-4.json")
+    expected_nodeids = _inventory_nodeids(inventory)
+    selected: list[str] = []
+    baseline_phases = baseline["phase_results"]
+    shard_wall: dict[str, float] = {}
+    for number, path in sorted(found.items()):
+        report = _read_json(path)
+        if report.get("schema_version") != SCHEMA or report.get("commit") != commit:
+            raise ValueError(f"shard {number} schema or commit does not match")
+        if report.get("shard") != number or report.get("pytest_exit") != 0:
+            raise ValueError(f"shard {number} did not pass")
+        if report.get("collected_inventory") != inventory:
+            raise ValueError(f"shard {number} did not collect the baseline inventory")
+        nodeids = _inventory_nodeids(report.get("selected_inventory"))
+        selected.extend(nodeids)
+        phases = report.get("phase_results")
+        if not isinstance(phases, dict) or set(phases) != set(nodeids):
+            raise ValueError(f"shard {number} has missing phase results")
+        for nodeid in nodeids:
+            expected_phases = baseline_phases[nodeid]
+            actual_phases = phases[nodeid]
+            if not {"setup", "teardown"} <= set(actual_phases):
+                raise ValueError(
+                    f"shard {number} has incomplete setup/teardown phases for {nodeid}"
+                )
+            if (
+                actual_phases["setup"].get("outcome") == "passed"
+                and "call" not in actual_phases
+            ):
+                raise ValueError(
+                    f"shard {number} has no call phase after setup for {nodeid}"
+                )
+            if set(actual_phases) != set(expected_phases):
+                raise ValueError(f"shard {number} phase coverage differs for {nodeid}")
+            for phase in expected_phases:
+                expected = {
+                    key: value
+                    for key, value in expected_phases[phase].items()
+                    if key != "duration_seconds"
+                }
+                actual = {
+                    key: value
+                    for key, value in actual_phases[phase].items()
+                    if key != "duration_seconds"
+                }
+                if actual != expected:
+                    raise ValueError(
+                        f"shard {number} outcome differs for {nodeid} {phase}"
+                    )
+        shard_wall[str(number)] = float(report.get("wall_duration_seconds", 0.0))
+    if len(selected) != len(set(selected)) or set(selected) != set(expected_nodeids):
+        raise ValueError("shards are not an exact disjoint exhaustive selection")
+    return {
+        "status": "PASS",
+        "commit": commit,
+        "baseline_test_count": len(expected_nodeids),
+        "shard_test_counts": {
+            str(number): len(_read_json(path)["selected_inventory"])
+            for number, path in sorted(found.items())
+        },
+        "shard_wall_duration_seconds": shard_wall,
+        "max_shard_wall_duration_seconds": max(shard_wall.values()),
+        "outcome_parity": "PASS",
+        "selection_parity": "PASS",
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    for command in ("plan", "compare"):
+        sub = subparsers.add_parser(command)
+        sub.add_argument("--baseline", required=True, type=Path)
+        sub.add_argument("--commit", required=True)
+    plan_parser = subparsers.choices["plan"]
+    plan_parser.add_argument("--out", required=True, type=Path)
+    compare_parser = subparsers.choices["compare"]
+    compare_parser.add_argument("--plan", required=True, type=Path)
+    compare_parser.add_argument("--shards-dir", required=True, type=Path)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "plan":
+            plan = make_plan(args.baseline, args.out, args.commit)
+            result = {
+                "status": "PASS",
+                "commit": args.commit,
+                "out": str(args.out),
+                "shard_file_counts": {
+                    number: len(files) for number, files in plan["shards"].items()
+                },
+                "estimated_duration_seconds": plan["estimated_duration_seconds"],
+            }
+        else:
+            result = compare(args.baseline, args.plan, args.shards_dir, args.commit)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(json.dumps({"status": "FAIL", "error": str(exc)}, sort_keys=True))
+        return 1
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
