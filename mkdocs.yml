@@ -111,6 +111,7 @@ nav:
     - Product Tour: getting-started/product-tour.md
     - Quick Start (Python): getting-started/python-quickstart.md
     - Beam Workflow: getting-started/user-guide.md
+    - Worked Beam Review: guides/worked-beam-review.md
     - Google Colab: getting-started/colab-workflow.md
     - Installation Notes: getting-started/installation-notes.md
     - Beginner's Guide: getting-started/beginners-guide.md

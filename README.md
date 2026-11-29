@@ -40,6 +40,15 @@ optional ways to use the same library.
 
 ## Quick start
 
+### View the worked beam
+
+Inspect one synthetic IS 456 beam with a dimensioned review drawing, bar
+bending schedule, and calculation report. The supplied cage produces 39
+physical bars and 56.952 kg of scheduled steel. Professional review is required.
+
+[Download the review bundle](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/main/docs/guides/assets/worked-beam-v0320-review.zip) ·
+[Run this exact example](docs/guides/worked-beam-review.md#reproduce-the-exact-case)
+
 ### Install the Python package
 
 **0.32.0 is published and verified** on
