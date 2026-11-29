@@ -1,0 +1,64 @@
+name: Install audited Python dependencies
+description: Install and verify the audited dependency versions used by FastAPI and Weekly Verification.
+
+inputs:
+  extras:
+    description: Comma-separated extras for the editable StructLib package
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install with the audited constraints
+      shell: bash
+      env:
+        STRUCTLIB_CI_EXTRAS: ${{ inputs.extras }}
+      run: |
+        evidence="$RUNNER_TEMP/audited-python-dependencies"
+        mkdir -p "$evidence"
+        python -m pip install --upgrade pip
+        python -m pip install --constraint requirements-lock.txt \
+          --report "$evidence/install.json" \
+          -e "./Python[$STRUCTLIB_CI_EXTRAS]" -r requirements.txt
+        python -m pip check
+
+    - name: Verify installed versions against the audited lock
+      shell: bash
+      run: |
+        evidence="$RUNNER_TEMP/audited-python-dependencies"
+        python -m pip list --format=json --exclude-editable \
+          --exclude pip --exclude setuptools --exclude wheel > "$evidence/installed.json"
+        python - "$evidence" <<'PYTHON'
+        import hashlib
+        import json
+        import re
+        import sys
+        from pathlib import Path
+
+        evidence = Path(sys.argv[1])
+        lock = Path("requirements-lock.txt").read_bytes()
+
+        def canonicalize(name):
+            return re.sub(r"[-_.]+", "-", name).lower()
+
+        pinned = {}
+        for line in lock.decode().splitlines():
+            requirement = line.partition("#")[0].strip()
+            if requirement:
+                name, version = requirement.split("==")
+                pinned[canonicalize(name)] = version
+
+        installed = json.loads((evidence / "installed.json").read_text())
+        uncovered = []
+        for package in installed:
+            name, version = package["name"], package["version"]
+            audited_version = pinned.get(canonicalize(name), "missing")
+            if version != audited_version:
+                uncovered.append(f"{name}=={version} (audit lock: {audited_version})")
+        if uncovered:
+            sys.exit("Installed versions outside the audit lock:\n" + "\n".join(uncovered))
+        (evidence / "requirements-lock.sha256").write_text(
+            f"{hashlib.sha256(lock).hexdigest()}  requirements-lock.txt\n"
+        )
+        print(f"All {len(installed)} installed dependency versions match the audit lock.")
+        PYTHON

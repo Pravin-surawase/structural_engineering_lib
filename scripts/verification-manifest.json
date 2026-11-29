@@ -149,6 +149,10 @@
       "domains": ["docs", "repository"]
     },
     {
+      "paths": [".github/actions/install-audited-python/**"],
+      "domains": ["python", "fastapi", "repository"]
+    },
+    {
       "paths": ["requirements*.txt", "Dockerfile.fastapi", "docker-compose*.yml", ".dockerignore", ".env.example"],
       "domains": ["fastapi", "repository"]
     },

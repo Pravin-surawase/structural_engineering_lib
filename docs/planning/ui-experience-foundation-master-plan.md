@@ -701,6 +701,10 @@ engineering approval are not part of UIX-001.
 
 ## 11. Scope contract
 
+The verified workbench scope is local, single-operator development. A shared
+batch service requires a product-owner decision and verification of caller
+and project ownership, terminal job retention, and reconnect behavior.
+
 ### 11.1 Included
 
 - current React application information architecture and visual system;

@@ -46,10 +46,17 @@ jobs:
             requirements*.txt
 
       - name: Install Python and FastAPI dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e 'Python/[dev,dxf,report]'
-          python -m pip install -r requirements.txt
+        uses: ./.github/actions/install-audited-python
+        with:
+          extras: 'dev,dxf,report'
+
+      - name: Upload tested dependency versions
+        uses: actions/upload-artifact@v7
+        with:
+          name: weekly-fastapi-test-dependencies
+          path: ${{ runner.temp }}/audited-python-dependencies/
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Python format, lint, and types
         working-directory: Python
@@ -185,10 +192,9 @@ jobs:
             --out "$RUNNER_TEMP/weekly-python-plan.json" --commit "$GITHUB_SHA"
 
       - name: Install Python and FastAPI dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e 'Python/[dev,dxf,report]'
-          python -m pip install -r requirements.txt
+        uses: ./.github/actions/install-audited-python
+        with:
+          extras: 'dev,dxf,report'
 
       - name: Compare serial and parallel runtimes
         if: inputs.python_trial == 'parallel'
@@ -414,6 +420,7 @@ jobs:
         with:
           name: weekly-dependency-audits
           path: |
+            requirements-lock.txt
             pip-audit-report.json
             react_app/npm-audit-report.json
           retention-days: 30
