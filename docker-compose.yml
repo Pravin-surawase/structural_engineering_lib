@@ -5,7 +5,7 @@ services:
       dockerfile: Dockerfile.fastapi
     ports:
       # The workbench launcher supplies a loopback host for this port.
-      - "${FASTAPI_PUBLISH_IP:+${FASTAPI_PUBLISH_IP}:}8000:8000"
+      - "${FASTAPI_PUBLISH_IP:+${FASTAPI_PUBLISH_IP:-}:}8000:8000"
     environment:
       # This Compose file is the production profile. Local evaluation uses
       # docker-compose.dev.yml or direct local startup instead.

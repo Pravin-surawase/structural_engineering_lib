@@ -970,7 +970,7 @@ def test_workbench_launcher_binds_both_backend_paths_to_loopback():
     assert "local -x FASTAPI_PUBLISH_IP=127.0.0.1" in docker
     compose = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     dev = (REPO_ROOT / "docker-compose.dev.yml").read_text(encoding="utf-8")
-    assert '"${FASTAPI_PUBLISH_IP:+${FASTAPI_PUBLISH_IP}:}8000:8000"' in compose
+    assert '"${FASTAPI_PUBLISH_IP:+${FASTAPI_PUBLISH_IP:-}:}8000:8000"' in compose
     assert '"127.0.0.1:8000:8000"' in dev
 
 
