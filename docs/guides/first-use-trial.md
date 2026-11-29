@@ -14,8 +14,9 @@ Record the time when you start installing and when you see your first result.
 
 ## Run the beam example
 
-Install the [verified public package](../getting-started/release-status.md)
-and run the [short beam-to-bar-bending-schedule example](../../README.md#need-the-shortest-beam-to-bbs-path).
+Install the [verified public package](../getting-started/release-status.md).
+Save the code from the [v0.32.0 beam-to-bar-bending-schedule example](https://github.com/Pravin-surawase/structural_engineering_lib/blob/v0.32.0/README.md#need-the-shortest-beam-to-bbs-path)
+as `beam-example.py` and run it with the interpreter you used for the install.
 The synthetic example prints a summary for `B1@GF` and a schedule weight of
 `146.7 kg`. Save the output and say which calculations you think the example
 demonstrated. The example is for software evaluation and qualified review.
