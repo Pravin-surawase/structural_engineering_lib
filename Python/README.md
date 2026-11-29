@@ -12,6 +12,52 @@ IS 456 reinforced-concrete design library (Python package).
 > qualified structural-engineering review. Use official standards as the
 > authoritative source.
 
+## Install and run a first supported beam check
+
+With Python 3.11 or newer in an activated virtual environment, install the
+current public package from PyPI.
+
+```bash
+python -m pip install --upgrade structural-lib-is456
+python -m structural_lib install-preflight
+```
+
+For a reproducible public install, use the exact pin in the
+[release status](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/docs/getting-started/release-status.md).
+Optional DXF export is available with `structural-lib-is456[dxf]`. For
+repository development, run `python -m pip install -e ./Python` from the
+checkout root.
+
+This supported rectangular-beam calculation uses caller-supplied factored
+actions. It prints the engineering status and required tension steel; a result
+still needs independent verification and qualified review.
+
+```python
+from structural_lib.design.is456 import beam
+
+request = beam.input(
+    member_id="B1",
+    story="GF",
+    case_id="ULS-1",
+    span_mm=5000,
+    b_mm=300,
+    D_mm=550,
+    d_mm=500,
+    fck_nmm2=25,
+    fy_nmm2=500,
+    mu_knm=150,
+    vu_kn=80,
+    d_dash_mm=50,
+    asv_mm2=100,
+)
+result = beam.design(request)
+print("Engineering status:", result.engineering_status)
+print("Ast required (mm²):", round(result.calculation.flexure.Ast_required))
+```
+
+Expect engineering status `PASS` and required tension steel of `770 mm²`
+for this supplied example.
+
 ## Corrections and intake migration in v0.31.0
 
 This release corrects edited beam-cage clearance, torsion receiver
@@ -132,19 +178,6 @@ T-member coverage remains supported within its documented profiles.
 - **Release verification matrix:** exact-wheel UAT exercises 29 positive and negative cases,
   15 CLI entries, and the 13 canonical family construction journeys.
 
-## Install
-
-Use the [release ledger](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/docs/getting-started/releases.md)
-to find the verified public version. Replace `VERSION` with that number to
-reproduce an exact install. Use `pip install -e ./Python` when testing a
-development checkout.
-
-```bash
-pip install "structural-lib-is456==VERSION"
-pip install "structural-lib-is456[dxf]==VERSION"  # with DXF export
-python -m structural_lib install-preflight          # interpreter/origin/extras
-```
-
 The reference scripts are copied from the current branch and are not packaged.
 After installing the public pin above in a clone, run:
 
@@ -154,13 +187,8 @@ python -I Python/examples/isolated_footing_reference.py --case baseline
 ```
 
 Use `capacity-fail` or `review-limit-fail` for slab controls and
-`transfer-fail` or `assumption-hold` for footing controls. Install a retained
-candidate from its local wheel in a clean environment.
-
-```bash
-python -m pip install /path/to/structural_lib_is456-VERSION-py3-none-any.whl
-python -I Python/examples/isolated_footing_reference.py --case transfer-fail
-```
+`transfer-fail` or `assumption-hold` for footing controls. For a retained
+candidate, use the matching wheel and source checkout in a clean environment.
 
 Final PEP 440 releases are eligible for ordinary package resolution. The package
 retains its Beta maturity classifier and the supported-case limits above.

@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-28
+last_updated: 2026-11-29
 doc_type: guide
 complexity: beginner
 tags: [python, cli, beam, external-user]
@@ -14,7 +14,7 @@ tags: [python, cli, beam, external-user]
 **Status:** Active
 **Importance:** High
 **Version:** 0.32.0
-**Last Updated:** 2026-08-28
+**Last Updated:** 2026-11-29
 
 This guide takes a new user from a clean installation to design results, a bar
 bending schedule, detailing JSON, and a review report. Start with the
@@ -41,14 +41,17 @@ active environment's `site-packages` directory.
 
 ## 2. Create strict beam input
 
-Create `beams.csv` with these exact columns and rows:
+Save the [tagged five-beam sample](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/sample_beam_design.csv)
+as `beams.csv` in your project directory. In Windows PowerShell, use
+`curl.exe` for the download command.
 
-```csv
-BeamID,Story,b,D,eff_d,Span,Cover,fck,fy,Mu,Vu,Stirrup_Dia,Stirrup_Spacing
-B1,Ground,300,500,450,4000,40,25,500,150,100,8,150
-B2,Ground,230,450,400,3500,40,20,415,80,75,8,175
-B3,First,350,600,550,5000,40,30,500,250,150,10,125
+```bash
+curl --fail --location --output beams.csv https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/sample_beam_design.csv
 ```
+
+The sample supplies the tension-bar diameter, cover, and link diameter so
+StructLib can derive the effective depth from the bar centroid. If you supply
+`eff_d` instead, it must match the actual reinforcement layout.
 
 All dimensions are millimetres, actions are kN/kN·m, and material strengths
 are N/mm². `Ast_req`, `Asc_req`, and `Status` are outputs and are not valid

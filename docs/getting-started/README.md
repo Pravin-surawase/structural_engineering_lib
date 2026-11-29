@@ -2,7 +2,7 @@
 
 Quick onboarding guides for new users of the structural engineering library.
 
-**Current release:** 0.25.0 | **Updated:** 2026-08-28
+Get the verified version and install command from the [current release guide](release-status.md).
 
 ---
 
@@ -29,6 +29,7 @@ What do you want to do?
 | [user-guide.md](user-guide.md) | All users - comprehensive overview | 10 min |
 | [beginners-guide.md](beginners-guide.md) | First-time users - step by step | 30 min |
 | [product-tour.md](product-tour.md) | Users evaluating the visual workbench | 5 min |
+| [First-use trial](../guides/first-use-trial.md) | New StructLib users trying the beam or floor examples | 15 min |
 
 ## Platform-Specific Quickstarts
 

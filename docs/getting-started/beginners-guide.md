@@ -153,7 +153,8 @@ remains a separate gate and is not established by this Python starter replay.
 ## Next steps
 - Python quickstart: `docs/getting-started/python-quickstart.md`
 - Colab workflow: `docs/getting-started/colab-workflow.md`
-- Excel tutorial: `docs/getting-started/excel-tutorial.md`
+- [Prepared Excel workbook quickstart](python-quickstart.md#review-one-floor-from-pypi)
+- [Standalone Windows Excel XLL guide](../library/excel/README.md)
 - CLI reference: `docs/cookbook/cli-reference.md`
 - API reference: `docs/reference/api.md`
 - Learning path: `docs/learning/README.md`

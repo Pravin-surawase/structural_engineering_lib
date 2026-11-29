@@ -128,22 +128,24 @@ Notes:
   from explicit `D`, cover, stirrup diameter, and tension-bar diameter.
 - Any invalid or unaccounted row/field blocks the whole file before calculation.
 
-**Examples:** These source-sample commands assume the repository root.
-Commands naming other JSON/CSV/parameter files require those caller-supplied
-files; they are optional command forms.
+**Examples.** Download the [tagged sample CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/sample_beam_design.csv)
+into your project directory. Commands naming other JSON, CSV or parameter files
+use your own inputs. In Windows PowerShell, use `curl.exe` to download the sample.
 
 ```bash
+curl --fail --location --output sample_beam_design.csv https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/sample_beam_design.csv
+
 # Design from CSV, output to file
-python -m structural_lib design Python/examples/sample_beam_design.csv -o results.json
+python -m structural_lib design sample_beam_design.csv -o results.json
 
 # Design with Level A deflection check
-python -m structural_lib design Python/examples/sample_beam_design.csv -o results.json --deflection
+python -m structural_lib design sample_beam_design.csv -o results.json --deflection
 
 # Design with summary CSV (default name)
-python -m structural_lib design Python/examples/sample_beam_design.csv -o results.json --summary
+python -m structural_lib design sample_beam_design.csv -o results.json --summary
 
 # Design with crack width params (JSON)
-python -m structural_lib design Python/examples/sample_beam_design.csv -o results.json \
+python -m structural_lib design sample_beam_design.csv -o results.json \
   --crack-width-params crack_width_params.json
 
 # Design from CSV, print to stdout

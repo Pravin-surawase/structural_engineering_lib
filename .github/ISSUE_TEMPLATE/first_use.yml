@@ -1,0 +1,19 @@
+name: First-use feedback
+description: Tell us what happened when you tried to install StructLib or run an example
+title: "[First use]: "
+body:
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened?
+      description: Which command or example did you try? What was your first result or blocker?
+      placeholder: I tried the prepared floor workbook and got as far as ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and output
+      description: Share your OS, Python and StructLib versions and the relevant output if available. Use a public sample for any attached input.
+    validations:
+      required: false

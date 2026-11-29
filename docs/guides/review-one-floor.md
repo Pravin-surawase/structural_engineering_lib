@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-23
+last_updated: 2026-11-29
 doc_type: guide
 complexity: intermediate
 tags: [local, floor, etabs, review]
@@ -14,9 +14,9 @@ story's geometry, signed actions, source provenance, scoped calculation results,
 and exceptions. Every package carries `QUALIFIED_REVIEW_REQUIRED` and `UNREVIEWED` even when
 the scoped calculation passes.
 
-For a fresh 0.32 installation, use the
-[quickstart with downloadable samples](../getting-started/python-quickstart.md#review-one-floor-with-the-032-candidate).
-The examples below use the source checkout.
+Start with the [PyPI quickstart and tagged samples](../getting-started/python-quickstart.md#review-one-floor-from-pypi).
+The installed command runs from a project folder. The local demo and the
+repository-relative commands below use a source checkout.
 
 ```bash
 ./scripts/python_runtime.sh -m structural_lib floor-review \
@@ -42,11 +42,12 @@ On Windows, use the Python environment with the local StructLib candidate instal
 & 'C:\path\to\venv\Scripts\python.exe' -E Python/examples/floor_review/demo.py --open
 ```
 
-Use **Try sample** to see a checked two-beam example. Drop CSV or Excel
-exports to inspect table headers, units and signed rows. A raw table preview
-needs no manifest. For checks, add a supported prepared beam file or the
-revision-bound ETABS manifest alongside the exported files. Excel needs
-the optional `xlsx` dependency in the demo environment.
+Use **Open synthetic sample** to see a scoped two-beam check. Add a prepared
+CSV, Excel or JSON file for a supported check. A raw table preview can show
+headers, units and signed rows. The synthetic paired ETABS fixture shows
+source-row reconciliation and scoped checks. Use an authorized real export
+with its revision-bound manifest for a separate validation run. Excel inputs
+require the `xlsx` extra in the demo environment.
 
 Select an EDB to see the Windows export steps. The original stays closed
 and ETABS opens only the authorized, already-analyzed copy. The browser
@@ -175,8 +176,9 @@ and column rows remain visible for review. A station or action outside the
 admitted member check is held or unevaluated.
 
 The local demo shows the signed M3 and V2, load combination, station and source
-row together for the governing beam record. The downloaded JSON preserves the
-full result and its review status.
+row together for the governing beam record. The status cell explains why a
+member was held or left unevaluated. The downloaded JSON preserves the
+reason code, full result, and review status.
 
 The sign and local-axis meaning must be reviewed against the ETABS model and
 the [CSI ETABS Analysis Reference Manual](https://docs.csiamerica.com/manuals/etabs/Analysis%20Reference.pdf).
@@ -201,7 +203,7 @@ table contract determines whether those lines are admissible.
 | Prepared CSV/JSON | Preview and rectangular beam sizing review | Implemented local fixture | Supported prepared inputs only |
 | Prepared XLSX `Beams` template | Literal worksheet intake | Implemented local fixture; optional dependency | Supported only with exact sheet/header contract |
 | ETABS snapshot CSV/E2K packet | Traceable preview and canonical beam requests | Synthetic P5 fixture | Preview only for the provided envelope basis |
-| ETABS paired native tables | Signed six-component intake; restricted ULS M3/V2 beam section review | Synthetic fixture | Fixture-only; installed replay and authorized real export pending |
+| ETABS paired native tables | Signed six-component intake; restricted ULS M3/V2 beam section review | Synthetic fixture replay on the installed [0.32.0 wheel and source archive](../getting-started/releases.md#v0320-published-and-verified) | Synthetic fixture qualified. Authorized real-export verification remains open. |
 | ETABS table `.xlsx` projection | Explicit worksheet to CSV boundary | Local equivalence test | Requires manifest hash and worksheet declaration |
 | ETABS `.edb` | Retained in ETABS only | Historical W2C installed 23.3.1 read-only evidence | Not a local parser; current runtime/model verification required |
 | Legacy CSV adapters | Existing compatibility import | Maintained separately | No snapshot identity or complete row-accounting claim |
