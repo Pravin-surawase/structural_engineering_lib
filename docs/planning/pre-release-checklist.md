@@ -5,14 +5,14 @@
 **Status:** Review
 **Importance:** High
 **Created:** 2026-03-31
-**Last Updated:** 2026-11-22
+**Last Updated:** 2026-11-29
 
 ## Current State
 
-Current source metadata: 0.31.1.
+Current source metadata: 0.32.0 prepared candidate.
 
-**0.30.0 is published and verified.** The [release status](../getting-started/release-status.md)
-and [publication receipt](../getting-started/releases.md#v0300-published-and-verified)
+**0.31.1 is published and verified.** The [release status](../getting-started/release-status.md)
+and [publication receipt](../getting-started/releases.md#v0311-published-and-verified)
 record the exact tag, retained archives and clean public installation. PROJECT01 and
 PROJECT02 remain on HOLD pending member design and checked-output integration.
 

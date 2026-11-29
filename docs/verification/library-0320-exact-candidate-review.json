@@ -1,0 +1,63 @@
+{
+  "schema_version": "exact-candidate-review-receipt/v1",
+  "decision": "ACCEPT",
+  "reviewed_candidate": {
+    "head_sha": "04bdc2e8f6f64738ec119b961444c6af9f692c18",
+    "tree_sha": "2b658a0da005036db5a17d092aebe7bc3d5a80b6",
+    "python_tree_sha": "2b60070174ad681e31eaa7ec27f1c328d505a3a1",
+    "version": "0.32.0",
+    "tag": "v0.32.0",
+    "reviewed_targets": [
+      "testpypi",
+      "pypi",
+      "github-release"
+    ]
+  },
+  "review_scope": "Independent software release review of the exact draft head, the frozen wheel and source distribution, their installed qualification, and the hosted checks.",
+  "reviewer": {
+    "identity": "/root/independent_review",
+    "independent": true,
+    "reviewed_at_utc": "2026-11-29T10:39:37Z"
+  },
+  "hosted_checks_observed_at_utc": "2026-11-29T10:39:26Z",
+  "hosted_checks": {
+    "required_pr_checks": {
+      "status": "PASS",
+      "head_sha": "04bdc2e8f6f64738ec119b961444c6af9f692c18",
+      "url": "https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46252551114/job/141314237929"
+    },
+    "weekly_verification": {
+      "status": "PASS",
+      "head_sha": "04bdc2e8f6f64738ec119b961444c6af9f692c18",
+      "url": "https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46252560424"
+    }
+  },
+  "artifacts": [
+    {
+      "filename": "structural_lib_is456-0.32.0-py3-none-any.whl",
+      "size_bytes": 1624541,
+      "sha256": "380ac2609e1bb7e3eb1f892386668eeb6107728ddc09306d1b4c6c8044fce60b"
+    },
+    {
+      "filename": "structural_lib_is456-0.32.0.tar.gz",
+      "size_bytes": 1385950,
+      "sha256": "2c9e69e74d2716ef09bd6d2e44e01aee19bcf878c98ac6b0a04d022773379199"
+    }
+  ],
+  "local_verification": {
+    "artifact_record": "docs/verification/library-0320-release-artifacts.json",
+    "artifact_record_sha256": "da67054f85214b54f7f5b1fbfe704316079e0706c7d974c3c19d3ef7740ba517",
+    "build_head": "673a1a19528a4d5f75193f5335e8d063e795a817",
+    "qualification_receipt_sha256": "45a851a4f554f01c5867a5b755b959d75bc3e57a88ec21c26711be18211003c5",
+    "qualified_installed_profiles": 23,
+    "installed_acceptance_cases_per_artifact": 29,
+    "frozen_floor_review_replays": {
+      "wheel": "PASS",
+      "sdist": "PASS"
+    },
+    "distribution_inputs_changed_after_build": false
+  },
+  "integration_requirement": "Preserve the reviewed ancestry, Python tree, build inputs, and exact archive pair. Only the maintained publication evidence paths may change after review.",
+  "professional_approval": false,
+  "qualified_structural_engineering_review": false
+}

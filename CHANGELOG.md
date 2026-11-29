@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+<a id="0320--prepared-candidate-unreleased-on-hold"></a>
+
+## [0.32.0] — 2026-11-29
+
 ### Fixed
 
 - Use the gross-section minimum reinforcement area in each direction for isolated
@@ -30,6 +34,12 @@ All notable changes to this project will be documented in this file.
 
 - Document the installed floor-review command with downloadable CSV and Excel
   samples and expected results.
+
+### Verification
+
+- Run installed floor-review checks on the wheel and source distribution.
+- Run Weekly Verification across four Python jobs and enforce 85% combined
+  branch coverage after auditing the complete test inventory.
 
 ## [0.31.1] — 2026-11-22
 
