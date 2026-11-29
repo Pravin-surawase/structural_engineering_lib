@@ -11,7 +11,7 @@ import math
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field, fields
 from enum import Enum, auto
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 from .utilities import deprecated_field
 
@@ -1932,7 +1932,9 @@ class ColumnDetailingResult(DictCompatMixin):
         max_tie_spacing_mm: Maximum permissible tie spacing (mm)
         tie_spacing_ok: True if tie spacing <= max permissible
         cross_ties_needed: True if cross-ties are required (Cl 26.5.3.2c)
-        is_valid: True if all checks pass
+        numeric_precheck_passed: True if the supplied numerical checks pass
+        physical_restraint_status: HOLD because this legacy input has no tie geometry
+        is_valid: True only when all checks, including physical restraint, pass
         clause_ref: IS 456 clause reference
         warnings: Tuple of warning messages
     """
@@ -1963,6 +1965,8 @@ class ColumnDetailingResult(DictCompatMixin):
     cross_ties_needed: bool
 
     # Overall
+    numeric_precheck_passed: bool
+    physical_restraint_status: Literal["HOLD"]
     is_valid: bool
     clause_ref: str = "Cl. 26.5.3"
     warnings: tuple[str, ...] = ()
@@ -1973,7 +1977,11 @@ class ColumnDetailingResult(DictCompatMixin):
 
     def summary(self) -> str:
         """Return one-line human-readable summary."""
-        status = "VALID" if self.is_valid else "INVALID"
+        status = (
+            "VALID"
+            if self.is_valid
+            else ("HOLD" if self.numeric_precheck_passed else "INVALID")
+        )
         return (
             f"Column Detailing ({status}): "
             f"{self.num_bars}-T{self.bar_dia_mm:.0f} "
@@ -2235,6 +2243,7 @@ class FootingPunchingResult:
     is_safe: bool
     clause_ref: str = "Cl. 31.6.1"
     warnings: tuple[str, ...] = ()
+    is_applicable: bool = True
 
     def to_dict(self) -> dict:
         """Convert to dictionary for JSON serialization."""
@@ -2250,6 +2259,7 @@ class FootingPunchingResult:
             "is_safe": self.is_safe,
             "clause_ref": self.clause_ref,
             "warnings": list(self.warnings),
+            "is_applicable": self.is_applicable,
         }
 
     def summary(self) -> str:

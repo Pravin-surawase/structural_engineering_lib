@@ -228,8 +228,12 @@ def test_b04_two_way_moments_strips_shear_and_corner_torsion() -> None:
     assert not any("built-in coefficient" in item.lower() for item in panel.held_scope)
 
 
-@pytest.mark.parametrize("diameter,adequate", [(8, True), (20, True), (25, False)])
-def test_two_way_corner_bar_diameter_is_independent_of_torsion_area(diameter, adequate):
+@pytest.mark.parametrize(
+    "diameter,numeric_adequate", [(8, True), (20, True), (25, False)]
+)
+def test_two_way_corner_bar_diameter_is_independent_of_torsion_area(
+    diameter, numeric_adequate
+):
     panel = _two_way_b04(
         torsion_bar_diameter_mm=diameter,
         x_positive_bar_spacing_mm=150,
@@ -239,16 +243,18 @@ def test_two_way_corner_bar_diameter_is_independent_of_torsion_area(diameter, ad
         y_positive_bar_diameter_mm=12,
         y_positive_bar_spacing_mm=150,
     ).panel
-    assert panel.provided_reinforcement_is_adequate is adequate
+    assert panel.provided_reinforcement_is_adequate is False
     for corner in panel.corner_torsion:
         if corner.torsion_class is CornerTorsionClass.NONE:
             assert corner.diameter_passed is None
             assert corner.is_adequate
+            assert corner.physical_coverage_status == "NOT_APPLICABLE"
         else:
             assert corner.bar_diameter_mm == diameter
             assert corner.maximum_diameter_mm == 20
             assert corner.area_passed is True
-            assert corner.diameter_passed is adequate
+            assert corner.diameter_passed is numeric_adequate
+            assert corner.physical_coverage_status == "HOLD"
 
 
 def test_two_way_topology_and_coefficient_case_must_match() -> None:
@@ -268,6 +274,7 @@ def test_free_to_lift_simple_support_has_no_restrained_corner_torsion() -> None:
     assert all(
         corner.torsion_class is CornerTorsionClass.NOT_APPLICABLE_FREE_TO_LIFT
         and corner.required_each_of_four_layers_mm2_per_m == 0
+        and corner.physical_coverage_status == "NOT_APPLICABLE"
         for corner in result.panel.corner_torsion
     )
 

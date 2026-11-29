@@ -117,6 +117,43 @@ def test_unresolved_or_unaligned_corner_geometry_has_no_invented_capacity():
         }
 
 
+@pytest.mark.parametrize(("width", "depth"), [(150, 330), (230, 250), (150, 250)])
+def test_impossible_link_enclosure_fails_independently_of_corner_identity(width, depth):
+    original = request(REFERENCE["cases"][0])
+    result = beam.check_torsion(
+        replace(
+            original,
+            link=replace(
+                original.link,
+                centre_width_mm=width,
+                centre_depth_mm=depth,
+                spacing_mm=100,
+            ),
+        )
+    )
+
+    assert result.engineering == "fail"
+    assert result.outputs["corner_geometry_pass"] is True
+    assert result.outputs["perimeter_pass"] is False
+    assert result.outputs["link_enclosure_status"] == "FAIL"
+    assert {diagnostic.code for diagnostic in result.diagnostics} == {
+        "TORSION.LINK_ENCLOSURE"
+    }
+
+
+def test_dimensionally_possible_link_retains_calculation_and_holds_physical_fit():
+    original = request(REFERENCE["cases"][0])
+    result = beam.check_torsion(
+        replace(
+            original,
+            link=replace(original.link, centre_width_mm=230, centre_depth_mm=330),
+        )
+    )
+
+    assert result.engineering == "pass"
+    assert result.outputs["link_enclosure_status"] == "HOLD"
+
+
 @pytest.mark.parametrize("top_left_depth", (50, 60))
 def test_zero_torsion_retains_the_existing_ordinary_check_method(top_left_depth):
     original = request(REFERENCE["cases"][0])

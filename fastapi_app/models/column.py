@@ -1139,6 +1139,8 @@ class ColumnDetailingResponse(BaseModel):
     max_tie_spacing_mm: float
     tie_spacing_ok: bool
     cross_ties_needed: bool
+    numeric_precheck_passed: bool
+    physical_restraint_status: Literal["HOLD"]
     is_valid: bool
     clause_ref: str
     warnings: list[str]

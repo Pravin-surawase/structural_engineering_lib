@@ -32,7 +32,6 @@ import argparse
 import csv
 import importlib.util
 import json
-import shlex
 import sys
 from pathlib import Path
 from typing import cast
@@ -40,6 +39,9 @@ from typing import cast
 from . import beam_pipeline
 from .core.data_types import CrackWidthParams, ValidationReport
 from .services import api, cli_design, job_runner, report
+from .services.cli_install import (
+    format_install_command as _format_preflight_repair_command,
+)
 
 
 def _fmt_cell(v: object) -> str:
@@ -1284,22 +1286,6 @@ def cmd_capabilities(args: argparse.Namespace) -> int:
     return 0
 
 
-def _format_preflight_repair_command(
-    interpreter: str, version: str, *, powershell: bool
-) -> str:
-    argv = [
-        interpreter,
-        "-m",
-        "pip",
-        "install",
-        "--upgrade",
-        f"structural-lib-is456==={version}",
-    ]
-    if powershell:
-        return "& " + " ".join("'" + arg.replace("'", "''") + "'" for arg in argv)
-    return shlex.join(argv)
-
-
 def cmd_install_preflight(args: argparse.Namespace) -> int:
     """Report the exact interpreter, package origin/version, and optional extras."""
     import structural_lib
@@ -1311,6 +1297,7 @@ def cmd_install_preflight(args: argparse.Namespace) -> int:
         "pdf": ("reportlab", "weasyprint"),
         "render": ("ezdxf", "matplotlib"),
         "validation": ("jsonschema",),
+        "xlsx": ("openpyxl",),
     }
     origin = str(Path(structural_lib.__file__).resolve())
     version = structural_lib.__version__

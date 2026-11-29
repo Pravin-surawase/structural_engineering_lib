@@ -44,6 +44,21 @@ supplied coefficients. Prioritize results marked `PASS` for narrower strips.
 Review the corrected results and refresh any affected reports or exports.
 [Slab rerun guide and example](../cookbook/python/slab-continuous-one-way.md#rerun-affected-0310-results)
 
+## When to rerun isolated footing checks
+
+When upgrading to 0.32, rerun saved isolated-footing checks from the earlier
+calculation where the minimum directional flexural steel could govern. Include
+saved or rejected depth selections that used the preliminary one-way shear
+screen. The corrected screen derives its steel percentage after applying the
+gross-section minimum area in each direction. Review the revised depth and
+reinforcement and refresh affected reports after qualified review.
+
+Also rerun any saved isolated-footing result where the full punching perimeter
+touches or crosses a footing edge. The full-interior method now marks that
+candidate as held for punching while preserving any independent failure.
+Use the result's punching applicability and candidate reasons when reviewing
+the saved result.
+
 ## Upgrade existing Generic CSV files
 
 Since 0.31.0, strict Generic CSV import requires a finite, positive span for each beam.

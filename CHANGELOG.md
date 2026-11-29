@@ -4,6 +4,33 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Use the gross-section minimum reinforcement area in each direction for isolated
+  footings before deriving the preliminary one-way shear screen. Rerun affected
+  older isolated-footing checks where the gross-section minimum can govern,
+  including saved depth selections and rejected thickness candidates. See the
+  [upgrade guidance](docs/getting-started/release-status.md#when-to-rerun-isolated-footing-checks).
+- Report Excel support in install preflight and give floor-review users a
+  quoted repair command for their active interpreter and StructLib version.
+- Hold isolated-footing punching when the full interior perimeter reaches the
+  footing edge. Report unsupported footing concrete grades at intake.
+- Fail supplied torsion checks for dimensionally impossible link enclosure.
+  Report physical fit separately from the numerical torsion checks.
+- Hold two-way slab corner coverage when required bar positions and extents
+  are missing. Report legacy column tie restraint as held when the legacy
+  detailing call lacks sufficient cage geometry.
+- Check prepared-floor link pitch against the exact calculated limit and show
+  the practical grid pitch separately. Show signed M3 and V2 alongside the
+  governing ETABS source row in the local floor-review demo.
+- Identify successful compression reinforcement sizing in the legacy beam
+  stability scorecard.
+
+### Added
+
+- Document the installed floor-review command with downloadable CSV and Excel
+  samples and expected results.
+
 ## [0.31.1] — 2026-11-22
 
 ### Fixed

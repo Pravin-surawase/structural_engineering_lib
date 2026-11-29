@@ -101,6 +101,31 @@ def test_prepared_formats_return_equivalent_inputs_and_checks() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("pitch", "status"), [(275, "PASS"), (285, "PASS"), (296, "FAIL")]
+)
+def test_prepared_pitch_distinguishes_exact_limit_from_grid_selection(
+    tmp_path: Path, pitch: float, status: str
+) -> None:
+    packet = json.loads((EXAMPLES / "prepared.json").read_text(encoding="utf-8"))
+    beam = packet["beams"][1]
+    beam["stirrup_spacing_mm"] = pitch
+    packet["beams"] = [beam]
+    path = tmp_path / "pitch.json"
+    _write_packet(path, packet)
+
+    result = review_floor_v1(path, profile="prepared-json", evaluate=True)
+    assert result["intake_status"] == "ACCEPTED"
+    review = result["members"][0]["evaluation"]
+    assert review["engineering_status"] == status
+    assert review["proposed_link_pitch"] == {
+        "supplied_mm": pitch,
+        "maximum_mm": pytest.approx(295.5),
+        "grid_selected_mm": 275,
+        "status": status,
+    }
+
+
 def test_cli_writes_traceable_review_with_pass_fail_and_intake_only(
     tmp_path: Path,
 ) -> None:

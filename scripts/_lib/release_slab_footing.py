@@ -17,7 +17,12 @@ FLAT_SLAB_CONTROL_DRIVER = "slab_installed_controls_reference.py"
 
 EXAMPLES = {
     "slab_one_way_reference.py": ("baseline", "capacity-fail", "review-limit-fail"),
-    "isolated_footing_reference.py": ("baseline", "transfer-fail", "assumption-hold"),
+    "isolated_footing_reference.py": (
+        "baseline",
+        "transfer-fail",
+        "assumption-hold",
+        "gross-minimum-steel",
+    ),
     "slab_coefficient_references.py": (
         "b02-external",
         "b02-builtin",
@@ -297,6 +302,24 @@ def verify_footing(cases: dict[str, dict]) -> None:
         "ASSUMED_BASIS_REQUIRES_VERIFICATION:allowable_soil_pressure_origin"
         in held["hold_reasons"]
     )
+    gross_minimum = cases["gross-minimum-steel"]["result"]
+    assert (
+        gross_minimum["status"]
+        == gross_minimum["calculation_status"]
+        == gross_minimum["detailing_status"]
+        == "PASS"
+    )
+    near(gross_minimum, "selected_overall_thickness_mm", 450.0)
+    assert gross_minimum["screening_pt_passed_to_one_way_shear_percent"] == {
+        "L": 0.18,
+        "B": 0.18,
+    }
+    near(
+        gross_minimum["depth_candidates"][0],
+        "one_way_shear_utilization",
+        0.31 / 0.311,
+    )
+    assert gross_minimum["one_way_shear_basis"] == "actual_provided_pt_final"
 
 
 def _verify_service_values(actual: object, expected: object, path: str) -> None:

@@ -148,6 +148,7 @@ class TwoWayCornerTorsionResult:
     bar_diameter_mm: float | None = None
     maximum_diameter_mm: float | None = None
     diameter_source_ref: str | None = None
+    physical_coverage_status: str = "NOT_APPLICABLE"
 
 
 @dataclass(frozen=True)
@@ -182,6 +183,10 @@ class TwoWayPanelDesignResult:
             )
             and self.edge_strip_reinforcement.is_adequate
             and all(corner.is_adequate for corner in self.corner_torsion)
+            and all(
+                corner.physical_coverage_status != "HOLD"
+                for corner in self.corner_torsion
+            )
         )
 
 
@@ -365,6 +370,7 @@ def design_two_way_slab_panel(
                 bar_diameter_mm=bars.diameter_mm if factor else None,
                 maximum_diameter_mm=maximum_torsion_diameter if factor else None,
                 diameter_source_ref="IS 456:2000 Cl. 26.5.2.2" if factor else None,
+                physical_coverage_status="HOLD" if factor else "NOT_APPLICABLE",
             )
         )
     shear = check_solid_slab_one_way_shear(

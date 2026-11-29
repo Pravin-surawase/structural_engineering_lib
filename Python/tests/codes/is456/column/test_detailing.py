@@ -167,8 +167,8 @@ class TestUnitHappyPath:
         )
         assert spacing == pytest.approx(192.0)
 
-    def test_all_checks_pass(self):
-        """A well-designed column passes all checks (is_valid=True, no warnings).
+    def test_all_numerical_checks_hold_without_physical_restraint_geometry(self):
+        """A legacy input preserves numerical checks but cannot validate restraint.
 
         300×300mm, 4-T20: Asc = 1256.6mm², Ag = 90000mm², ratio = 1.4% → ok
         """
@@ -181,14 +181,16 @@ class TestUnitHappyPath:
             num_bars=4,
             bar_dia_mm=20.0,
         )
-        assert result.is_valid is True
+        assert result.numeric_precheck_passed is True
+        assert result.physical_restraint_status == "HOLD"
+        assert result.is_valid is False
         assert result.min_steel_ok is True
         assert result.max_steel_ok is True
         assert result.min_bars_ok is True
         assert result.min_bar_dia_ok is True
         assert result.bar_spacing_ok is True
         assert result.tie_spacing_ok is True
-        assert len(result.warnings) == 0
+        assert any("geometry is not provided" in warning for warning in result.warnings)
 
 
 # =============================================================================
@@ -516,8 +518,30 @@ class TestCrossTies:
 class TestCreateColumnDetailing:
     """Integration tests for create_column_detailing orchestrator."""
 
-    def test_create_detailing_valid_column(self):
-        """Full pipeline: 300×300, 4-T20 → valid column, all checks pass.
+    @pytest.mark.parametrize(
+        ("side_mm", "cross_ties_needed"),
+        ((350.0, False), (420.0, True)),
+    )
+    def test_legacy_midpoint_restraint_remains_hold_without_cage_geometry(
+        self, side_mm: float, cross_ties_needed: bool
+    ) -> None:
+        result = create_column_detailing(
+            b_mm=side_mm,
+            D_mm=side_mm,
+            cover_mm=40.0,
+            fck=25.0,
+            fy=415.0,
+            num_bars=8,
+            bar_dia_mm=20.0,
+            tie_dia_mm=8.0,
+        )
+        assert result.numeric_precheck_passed is True
+        assert result.cross_ties_needed is cross_ties_needed
+        assert result.physical_restraint_status == "HOLD"
+        assert result.is_valid is False
+
+    def test_create_detailing_preserves_numeric_pass_but_holds_restraint(self):
+        """Full pipeline retains numeric detail checks but lacks cage geometry.
 
         Asc = 4 × π/4 × 20² = 1256.6mm², Ag = 90000mm², ratio = 1.4%
         """
@@ -531,7 +555,9 @@ class TestCreateColumnDetailing:
             bar_dia_mm=20.0,
         )
         assert isinstance(result, ColumnDetailingResult)
-        assert result.is_valid is True
+        assert result.numeric_precheck_passed is True
+        assert result.physical_restraint_status == "HOLD"
+        assert result.is_valid is False
         assert result.b_mm == 300.0
         assert result.D_mm == 300.0
         assert result.Ag_mm2 == pytest.approx(90000.0)
@@ -544,8 +570,9 @@ class TestCreateColumnDetailing:
         d = result.to_dict()
         assert isinstance(d, dict)
         assert "is_valid" in d
+        assert d["physical_restraint_status"] == "HOLD"
         s = result.summary()
-        assert "VALID" in s
+        assert "HOLD" in s
 
     def test_create_detailing_invalid_column(self):
         """Column with multiple violations → is_valid=False.
@@ -677,7 +704,9 @@ def test_four_corner_layout_checks_maximum_face_spacing(b, depth, valid):
         b_mm=b, D_mm=depth, cover_mm=40, num_bars=4, bar_dia_mm=20
     )
     assert result.bar_spacing_mm == 180
-    assert result.bar_spacing_ok == result.is_valid == valid
+    assert result.bar_spacing_ok == result.numeric_precheck_passed == valid
+    assert result.physical_restraint_status == "HOLD"
+    assert result.is_valid is False
     assert result.to_dict()["bar_spacing_ok"] == valid
     if not valid:
         assert any(

@@ -2,8 +2,9 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated:** 2026-11-29 — 0.31.1 remains published and verified. The next work
-is floor-review artifact qualification for the proposed 0.32.0 release. See [Up Next](#up-next).
+**Updated:** 2026-11-29 — 0.31.1 remains published and verified. The 0.32
+release-readiness packet and retained artifact qualification are in
+[Up Next](#up-next).
 
 ---
 
@@ -581,6 +582,7 @@ write-back/nightly work remain outside E1.
 |----|------|-------|-----|----------|--------|
 | APP-01 | Batch interruption and polling repair | Mac maintenance | Completed | P1 | ✅ Merged in [#1135](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1135). |
 | SETUP-01 / SETUP-02 / DOC-02 | Partial extras, spaced interpreter paths, and dependency guidance | Mac maintenance | Completed | P1 | ✅ Merged in [#1136](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1136). |
+| RELEASE-READY-032 | Excel setup, installed floor quickstart, footing rerun guidance, supplied reinforcement safeguards and floor result traceability | Release integration | One PR | P1 | Review and integrate before the final 0.32 artifact build. [Scope and sequence](planning/next-session-brief.md#next-work) |
 | FLOOR-REVIEW-032 | Run `floor-review-wheel` and `floor-review-sdist` on the proposed 0.32.0 artifacts. Verify CSV/XLSX results and provenance, XLSX preview and formula rejection, and the synthetic paired ETABS dispositions. | Release qualification | Two installed profiles | P1 | Run on the retained release candidate as part of the complete qualification matrix. [Procedure](planning/next-session-brief.md#next-work) |
 
 ### Earlier delivery and installed-host queue records

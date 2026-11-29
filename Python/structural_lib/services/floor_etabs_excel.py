@@ -9,6 +9,8 @@ import math
 from pathlib import Path
 from zipfile import BadZipFile
 
+from .cli_install import xlsx_install_command
+
 
 def project_etabs_worksheet_v1(path: Path, *, worksheet: str) -> bytes:
     """Preserve literal cell values and physical worksheet lines as UTF-8 CSV."""
@@ -19,7 +21,7 @@ def project_etabs_worksheet_v1(path: Path, *, worksheet: str) -> bytes:
         from openpyxl.utils.exceptions import InvalidFileException
     except ImportError as exc:
         raise ValueError(
-            "ETABS workbook intake needs the optional [xlsx] extra."
+            f"ETABS workbook intake needs the optional [xlsx] extra. Run: {xlsx_install_command()}"
         ) from exc
 
     rows: list[list[str]] = []

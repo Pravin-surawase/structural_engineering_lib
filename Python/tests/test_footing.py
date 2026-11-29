@@ -1150,23 +1150,47 @@ class TestFootingPunchingShear:
         assert result.ks == pytest.approx(0.833, rel=0.01)
         assert result.tau_c_nmm2 == pytest.approx(1.042, rel=0.01)
 
-    def test_punching_exceeds_footing_auto_pass(self):
-        """Edge: Column nearly fills footing → punching perimeter beyond edges → auto-pass.
-        col 1400×1400, L=1600 → a+d = 1400+400 = 1800 > 1600 → auto-pass.
-        """
+    @pytest.mark.parametrize(
+        ("l_mm", "b_mm"),
+        (
+            (1000, 750),  # exact touch in the L direction
+            (1250, 700),  # exact touch in the B direction
+            (1000, 700),  # exact touch in both directions
+            (1250, 600),  # clipped in the B direction
+        ),
+    )
+    def test_punching_full_interior_perimeter_is_not_applicable_at_edge(
+        self, l_mm, b_mm
+    ):
+        """A touching/clipped perimeter needs an edge/corner method, not a PASS."""
         result = footing_punching_shear(
-            Pu_kN=1200,
-            L_mm=1600,
-            B_mm=1600,
+            Pu_kN=350,
+            L_mm=l_mm,
+            B_mm=b_mm,
             d_mm=400,
-            a_mm=1400,
-            b_mm=1400,
+            a_mm=600,
+            b_mm=300,
             fck=25,
         )
         assert result.tau_v_nmm2 == pytest.approx(0.0)
         assert result.Vu_punch_kN == pytest.approx(0.0)
-        assert result.is_safe is True
-        assert len(result.warnings) > 0
+        assert result.is_safe is False
+        assert result.is_applicable is False
+        assert "full-interior" in result.warnings[0].lower()
+
+    def test_punching_full_interior_control_remains_evaluated(self):
+        result = footing_punching_shear(
+            Pu_kN=350,
+            L_mm=1250,
+            B_mm=750,
+            d_mm=400,
+            a_mm=600,
+            b_mm=300,
+            fck=25,
+        )
+
+        assert result.is_applicable is True
+        assert result.Vu_punch_kN == pytest.approx(88.6666667)
 
     def test_unsafe_heavy_load_shallow(self):
         """IS 456 Cl 31.6.1: Heavy load, shallow depth → punching failure.

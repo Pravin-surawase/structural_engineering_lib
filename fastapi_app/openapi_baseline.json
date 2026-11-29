@@ -10480,6 +10480,15 @@
             "title": "Num Bars",
             "type": "integer"
           },
+          "numeric_precheck_passed": {
+            "title": "Numeric Precheck Passed",
+            "type": "boolean"
+          },
+          "physical_restraint_status": {
+            "const": "HOLD",
+            "title": "Physical Restraint Status",
+            "type": "string"
+          },
           "steel_ratio": {
             "title": "Steel Ratio",
             "type": "number"
@@ -10528,6 +10537,8 @@
           "max_tie_spacing_mm",
           "tie_spacing_ok",
           "cross_ties_needed",
+          "numeric_precheck_passed",
+          "physical_restraint_status",
           "is_valid",
           "clause_ref",
           "warnings"

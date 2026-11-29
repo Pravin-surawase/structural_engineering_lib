@@ -51,6 +51,39 @@ complete IS 456 coverage, professional approval, or construction readiness.
 Every result still requires independent review by a qualified structural
 engineer.
 
+## Review one floor with the 0.32 candidate
+
+Create a clean virtual environment with `python3 -m venv .venv` and activate it
+with `source .venv/bin/activate`. On Windows PowerShell, use
+`py -3 -m venv .venv` and `.\.venv\Scripts\Activate.ps1`. From a directory
+containing the retained 0.32.0 wheel, install it with Excel support and confirm
+the interpreter and `xlsx` status:
+
+```bash
+python -m pip install "./structural_lib_is456-0.32.0-py3-none-any.whl[xlsx]"
+python -m structural_lib install-preflight
+```
+
+If you are verifying the retained source archive, use
+`python -m pip install "./structural_lib_is456-0.32.0.tar.gz[xlsx]"` instead.
+The installed command can run from an ordinary project directory. Download
+the [CSV sample](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/18ab50d9a034668a728055b9806561d3e8198c11/Python/examples/floor_review/prepared.csv)
+and the [Excel sample](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/18ab50d9a034668a728055b9806561d3e8198c11/Python/examples/floor_review/prepared.xlsx)
+with the names `prepared.csv` and `prepared.xlsx`. In that directory run:
+
+```bash
+python -m structural_lib floor-review review prepared.csv --profile prepared-csv -o review-csv.json
+python -m structural_lib floor-review preview prepared.xlsx --profile prepared-xlsx
+python -m structural_lib floor-review review prepared.xlsx --profile prepared-xlsx -o review-xlsx.json
+```
+
+Each review should report accepted intake and two passing scoped beam checks.
+The Excel preview should report two unevaluated members. Both reviews retain
+their own file hashes and source rows and require qualified review. Use a new
+output filename when repeating a review. See the
+[floor-review guide](../guides/review-one-floor.md) for the supported worksheet
+and ETABS export profiles.
+
 ## Google Colab quick install
 
 ```python

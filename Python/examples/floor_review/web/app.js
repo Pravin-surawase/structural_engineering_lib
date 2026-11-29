@@ -263,7 +263,18 @@
     if (width && depth)
       identity.append(text("small", `${width} × ${depth} mm`, "member-note"));
     const action = member.signed_actions?.[0];
-    if (action?.mu_knm !== undefined) {
+    if (
+      Number.isFinite(governing.m3_nmm) &&
+      Number.isFinite(governing.v2_n)
+    ) {
+      identity.append(
+        text(
+          "small",
+          `M3 ${governing.m3_nmm / 1e6} kN·m · V2 ${governing.v2_n / 1000} kN`,
+          "member-note",
+        ),
+      );
+    } else if (action?.mu_knm !== undefined) {
       identity.append(
         text(
           "small",

@@ -43,6 +43,13 @@ def _assert_governors(calculation, expected: dict[str, object]) -> None:
             for check_id, row_id in expected.items()
             if check_id.endswith(".torsion_area_per_layer") and row_id is not None
         },
+        **{
+            check_id.replace(
+                ".torsion_area_per_layer", ".torsion_physical_coverage"
+            ): None
+            for check_id, row_id in expected.items()
+            if check_id.endswith(".torsion_area_per_layer") and row_id is not None
+        },
     }
     assert calculation.governing_ids == expected
     assert set(calculation.governing_rows) == set(expected)
@@ -81,7 +88,15 @@ def _assert_row(
         if check_id.endswith(".torsion_area_per_layer")
         and frozen["status"] != "NOT_APPLICABLE"
     }
-    assert set(row.checks) == set(expected["checks"]) | added_corner_checks
+    physical_coverage_checks = {
+        check_id.replace(".torsion_area_per_layer", ".torsion_physical_coverage")
+        for check_id, frozen in expected["checks"].items()
+        if check_id.endswith(".torsion_area_per_layer")
+        and frozen["status"] != "NOT_APPLICABLE"
+    }
+    assert set(row.checks) == (
+        set(expected["checks"]) | added_corner_checks | physical_coverage_checks
+    )
     for check_id in added_corner_checks:
         actual = row.checks[check_id]
         b04 = FIXTURE["specimens"]["B04"]
@@ -91,6 +106,12 @@ def _assert_row(
             == b04["geometry_material_and_support_inputs"]["thickness_mm"] / 8
         )
         assert _value(actual.status) == "PASS"
+    for check_id in physical_coverage_checks:
+        actual = row.checks[check_id]
+        assert actual.demand is None
+        assert actual.limit is None
+        assert actual.utilization is None
+        assert _value(actual.status) == "HOLD"
     for check_id, frozen in expected["checks"].items():
         actual = row.checks[check_id]
         if service_held and check_id == "reviewed_span_depth":
@@ -109,10 +130,19 @@ def _assert_row(
                 frozen["utilization"], abs=TOLERANCES["utilization"], rel=0
             )
         assert _value(actual.status) == frozen["status"]
-    assert _value(row.uls) == expected["uls_status"]
+    expected_uls = (
+        "HOLD"
+        if physical_coverage_checks and expected["uls_status"] == "PASS"
+        else expected["uls_status"]
+    )
+    assert _value(row.uls) == expected_uls
     assert _value(row.reviewed_service) == (
         "HOLD" if service_held else expected["reviewed_service_status"]
     )
+
+
+def _held_torsion_status(specimen_name: str, status: str) -> str:
+    return "HOLD" if specimen_name == "B04" and status == "PASS" else status
 
 
 @pytest.mark.parametrize("route_name", ("external", "builtin"))
@@ -191,9 +221,13 @@ def test_baseline_rows_are_lossless_and_frozen(
 
     expected_status = specimen["expected_status"]
     assert _value(result.coverage) == expected_status["coverage"]
-    assert _value(result.uls) == expected_status["uls"]
+    assert _value(result.uls) == _held_torsion_status(
+        specimen_name, expected_status["uls"]
+    )
     assert _value(result.reviewed_service) == expected_status["reviewed_service"]
-    assert _value(envelope.engineering_status) == expected_status["engineering"]
+    assert _value(envelope.engineering_status) == _held_torsion_status(
+        specimen_name, expected_status["engineering"]
+    )
     assert result.missing_required_row_ids == ()
     _assert_governors(result, specimen["expected_governing_ids"])
 
@@ -241,9 +275,13 @@ def test_missing_required_row_retains_available_evaluation(
     assert set(result.rows) == {"A"}
     assert _value(result.coverage) == control["coverage"]
     assert result.missing_required_row_ids == tuple(control["missing_required_row_ids"])
-    assert _value(result.uls) == control["available_uls"]
+    assert _value(result.uls) == _held_torsion_status(
+        specimen_name, control["available_uls"]
+    )
     assert _value(result.reviewed_service) == control["available_reviewed_service"]
-    assert _value(envelope.engineering_status) == control["engineering"]
+    assert _value(envelope.engineering_status) == _held_torsion_status(
+        specimen_name, control["engineering"]
+    )
     _assert_governors(result, control["available_governing_ids"])
     _assert_row(
         result.rows["A"], FIXTURE["specimens"][specimen_name]["rows"]["A"]["expected"]
@@ -270,5 +308,7 @@ def test_missing_shared_service_basis_holds_service_without_losing_uls(
     for row_id, frozen in specimen["rows"].items():
         row = result.rows[row_id]
         _assert_row(row, frozen["expected"], service_held=True)
-        assert _value(row.uls) == frozen["expected"]["uls_status"]
+        assert _value(row.uls) == _held_torsion_status(
+            specimen_name, frozen["expected"]["uls_status"]
+        )
         assert _value(row.reviewed_service) == "HOLD"

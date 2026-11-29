@@ -14,6 +14,10 @@ story's geometry, signed actions, source provenance, scoped calculation results,
 and exceptions. Every package carries `QUALIFIED_REVIEW_REQUIRED` and `UNREVIEWED` even when
 the scoped calculation passes.
 
+For a fresh 0.32 installation, use the
+[quickstart with downloadable samples](../getting-started/python-quickstart.md#review-one-floor-with-the-032-candidate).
+The examples below use the source checkout.
+
 ```bash
 ./scripts/python_runtime.sh -m structural_lib floor-review \
   {preview,review} <file> --profile <profile> [-o <new.json>]
@@ -84,7 +88,10 @@ sheet explicitly to this template before importing; do not rename or guess its
 columns. `.xlsx` needs the optional local `[xlsx]` dependency.
 
 Prepared `review` sizes rectangular sections using signed factored actions
-and evaluates the proposed two-leg link pitch. The displayed source actions
+and evaluates the proposed two-leg link pitch. The result records the supplied
+pitch, the exact calculated limit and the practical pitch selected from the
+design grid. The supplied pitch is checked against the calculated limit.
+The displayed source actions
 retain their signs. The sizing input uses action magnitudes and selects top
 tension for negative moment and bottom tension for positive moment. The
 profile uses the same longitudinal centroid distance from each face, derived
@@ -166,6 +173,10 @@ basis and use that same declared reinforcement at each requested station of
 the member. Only the listed sections and combinations are checked. Service
 and column rows remain visible for review. A station or action outside the
 admitted member check is held or unevaluated.
+
+The local demo shows the signed M3 and V2, load combination, station and source
+row together for the governing beam record. The downloaded JSON preserves the
+full result and its review status.
 
 The sign and local-axis meaning must be reviewed against the ETABS model and
 the [CSI ETABS Analysis Reference Manual](https://docs.csiamerica.com/manuals/etabs/Analysis%20Reference.pdf).

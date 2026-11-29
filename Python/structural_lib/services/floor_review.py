@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 from pydantic import ValidationError
 
+from structural_lib.codes.is456.beam.shear import _exact_vertical_stirrup_limit_mm
 from structural_lib.core.errors import CalculationError, InputContractError
 from structural_lib.core.result_contract import ReviewStatus
 from structural_lib.core.version import get_runtime_version
@@ -94,11 +95,18 @@ def _prepared_design(
     # The sizing calculation can prescribe a tighter pitch. Retain the
     # engineer's proposed pitch and its own disposition without implying a cage check.
     shear = result.calculation.shear
-    maximum = shear.spacing if shear and shear.is_safe else None
+    selected = shear.spacing if shear and shear.is_safe else None
+    maximum = (
+        _exact_vertical_stirrup_limit_mm(
+            record.b, record.d, request.calculation_basis.asv_mm2, record.fy, shear.Vus
+        )
+        if shear and shear.is_safe
+        else None
+    )
     pitch_status = (
         "NOT_EVALUATED"
         if maximum is None
-        else "PASS" if record.stirrup_spacing <= maximum else "FAIL"
+        else "PASS" if record.stirrup_spacing <= maximum + 1e-9 else "FAIL"
     )
     status = result.engineering_status.value
     if pitch_status == "FAIL":
@@ -111,6 +119,7 @@ def _prepared_design(
         "proposed_link_pitch": {
             "supplied_mm": record.stirrup_spacing,
             "maximum_mm": maximum,
+            "grid_selected_mm": selected,
             "status": pitch_status,
         },
         "governing": {

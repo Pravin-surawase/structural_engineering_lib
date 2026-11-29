@@ -81,6 +81,8 @@ export interface ColumnDetailingResponse {
   max_tie_spacing_mm: number;
   tie_spacing_ok: boolean;
   cross_ties_needed: boolean;
+  numeric_precheck_passed?: boolean;
+  physical_restraint_status?: 'HOLD' | 'PASS';
   is_valid: boolean;
   clause_ref: string;
   warnings: string[];

@@ -39,6 +39,9 @@ class TestColumnDetailingValidInput:
         data = unwrap(resp)
         assert "is_valid" in data
         assert isinstance(data["is_valid"], bool)
+        assert data["numeric_precheck_passed"] is True
+        assert data["physical_restraint_status"] == "HOLD"
+        assert data["is_valid"] is False
         assert data["b_mm"] == 300.0
         assert data["D_mm"] == 450.0
         assert data["num_bars"] == 6

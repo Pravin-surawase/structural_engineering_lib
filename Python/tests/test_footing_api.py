@@ -149,6 +149,57 @@ def test_gross_minimum_steel_allows_depth_selection_and_final_provided_shear():
         assert demand.provided_steel_area_mm2 >= demand.required_steel_area_mm2
 
 
+def test_public_footing_holds_unsupported_punching_perimeter():
+    result = design_concentric_isolated_footing_is456(
+        _input(
+            case_id="FOOT-PUNCHING-EDGE-001",
+            service_axial_load_kN=162.5,
+            factored_axial_load_kN=350.0,
+            allowable_soil_pressure_kPa=200.0,
+            column_L_mm=600.0,
+            column_B_mm=300.0,
+            minimum_overall_thickness_mm=500.0,
+            maximum_overall_thickness_mm=500.0,
+            effective_depth_offset_L_mm=100.0,
+            effective_depth_offset_B_mm=100.0,
+            footing_type=FootingType.ISOLATED_RECTANGULAR,
+        )
+    )
+
+    assert (result.bearing.L_mm, result.bearing.B_mm) == (1250.0, 650.0)
+    assert result.depth_candidates[0].structural_status == "HOLD"
+    assert result.depth_candidates[0].punching_shear_utilization is None
+    assert result.depth_candidates[0].reasons == (
+        "PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE",
+    )
+    assert result.calculation_status == "NOT_EVALUATED"
+    assert result.status == "HOLD"
+    assert result.selected_overall_thickness_mm is None
+    assert result.punching is None
+    assert "PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE" in result.hold_reasons
+
+
+def test_unsupported_punching_does_not_mask_other_footing_failure():
+    result = design_concentric_isolated_footing_is456(
+        _input(
+            service_axial_load_kN=162.5,
+            factored_axial_load_kN=350.0,
+            column_L_mm=600.0,
+            column_B_mm=300.0,
+            minimum_overall_thickness_mm=500.0,
+            maximum_overall_thickness_mm=500.0,
+            effective_depth_offset_L_mm=100.0,
+            effective_depth_offset_B_mm=100.0,
+            footing_type=FootingType.ISOLATED_RECTANGULAR,
+            dowel_diameter_mm=10.0,
+        )
+    )
+
+    assert result.depth_candidates[0].structural_status == "HOLD"
+    assert result.calculation_status == result.status == "FAIL"
+    assert result.failed_checks == ("load_transfer",)
+
+
 def test_maintained_detailing_closes_square_benchmark_to_aggregate_pass():
     result = design_concentric_isolated_footing_is456(_detailed_benchmark_input())
 
