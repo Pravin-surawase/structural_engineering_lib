@@ -90,7 +90,11 @@ def test_checkout_import_cannot_count_as_installed_artifact(tmp_path):
 
 @pytest.mark.parametrize(
     ("family", "current", "previous"),
-    [("beam-column", "0.27.0", "0.26.0"), ("slab-footing", "0.28.0", "0.27.0")],
+    [
+        ("beam-column", "0.27.0", "0.26.0"),
+        ("slab-footing", "0.28.0", "0.27.0"),
+        ("floor-review", "0.32.0", "0.31.1"),
+    ],
 )
 def test_new_archive_journeys_cannot_install_the_same_distribution(
     tmp_path, family, current, previous

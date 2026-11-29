@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-24
+last_updated: 2026-11-29
 doc_type: guide
 complexity: intermediate
 tags: []
@@ -10,9 +10,9 @@ tags: []
 # Handoff Quick Start
 
 Use the [canonical Git workflow](../git-automation/git-workflow-single-source.md)
-to resume a task and choose the correct closeout. Git-state output describes
-the local checkout. Check the remote and GitHub separately when current hosted
-state matters.
+to resume a task and choose the correct closeout. The local Git-state command
+reports remote freshness as `NOT_CHECKED`. Check the remote and GitHub
+separately when current hosted state matters.
 
 ## Resume (next agent)
 
@@ -44,8 +44,10 @@ for the supported command and the audited integration path.
 For unfinished work or a durable decision, record the task identity, head or
 artifact, verified outcome, blocker, and next permitted action in the
 existing handoff. For device, worktree, installed-artifact, or external
-authority transitions, build and validate the tracked receipt described in
-the [durable handoff workflow](../git-automation/git-workflow-single-source.md#durable-task-to-git-handoff).
+authority transitions, build and validate the tracked receipt with
+`scripts/git_handoff_receipt.py`. Its `receipt_grants_authority` field must be
+`false`. Record any separate authorization using the
+[durable handoff workflow](../git-automation/git-workflow-single-source.md#durable-task-to-git-handoff).
 
 ## Debug Snapshot Checklist
 

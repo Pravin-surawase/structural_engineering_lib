@@ -2,7 +2,8 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated:** 2026-11-24 — 0.31.1 published and verified. The next offline checks are listed under [Up Next](#up-next).
+**Updated:** 2026-11-29 — 0.31.1 remains published and verified. The next work
+is floor-review artifact qualification for the proposed 0.32.0 release. See [Up Next](#up-next).
 
 ---
 
@@ -578,8 +579,9 @@ write-back/nightly work remain outside E1.
 
 | ID | Task | Agent | Est | Priority | Status |
 |----|------|-------|-----|----------|--------|
-| APP-01 | Replay batch interruption and polling through the application entry point. Compare completed results and terminal state with ordinary completion. | Mac maintenance | One offline reproduction | P1 | Ready for reproduction on current source. [Prior evidence](planning/structlib-0311-patch-plan.md#defer-or-validate-separately) |
-| SETUP-01 / SETUP-02 / DOC-02 | Replay partial extras, spaced interpreter paths, and the dependency reference on the public wheel before scoping a setup change. | Mac maintenance | One installed-wheel replay | P1 | Queued after APP-01. [Prior evidence](planning/structlib-0311-patch-plan.md#other-confirmed-issues-and-release-observations) |
+| APP-01 | Batch interruption and polling repair | Mac maintenance | Completed | P1 | ✅ Merged in [#1135](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1135). |
+| SETUP-01 / SETUP-02 / DOC-02 | Partial extras, spaced interpreter paths, and dependency guidance | Mac maintenance | Completed | P1 | ✅ Merged in [#1136](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1136). |
+| FLOOR-REVIEW-032 | Run `floor-review-wheel` and `floor-review-sdist` on the proposed 0.32.0 artifacts. Verify CSV/XLSX results and provenance, XLSX preview and formula rejection, and the synthetic paired ETABS dispositions. | Release qualification | Two installed profiles | P1 | Run on the retained release candidate as part of the complete qualification matrix. [Procedure](planning/next-session-brief.md#next-work) |
 
 ### Earlier delivery and installed-host queue records
 
