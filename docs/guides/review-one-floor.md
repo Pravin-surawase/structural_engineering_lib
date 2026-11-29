@@ -196,6 +196,11 @@ digest. Keep identifiers with leading zeroes as text. Numeric cells use their
 stored values. The projection preserves interior blank lines and the downstream
 table contract determines whether those lines are admissible.
 
+The wheel and sdist qualification profiles replay the named beam and column
+worksheets from the synthetic paired fixture. They compare each projection
+with its frozen CSV and require formula, error and multiline cells and a
+missing worksheet to block evaluation.
+
 ## Support and qualification matrix
 
 | Source/profile | Local behavior | Evidence status | Disposition |
@@ -204,7 +209,7 @@ table contract determines whether those lines are admissible.
 | Prepared XLSX `Beams` template | Literal worksheet intake | Implemented local fixture; optional dependency | Supported only with exact sheet/header contract |
 | ETABS snapshot CSV/E2K packet | Traceable preview and canonical beam requests | Synthetic P5 fixture | Preview only for the provided envelope basis |
 | ETABS paired native tables | Signed six-component intake; restricted ULS M3/V2 beam section review | Synthetic fixture replay on the installed [0.32.0 wheel and source archive](../getting-started/releases.md#v0320-published-and-verified) | Synthetic fixture qualified. Authorized real-export verification remains open. |
-| ETABS table `.xlsx` projection | Explicit worksheet to CSV boundary | Local equivalence test | Requires manifest hash and worksheet declaration |
+| ETABS table `.xlsx` projection | Explicit worksheet to CSV boundary | Synthetic equivalence and refusal checks in wheel and sdist qualification | Requires manifest hash and worksheet declaration |
 | ETABS `.edb` | Retained in ETABS only | Historical W2C installed 23.3.1 read-only evidence | Not a local parser; current runtime/model verification required |
 | Legacy CSV adapters | Existing compatibility import | Maintained separately | No snapshot identity or complete row-accounting claim |
 
