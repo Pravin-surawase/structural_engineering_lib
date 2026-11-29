@@ -6,29 +6,36 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    host: '0.0.0.0',   // Bind to all interfaces (IPv4 + IPv6) so localhost works in browser
+    host: '127.0.0.1',
     proxy: (() => {
-      const backendUrl = process.env.VITE_BACKEND_URL || 'http://127.0.0.1:8000';
-      const wsBackendUrl = backendUrl.replace(/^http/, 'ws');
+      const backendUrl = new URL(process.env.VITE_BACKEND_URL || 'http://127.0.0.1:8000');
+      if (
+        !['http:', 'https:'].includes(backendUrl.protocol) ||
+        !['127.0.0.1', 'localhost', '[::1]'].includes(backendUrl.hostname)
+      ) {
+        throw new Error('The development workbench backend must use an HTTP(S) loopback address.');
+      }
+      const target = backendUrl.href;
+      const wsBackendUrl = target.replace(/^http/, 'ws');
       return {
         '/api': {
-          target: backendUrl,
+          target,
           changeOrigin: true,
         },
         '/health': {
-          target: backendUrl,
+          target,
           changeOrigin: true,
         },
         '/docs': {
-          target: backendUrl,
+          target,
           changeOrigin: true,
         },
         '/openapi.json': {
-          target: backendUrl,
+          target,
           changeOrigin: true,
         },
         '/stream': {
-          target: backendUrl,
+          target,
           changeOrigin: true,
         },
         '/ws': {

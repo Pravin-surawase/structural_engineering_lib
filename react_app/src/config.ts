@@ -6,7 +6,8 @@
  *
  * In production / Docker: set VITE_API_URL to the backend URL.
  */
-export const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+export const API_BASE_URL =
+  import.meta.env.MODE === 'development' ? '' : import.meta.env.VITE_API_URL || '';
 
 /** WebSocket base URL — defaults to current host with ws:// protocol */
 export const WS_BASE_URL =

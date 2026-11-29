@@ -20,13 +20,33 @@ repository-relative commands below use a source checkout.
 
 ```bash
 ./scripts/python_runtime.sh -m structural_lib floor-review \
-  {preview,review} <file> --profile <profile> [-o <new.json>]
+  {preview,review} <file> --profile <profile> [--share-summary] [-o <new.json>]
 ```
 
 `preview` reports the accepted local intake without calculation. `review` runs
 only the calculation scope admitted by its profile. With `-o`, the command
 creates a new JSON file exclusively; without it, it writes JSON to standard
 output. A non-accepted intake exits nonzero.
+
+## Keep full packets private
+
+A full packet can contain project and member identifiers, source paths and
+table contents, values, and diagnostics. Keep it with the local audit files in
+a private folder. The CLI creates output files with owner-only permissions
+on POSIX. On Windows and for browser downloads, choose a private destination
+folder with access restricted to the operator. Full JSON sent to standard
+output follows the permissions of any shell redirection.
+
+In the current source checkout, use `--share-summary` to create a separate JSON
+file containing the intake status, mode, aggregate engineering-status counts,
+and review and approval states. A blocked intake remains `BLOCKED` and a
+preview retains `NOT_EVALUATED`.
+
+```bash
+./scripts/python_runtime.sh -m structural_lib floor-review review \
+  Python/examples/floor_review/prepared.csv --profile prepared-csv \
+  --share-summary -o /tmp/floor-review-share-summary.json
+```
 
 ## Open the local demo
 
@@ -53,7 +73,8 @@ Select an EDB to see the Windows export steps. The original stays closed
 and ETABS opens only the authorized, already-analyzed copy. The browser
 uses the EDB filename for those instructions. Use the exported tables as the
 demo input. The browser and processing stay on the computer running the
-demo.
+demo. Choose **Download shareable summary** for status counts. Use
+**Download full packet (private)** for the complete local review.
 
 ## Start with a prepared beam file
 

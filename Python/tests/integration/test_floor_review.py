@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import shutil
+import stat
 from hashlib import sha256
 from pathlib import Path
 
@@ -146,6 +148,8 @@ def test_cli_writes_traceable_review_with_pass_fail_and_intake_only(
         == 0
     )
     result = json.loads(output.read_text())
+    if os.name == "posix":
+        assert stat.S_IMODE(output.stat().st_mode) & 0o077 == 0
     assert result["schema_version"] == "local-floor-review/v1"
     assert result["review_status"] == "QUALIFIED_REVIEW_REQUIRED"
     assert result["engineering_approval"] == "UNREVIEWED"
@@ -204,6 +208,77 @@ def test_cli_writes_traceable_review_with_pass_fail_and_intake_only(
         )
         == 2
     )
+
+
+@pytest.mark.parametrize(
+    ("phase", "counts"),
+    (
+        ("review", {"PASS": 1, "FAIL": 1, "NOT_EVALUATED": 1}),
+        ("preview", {"NOT_EVALUATED": 3}),
+    ),
+)
+def test_cli_share_summary_emits_only_status_counts_and_review_context(
+    capsys: pytest.CaptureFixture[str], phase: str, counts: dict[str, int]
+) -> None:
+    packet = EXAMPLES / "etabs-paired" / "packet.json"
+    assert (
+        main(
+            [
+                "floor-review",
+                phase,
+                str(packet),
+                "--profile",
+                "etabs-paired",
+                "--share-summary",
+            ]
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out) == {
+        "schema_version": "floor-review-share-summary/v1",
+        "mode": phase,
+        "intake_status": "ACCEPTED",
+        "engineering_statuses": counts,
+        "review_status": "QUALIFIED_REVIEW_REQUIRED",
+        "engineering_approval": "UNREVIEWED",
+    }
+
+
+def test_cli_share_summary_preserves_formula_refusal_and_writes_exclusively(
+    tmp_path: Path,
+) -> None:
+    openpyxl = pytest.importorskip("openpyxl")
+    workbook = openpyxl.load_workbook(EXAMPLES / "prepared.xlsx")
+    source = tmp_path / "private-source.xlsx"
+    try:
+        workbook["Beams"]["J2"] = "=0-180"
+        workbook.save(source)
+    finally:
+        workbook.close()
+    output = tmp_path / "share-summary.json"
+    args = [
+        "floor-review",
+        "review",
+        str(source),
+        "--profile",
+        "prepared-xlsx",
+        "--share-summary",
+        "-o",
+        str(output),
+    ]
+    assert main(args) == 2
+    original = output.read_bytes()
+    assert json.loads(original) == {
+        "schema_version": "floor-review-share-summary/v1",
+        "mode": "review",
+        "intake_status": "BLOCKED",
+        "engineering_statuses": {},
+        "review_status": "QUALIFIED_REVIEW_REQUIRED",
+        "engineering_approval": "UNREVIEWED",
+    }
+    source.write_bytes((EXAMPLES / "prepared.xlsx").read_bytes())
+    assert main(args) == 2
+    assert output.read_bytes() == original
 
 
 def test_snapshot_preserves_signed_rows_and_stays_preview_only() -> None:

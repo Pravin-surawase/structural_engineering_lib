@@ -117,8 +117,8 @@ ${BOLD}EXAMPLES:${NC}
   ./scripts/launch_stack.sh --no-react         # FastAPI only
 
 ${BOLD}URLS:${NC}
-  FastAPI: ${CYAN}http://localhost:8000/docs${NC}
-  React:   ${CYAN}http://localhost:5173${NC}
+  FastAPI: ${CYAN}http://127.0.0.1:8000/docs${NC}
+  React:   ${CYAN}http://127.0.0.1:5173${NC}
 
 ${BOLD}LOGS:${NC}
   ${LOG_FILE}
@@ -556,7 +556,7 @@ wait_for_port() {
     local elapsed=0
 
     while [[ $elapsed -lt $max_wait ]]; do
-        if nc -z localhost "$port" 2>/dev/null; then
+        if nc -z 127.0.0.1 "$port" 2>/dev/null; then
             success "$service_name is listening on port $port"
             return 0
         fi
@@ -579,7 +579,7 @@ launch_fastapi_local() {
 
     # Launch FastAPI in background, redirect output to log
     "$PYTHON_LAUNCHER" -m uvicorn fastapi_app.main:app \
-        --host "${HOST:-127.0.0.1}" \
+        --host 127.0.0.1 \
         --port "$FASTAPI_PORT" \
         --reload \
         >> "$LOG_FILE" 2>&1 &
@@ -625,6 +625,7 @@ launch_fastapi_docker() {
 
     cd "$REPO_ROOT"
 
+    local -x FASTAPI_PUBLISH_IP=127.0.0.1
     local compose_file="docker-compose.yml"
     if [[ "$MODE" == "docker-dev" ]]; then
         compose_file="docker-compose.dev.yml"
@@ -640,7 +641,7 @@ launch_fastapi_docker() {
     fi
 
     # Wait for health check (longer timeout for Docker build)
-    if ! wait_for_health "http://localhost:$FASTAPI_PORT/health" "$HEALTH_CHECK_TIMEOUT_DOCKER" "FastAPI (Docker)"; then
+    if ! wait_for_health "http://127.0.0.1:$FASTAPI_PORT/health" "$HEALTH_CHECK_TIMEOUT_DOCKER" "FastAPI (Docker)"; then
         error "FastAPI Docker container failed to start"
         error "Docker logs:"
         docker compose -f "$compose_file" logs --tail=30 | while read line; do
@@ -723,7 +724,7 @@ show_status() {
     log "${BOLD}╠════════════════════════════════════════════════════════════════╣${NC}"
 
     if [[ $SKIP_FASTAPI -eq 0 ]]; then
-        log "${BOLD}║${NC}  ${CYAN}FastAPI:${NC}  http://localhost:$FASTAPI_PORT/docs                ${BOLD}║${NC}"
+        log "${BOLD}║${NC}  ${CYAN}FastAPI:${NC}  http://127.0.0.1:$FASTAPI_PORT/docs                ${BOLD}║${NC}"
         if [[ "$MODE" == "local" ]]; then
             log "${BOLD}║${NC}            ${DIM}PID: $FASTAPI_PID${NC}                                   ${BOLD}║${NC}"
         else
@@ -732,7 +733,7 @@ show_status() {
     fi
 
     if [[ $SKIP_REACT -eq 0 ]]; then
-        log "${BOLD}║${NC}  ${CYAN}React:${NC}    http://localhost:$REACT_PORT                       ${BOLD}║${NC}"
+        log "${BOLD}║${NC}  ${CYAN}React:${NC}    http://127.0.0.1:$REACT_PORT                       ${BOLD}║${NC}"
         log "${BOLD}║${NC}            ${DIM}PID: $REACT_PID${NC}                                   ${BOLD}║${NC}"
     fi
 
@@ -748,9 +749,9 @@ show_status() {
     if [[ $OPEN_BROWSER -eq 1 ]] && [[ $SKIP_REACT -eq 0 ]]; then
         info "Opening browser..."
         if [[ "$OS_TYPE" == "Darwin" ]]; then
-            open "http://localhost:$REACT_PORT" 2>/dev/null || true
+            open "http://127.0.0.1:$REACT_PORT" 2>/dev/null || true
         elif [[ "$OS_TYPE" == "Linux" ]]; then
-            xdg-open "http://localhost:$REACT_PORT" 2>/dev/null || true
+            xdg-open "http://127.0.0.1:$REACT_PORT" 2>/dev/null || true
         fi
     fi
 }

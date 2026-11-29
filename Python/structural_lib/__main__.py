@@ -32,6 +32,7 @@ import argparse
 import csv
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 from typing import cast
@@ -1339,16 +1340,22 @@ def cmd_install_preflight(args: argparse.Namespace) -> int:
 
 def cmd_floor_review(args: argparse.Namespace) -> int:
     """Preview or evaluate a local floor packet and emit its JSON review package."""
-    from .services.floor_review import review_floor_v1
+    from .services.floor_review import review_floor_v1, summarize_floor_review_v1
 
     package = review_floor_v1(
         args.input, profile=args.profile, evaluate=args.phase == "review"
     )
-    content = json.dumps(package, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    result = summarize_floor_review_v1(package) if args.share_summary else package
+    content = json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     if args.output:
         try:
-            # Exclusive creation prevents accidental replacement of a source artifact.
-            with Path(args.output).open("x", encoding="utf-8") as stream:
+            # Set private permissions at creation and keep the exclusive write.
+            with open(
+                args.output,
+                "x",
+                encoding="utf-8",
+                opener=lambda path, flags: os.open(path, flags, 0o600),
+            ) as stream:
                 stream.write(content)
         except OSError as exc:
             _print_error(str(exc))
@@ -1479,7 +1486,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     floor_parser.add_argument("--profile", required=True, choices=FLOOR_REVIEW_PROFILES)
     floor_parser.add_argument(
-        "-o", "--output", help="New review JSON file (defaults to stdout)"
+        "--share-summary",
+        action="store_true",
+        help="Emit only aggregate statuses and review context for sharing",
+    )
+    floor_parser.add_argument(
+        "-o", "--output", help="Create a new JSON file (defaults to stdout)"
     )
     floor_parser.set_defaults(func=cmd_floor_review)
 
