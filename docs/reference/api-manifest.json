@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-16",
+  "generated": "2026-11-29",
   "module": "structural_lib.api",
   "python": "3.11.15",
   "count": 245,
@@ -347,7 +347,7 @@
     {
       "name": "FootingPunchingResult",
       "kind": "class",
-      "signature": "(tau_v_nmm2: 'float', tau_c_nmm2: 'float', perimeter_mm: 'float', Vu_punch_kN: 'float', d_mm: 'float', beta_c: 'float', ks: 'float', utilization_ratio: 'float', is_safe: 'bool', clause_ref: 'str' = 'Cl. 31.6.1', warnings: 'tuple[str, ...]' = ()) -> None"
+      "signature": "(tau_v_nmm2: 'float', tau_c_nmm2: 'float', perimeter_mm: 'float', Vu_punch_kN: 'float', d_mm: 'float', beta_c: 'float', ks: 'float', utilization_ratio: 'float', is_safe: 'bool', clause_ref: 'str' = 'Cl. 31.6.1', warnings: 'tuple[str, ...]' = (), is_applicable: 'bool' = True) -> None"
     },
     {
       "name": "FrameType",
