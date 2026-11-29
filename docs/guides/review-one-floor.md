@@ -80,9 +80,10 @@ demo. Choose **Download shareable summary** for status counts. Use
 
 The prepared profile is for an engineer-supplied, single-story list of already
 selected factored `mu_knm` and `vu_kn` actions. It does not claim an ETABS case,
-combination, station, or analysis result. Download the [CSV template](../../Python/examples/floor_review/prepared.csv),
-[Excel template](../../Python/examples/floor_review/prepared.xlsx), or
-[JSON template](../../Python/examples/floor_review/prepared.json).
+combination, station, or analysis result. Download the [CSV template](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/floor_review/prepared.csv),
+[Excel template](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/floor_review/prepared.xlsx), or
+[JSON template](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/floor_review/prepared.json)
+from the `v0.32.0` release.
 
 ```bash
 ./scripts/python_runtime.sh -m structural_lib floor-review preview \
@@ -160,9 +161,14 @@ disposes every source row; any blocked or ambiguous row blocks the packet.
   --profile etabs-snapshot
 ```
 
-The [snapshot manifest](../../Python/tests/fixtures/etabs/p5_trial_export/floor-packet.json)
+The [snapshot manifest](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/tests/fixtures/etabs/p5_trial_export/floor-packet.json)
 uses the distinct two-component envelope basis. It is
 preview only: no section review is performed from this snapshot.
+
+Save the manifest, [frame connectivity CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/tests/fixtures/etabs/p5_trial_export/connectivity-frame.csv),
+[frame forces CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/tests/fixtures/etabs/p5_trial_export/element-forces-frames.csv),
+and [E2K model](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/tests/fixtures/etabs/p5_trial_export/trial-hall-model.e2k)
+in the same folder with their original filenames.
 
 See [ETABS Exported Snapshot V1](etabs-exported-snapshot-v1.md) for its full
 export contract and row-accounting boundary.
@@ -170,11 +176,15 @@ export contract and row-accounting boundary.
 ### Paired native beam and column actions
 
 Use `etabs-paired` for the narrower native ETABS 22.7.0 Element Forces profile.
-The [paired manifest](../../Python/examples/floor_review/etabs-paired/packet.json)
+The [paired manifest](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/floor_review/etabs-paired/packet.json)
 binds separate beam and column tables to one model hash, analysis
 revision, section/stiffness/connectivity revision, capture ID, I/J orientation,
 right-handed local axes, member/object/element binding, declared stations, and
 exact combinations.
+
+Save the manifest, [beam forces CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/floor_review/etabs-paired/beam-forces.csv),
+and [column forces CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/floor_review/etabs-paired/column-forces.csv)
+in the same folder with their original filenames.
 
 ```bash
 ./scripts/python_runtime.sh -m structural_lib floor-review preview \
