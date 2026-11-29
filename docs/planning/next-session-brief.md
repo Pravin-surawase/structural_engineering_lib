@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.32.0 is published and verified](../getting-started/releases.md#v0320-published-and-verified). TestPyPI downloads matched before [#1140](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1140) merged. PyPI and GitHub retained the same bytes, and a fresh PyPI install imported 0.32.0. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | Fix the literal install placeholder in the next package landing text and run the [first-use trial](#next-work) on 0.32.0. |
+| **Next** | Run the [first-use trial](../guides/first-use-trial.md) on 0.32.0 and use the results to choose the next adoption fixes. |
 | **Merged development work** | [Gross-section footing minimum steel #1133](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1133), [bounded ETABS 21.0 pair intake #1117](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1117), [local floor review #1131](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1131), [upload demo #1132](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1132), [APP-01 #1135](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1135), and [SETUP-01/02 plus DOC-02 #1136](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1136) are merged. [Element guide #1127](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1127) and [contributor guide #1128](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1128) were verified using the public wheel. |
 | **Draft review** | [Workbench #1129](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1129) passed the PR Gate at `f8b8e679`. Physical-device, manual screen-reader, and deployed-host checks remain open. |
 | **ETABS** | Access was unavailable on 24 November. Use saved exports and synthetic fixtures for offline checks. Installed Windows qualification and fresh model captures wait for access. Real-floor acceptance and PROJECT01/02 require the matched project evidence defined in the [beam and column programme](beam-column-programme-delivery.md). |
@@ -18,20 +18,18 @@ processed five beams and produced detailing JSON, a bar bending schedule,
 DXF, and HTML. The [floor quickstart](../getting-started/python-quickstart.md#review-one-floor-from-pypi)
 replayed the prepared CSV and Excel checks and rejected a workbook formula.
 
-1. Update the next package's PyPI landing text. The public 0.32.0 description
-   still contains a literal `==VERSION` install command. Put a copyable
-   install and first example near the top. Check the published README pin
-   and the next built wheel's description against their intended versions.
-2. Run the beam example with three structural engineers and one automation
-   developer. Record unaided completion, time to first result, the first
-   blocker, and which checks they can explain. Use the prepared workbook
-   and an intentionally blocked example for the second run.
-3. In the floor demo, label the synthetic sample before it runs and show
-   a plain-language reason beside each unevaluated member. Distinguish
-   prepared inputs, synthetic paired ETABS fixtures, and a separately
-   authorized real export. Ask reviewers which summary they would keep
-   and compare a permitted export with the same-revision office Excel
-   review before expanding the floor outputs.
+1. The source package description now starts with an executable install and
+   a beam example. Its wheel preflight checks the description. The live
+   PyPI 0.32.0 page retains the description from its original archives.
+2. Use the [first-use instructions and observer record](../guides/first-use-trial.md)
+   with three structural engineers and one automation developer. The public
+   replay produced a 146.7 kg beam schedule and identified the missing moment
+   in the blocked floor input. Participant outcomes are pending.
+3. The source demo labels the synthetic paired sample and explains skipped
+   members in the result rows. The stale-section and intake-only cases
+   retain distinct reason codes. Ask reviewers which summary they would keep.
+   Compare a permitted export with the same-revision office Excel review
+   before expanding the floor outputs.
 
 The next engineering additions need their own benchmark evidence. Start with
 Dream Park F3 for a fixed-plan check with two directional effective depths.

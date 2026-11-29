@@ -327,6 +327,23 @@ tr:last-child td {
   color: var(--green);
   font-weight: 800;
 }
+.status-state,
+.status-reason {
+  display: block;
+}
+.status-reason {
+  max-width: 22rem;
+  margin-top: 0.25rem;
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.status-code {
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+}
 .status-fail,
 .status-blocked {
   color: var(--red);

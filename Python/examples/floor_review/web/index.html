@@ -25,12 +25,13 @@
         <div>
           <h2 id="intake-heading">One floor, traceable inputs</h2>
           <p>
-            Use the supplied sample or add CSV, Excel, JSON, or an ETABS
-            identity export. Your files stay in this local workflow.
+            The sample uses synthetic paired ETABS tables. Add a prepared CSV,
+            XLSX, or JSON floor file for a scoped beam check. A real ETABS
+            export needs its matching manifest and separate validation.
           </p>
         </div>
         <button id="sample-button" class="button button-primary" type="button">
-          Try sample
+          Open synthetic sample
         </button>
       </section>
 
@@ -39,7 +40,7 @@
           <div>
             <h2 id="file-heading">Add source files</h2>
           </div>
-          <p class="supported">CSV · XLSX · JSON · E2K · EDB identity</p>
+          <p class="supported">Prepared CSV · XLSX · JSON · E2K · EDB reference</p>
         </div>
         <div id="drop-zone" class="drop-zone" aria-describedby="drop-help">
           <input
@@ -73,13 +74,12 @@
           hidden
           aria-labelledby="edb-heading"
         >
-          <h3 id="edb-heading">Native ETABS model selected</h3>
+          <h3 id="edb-heading">ETABS model reference selected</h3>
           <p>
-            <strong id="edb-name"></strong> remains local and unread by this
-            page. On a licensed Windows ETABS installation, first confirm ETABS
-            version <strong>22.7.0</strong>, then open a copy read-only and
-            export the supported frame/connectivity and force tables before
-            adding them here.
+            <strong id="edb-name"></strong> is retained only as a local model
+            reference; this page does not read or connect to its native content.
+            Export the frame connectivity and force tables from licensed ETABS.
+            Add the tables together with their matching manifest for review.
           </p>
         </aside>
         <div class="actions">
@@ -150,7 +150,7 @@
             <thead>
               <tr>
                 <th>Member</th>
-                <th>Engineering status</th>
+                <th>Engineering status and next step</th>
                 <th>Governing row</th>
                 <th>Combination</th>
                 <th>Station (mm)</th>

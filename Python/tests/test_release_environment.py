@@ -350,3 +350,29 @@ def test_wheel_check_rejects_excluded_package_content(tmp_path: Path):
     assert release._wheel_version_errors(wheel, "0.23.0") == [
         "wheel contains excluded package content: structural_lib/research/__init__.py"
     ]
+
+
+def test_wheel_long_description_requires_public_install_without_placeholder(
+    tmp_path: Path,
+):
+    wheel = tmp_path / "structural_lib_is456-0.23.0-py3-none-any.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(
+            "structural_lib_is456-0.23.0.dist-info/METADATA",
+            "Metadata-Version: 2.4\nName: structural-lib-is456\nVersion: 0.23.0\n"
+            "\npython -m pip install --upgrade structural-lib-is456\n",
+        )
+
+    assert release._wheel_long_description_errors(wheel) == []
+
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(
+            "structural_lib_is456-0.23.0.dist-info/METADATA",
+            "Metadata-Version: 2.4\nName: structural-lib-is456\nVersion: 0.23.0\n"
+            "\npip install structural-lib-is456==VERSION\n",
+        )
+
+    assert release._wheel_long_description_errors(wheel) == [
+        "wheel long description contains a literal ==VERSION install pin",
+        "wheel long description has no pasteable public package install",
+    ]

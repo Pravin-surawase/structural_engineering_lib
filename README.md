@@ -301,6 +301,7 @@ Start with the [verification index](docs/verification/README.md),
 
 Questions, bug reports, feature proposals, and contributions are welcome.
 
+- [Try the first-use examples](docs/guides/first-use-trial.md) and [share what happened](https://github.com/Pravin-surawase/structural_engineering_lib/issues/new?template=first_use.yml)
 - [Ask a question](https://github.com/Pravin-surawase/structural_engineering_lib/issues/new?template=support.yml)
 - [Report a bug](https://github.com/Pravin-surawase/structural_engineering_lib/issues/new?template=bug_report.yml)
 - [Request a feature](https://github.com/Pravin-surawase/structural_engineering_lib/issues/new?template=feature_request.yml)

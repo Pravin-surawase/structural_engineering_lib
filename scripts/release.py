@@ -1015,8 +1015,8 @@ def _publication_surface_errors(expected: str) -> list[str]:
     )
 
 
-def _wheel_metadata_version(wheel: Path) -> str:
-    """Read Version from the one METADATA record inside a wheel."""
+def _wheel_metadata_text(wheel: Path) -> str:
+    """Read the one METADATA record inside a wheel."""
     with zipfile.ZipFile(wheel) as archive:
         metadata_paths = [
             name for name in archive.namelist() if name.endswith(".dist-info/METADATA")
@@ -1025,7 +1025,12 @@ def _wheel_metadata_version(wheel: Path) -> str:
             raise ValueError(
                 f"expected one wheel METADATA record, found {len(metadata_paths)}"
             )
-        metadata = archive.read(metadata_paths[0]).decode("utf-8")
+        return archive.read(metadata_paths[0]).decode("utf-8")
+
+
+def _wheel_metadata_version(wheel: Path) -> str:
+    """Read Version from the one METADATA record inside a wheel."""
+    metadata = _wheel_metadata_text(wheel)
     match = re.search(r"^Version:\s*(.+)$", metadata, re.MULTILINE)
     if not match:
         raise ValueError("wheel METADATA has no Version field")
@@ -1065,6 +1070,37 @@ def _wheel_version_errors(wheel: Path, expected: str) -> list[str]:
         errors.append(
             "wheel contains excluded package content: " + ", ".join(excluded_members)
         )
+    return errors
+
+
+def _wheel_long_description_errors(wheel: Path) -> list[str]:
+    """Return package-description install guidance defects for one wheel.
+
+    A candidate may legitimately have a version that is not public yet, so its
+    PyPI description must lead with a resolvable public install rather than a
+    candidate-only exact pin. This deliberately checks only the public command
+    and the retired literal placeholder.
+    """
+    try:
+        metadata = _wheel_metadata_text(wheel)
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        return [f"could not inspect wheel {wheel}: {exc}"]
+
+    _, separator, description = metadata.replace("\r\n", "\n").partition("\n\n")
+    if not separator:
+        return ["wheel METADATA has no long description"]
+
+    errors = []
+    if re.search(r"structural-lib-is456(?:\[[^\]]+\])?==VERSION\b", description):
+        errors.append("wheel long description contains a literal ==VERSION install pin")
+    public_install = re.compile(
+        r"^ *(?:(?:python|python3|py) -m )?pip install (?:--upgrade )?"
+        r"""["']?structural-lib-is456(?:\[[^\]\n]+\])?"""
+        r"""(?:==[0-9][^\s"']*)?["']?(?=\s|$)""",
+        re.MULTILINE,
+    )
+    if not public_install.search(description):
+        errors.append("wheel long description has no pasteable public package install")
     return errors
 
 
@@ -1149,7 +1185,9 @@ def cmd_candidate_check(args: argparse.Namespace) -> int:
     errors.extend(
         _source_surface_version_errors(expected, allow_authorized_release=True)
     )
-    errors.extend(_wheel_version_errors(wheel, expected))
+    errors.extend(
+        _wheel_version_errors(wheel, expected) or _wheel_long_description_errors(wheel)
+    )
     if errors:
         _print_version_errors(errors)
         return 1
@@ -2211,16 +2249,19 @@ def cmd_preflight(args: argparse.Namespace) -> int:
         print("  ✓ Complete footing D1 slice is included")
 
     if wheel_arg:
-        wheel_errors = _wheel_version_errors(Path(wheel_arg).expanduser(), current)
+        wheel = Path(wheel_arg).expanduser()
+        wheel_errors = _wheel_version_errors(
+            wheel, current
+        ) or _wheel_long_description_errors(wheel)
         if wheel_errors:
             _print_version_errors(wheel_errors)
             errors += len(wheel_errors)
         else:
-            print("  ✓ Candidate wheel filename and METADATA agree")
+            print(
+                "  ✓ Candidate wheel filename, METADATA, and public install guidance agree"
+            )
             try:
-                imported_version = _clean_wheel_import_version(
-                    Path(wheel_arg).expanduser().resolve()
-                )
+                imported_version = _clean_wheel_import_version(wheel.resolve())
             except (
                 OSError,
                 subprocess.CalledProcessError,

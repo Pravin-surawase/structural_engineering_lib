@@ -243,6 +243,31 @@
     return member.evaluation?.governing || {};
   }
 
+  function reviewReason(evaluation) {
+    const issue = evaluation.issues?.[0];
+    const code = evaluation.reason || issue?.code;
+    if (!code) return null;
+    const guidance = {
+      PREVIEW: "Preview shows intake only. Run checks when the inputs match.",
+      ETABS_INTAKE_UNRESOLVED:
+        "Resolve the packet issues shown above before running checks.",
+      "FLOOR.STALE_SECTION":
+        "Section or reinforcement evidence is from a different analysis revision. Refresh it, then rerun the review.",
+      COLUMN_INTAKE_ONLY:
+        "Column forces are shown for intake only. This beam-focused review does not evaluate columns.",
+      "FLOOR.ACTION_OUTSIDE_SECTION_PROFILE":
+        "The beam check accepts M3 and V2 only. Review the other signed actions in the source rows.",
+      OUTSIDE_REVIEW_STORY:
+        "This member is outside the floor selected for review.",
+      SNAPSHOT_ENVELOPE_PREVIEW_ONLY:
+        "This snapshot is for preview only; use matching prepared inputs to run member checks.",
+    };
+    return {
+      code,
+      message: guidance[code] || issue?.message || "Check the input evidence and try again.",
+    };
+  }
+
   function showMember(member) {
     const row = elements.reviewRows.insertRow();
     const evaluation = member.evaluation || {};
@@ -285,10 +310,18 @@
     }
     const statusCell = text(
       "td",
-      state.replaceAll("_", " "),
+      "",
       `status-${state.toLowerCase().replaceAll("_", "-")}`,
     );
-    if (evaluation.reason) statusCell.title = evaluation.reason;
+    statusCell.append(text("strong", state.replaceAll("_", " "), "status-state"));
+    const reason = reviewReason(evaluation);
+    if (reason) {
+      const note = text("small", "", "status-reason");
+      note.append(document.createTextNode(`${reason.message} `));
+      note.append(text("span", reason.code, "status-code"));
+      statusCell.append(note);
+      statusCell.title = `${reason.code}: ${reason.message}`;
+    }
     row.append(
       identity,
       statusCell,
