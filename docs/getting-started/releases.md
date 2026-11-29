@@ -2214,3 +2214,17 @@ from TestPyPI completion to production dispatch, compared with 4 minutes
 PyPI install index. The retry passed, and verification finished at 16:21:45,
 1 minute 27 seconds after the production workflow completed.
 [TestPyPI workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/45042932125) · [Production workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/45043064772) · [0.31.0 timing baseline](../planning/structlib-0311-patch-plan.md#release-timing-baseline-and-targets)
+
+## v0.32.0 — Prepared candidate (unreleased; on hold)
+
+The candidate includes Excel setup and a clean-install floor-review guide,
+isolated-footing rerun guidance, and safeguards for footing punching, torsion
+link enclosure, slab corner coverage, and column restraint. The floor review
+retains the governing ETABS row and separates the calculated link-pitch limit
+from the practical selection.
+
+The 0.32.0 candidate is not tagged or published. The public package remains
+0.31.1. Qualification binds the exact wheel and source distribution to this
+source candidate and retains all required checks, including the 85% combined
+branch coverage gate. See the [prepared changelog](../../CHANGELOG.md#0320--prepared-candidate-unreleased-on-hold)
+and [release qualification handoff](../planning/next-session-brief.md#next-work).

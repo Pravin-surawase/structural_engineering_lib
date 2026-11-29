@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.31.1 is published and verified](../getting-started/releases.md#v0311-published-and-verified). Use the [current release guidance](../getting-started/release-status.md) for the exact install and affected continuous one-way slab reruns. |
-| **Next** | Integrate the 0.32 release-readiness changes and qualify both retained distributions. See [release qualification](#next-work). |
+| **Next** | Qualify both retained distributions for the prepared 0.32.0 candidate. See [release qualification](#next-work). |
 | **Merged development work** | [Gross-section footing minimum steel #1133](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1133), [bounded ETABS 21.0 pair intake #1117](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1117), [local floor review #1131](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1131), [upload demo #1132](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1132), [APP-01 #1135](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1135), and [SETUP-01/02 plus DOC-02 #1136](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1136) are merged. [Element guide #1127](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1127) and [contributor guide #1128](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1128) were verified using the public wheel. |
 | **Draft review** | [Workbench #1129](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1129) passed the PR Gate at `f8b8e679`. Physical-device, manual screen-reader, and deployed-host checks remain open. |
 | **ETABS** | Access was unavailable on 24 November. Use saved exports and synthetic fixtures for offline checks. Installed Windows qualification and fresh model captures wait for access. Real-floor acceptance and PROJECT01/02 require the matched project evidence defined in the [beam and column programme](beam-column-programme-delivery.md). |
@@ -14,22 +14,21 @@
 
 The 0.32 readiness packet covers Excel setup, the clean-install floor quickstart,
 isolated-footing reruns, supplied reinforcement checks and floor result
-traceability. The [Unreleased changelog](../../CHANGELOG.md#unreleased) records
-the result and compatibility changes. Finish review of the
-[artifact checks](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1137)
-and [verification runtime](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1138)
-changes before qualifying the integrated release candidate.
+traceability. The [0.32.0 changelog](../../CHANGELOG.md#0320--prepared-candidate-unreleased-on-hold)
+records the result and compatibility changes. The
+[artifact checks](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1137),
+[verification runtime](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1138),
+and [readiness packet](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1139)
+merged in that order.
 
-1. Build the candidate wheel and sdist. For a focused development run, pass
-   `--qualification-profiles floor-review-wheel,floor-review-sdist` to
-   `./run.sh release verify --qualification` with the candidate version,
-   wheel directory, sdist, and receipt. The profiles compare CSV and XLSX
-   results and their provenance, verify XLSX preview and formula rejection,
-   and check the synthetic paired ETABS fixture's `PASS`, `FAIL`, and
-   `NOT_EVALUATED` outcomes.
-2. Complete the full qualification matrix on the retained release candidate.
-   The focused run yields a partial receipt. Publication requires complete
-   exact-artifact evidence and separate owner authorization.
+1. Build the candidate wheel and sdist and run the full installed
+   qualification matrix. The two floor-review profiles compare CSV and XLSX
+   results and provenance, verify workbook preview and formula rejection,
+   and check the synthetic paired ETABS dispositions.
+2. Run exact-wheel preflight and Weekly Verification on the candidate. Weekly
+   audits the complete Python test inventory and enforces 85% combined branch
+   coverage. Retain the source identity, both archive hashes and the receipts.
+   Publication requires separate owner authorization.
 
 The next engineering additions need their own benchmark evidence. Start with
 Dream Park F3 for a fixed-plan check with two directional effective depths.
