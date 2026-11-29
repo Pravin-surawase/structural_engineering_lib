@@ -171,6 +171,13 @@ class TwoWayPanelDesignResult:
 
     @property
     def provided_reinforcement_is_adequate(self) -> bool:
+        return self.nominal_reinforcement_is_adequate and all(
+            corner.physical_coverage_status != "HOLD" for corner in self.corner_torsion
+        )
+
+    @property
+    def nominal_reinforcement_is_adequate(self) -> bool:
+        """Check supplied bar areas and dimensions before physical coverage."""
         return (
             all(
                 region.reinforcement.is_adequate
@@ -183,10 +190,6 @@ class TwoWayPanelDesignResult:
             )
             and self.edge_strip_reinforcement.is_adequate
             and all(corner.is_adequate for corner in self.corner_torsion)
-            and all(
-                corner.physical_coverage_status != "HOLD"
-                for corner in self.corner_torsion
-            )
         )
 
 

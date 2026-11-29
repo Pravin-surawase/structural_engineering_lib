@@ -740,14 +740,23 @@ def design_two_way(
     except SlabContractError as error:
         translate_owner_input_error(error)
     panel = calculation.panel
-    passed = (
+    evaluated_checks_passed = (
         not isinstance(panel, SlabCapacityFailureResult)
-        and panel.provided_reinforcement_is_adequate
+        and panel.nominal_reinforcement_is_adequate
         and panel.shear.is_safe_without_shear_reinforcement
         and calculation.serviceability is not None
         and calculation.serviceability.is_satisfied
     )
-    return _result(request, calculation, "is456.slab.two-way/v1", passed)
+    corner_coverage_held = not isinstance(panel, SlabCapacityFailureResult) and any(
+        corner.physical_coverage_status == "HOLD" for corner in panel.corner_torsion
+    )
+    return _result(
+        request,
+        calculation,
+        "is456.slab.two-way/v1",
+        evaluated_checks_passed,
+        held=corner_coverage_held,
+    )
 
 
 _SlabResultT = TypeVar("_SlabResultT")
@@ -758,12 +767,18 @@ def _result(
     calculation: _SlabResultT,
     workflow_id: str,
     passed: bool,
+    *,
+    held: bool = False,
 ) -> CanonicalFamilyResultV1[_SlabResultT]:
     return canonical_family_result(
         request,
         calculation,
         workflow_id=workflow_id,
-        engineering_status=EngineeringStatus.PASS if passed else EngineeringStatus.FAIL,
+        engineering_status=(
+            EngineeringStatus.HOLD
+            if held and passed
+            else (EngineeringStatus.PASS if passed else EngineeringStatus.FAIL)
+        ),
         limitations=(
             "One caller-selected factored load boundary; load combinations and envelopes are not generated.",
             "This route uses reviewed span/depth evidence. The separate direct-service route serves the supported one-way strip.",

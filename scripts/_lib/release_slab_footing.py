@@ -261,6 +261,7 @@ def verify_footing(cases: dict[str, dict]) -> None:
     )
     near(result["punching"], "tau_c_nmm2", 0.25 * math.sqrt(25))
     near(result["punching"], "utilization_ratio", 0.63)
+    assert result["punching"]["is_applicable"] is True
     near(
         result["load_transfer"],
         "provided_transfer_steel_area_mm2",

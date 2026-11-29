@@ -200,6 +200,32 @@ def test_unsupported_punching_does_not_mask_other_footing_failure():
     assert result.failed_checks == ("load_transfer",)
 
 
+def test_footing_depth_search_keeps_failed_interior_and_held_edge_candidates():
+    result = design_concentric_isolated_footing_is456(
+        _input(
+            service_axial_load_kN=162.5,
+            factored_axial_load_kN=350.0,
+            column_L_mm=600.0,
+            column_B_mm=300.0,
+            minimum_overall_thickness_mm=200.0,
+            maximum_overall_thickness_mm=500.0,
+            thickness_increment_mm=300.0,
+            effective_depth_offset_L_mm=100.0,
+            effective_depth_offset_B_mm=100.0,
+        )
+    )
+
+    shallow, deep = result.depth_candidates
+    assert shallow.structural_status == "FAIL"
+    assert shallow.reasons == ("one_way_shear",)
+    assert shallow.punching_shear_utilization == pytest.approx(0.834125874)
+    assert deep.structural_status == "HOLD"
+    assert deep.punching_shear_utilization is None
+    assert result.calculation_status == "NOT_EVALUATED"
+    assert result.status == "HOLD"
+    assert result.failed_checks == ()
+
+
 def test_maintained_detailing_closes_square_benchmark_to_aggregate_pass():
     result = design_concentric_isolated_footing_is456(_detailed_benchmark_input())
 

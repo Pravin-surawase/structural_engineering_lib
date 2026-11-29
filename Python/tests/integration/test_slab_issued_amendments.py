@@ -472,10 +472,13 @@ def test_three_facades_propagate_spacing_into_engineering_disposition(
 ) -> None:
     result = _facade_case(facade, spacing=spacing)
     _assert_distribution(result.calculation, spacing_passed=passed)
-    assert result.engineering_status is (
-        EngineeringStatus.PASS if passed else EngineeringStatus.FAIL
+    expected_status = (
+        EngineeringStatus.HOLD
+        if facade == "two_way" and passed
+        else (EngineeringStatus.PASS if passed else EngineeringStatus.FAIL)
     )
-    assert result.is_safe is passed
+    assert result.engineering_status is expected_status
+    assert result.is_safe is (expected_status is EngineeringStatus.PASS)
     assert result.qualified_review_required is True
     assert "structural_lib.services.slab_api" in result.provenance
     serialized = result.to_dict()

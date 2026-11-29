@@ -831,7 +831,7 @@ def design_concentric_isolated_footing_is456(
             selected_punching = punching
             break
 
-    held_for_punching = bool(candidates) and all(
+    held_for_punching = selected_overall is None and any(
         candidate.structural_status == "HOLD"
         and _PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE in candidate.reasons
         for candidate in candidates

@@ -20247,6 +20247,10 @@
             "title": "D Mm",
             "type": "number"
           },
+          "is_applicable": {
+            "title": "Is Applicable",
+            "type": "boolean"
+          },
           "is_safe": {
             "title": "Is Safe",
             "type": "boolean"
@@ -20289,6 +20293,7 @@
           "ks",
           "utilization_ratio",
           "is_safe",
+          "is_applicable",
           "clause_ref",
           "warnings"
         ],
