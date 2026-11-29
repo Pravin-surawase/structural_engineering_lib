@@ -255,7 +255,7 @@ def promote_draft(
     repository: str,
     release_id: str,
 ) -> None:
-    """Attach verified evidence once and publish the already populated draft."""
+    """Verify existing draft assets before attaching missing evidence and publishing."""
     verify_retained(repo, version, dist, evidence)
     readback = verify_registry(repo, version, "pypi", wait_seconds=90)
     (evidence / "pypi-readback.json").write_bytes(encoded(readback))
@@ -266,33 +266,38 @@ def promote_draft(
         raise ValueError("Release tag does not match the publication commit")
     assets = {asset["name"]: asset for asset in release["assets"]}
     with tempfile.TemporaryDirectory(prefix="retained_asset_readback_") as raw:
+        missing_assets: list[Path] = []
         for path in sorted([*dist.iterdir(), *evidence.iterdir()]):
             if not path.is_file():
                 continue
-            if path.name in assets:
-                downloaded = Path(raw) / path.name
-                _gh(
-                    "api",
-                    "-H",
-                    "Accept: application/octet-stream",
-                    f"repos/{repository}/releases/assets/{assets[path.name]['id']}",
-                    output=downloaded,
-                )
-                if digest(downloaded) != digest(path):
-                    raise ValueError(f"Existing draft asset differs: {path.name}")
-            else:
-                subprocess.run(
-                    [
-                        "gh",
-                        "release",
-                        "upload",
-                        f"v{version}",
-                        str(path),
-                        "--repo",
-                        repository,
-                    ],
-                    check=True,
-                )
+            asset = assets.get(path.name)
+            if asset is None:
+                missing_assets.append(path)
+                continue
+            downloaded = Path(raw) / path.name
+            _gh(
+                "api",
+                "-H",
+                "Accept: application/octet-stream",
+                f"repos/{repository}/releases/assets/{asset['id']}",
+                output=downloaded,
+            )
+            if digest(downloaded) != digest(path):
+                raise ValueError(f"Existing draft asset differs: {path.name}")
+
+        for path in missing_assets:
+            subprocess.run(
+                [
+                    "gh",
+                    "release",
+                    "upload",
+                    f"v{version}",
+                    str(path),
+                    "--repo",
+                    repository,
+                ],
+                check=True,
+            )
         text = (repo / "CHANGELOG.md").read_text()
         notes = text.split(f"## [{version}]", 1)[1].split("\n## [", 1)[0]
         notes_path = Path(raw) / "notes.md"
