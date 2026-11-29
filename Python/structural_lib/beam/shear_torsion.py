@@ -707,17 +707,18 @@ def check_torsion(request: TorsionCheckRequest) -> OperationResult:
         bar_envelope_depth = max(
             bar.y_from_top_mm + bar.diameter_mm / 2 for bar in perimeter_bars
         ) - min(bar.y_from_top_mm - bar.diameter_mm / 2 for bar in perimeter_bars)
-        if (
-            bar_envelope_width > link.centre_width_mm - link.diameter_mm + 1e-9
-            or bar_envelope_depth > link.centre_depth_mm - link.diameter_mm + 1e-9
-        ):
+        enclosure_pass = (
+            bar_envelope_width <= link.centre_width_mm - link.diameter_mm + 1e-9
+            and bar_envelope_depth <= link.centre_depth_mm - link.diameter_mm + 1e-9
+        )
+        if not enclosure_pass:
             return completed_result(
                 TORSION_CHECK_OPERATION,
                 inputs,
                 {
                     "action_row_id": action.row_id,
-                    "corner_geometry_pass": True,
-                    "perimeter_pass": False,
+                    "corner_geometry_pass": perimeter_pass,
+                    "perimeter_pass": enclosure_pass,
                     "link_enclosure_status": "FAIL",
                 },
                 engineering=EngineeringState.FAIL,
