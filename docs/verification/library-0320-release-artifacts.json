@@ -1,0 +1,60 @@
+{
+  "schema_version": "qualified-release-artifacts/v1",
+  "version": "0.32.0",
+  "integration_base": "1625413225e3e25e67742602b50a9baaf5046aee",
+  "build_head": "673a1a19528a4d5f75193f5335e8d063e795a817",
+  "build_tree_sha": "af1d8686dcda5850e5a290434e268bf734784f0a",
+  "python_tree_sha": "2b60070174ad681e31eaa7ec27f1c328d505a3a1",
+  "s5_merge_sha": null,
+  "s5_merge_scope": "Frozen #1140 candidate before integration; populate only after the selected source merge is known.",
+  "source_build_inputs_sha256": {
+    "Python/pyproject.toml": "96a4a0e468f333f5b855d9412b705d336e976bce11fcc8002d4b58f9794d1cd0",
+    "Python/MANIFEST.in": "b703d2df94d48815b9660e1eae7473d32c051dd5bb57bc623775a0890f3773c3",
+    "Python/README.md": "e9648abbf1b918888bc4bfe5a7b09368c8bd4878e670a4647bfe297caec28882",
+    "Python/LICENSE": "0c91bb1e93e3b9691835e161bbb54c647d43c75cc6d3f5c6b0cf0a472c844208"
+  },
+  "package_file_count": 421,
+  "package_payload_sha256": "6dd56d8939c02c51e648c5205e3d85c9bf1def15098d8ce77a81f63a662f936d",
+  "artifacts": [
+    {"filename": "structural_lib_is456-0.32.0-py3-none-any.whl", "size_bytes": 1624541, "sha256": "380ac2609e1bb7e3eb1f892386668eeb6107728ddc09306d1b4c6c8044fce60b"},
+    {"filename": "structural_lib_is456-0.32.0.tar.gz", "size_bytes": 1385950, "sha256": "2c9e69e74d2716ef09bd6d2e44e01aee19bcf878c98ac6b0a04d022773379199"}
+  ],
+  "qualification": {
+    "status": "PASS",
+    "profiles": {"base":"PASS","sdist":"PASS","dev":"PASS","dxf":"PASS","render":"PASS","report":"PASS","pdf":"PASS","validation":"PASS","cad":"PASS","pmm":"PASS","docs":"PASS","etabs":"PASS","xlsx":"PASS","exports":"PASS","transport":"PASS","examples":"PASS","baseline":"PASS","beam-column-wheel":"PASS","beam-column-sdist":"PASS","slab-footing-wheel":"PASS","slab-footing-sdist":"PASS","floor-review-wheel":"PASS","floor-review-sdist":"PASS"},
+    "receipt_sha256": "45a851a4f554f01c5867a5b755b959d75bc3e57a88ec21c26711be18211003c5",
+    "receipt_path": "/Users/pravinsurawase/Documents/Codex/2026-11-29/structlib-0320-candidate-673a1a19/evidence/qualification.json",
+    "performance_comparison": {"beam":{"median_ratio":0.06826501175729073,"limit":3.0,"passed":true},"batch100":{"median_ratio":0.1602852342359798,"limit":3.0,"passed":true}}
+  },
+  "installed_wheel_uat": {
+    "schema_version": "exact-wheel-uat-receipt/v1",
+    "status": "PASS",
+    "package_version": "0.32.0",
+    "case_count": 29,
+    "professional_approval": false,
+    "qualified_review_required": true,
+    "receipt_sha256": "f1a0e6533438a471df6f0c279e4ab59fe52c7d541aeadd581e759f620673c67c",
+    "receipt_method": "Clean Python 3.11 exact-wheel installation; CycloneDX tooling ran in a separate environment.",
+    "cases": [
+      {"id":"complete_canonical_row","status":"PASS"},{"id":"named_adapter_alias","status":"PASS"},{"id":"unknown_calculation_header","status":"PASS"},{"id":"missing_required_value","status":"PASS"},{"id":"empty_required_value","status":"PASS"},{"id":"malformed_numeric_value","status":"PASS"},{"id":"non_finite_value","status":"PASS"},{"id":"conflicting_depth_basis","status":"PASS"},{"id":"duplicate_member_identity","status":"PASS"},{"id":"explicit_valid_zero","status":"PASS"},{"id":"empty_batch","status":"PASS"},{"id":"ambiguous_adapter","status":"PASS"},{"id":"invalid_import_row","status":"PASS"},{"id":"adapter_row_loss_guard","status":"PASS"},{"id":"unmatched_geometry_force","status":"PASS"},{"id":"column_missing_materials","status":"PASS"},{"id":"assumed_footing_basis","status":"PASS"},{"id":"insufficient_footing_dowels","status":"PASS"},{"id":"safe_result_review_boundary","status":"PASS"},{"id":"cli_design_valid","status":"PASS"},{"id":"cli_design_malformed_only","status":"PASS"},{"id":"cli_design_mixed_validity","status":"PASS"},{"id":"cli_design_empty","status":"PASS"},{"id":"cli_design_missing_depth_basis","status":"PASS"},{"id":"cli_design_non_finite","status":"PASS"},{"id":"cli_design_unknown_field","status":"PASS"},{"id":"cli_design_duplicate_identity","status":"PASS"},{"id":"cli_design_ambiguous_format","status":"PASS"},{"id":"cli_design_downstream_consumers","status":"PASS"}
+    ]
+  },
+  "qualified_base_sbom": {
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.6",
+    "version": 1,
+    "components": [
+      {"type":"library","name":"annotated-types","version":"0.8.0","purl":"pkg:pypi/annotated-types@0.8.0"},
+      {"type":"library","name":"pip","version":"26.0.1","purl":"pkg:pypi/pip@26.0.1"},
+      {"type":"library","name":"pydantic","version":"2.14.4","purl":"pkg:pypi/pydantic@2.14.4"},
+      {"type":"library","name":"pydantic_core","version":"2.50.5","purl":"pkg:pypi/pydantic-core@2.50.5"},
+      {"type":"library","name":"setuptools","version":"82.0.0","purl":"pkg:pypi/setuptools@82.0.0"},
+      {"type":"library","name":"structural-lib-is456","version":"0.32.0"},
+      {"type":"library","name":"typing-inspection","version":"0.4.5","purl":"pkg:pypi/typing-inspection@0.4.5"},
+      {"type":"library","name":"typing_extensions","version":"4.16.0","purl":"pkg:pypi/typing-extensions@4.16.0"}
+    ],
+    "generation": {"tool":"cyclonedx-py 7.6.0","target_python":"3.11.15","target":"clean exact-wheel base environment","pip_report_matches_s5_base":true,"sbom_sha256":"37c94664ff2eb435c581ecb9c1f5f9df7d6cddc9184c60cf759256d0ebc081c9","s5_base_pip_report_sha256":"b566e788835c1217b2f6369d1e9360721b07eaefb6cdff8f753e45cbae908ee3","exact_wheel_pip_report_sha256":"b566e788835c1217b2f6369d1e9360721b07eaefb6cdff8f753e45cbae908ee3"}
+  },
+  "qualified_review_required": true,
+  "professional_approval": false
+}
