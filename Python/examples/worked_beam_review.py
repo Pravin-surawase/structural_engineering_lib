@@ -67,6 +67,17 @@ def review_drawing(source: Path, results: dict) -> ezdxf.document.Drawing:
         raise ValueError("DXF physical bar paths do not match the calculation")
 
     doc.layers.add(REVIEW_LAYER, color=7)
+    dimension_style = {
+        "dimdec": 0,
+        "dimtxt": 53,
+        "dimasz": 38,
+        "dimgap": 18,
+        "dimexo": 18,
+        "dimexe": 23,
+    }
+    # LibreCAD uses the drawing-wide settings when it rebuilds dimensions.
+    for variable, value in dimension_style.items():
+        doc.header[f"${variable.upper()}"] = value
 
     def text(value: str, at: tuple[float, float], height: float = 48):
         return msp.add_text(
@@ -88,15 +99,7 @@ def review_drawing(source: Path, results: dict) -> ezdxf.document.Drawing:
             p2,
             angle=angle,
             text=label,
-            override={
-                "dimlfac": 1 / scale,
-                "dimdec": 0,
-                "dimtxt": 53,
-                "dimasz": 38,
-                "dimgap": 18,
-                "dimexo": 18,
-                "dimexe": 23,
-            },
+            override={**dimension_style, "dimlfac": 1 / scale},
             dxfattribs={"layer": REVIEW_LAYER},
         ).render()
 
@@ -136,18 +139,19 @@ def review_drawing(source: Path, results: dict) -> ezdxf.document.Drawing:
     section_left = metadata["section_origin_x_mm"]
     scale = metadata["section_view_scale"]
     section_right = section_left + width * scale
+    # Use actual-size captions when CAD regenerates the enlarged section.
     dimension(
         (section_left, -230),
         (section_left, 0),
         (section_right, 0),
-        "<> mm",
+        f"{width:g} mm",
         scale=scale,
     )
     dimension(
         (section_left - 330, 0),
         (section_left, 0),
         (section_left, depth * scale),
-        "<> mm",
+        f"{depth:g} mm",
         angle=90,
         scale=scale,
     )

@@ -19,7 +19,8 @@ Extract the ZIP and open the calculation report in a browser. The report
 links to the drawing, schedule and retained calculation data. The drawing
 marks the 5,000 mm bearing-centre span separately from the 5,400 mm overall
 length and dimensions the 300 × 500 mm section. The section view is enlarged
-and its dimension text reports the actual size.
+and its dimension text reports the actual size. Use **Auto Zoom** in LibreCAD
+to fit the full drawing in the window.
 
 | File | What to inspect |
 | --- | --- |
