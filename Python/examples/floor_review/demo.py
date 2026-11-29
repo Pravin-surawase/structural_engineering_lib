@@ -11,7 +11,10 @@ from pathlib import Path
 
 from demo_intake import handle_demo_intake
 
-from structural_lib.services.floor_review import review_floor_v1
+from structural_lib.services.floor_review import (
+    review_floor_v1,
+    summarize_floor_review_v1,
+)
 
 _EXAMPLE = Path(__file__).resolve().parent
 _STATIC = {
@@ -100,6 +103,11 @@ class FloorDemoHandler(BaseHTTPRequestHandler):
         self._json(status, {"kind": "error", "message": message})
 
     def _json(self, status: int, result: dict) -> None:
+        if result["kind"] == "review":
+            result = {
+                **result,
+                "share_summary": summarize_floor_review_v1(result["result"]),
+            }
         self._response(
             status,
             "application/json; charset=utf-8",

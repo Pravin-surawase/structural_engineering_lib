@@ -6,6 +6,7 @@
   let generation = 0;
   let canReview = false;
   let report = null;
+  let shareSummary = null;
 
   const byId = (id) => document.getElementById(id);
   const elements = {
@@ -17,6 +18,7 @@
     preview: byId("preview-button"),
     checks: byId("run-checks-button"),
     download: byId("review-button"),
+    share: byId("share-summary-button"),
     status: byId("status-panel"),
     previewPanel: byId("preview-panel"),
     reviewPanel: byId("review-panel"),
@@ -53,6 +55,8 @@
   function resetResults() {
     canReview = false;
     report = null;
+    shareSummary = null;
+    elements.share.disabled = true;
     elements.checks.disabled = true;
     elements.download.disabled = true;
     elements.previewPanel.hidden = true;
@@ -177,9 +181,11 @@
         throw new Error(payload.message || "Unable to read the local intake.");
       }
       if (payload.kind === "tables") renderTables(payload);
-      else if (payload.kind === "review")
+      else if (payload.kind === "review") {
+        shareSummary = payload.share_summary;
+        elements.share.disabled = !shareSummary;
         renderReview(payload.result, Boolean(payload.sample));
-      else throw new Error("The demo received an unknown intake response.");
+      } else throw new Error("The demo received an unknown intake response.");
     } catch (error) {
       if (requestGeneration === generation) status(error.message, "error");
     }
@@ -387,15 +393,22 @@
   elements.preview.addEventListener("click", () => request("preview"));
   elements.checks.addEventListener("click", () => request("review"));
   elements.sample.addEventListener("click", () => request("sample"));
-  elements.download.addEventListener("click", () => {
-    if (!report) return;
-    const data = new Blob([JSON.stringify(report, null, 2)], {
+  function download(packet, filename) {
+    if (!packet) return;
+    const data = new Blob([JSON.stringify(packet, null, 2)], {
       type: "application/json",
     });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(data);
-    link.download = "floor-review.json";
+    link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  });
+  }
+
+  elements.share.addEventListener("click", () =>
+    download(shareSummary, "floor-review-share-summary.json"),
+  );
+  elements.download.addEventListener("click", () =>
+    download(report, "floor-review-private.json"),
+  );
 })();

@@ -190,9 +190,15 @@ def _review(
     path: Path, profile: str, mode: str, *, identified: bool = False
 ) -> dict[str, Any] | None:
     result = review_floor_v1(path, profile=profile, evaluate=mode == "review")
+    # Formula and error-cell diagnostics follow a matched prepared worksheet.
+    identified_workbook = profile == "prepared-xlsx" and any(
+        issue["code"]
+        in {"PREPARED_FLOOR_FORMULA_NOT_ALLOWED", "PREPARED_FLOOR_UNUSABLE_CELL"}
+        for issue in result["issues"]
+    )
     return (
         {"kind": "review", "result": result}
-        if identified or result["intake_status"] == "ACCEPTED"
+        if identified or identified_workbook or result["intake_status"] == "ACCEPTED"
         else None
     )
 

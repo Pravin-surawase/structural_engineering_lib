@@ -957,6 +957,23 @@ def test_launcher_uses_worktree_bound_python_runtime():
     assert ".venv/bin/uvicorn" not in launcher
 
 
+def test_workbench_launcher_binds_both_backend_paths_to_loopback():
+    launcher = (REPO_ROOT / "scripts" / "launch_stack.sh").read_text(encoding="utf-8")
+    local = launcher.split("launch_fastapi_local()", 1)[1].split(
+        "launch_fastapi_docker()", 1
+    )[0]
+    docker = launcher.split("launch_fastapi_docker()", 1)[1].split("launch_react()", 1)[
+        0
+    ]
+
+    assert "--host 127.0.0.1" in local
+    assert "local -x FASTAPI_PUBLISH_IP=127.0.0.1" in docker
+    compose = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    dev = (REPO_ROOT / "docker-compose.dev.yml").read_text(encoding="utf-8")
+    assert '"${FASTAPI_PUBLISH_IP:+${FASTAPI_PUBLISH_IP}:}8000:8000"' in compose
+    assert '"127.0.0.1:8000:8000"' in dev
+
+
 def test_run_sh_does_not_own_git_or_github_lifecycle():
     run_sh = (REPO_ROOT / "run.sh").read_text(encoding="utf-8")
     assert "_cmd_commit" not in run_sh

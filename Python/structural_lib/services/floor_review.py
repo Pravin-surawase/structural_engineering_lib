@@ -481,3 +481,20 @@ def review_floor_v1(
         "exceptions": dict(exception_counts),
     }
     return package
+
+
+def summarize_floor_review_v1(package: dict[str, Any]) -> dict[str, Any]:
+    """Project a generated floor-review packet to shareable status counts."""
+    counts = package["summary"]["engineering_statuses"]
+    return {
+        "schema_version": "floor-review-share-summary/v1",
+        "mode": package["mode"],
+        "intake_status": package["intake_status"],
+        "engineering_statuses": {
+            status: counts[status]
+            for status in ("PASS", "FAIL", "HOLD", "NOT_EVALUATED")
+            if status in counts
+        },
+        "review_status": ReviewStatus.QUALIFIED_REVIEW_REQUIRED.value,
+        "engineering_approval": "UNREVIEWED",
+    }
