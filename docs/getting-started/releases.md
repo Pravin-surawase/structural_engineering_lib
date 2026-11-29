@@ -2240,3 +2240,29 @@ After the merge, publish the same archives to PyPI and GitHub and verify the
 public downloads against the frozen SHA-256 records.
 
 [Retained artifact record](../verification/library-0320-release-artifacts.json) · [Exact review](../verification/library-0320-exact-candidate-review.json) · [Owner authorization](../verification/release-publication-authorization.json)
+
+## v0.32.0 published and verified
+
+**29 November 2026 (Asia/Kolkata).** The annotated `v0.32.0` tag targets
+`2a5f1d81a2cb19d37fec6c0443ca5e7d8344462a` after [#1140](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1140)
+merged. The wheel and source archive were built at
+`673a1a19528a4d5f75193f5335e8d063e795a817` from Python tree
+`2b60070174ad681e31eaa7ec27f1c328d505a3a1`. All 23 installed qualification
+profiles passed, including floor review on both archives. Each archive passed
+29 installed acceptance cases.
+
+| Archive | SHA-256 | Bytes |
+| --- | --- | ---: |
+| `structural_lib_is456-0.32.0-py3-none-any.whl` | `380ac2609e1bb7e3eb1f892386668eeb6107728ddc09306d1b4c6c8044fce60b` | 1624541 |
+| `structural_lib_is456-0.32.0.tar.gz` | `2c9e69e74d2716ef09bd6d2e44e01aee19bcf878c98ac6b0a04d022773379199` | 1385950 |
+
+Both downloads from TestPyPI matched before the merge. The production
+workflow published those same archives to PyPI and GitHub. Anonymous downloads
+from both services matched the retained hashes, and a clean PyPI installation
+imported 0.32.0. The SHA-256 of the public verification receipt is
+`26e1db3e537d9c499cbf3588f115c2ac9bb51af19edea420ba7f5d61afecf485`.
+Weekly Verification passed in 9m 49s with the full Python test inventory and
+the 85% combined branch coverage gate.
+
+[PyPI](https://pypi.org/project/structural-lib-is456/0.32.0/) · [GitHub release](https://github.com/Pravin-surawase/structural_engineering_lib/releases/tag/v0.32.0) · [Public verification receipt](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.32.0/public-install-verification.json)
+[Retained artifact record](../verification/library-0320-release-artifacts.json) · [TestPyPI workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46253817820) · [Production workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46254087196) · [Weekly Verification](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46252560424)
