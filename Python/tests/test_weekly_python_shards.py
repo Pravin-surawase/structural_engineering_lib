@@ -36,7 +36,8 @@ def _phase(outcome="passed", duration=1.0):
     }
 
 
-def test_plan_lpt_and_compare_require_exact_outcome_parity(tmp_path: Path):
+@pytest.mark.parametrize("mode", ["comparison", "standard"])
+def test_weekly_checks_every_selected_test(tmp_path: Path, mode: str):
     inventory = [
         {"nodeid": "tests/test_a.py::test_one", "file": "tests/test_a.py"},
         {"nodeid": "tests/test_a.py::test_two", "file": "tests/test_a.py"},
@@ -56,7 +57,11 @@ def test_plan_lpt_and_compare_require_exact_outcome_parity(tmp_path: Path):
     baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
     plan_path = tmp_path / "plan.json"
 
-    plan = shards.make_plan(baseline_path, plan_path, "abc")
+    if mode == "comparison":
+        plan = shards.make_plan(baseline_path, plan_path, "abc")
+    else:
+        # These synthetic paths do not exist in the checked-in timing data.
+        plan = shards._weighted_plan(inventory, "abc")
     assert plan["shards"]["1"] == ["tests/test_a.py"]
     assert set().union(*map(set, plan["shards"].values())) == {
         entry["file"] for entry in inventory
@@ -75,9 +80,14 @@ def test_plan_lpt_and_compare_require_exact_outcome_parity(tmp_path: Path):
         target.parent.mkdir(parents=True)
         target.write_text(json.dumps(report), encoding="utf-8")
 
-    result = shards.compare(baseline_path, plan_path, reports, "abc")
+    if mode == "comparison":
+        result = shards.compare(baseline_path, plan_path, reports, "abc")
+        assert result["outcome_parity"] == "PASS"
+    else:
+        result = shards.audit(reports, "abc")
     assert result["status"] == "PASS"
-    assert result["outcome_parity"] == "PASS"
+    assert result["selected_test_count"] == len(inventory)
+    assert result["selection_parity"] == "PASS"
 
 
 def test_plan_rejects_failed_or_incomplete_serial_baseline(tmp_path: Path):

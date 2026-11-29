@@ -99,9 +99,9 @@ def test_weekly_parallel_trial_combines_four_complete_python_shards():
     )
 
     assert inputs["python_trial"]["default"] == "standard"
-    assert serial["if"] == "inputs.python_trial != 'parallel'"
+    assert serial["if"] == "inputs.python_trial == 'serial'"
     assert "--cov-fail-under=85" in serial["run"]
-    assert shard["if"] == aggregate["if"] == "inputs.python_trial == 'parallel'"
+    assert shard["if"] == aggregate["if"] == "inputs.python_trial != 'serial'"
     assert shard["strategy"]["matrix"]["shard"] == [1, 2, 3, 4]
     assert (
         "--hypothesis-profile=ci" in serial["run"]
@@ -118,14 +118,15 @@ def test_weekly_parallel_trial_combines_four_complete_python_shards():
 @pytest.mark.parametrize(
     ("mode", "result", "expected_exit"),
     [
-        ("standard", "skipped", 0),
+        ("standard", "success", 0),
+        ("standard", "skipped", 1),
         ("serial", "skipped", 0),
         ("parallel", "success", 0),
         ("parallel", "failure", 1),
         ("parallel", "skipped", 1),
     ],
 )
-def test_weekly_summary_requires_successful_comparison_in_parallel_trial(
+def test_weekly_summary_requires_successful_aggregation_when_sharded(
     mode, result, expected_exit, tmp_path
 ):
     summary = _named_step_run(NIGHTLY, "summary", "Report and enforce job conclusions")

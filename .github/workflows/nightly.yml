@@ -11,7 +11,7 @@ on:
         default: false
         type: boolean
       python_trial:
-        description: 'Record a serial baseline or test the four-job Python layout'
+        description: 'Use four Python jobs, record a serial baseline, or compare against that baseline'
         type: choice
         default: standard
         options: [standard, serial, parallel]
@@ -64,20 +64,16 @@ jobs:
           python -m ruff check fastapi_app
 
       - name: Full Python suite with coverage
-        if: inputs.python_trial != 'parallel'
+        if: inputs.python_trial == 'serial'
         working-directory: Python
         env:
-          STRUCTLIB_WEEKLY_REPORT: ${{ inputs.python_trial == 'serial' && format('{0}/weekly-python-baseline/pytest.json', runner.temp) || '' }}
+          PYTHONPATH: ${{ github.workspace }}
+          STRUCTLIB_WEEKLY_REPORT: ${{ runner.temp }}/weekly-python-baseline/pytest.json
         run: |
-          evidence_args=()
-          if [[ -n "$STRUCTLIB_WEEKLY_REPORT" ]]; then
-            mkdir -p "$RUNNER_TEMP/weekly-python-baseline"
-            export PYTHONPATH="$GITHUB_WORKSPACE"
-            evidence_args=(-p scripts._lib.weekly_python_shards)
-          fi
+          mkdir -p "$RUNNER_TEMP/weekly-python-baseline"
           STRUCTURAL_LIB_PYTHON="$(command -v python)" python -m pytest tests -q --hypothesis-profile=ci \
             --cov=structural_lib --cov-branch --cov-report=term-missing \
-            --cov-fail-under=85 "${evidence_args[@]}"
+            --cov-fail-under=85 -p scripts._lib.weekly_python_shards
 
       - name: Record serial Python baseline
         if: inputs.python_trial == 'serial'
@@ -149,7 +145,7 @@ jobs:
 
   python-shards:
     name: Python coverage shard ${{ matrix.shard }} of 4
-    if: inputs.python_trial == 'parallel'
+    if: inputs.python_trial != 'serial'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -173,6 +169,7 @@ jobs:
             requirements*.txt
 
       - name: Download same-commit serial baseline
+        if: inputs.python_trial == 'parallel'
         uses: actions/download-artifact@v8
         with:
           name: weekly-python-baseline
@@ -181,6 +178,7 @@ jobs:
           run-id: ${{ inputs.serial_run_id }}
 
       - name: Plan four Python shards
+        if: inputs.python_trial == 'parallel'
         run: |
           python -m scripts._lib.weekly_python_shards plan \
             --baseline "$RUNNER_TEMP/weekly-python-baseline/pytest.json" \
@@ -191,6 +189,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e 'Python/[dev,dxf,report]'
           python -m pip install -r requirements.txt
+
+      - name: Compare serial and parallel runtimes
+        if: inputs.python_trial == 'parallel'
+        run: |
           cmp "$RUNNER_TEMP/weekly-python-baseline/python-version.txt" <(python --version)
           cmp "$RUNNER_TEMP/weekly-python-baseline/packages.txt" <(python -m pip list --format=freeze | sort)
 
@@ -199,11 +201,12 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
           STRUCTLIB_WEEKLY_SHARD: ${{ matrix.shard }}
-          STRUCTLIB_WEEKLY_PLAN: ${{ runner.temp }}/weekly-python-plan.json
+          STRUCTLIB_WEEKLY_PLAN: ${{ inputs.python_trial == 'parallel' && format('{0}/weekly-python-plan.json', runner.temp) || '' }}
           STRUCTLIB_WEEKLY_REPORT: ${{ runner.temp }}/weekly-python-shard/pytest-${{ matrix.shard }}.json
           COVERAGE_FILE: ${{ runner.temp }}/weekly-python-shard/coverage.${{ matrix.shard }}
         run: |
           mkdir -p "$RUNNER_TEMP/weekly-python-shard"
+          python -c 'import coverage; print(f"coverage=={coverage.__version__}")' > "$RUNNER_TEMP/weekly-python-shard/coverage-version.txt"
           STRUCTURAL_LIB_PYTHON="$(command -v python)" python -m pytest tests -q --hypothesis-profile=ci \
             -p scripts._lib.weekly_python_shards --cov=structural_lib --cov-branch --cov-report=
 
@@ -216,8 +219,8 @@ jobs:
           retention-days: 30
 
   python-shard-comparison:
-    name: Compare Python tests and enforce combined coverage
-    if: inputs.python_trial == 'parallel'
+    name: Verify Python test selection and enforce combined coverage
+    if: inputs.python_trial != 'serial'
     needs: python-shards
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -234,6 +237,7 @@ jobs:
           python-version: '3.12'
 
       - name: Download serial test and coverage baseline
+        if: inputs.python_trial == 'parallel'
         uses: actions/download-artifact@v8
         with:
           name: weekly-python-baseline
@@ -248,37 +252,56 @@ jobs:
           path: ${{ runner.temp }}/weekly-python-shards
 
       - name: Compare test inventory and outcomes
+        shell: bash
+        env:
+          PYTHON_TRIAL_MODE: ${{ inputs.python_trial || 'standard' }}
         run: |
-          mkdir -p "$RUNNER_TEMP/weekly-python-comparison"
-          python -m scripts._lib.weekly_python_shards plan \
-            --baseline "$RUNNER_TEMP/weekly-python-baseline/pytest.json" \
-            --out "$RUNNER_TEMP/weekly-python-plan.json" --commit "$GITHUB_SHA"
-          python -m scripts._lib.weekly_python_shards compare \
-            --baseline "$RUNNER_TEMP/weekly-python-baseline/pytest.json" \
-            --plan "$RUNNER_TEMP/weekly-python-plan.json" \
-            --shards-dir "$RUNNER_TEMP/weekly-python-shards" --commit "$GITHUB_SHA" \
-            > "$RUNNER_TEMP/weekly-python-comparison/tests.json"
+          comparison="$RUNNER_TEMP/weekly-python-comparison"
+          shards="$RUNNER_TEMP/weekly-python-shards"
+          mkdir -p "$comparison"
+          if [[ "$PYTHON_TRIAL_MODE" == 'parallel' ]]; then
+            baseline="$RUNNER_TEMP/weekly-python-baseline/pytest.json"
+            plan="$RUNNER_TEMP/weekly-python-plan.json"
+            python -m scripts._lib.weekly_python_shards plan \
+              --baseline "$baseline" --out "$plan" --commit "$GITHUB_SHA"
+            python -m scripts._lib.weekly_python_shards compare \
+              --baseline "$baseline" --plan "$plan" --shards-dir "$shards" \
+              --commit "$GITHUB_SHA" | tee "$comparison/tests.json"
+          else
+            python -m scripts._lib.weekly_python_shards audit \
+              --shards-dir "$shards" --commit "$GITHUB_SHA" | tee "$comparison/tests.json"
+          fi
 
       - name: Enforce 85 percent combined branch coverage
         working-directory: Python
         env:
           COVERAGE_FILE: ${{ runner.temp }}/weekly-python-comparison/coverage
         run: |
-          baseline="$RUNNER_TEMP/weekly-python-baseline"
           comparison="$RUNNER_TEMP/weekly-python-comparison"
-          coverage_pin=$(grep -i '^coverage==' "$baseline/packages.txt")
-          python -m pip install "$coverage_pin"
+          shards="$RUNNER_TEMP/weekly-python-shards"
+          version_file="$shards/weekly-python-shard-1/coverage-version.txt"
           for shard in {1..4}; do
-            test -s "$RUNNER_TEMP/weekly-python-shards/weekly-python-shard-$shard/coverage.$shard"
+            test -s "$shards/weekly-python-shard-$shard/coverage.$shard"
+            cmp "$version_file" "$shards/weekly-python-shard-$shard/coverage-version.txt"
           done
-          python -m coverage combine "$RUNNER_TEMP"/weekly-python-shards/weekly-python-shard-*
+          coverage_pin=$(grep '^coverage==' "$version_file")
+          python -m pip install "$coverage_pin"
+          python -m coverage combine "$shards"/weekly-python-shard-*
           python -m coverage json -o "$comparison/coverage.json"
           python -m coverage report --fail-under=85
+          jq -r '"- Combined branch-enabled coverage: \(.totals.percent_covered)%"' \
+            "$comparison/coverage.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare combined coverage with serial
+        if: inputs.python_trial == 'parallel'
+        run: |
+          baseline="$RUNNER_TEMP/weekly-python-baseline"
+          comparison="$RUNNER_TEMP/weekly-python-comparison"
           jq -n --slurpfile serial "$baseline/coverage.json" --slurpfile parallel "$comparison/coverage.json" '
             {serial: $serial[0].totals, parallel: $parallel[0].totals,
              identical_file_coverage: ($serial[0].files == $parallel[0].files)}
           ' > "$comparison/coverage-comparison.json"
-          jq -r '"- Serial branch-enabled coverage: \(.serial.percent_covered_display)%\n- Combined branch-enabled coverage: \(.parallel.percent_covered_display)%\n- Identical file-level coverage: \(.identical_file_coverage)"' \
+          jq -r '"- Serial branch-enabled coverage: \(.serial.percent_covered)%\n- Identical file-level coverage: \(.identical_file_coverage)"' \
             "$comparison/coverage-comparison.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload same-commit comparison
@@ -523,10 +546,12 @@ jobs:
               failed=1
             fi
           done
-          if [[ "$PYTHON_TRIAL_MODE" == 'parallel' && "$PYTHON_SHARD_RESULT" != 'success' ]]; then
-            failed=1
+          if [[ "$PYTHON_TRIAL_MODE" == 'serial' ]]; then
+            expected_python_shard_result=skipped
+          else
+            expected_python_shard_result=success
           fi
-          if [[ "$PYTHON_TRIAL_MODE" != 'parallel' && "$PYTHON_SHARD_RESULT" != 'skipped' ]]; then
+          if [[ "$PYTHON_SHARD_RESULT" != "$expected_python_shard_result" ]]; then
             failed=1
           fi
           if [[ "$CROSS_REQUESTED" == 'true' && "$CROSS_RESULT" != 'success' ]]; then
