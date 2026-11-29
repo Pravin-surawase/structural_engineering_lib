@@ -9,17 +9,17 @@
 
 ## Current State
 
-Current source metadata: 0.32.0 prepared candidate.
+Current source metadata: 0.32.0 published release.
 
-**0.31.1 is published and verified.** The [release status](../getting-started/release-status.md)
-and [publication receipt](../getting-started/releases.md#v0311-published-and-verified)
+**0.32.0 is published and verified.** The [release status](../getting-started/release-status.md)
+and [publication receipt](../getting-started/releases.md#v0320-published-and-verified)
 record the exact tag, retained archives and clean public installation. PROJECT01 and
 PROJECT02 remain on HOLD pending member design and checked-output integration.
 
-- [x] Exact retained wheel and source archive qualified on all 20 installed profiles.
-- [x] Independent software review and required PR and Weekly checks passed.
-- [x] TestPyPI, PyPI and GitHub archive identities match the qualified hashes.
-- [x] Fresh no-cache PyPI installation imports 0.30.0 from its isolated environment.
+- [x] Exact retained wheel and source archive qualified on all 23 installed profiles.
+- [x] Independent software review, required PR checks and Weekly Verification passed.
+- [x] TestPyPI download hashes matched before merge. The PyPI and GitHub downloads matched after publication.
+- [x] Fresh PyPI installation imported 0.32.0 from its isolated environment.
 
 The following records are historical receipts for their named versions.
 

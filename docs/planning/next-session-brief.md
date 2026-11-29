@@ -4,31 +4,34 @@
 
 | State | Evidence and scope |
 |---|---|
-| **Current** | [StructLib 0.31.1 is published and verified](../getting-started/releases.md#v0311-published-and-verified). Use the [current release guidance](../getting-started/release-status.md) for the exact install and affected continuous one-way slab reruns. |
-| **Next** | Qualify both retained distributions for the prepared 0.32.0 candidate. See [release qualification](#next-work). |
+| **Current** | [StructLib 0.32.0 is published and verified](../getting-started/releases.md#v0320-published-and-verified). TestPyPI downloads matched before [#1140](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1140) merged. PyPI and GitHub retained the same bytes, and a fresh PyPI install imported 0.32.0. [Install and upgrade guidance](../getting-started/release-status.md) |
+| **Next** | Fix the literal install placeholder in the next package landing text and run the [first-use trial](#next-work) on 0.32.0. |
 | **Merged development work** | [Gross-section footing minimum steel #1133](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1133), [bounded ETABS 21.0 pair intake #1117](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1117), [local floor review #1131](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1131), [upload demo #1132](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1132), [APP-01 #1135](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1135), and [SETUP-01/02 plus DOC-02 #1136](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1136) are merged. [Element guide #1127](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1127) and [contributor guide #1128](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1128) were verified using the public wheel. |
 | **Draft review** | [Workbench #1129](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1129) passed the PR Gate at `f8b8e679`. Physical-device, manual screen-reader, and deployed-host checks remain open. |
 | **ETABS** | Access was unavailable on 24 November. Use saved exports and synthetic fixtures for offline checks. Installed Windows qualification and fresh model captures wait for access. Real-floor acceptance and PROJECT01/02 require the matched project evidence defined in the [beam and column programme](beam-column-programme-delivery.md). |
 
 ## Next work
 
-The 0.32 readiness packet covers Excel setup, the clean-install floor quickstart,
-isolated-footing reruns, supplied reinforcement checks and floor result
-traceability. The [0.32.0 changelog](../../CHANGELOG.md#0320--prepared-candidate-unreleased-on-hold)
-records the result and compatibility changes. The
-[artifact checks](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1137),
-[verification runtime](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1138),
-and [readiness packet](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1139)
-merged in that order.
+Start users on the verified 0.32.0 package and the tagged samples. In a clean
+macOS Python 3.11 environment, the [CLI walkthrough](../../README.md#run-a-cli-pipeline)
+processed five beams and produced detailing JSON, a bar bending schedule,
+DXF, and HTML. The [floor quickstart](../getting-started/python-quickstart.md#review-one-floor-from-pypi)
+replayed the prepared CSV and Excel checks and rejected a workbook formula.
 
-1. Build the candidate wheel and sdist and run the full installed
-   qualification matrix. The two floor-review profiles compare CSV and XLSX
-   results and provenance, verify workbook preview and formula rejection,
-   and check the synthetic paired ETABS dispositions.
-2. Run exact-wheel preflight and Weekly Verification on the candidate. Weekly
-   audits the complete Python test inventory and enforces 85% combined branch
-   coverage. Retain the source identity, both archive hashes and the receipts.
-   Publication requires separate owner authorization.
+1. Update the next package's PyPI landing text. The public 0.32.0 description
+   still contains a literal `==VERSION` install command. Put a copyable
+   install and first example near the top. Check the published README pin
+   and the next built wheel's description against their intended versions.
+2. Run the beam example with three structural engineers and one automation
+   developer. Record unaided completion, time to first result, the first
+   blocker, and which checks they can explain. Use the prepared workbook
+   and an intentionally blocked example for the second run.
+3. In the floor demo, label the synthetic sample before it runs and show
+   a plain-language reason beside each unevaluated member. Distinguish
+   prepared inputs, synthetic paired ETABS fixtures, and a separately
+   authorized real export. Ask reviewers which summary they would keep
+   and compare a permitted export with the same-revision office Excel
+   review before expanding the floor outputs.
 
 The next engineering additions need their own benchmark evidence. Start with
 Dream Park F3 for a fixed-plan check with two directional effective depths.
@@ -39,7 +42,7 @@ The [task board](../TASKS.md#up-next) holds the queue. Use the
 [canonical Git workflow](../git-automation/git-workflow-single-source.md)
 when resuming an existing branch or starting a separate task.
 
-The generated handoff below reflects the latest entry in the session log.
+The generated session-log entry below records earlier work.
 
 ## Latest Handoff (auto)
 

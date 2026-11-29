@@ -2,8 +2,9 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated:** 2026-11-29 — 0.31.1 remains published and verified. The 0.32
-readiness packet is merged. Retained artifact qualification is in [Up Next](#up-next).
+**Updated:** 2026-11-29 — StructLib 0.32.0 is published and verified.
+The public CLI and floor paths are in the [README](../README.md#run-a-cli-pipeline) and [Python quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).
+See [Up Next](#up-next) for the package landing page and practitioner trial.
 
 ---
 
@@ -137,14 +138,14 @@ is an unaccepted proposal. It does not select a subsequent package release.
 
 ## Current Release
 
-**StructLib 0.31.1** is the current public package. Use the
-[current release guide](getting-started/release-status.md) for the install pin
-and affected continuous one-way slab reruns. The
-[publication ledger](getting-started/releases.md#v0311-published-and-verified)
-records the tested artifact hashes and public install receipt.
+**StructLib 0.32.0** is the current public package. The
+[current release guide](getting-started/release-status.md) has the exact install
+pin and footing and slab rerun guidance. The
+[publication ledger](getting-started/releases.md#v0320-published-and-verified)
+records the matching wheel and source archive hashes and clean PyPI install.
 
 See the [session brief](planning/next-session-brief.md#current-boundary) for
-development changes merged after this release. The
+the next onboarding and practitioner work. The
 [product vision](planning/democratization-vision.md) and
 [architecture roadmap](architecture/unified-architecture-v1.md) retain the
 longer-term direction.
@@ -582,7 +583,10 @@ write-back/nightly work remain outside E1.
 | APP-01 | Batch interruption and polling repair | Mac maintenance | Completed | P1 | ✅ Merged in [#1135](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1135). |
 | SETUP-01 / SETUP-02 / DOC-02 | Partial extras, spaced interpreter paths, and dependency guidance | Mac maintenance | Completed | P1 | ✅ Merged in [#1136](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1136). |
 | RELEASE-READY-032 | Excel setup, installed floor quickstart, footing rerun guidance, supplied reinforcement safeguards and floor result traceability | Release integration | Completed | P1 | [#1139 merged](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1139) after #1137 and #1138. [Scope and sequence](planning/next-session-brief.md#next-work) |
-| FLOOR-REVIEW-032 | Run `floor-review-wheel` and `floor-review-sdist` on the proposed 0.32.0 artifacts. Verify CSV/XLSX results and provenance, XLSX preview and formula rejection, and the synthetic paired ETABS dispositions. | Release qualification | Two installed profiles | P1 | Run on the retained release candidate as part of the complete qualification matrix. [Procedure](planning/next-session-brief.md#next-work) |
+| FLOOR-REVIEW-032 | Qualify prepared CSV/XLSX and synthetic paired floor review on the retained 0.32.0 archives | Release qualification | Completed | P1 | Both installed profiles passed. The public wheel also replayed prepared CSV review, Excel preview/review, and formula rejection. [Publication ledger](getting-started/releases.md#v0320-published-and-verified) |
+| PKG-ONBOARDING-032 | Replace `==VERSION` examples in the package landing text and check the next wheel's rendered install instructions | Package maintenance | One docs and release-check packet | P1 | Proposed. The public 0.32.0 PyPI description has the placeholder. [Acceptance](planning/next-session-brief.md#next-work) |
+| FLOOR-REVIEW-TRIAL | Run independent first-use trials with the public beam and prepared-floor examples | Practitioner review | Four short trials | P1 | Ready for recruitment and a repeat run with a second example. A real ETABS export needs separate authorized evidence. [Trial sequence](planning/next-session-brief.md#next-work) |
+| FLOOR-DEMO-EXPLAIN | Label the synthetic demo up front and put the skipped-member reason beside its status | Floor demo | One bounded UI packet | P1 | Confirmed in the tagged source demo. Use the practitioner trial to decide whether the result table also needs a separate readable summary. [Trial sequence](planning/next-session-brief.md#next-work) |
 
 ### Earlier delivery and installed-host queue records
 
