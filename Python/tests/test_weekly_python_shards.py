@@ -91,3 +91,28 @@ def test_plan_rejects_failed_or_incomplete_serial_baseline(tmp_path: Path):
         assert "passing serial" in str(exc)
     else:
         raise AssertionError("failed baseline was accepted")
+
+
+def test_plan_distributes_t_beam_cases_and_retains_other_file_groups(tmp_path: Path):
+    t_beam_file = shards.T_BEAM_MEMBER_TEST
+    other_file = "tests/test_other.py"
+    inventory = [
+        {"nodeid": f"{t_beam_file}::test_case[{number}]", "file": t_beam_file}
+        for number in range(4)
+    ] + [
+        {"nodeid": f"{other_file}::test_case[{number}]", "file": other_file}
+        for number in range(2)
+    ]
+    phases = {
+        entry["nodeid"]: _phase(duration=5.0 if entry["file"] == t_beam_file else 1.0)
+        for entry in inventory
+    }
+    baseline = _report(shard=None, inventory=inventory, phases=phases)
+    baseline_path = tmp_path / "pytest.json"
+    baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
+    plan = shards.make_plan(baseline_path, tmp_path / "plan.json", "abc")
+
+    t_beam_nodes = {entry["nodeid"] for entry in inventory[:4]}
+    assigned_groups = list(map(set, plan["shards"].values()))
+    assert all(len(groups & t_beam_nodes) == 1 for groups in assigned_groups)
+    assert sum(other_file in groups for groups in assigned_groups) == 1

@@ -21,6 +21,9 @@ if TYPE_CHECKING:
 
 SCHEMA = "structlib-weekly-python-shards/v1"
 SHARD_COUNT = 4
+# The first serial trial measured 21 minutes in this file alone. Its cases
+# can repeat the read-only module fixture on isolated runners.
+T_BEAM_MEMBER_TEST = "tests/integration/test_t_beam_member.py"
 
 
 def _canonical(value: object) -> str:
@@ -40,6 +43,11 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 def _file_for_nodeid(nodeid: str) -> str:
     return nodeid.split("::", 1)[0]
+
+
+def _shard_group(nodeid: str) -> str:
+    filename = _file_for_nodeid(nodeid)
+    return nodeid if filename == T_BEAM_MEMBER_TEST else filename
 
 
 def _inventory(items: list[pytest.Item]) -> list[dict[str, str]]:
@@ -100,23 +108,19 @@ class WeeklyShardEvidence:
                     "plan baseline inventory does not match post-filter collection"
                 )
             shards = plan.get("shards")
-            selected_files = (
+            selected_groups = (
                 shards.get(str(self.shard)) if isinstance(shards, dict) else None
             )
-            if not isinstance(selected_files, list) or not all(
-                isinstance(value, str) for value in selected_files
+            if not isinstance(selected_groups, list) or not all(
+                isinstance(value, str) for value in selected_groups
             ):
                 raise ValueError(f"plan has no valid shard {self.shard}")
-            selected_file_set = set(selected_files)
+            group_set = set(selected_groups)
             selected_items = [
-                item
-                for item in items
-                if _file_for_nodeid(item.nodeid) in selected_file_set
+                item for item in items if _shard_group(item.nodeid) in group_set
             ]
             deselected = [
-                item
-                for item in items
-                if _file_for_nodeid(item.nodeid) not in selected_file_set
+                item for item in items if _shard_group(item.nodeid) not in group_set
             ]
             items[:] = selected_items
             if deselected:
@@ -231,20 +235,19 @@ def _validate_baseline(
                 phase.get("duration_seconds"), (int, float)
             ):
                 raise ValueError(f"baseline has invalid duration for {nodeid}")
-            durations[_file_for_nodeid(nodeid)] += float(phase["duration_seconds"])
+            durations[_shard_group(nodeid)] += float(phase["duration_seconds"])
     return list(inventory), durations
 
 
 def make_plan(baseline_path: Path, out_path: Path, commit: str) -> dict[str, Any]:
     baseline = _read_json(baseline_path)
     inventory, durations = _validate_baseline(baseline, commit)
-    files = sorted({entry["file"] for entry in inventory})
     buckets: list[list[str]] = [[] for _ in range(SHARD_COUNT)]
     totals = [0.0] * SHARD_COUNT
-    for filename in sorted(files, key=lambda value: (-durations[value], value)):
+    for group in sorted(durations, key=lambda value: (-durations[value], value)):
         index = min(range(SHARD_COUNT), key=lambda value: (totals[value], value))
-        buckets[index].append(filename)
-        totals[index] += durations[filename]
+        buckets[index].append(group)
+        totals[index] += durations[group]
     plan = {
         "schema_version": SCHEMA,
         "commit": commit,
@@ -297,6 +300,13 @@ def compare(
         if report.get("collected_inventory") != inventory:
             raise ValueError(f"shard {number} did not collect the baseline inventory")
         nodeids = _inventory_nodeids(report.get("selected_inventory"))
+        planned_groups = set(plan["shards"][str(number)])
+        if nodeids != [
+            nodeid
+            for nodeid in expected_nodeids
+            if _shard_group(nodeid) in planned_groups
+        ]:
+            raise ValueError(f"shard {number} selection differs from its plan")
         selected.extend(nodeids)
         phases = report.get("phase_results")
         if not isinstance(phases, dict) or set(phases) != set(nodeids):
@@ -370,8 +380,8 @@ def main(argv: list[str] | None = None) -> int:
                 "status": "PASS",
                 "commit": args.commit,
                 "out": str(args.out),
-                "shard_file_counts": {
-                    number: len(files) for number, files in plan["shards"].items()
+                "shard_group_counts": {
+                    number: len(groups) for number, groups in plan["shards"].items()
                 },
                 "estimated_duration_seconds": plan["estimated_duration_seconds"],
             }

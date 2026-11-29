@@ -24,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: weekly-verification-${{ github.ref }}
+  group: ${{ (inputs.python_trial == 'serial' || inputs.python_trial == 'parallel') && format('weekly-verification-trial-{0}', github.sha) || format('weekly-verification-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:
