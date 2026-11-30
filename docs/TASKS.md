@@ -2,9 +2,10 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated:** 2026-11-29 — StructLib 0.32.0 is published and verified.
-The public CLI and floor paths are in the [README](../README.md#run-a-cli-pipeline) and [Python quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).
-See [Up Next](#up-next) for the next-package checks and the practitioner trial.
+**Updated 2026-11-30.** StructLib 0.32.0 is published and verified.
+Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
+or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).
+See [Up Next](#up-next) for the next-package checks and onboarding status.
 
 ---
 
@@ -585,8 +586,12 @@ write-back/nightly work remain outside E1.
 | RELEASE-READY-032 | Excel setup, installed floor quickstart, footing rerun guidance, supplied reinforcement safeguards and floor result traceability | Release integration | Completed | P1 | [#1139 merged](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1139) after #1137 and #1138. [Scope and sequence](planning/next-session-brief.md#next-work) |
 | FLOOR-REVIEW-032 | Qualify prepared CSV/XLSX and synthetic paired floor review on the retained 0.32.0 archives | Release qualification | Completed | P1 | Both installed profiles passed. The public wheel also replayed prepared CSV review, Excel preview/review, and formula rejection. [Publication ledger](getting-started/releases.md#v0320-published-and-verified) |
 | PKG-ONBOARDING-032 | Replace `==VERSION` examples in the package landing text and check the next wheel's rendered install instructions | Package maintenance | One docs and release-check packet | P1 | Source landing text and wheel-description guard updated. The revised description takes effect with the next package. [Acceptance](planning/next-session-brief.md#next-work) |
-| FLOOR-REVIEW-TRIAL | Run independent first-use trials with the public beam and prepared-floor examples | Practitioner review | Four short trials | P1 | [Trial guide and feedback form](guides/first-use-trial.md) ready. Recruit three engineers and one automation developer. Record independent outcomes before selecting the next floor output. |
-| FLOOR-DEMO-EXPLAIN | Label the synthetic demo up front and put the skipped-member reason beside its status | Floor demo | One bounded UI packet | P1 | Source demo updated. Stock and stale synthetic packets replayed with visible reasons. Use the [trial](guides/first-use-trial.md) to choose any separate floor summary. |
+| POST-032-VERIFICATION | Align the tested and audited FastAPI dependencies and qualify named ETABS worksheets | Release verification | Completed | P1 | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns dependency resolution. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) exercised the named worksheets and invalid inputs from both 0.32.0 archives. |
+| FLOOR-DEMO-EXPLAIN | Explain skipped members and support a local floor review | Floor demo | Completed in source | P1 | The synthetic demo shows member reasons. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) adds a single-operator local workbench and a status-only summary. |
+| POST-032-PACKAGE-FIXES | Refuse empty design reports and verify retained draft release assets before recovery | Release verification | Merged, package check pending | P1 | [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before uploading missing receipts. Carry both into the next frozen candidate. |
+| FLOOR-REVIEW-TRIAL | First-use evidence for the beam and prepared-floor exercises | Practitioner review | Unscheduled | P1 | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) verified the pinned floor downloads. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the beam link and rehearsed the exercises. The [exercise guide](guides/first-use-trial.md) is available. Four independent outcomes remain unrecorded. |
+| FLOOR-REVIEW-PILOT | Compare an authorized native ETABS export with a same-revision office Excel review | Installed-host review | Waiting for access | P1 | The [real-floor comparison](planning/next-session-brief.md#current-boundary) requires Windows and ETABS access, a matched model/export/Excel revision, and agreed stations, signs, units and tolerances. |
+| NEXT-PACKAGE-GATE | Qualify the next frozen wheel and sdist after the owner selects scope and version | Release verification | Pending | P1 | Rehearse recovery, replay the carried-forward fixes on the exact archives and pass the [next package checks](planning/next-session-brief.md#next-package-verification). |
 
 ### Earlier delivery and installed-host queue records
 
