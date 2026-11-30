@@ -228,9 +228,16 @@ def write_physical_dxf(
 
     outline(left, 0, right - left, depth)
     text(
-        f"{schedule.member_id} | {package.issue_state.upper()} | physical paths | mm",
-        (left, depth + 650),
+        "BOUND PHYSICAL PATHS - REVIEW ONLY",
+        (left, depth + 810),
         110,
+    )
+    package_status = (
+        "READY FOR REVIEW" if package.issue_state == "issue_ready" else "DRAFT"
+    )
+    text(
+        f"{schedule.member_id} | Calculation package: {package_status}",
+        (left, depth + 650),
     )
     text(
         f"Member {width:g} x {depth:g} mm; station extents {left:g} to {right:g} mm",
@@ -241,7 +248,7 @@ def write_physical_dxf(
         (left, depth + 340),
     )
     text(
-        f"Professional approval: {'recorded' if package.active_approval else 'none'}; digital review drawing",
+        f"PROJECT APPROVAL: {'RECORDED FOR THIS REVISION' if package.active_approval else 'NONE RECORDED'}",
         (left, depth + 190),
     )
     text("ELEVATION - all resolved centreline paths", (left, -140))
@@ -321,7 +328,7 @@ def write_physical_dxf(
         )
         y -= 110
     text(
-        f"Steel total {package.bbs.scheduled_steel_mass_kg:.3f} kg; issue state {package.issue_state}",
+        f"Steel total {package.bbs.scheduled_steel_mass_kg:.3f} kg",
         (left, y - 30),
         70,
     )

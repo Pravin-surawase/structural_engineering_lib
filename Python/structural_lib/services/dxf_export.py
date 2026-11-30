@@ -1184,6 +1184,8 @@ def generate_beam_dxf(
     sheet_margin_mm: float = DEFAULT_SHEET_MARGIN,
     title_block_width_mm: float = DEFAULT_TITLE_BLOCK_WIDTH,
     title_block_height_mm: float = DEFAULT_TITLE_BLOCK_HEIGHT,
+    *,
+    review_notice: tuple[str, str] | None = None,
 ) -> str:
     """
     Generate a DXF file from beam detailing result.
@@ -1200,6 +1202,7 @@ def generate_beam_dxf(
         sheet_margin_mm: Sheet margin for deliverable layout (mm)
         title_block_width_mm: Title block width (mm)
         title_block_height_mm: Title block height (mm)
+        review_notice: Purpose and approval labels supplied by the export caller.
 
     Returns:
         Path to generated DXF file
@@ -1223,8 +1226,8 @@ def generate_beam_dxf(
 
     origin_x = 0.0
     origin_y = 0.0
+    above_extent, below_extent = _annotation_extents(include_annotations)
     if include_title_block:
-        _, below_extent = _annotation_extents(include_annotations)
         origin_x = sheet_margin_mm
         origin_y = sheet_margin_mm + title_block_height_mm + below_extent
 
@@ -1352,14 +1355,33 @@ def generate_beam_dxf(
             title="SECTION B-B (MIDSPAN)",
         )
 
+    notice_height = 0.0
+    notice_width = 0.0
+    if review_notice is not None:
+        text_height = 70.0
+        line_step = 100.0
+        notice_y = origin_y + detailing.D + above_extent
+        for row, label in enumerate(reversed(review_notice), start=1):
+            msp.add_text(
+                label,
+                dxfattribs={
+                    "layer": "TEXT",
+                    "height": text_height,
+                    "insert": (origin_x, notice_y + row * line_step),
+                },
+            )
+        notice_height = len(review_notice) * line_step + text_height
+        notice_width = max(map(len, review_notice)) * text_height
+
     if include_title_block:
-        above_extent, below_extent = _annotation_extents(include_annotations)
         content_width = _estimate_cell_width(
             detailing.span, detailing.b, include_section_cuts
         )
         content_height = detailing.D + above_extent + below_extent
-        sheet_width = content_width + sheet_margin_mm * 2
-        sheet_height = content_height + sheet_margin_mm * 2 + title_block_height_mm
+        sheet_width = max(content_width, notice_width) + sheet_margin_mm * 2
+        sheet_height = (
+            content_height + notice_height + sheet_margin_mm * 2 + title_block_height_mm
+        )
 
         draw_rectangle(msp, 0, 0, sheet_width, sheet_height, "BORDER")
 
@@ -1775,6 +1797,8 @@ def quick_dxf(
     output_path: str | None = None,
     include_title_block: bool = True,
     project_name: str = "",
+    *,
+    review_notice: tuple[str, str] | None = None,
 ) -> str:
     """
     One-liner DXF generation with sensible defaults.
@@ -1789,6 +1813,7 @@ def quick_dxf(
                     "{beam_id}_{story}_detail.dxf" in current directory.
         include_title_block: Include professional title block (default: True)
         project_name: Project name for title block (optional)
+        review_notice: Purpose and approval labels for a detached download.
 
     Returns:
         Path to generated DXF file
@@ -1835,6 +1860,7 @@ def quick_dxf(
         include_section_cuts=True,
         include_title_block=include_title_block,
         title_block=title_block_info,
+        review_notice=review_notice,
     )
 
 
@@ -1842,6 +1868,8 @@ def quick_dxf_bytes(
     detailing: BeamDetailingResult,
     include_title_block: bool = True,
     project_name: str = "",
+    *,
+    review_notice: tuple[str, str] | None = None,
 ) -> bytes:
     """
     Generate DXF as bytes for in-memory use (e.g., Streamlit download).
@@ -1854,6 +1882,7 @@ def quick_dxf_bytes(
         detailing: BeamDetailingResult from detailing module
         include_title_block: Include professional title block (default: True)
         project_name: Project name for title block (optional)
+        review_notice: Purpose and approval labels for a detached download.
 
     Returns:
         DXF file contents as bytes
@@ -1877,6 +1906,7 @@ def quick_dxf_bytes(
             output_path=tmp_path,
             include_title_block=include_title_block,
             project_name=project_name,
+            review_notice=review_notice,
         )
         with open(tmp_path, "rb") as f:
             return f.read()

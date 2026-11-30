@@ -9,6 +9,11 @@ from pathlib import Path
 
 import pytest
 
+from structural_lib.reporting.calculation_package import (
+    HumanAction,
+    HumanActionKind,
+    create_calculation_package,
+)
 from structural_lib.services.dxf_export import generate_physical_beam_dxf
 
 ez = pytest.importorskip("ezdxf")
@@ -115,6 +120,10 @@ def test_physical_paths_section_layers_and_quantities_match_package(
         == 1
     )
     texts = [e.dxf.text for e in doc.modelspace().query("TEXT")]
+    assert "BOUND PHYSICAL PATHS - REVIEW ONLY" in texts
+    assert "PROJECT APPROVAL: NONE RECORDED" in texts
+    assert f"{schedule.member_id} | Calculation package: READY FOR REVIEW" in texts
+    assert all("ISSUE_READY" not in label for label in texts)
     assert any(
         f"Steel total {w.package_request.bbs.scheduled_steel_mass_kg:.3f} kg" in s
         for s in texts
@@ -135,6 +144,31 @@ def test_draft_member_cannot_acquire_accepted_drawing_state(
     assert metadata(doc)["issue_state"] == "draft"
     assert metadata(doc)["active_approval"] is False
     assert any("DRAFT" in e.dxf.text for e in doc.modelspace().query("TEXT"))
+
+
+def test_recorded_approval_keeps_physical_drawing_review_only(make_workflow, tmp_path):
+    workflow = make_workflow()
+    request = workflow.package_request
+    approval = HumanAction(
+        action_id="synthetic-approval",
+        actor_id="synthetic-actor",
+        actor_display_name="Synthetic actor",
+        professional_role="synthetic reviewer",
+        action=HumanActionKind.APPROVED,
+        recorded_at_utc="2026-09-28T00:00:00+00:00",
+        scope_id=request.metadata.member_id,
+        bound_result_id=request.member_binding.result_id,
+    )
+    package = create_calculation_package(replace(request, human_actions=(approval,)))
+
+    target = tmp_path / "physical.dxf"
+    generate_physical_beam_dxf(workflow.results["paths"], package, target)
+
+    doc = ez.readfile(target)
+    assert metadata(doc)["active_approval"] is True
+    texts = {entity.dxf.text for entity in doc.modelspace().query("TEXT")}
+    assert "BOUND PHYSICAL PATHS - REVIEW ONLY" in texts
+    assert "PROJECT APPROVAL: RECORDED FOR THIS REVISION" in texts
 
 
 def test_mismatched_paths_and_changed_physical_inputs_reject_before_output(
