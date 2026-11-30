@@ -318,13 +318,16 @@ async def export_dxf(
             "X-Checked-Layout-Id": request.checked_layout_id,
             "X-Export-Classification": "CHECKED_LAYOUT",
         }
+        drawing_purpose = "CHECKED LAYOUT - REVIEW ONLY"
     else:
         detailing = _run_detailing(request)
         evidence_headers = {"X-Export-Classification": "UNCHECKED_PREVIEW"}
+        drawing_purpose = "UNCHECKED PREVIEW - REVIEW ONLY"
     dxf_bytes = quick_dxf_bytes(
         detailing,
         include_title_block=True,
         project_name="Structural Engineering Library",
+        review_notice=(drawing_purpose, "PROJECT APPROVAL: NONE RECORDED"),
     )
 
     return StreamingResponse(

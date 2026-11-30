@@ -155,8 +155,10 @@ class TestDXFExport:
         assert "application/octet-stream" in resp.headers["content-type"]
         assert ".dxf" in resp.headers["Content-Disposition"]
         assert resp.headers["X-Export-Classification"] == "UNCHECKED_PREVIEW"
-        # DXF file should have some content
-        assert len(resp.content) > 0
+        drawing = ezdxf.read(io.StringIO(resp.text)).modelspace()
+        labels = {entity.dxf.text for entity in drawing.query("TEXT")}
+        assert "UNCHECKED PREVIEW - REVIEW ONLY" in labels
+        assert "PROJECT APPROVAL: NONE RECORDED" in labels
 
     def test_dxf_export_custom_beam_id(self, client):
         """DXF filename uses beam_id."""
@@ -327,6 +329,8 @@ def test_imported_workbench_downloads_replay_one_checked_layout(client):
     )
     drawing = ezdxf.read(io.StringIO(responses["dxf"].text)).modelspace()
     labels = [entity.dxf.text for entity in drawing.query("TEXT")]
+    assert "CHECKED LAYOUT - REVIEW ONLY" in labels
+    assert "PROJECT APPROVAL: NONE RECORDED" in labels
     tie_lines = [
         entity
         for entity in drawing.query("LINE")
