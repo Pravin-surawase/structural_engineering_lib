@@ -313,7 +313,9 @@ python -m structural_lib bbs results.json
 
 ### `dxf` — DXF Drawings
 
-Generate DXF reinforcement drawings from design results.
+Generate review-only DXF reinforcement drawings from design results. The
+drawing shows its review purpose and approval status with or without a title
+block.
 
 > **Note:** Requires `ezdxf` library. Install with: `pip install ezdxf`
 

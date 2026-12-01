@@ -94,6 +94,10 @@ REBAR_OFFSET = 30  # Offset from beam edge for rebar line
 DEFAULT_SHEET_MARGIN = 200.0  # mm
 DEFAULT_TITLE_BLOCK_WIDTH = 900.0  # mm
 DEFAULT_TITLE_BLOCK_HEIGHT = 250.0  # mm
+LAYOUT_REVIEW_NOTICE = (
+    "REINFORCEMENT LAYOUT - REVIEW ONLY",
+    "PROJECT APPROVAL: NONE RECORDED",
+)
 
 
 # =============================================================================
@@ -524,6 +528,30 @@ def _estimate_cell_width(
     # Space for right-side dimension + text
     width += DIM_OFFSET + TEXT_HEIGHT + 20
     return width
+
+
+def _draw_review_notice(
+    msp: Any,
+    notice: tuple[str, str] | None,
+    origin: tuple[float, float],
+    *,
+    text_height: float = 70.0,
+) -> tuple[float, float]:
+    """Draw the notice above the layout and return its reserved width and height."""
+    if notice is None:
+        return 0.0, 0.0
+    x, y = origin
+    line_step = text_height + 30.0
+    for row, label in enumerate(reversed(notice), start=1):
+        msp.add_text(
+            label,
+            dxfattribs={
+                "layer": "TEXT",
+                "height": text_height,
+                "insert": (x, y + row * line_step),
+            },
+        )
+    return max(map(len, notice)) * text_height, len(notice) * line_step + text_height
 
 
 def _draw_title_block(
@@ -1355,23 +1383,9 @@ def generate_beam_dxf(
             title="SECTION B-B (MIDSPAN)",
         )
 
-    notice_height = 0.0
-    notice_width = 0.0
-    if review_notice is not None:
-        text_height = 70.0
-        line_step = 100.0
-        notice_y = origin_y + detailing.D + above_extent
-        for row, label in enumerate(reversed(review_notice), start=1):
-            msp.add_text(
-                label,
-                dxfattribs={
-                    "layer": "TEXT",
-                    "height": text_height,
-                    "insert": (origin_x, notice_y + row * line_step),
-                },
-            )
-        notice_height = len(review_notice) * line_step + text_height
-        notice_width = max(map(len, review_notice)) * text_height
+    notice_width, notice_height = _draw_review_notice(
+        msp, review_notice, (origin_x, origin_y + detailing.D + above_extent)
+    )
 
     if include_title_block:
         content_width = _estimate_cell_width(
@@ -1574,6 +1588,9 @@ def generate_multi_beam_dxf(
     for r in range(1, n_rows):
         row_y_offsets[r] = row_y_offsets[r - 1] + row_heights[r - 1] + row_spacing
 
+    base_x = sheet_margin_mm if include_title_block else 0.0
+    base_y = sheet_margin_mm + title_block_height_mm if include_title_block else 0.0
+
     # --- Draw each beam at its computed position ---
     for idx, detailing in enumerate(draw_list):
         # Calculate row and column
@@ -1581,8 +1598,6 @@ def generate_multi_beam_dxf(
         col = idx % columns
 
         # Use precomputed cell positions (guarantees no overlap)
-        base_x = sheet_margin_mm if include_title_block else 0.0
-        base_y = sheet_margin_mm + title_block_height_mm if include_title_block else 0.0
         x_origin = base_x + col_x_offsets[col]
         y_origin = base_y + row_y_offsets[row]
 
@@ -1714,13 +1729,25 @@ def generate_multi_beam_dxf(
             scale=0.8,
         )
 
-    # Save file
+    total_height = row_y_offsets[-1] + row_heights[-1]
+    notice_gap = 150.0
+    notice_width, notice_height = _draw_review_notice(
+        msp,
+        LAYOUT_REVIEW_NOTICE,
+        (base_x, base_y + total_height - base_below_extent + notice_gap),
+        text_height=100.0,
+    )
+
     if include_title_block:
         total_width = col_x_offsets[-1] + col_widths[-1]
-        total_height = row_y_offsets[-1] + row_heights[-1]
-        sheet_width = total_width + sheet_margin_mm * 2
+        sheet_width = max(total_width, notice_width) + sheet_margin_mm * 2
         sheet_height = (
-            total_height + sheet_margin_mm * 2 + title_block_height_mm + schedule_height
+            total_height
+            + sheet_margin_mm * 2
+            + title_block_height_mm
+            + schedule_height
+            + notice_gap
+            + notice_height
         )
 
         draw_rectangle(msp, 0, 0, sheet_width, sheet_height, "BORDER")

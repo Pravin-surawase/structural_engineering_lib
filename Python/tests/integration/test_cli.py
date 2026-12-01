@@ -1215,9 +1215,14 @@ def test_dxf_generation(sample_design_results_file, tmp_path):
     assert rc == 0
     assert output_file.exists()
     assert output_file.stat().st_size > 0
+    doc = dxf_export.ezdxf.readfile(output_file)
+    texts = {entity.dxf.text for entity in doc.modelspace().query("TEXT")}
+    assert "REINFORCEMENT LAYOUT - REVIEW ONLY" in texts
+    assert "PROJECT APPROVAL: NONE RECORDED" in texts
 
 
-def test_combined_cli_artifacts_qualify_repeated_member_ids(tmp_path):
+@pytest.mark.parametrize("title_block", [False, True])
+def test_combined_cli_artifacts_qualify_repeated_member_ids(tmp_path, title_block):
     """Combined BBS/DXF artifacts keep stories distinct for repeated labels."""
     from structural_lib.services import dxf_export
 
@@ -1248,7 +1253,14 @@ def test_combined_cli_artifacts_qualify_repeated_member_ids(tmp_path):
     assert len(marks) == 18
     assert all(mark.startswith(("S1-B1-", "S2-B1-")) for mark in marks)
 
-    assert cli_main.main(["dxf", str(design), "-o", str(drawing)]) == 0
+    drawing_args = ["dxf", str(design), "-o", str(drawing)]
+    if title_block:
+        drawing_args.append("--title-block")
+    assert cli_main.main(drawing_args) == 0
+    doc = dxf_export.ezdxf.readfile(drawing)
+    texts = [entity.dxf.text for entity in doc.modelspace().query("TEXT")]
+    assert texts.count("REINFORCEMENT LAYOUT - REVIEW ONLY") == 1
+    assert texts.count("PROJECT APPROVAL: NONE RECORDED") == 1
     assert (
         cli_main.main(
             [
@@ -1303,6 +1315,8 @@ def test_dxf_title_block(sample_design_results_file, tmp_path):
 
     texts = [e.dxf.text for e in doc.modelspace().query("TEXT")]
     assert any("Beam Sheet" in text for text in texts)
+    assert "REINFORCEMENT LAYOUT - REVIEW ONLY" in texts
+    assert "PROJECT APPROVAL: NONE RECORDED" in texts
 
 
 def test_dxf_without_ezdxf(sample_design_results_file, tmp_path, monkeypatch):
