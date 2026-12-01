@@ -762,8 +762,8 @@ _help_dev() {
     cat <<'EOF'
 Usage: ./run.sh dev [options]
 
-Launch the full development stack (FastAPI + React). Kills existing services,
-runs pre-flight checks, fixes prerequisites, and launches everything.
+Launch the full development stack (FastAPI + React). Checks that the
+workbench ports are free before starting services.
 
 Modes:
   --local          Local mode: uvicorn + npm run dev (default)
@@ -771,8 +771,8 @@ Modes:
   --docker-dev     Docker dev mode: docker compose -f docker-compose.dev.yml up
 
 Options:
-  --kill-only      Kill existing services and exit
-  --check-only     Run pre-flight checks only
+  --kill-only      Stop Compose services and listeners on the workbench ports
+  --check-only     Check prerequisites and ports without starting services
   --no-react       Skip React frontend
   --no-fastapi     Skip FastAPI backend
   --open           Open browser after launch

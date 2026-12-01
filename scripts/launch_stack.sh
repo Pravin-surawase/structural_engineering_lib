@@ -36,6 +36,7 @@ LOG_FILE="/tmp/structural_lib_launch.log"
 NODE_REQUIRED_MAJOR="$(sed -E 's/^v?([0-9]+).*/\1/' "$REPO_ROOT/.nvmrc")"
 FASTAPI_PID=""
 REACT_PID=""
+DOCKER_COMPOSE_FILE=""
 MODE="local"
 VERBOSE=0
 OPEN_BROWSER=0
@@ -102,8 +103,8 @@ ${BOLD}MODES:${NC}
   ${GREEN}--docker-dev${NC}   Docker dev mode — FastAPI via docker-compose.dev.yml + React
 
 ${BOLD}OPTIONS:${NC}
-  ${GREEN}--kill-only${NC}    Just kill existing services, don't start anything
-  ${GREEN}--check-only${NC}   Just run pre-flight checks, don't start anything
+  ${GREEN}--kill-only${NC}    Stop Compose services and processes listening on the workbench ports
+  ${GREEN}--check-only${NC}   Check prerequisites and ports without starting services
   ${GREEN}--no-react${NC}     Start FastAPI only, skip React
   ${GREEN}--no-fastapi${NC}   Start React only, skip FastAPI
   ${GREEN}--open${NC}         Open browser automatically when React is ready
@@ -130,6 +131,10 @@ EOF
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 cleanup() {
+    if [[ -z "$FASTAPI_PID" && -z "$REACT_PID" && -z "$DOCKER_COMPOSE_FILE" ]]; then
+        return
+    fi
+
     log ""
     section "Shutting down services"
 
@@ -147,10 +152,12 @@ cleanup() {
         success "React stopped"
     fi
 
-    if [[ "$MODE" == "docker"* ]]; then
+    if [[ -n "$DOCKER_COMPOSE_FILE" ]]; then
+        local compose_file="$DOCKER_COMPOSE_FILE"
+        DOCKER_COMPOSE_FILE=""
         info "Stopping Docker containers..."
         cd "$REPO_ROOT"
-        docker compose down 2>/dev/null || true
+        docker compose -f "$compose_file" down 2>/dev/null || true
         success "Docker stopped"
     fi
 
@@ -454,7 +461,7 @@ run_preflight_checks() {
     # Check netcat (required for wait_for_port)
     check_netcat || checks_passed=1
 
-    # Check ports (after kill phase, should be free)
+    # Require free ports before starting local services.
     check_ports || checks_passed=1
 
     # Check git status (warning only)
@@ -634,6 +641,7 @@ launch_fastapi_docker() {
     info "Building and starting Docker containers ($compose_file)..."
     local start_time=$(date +%s)
 
+    DOCKER_COMPOSE_FILE="$compose_file"
     if [[ $VERBOSE -eq 1 ]]; then
         docker compose -f "$compose_file" up --build -d
     else
@@ -830,10 +838,7 @@ main() {
     log "${BOLD}${BLUE}║${NC}  ${BOLD}structural_engineering_lib — Full Stack Launcher${NC}         ${BOLD}${BLUE}║${NC}"
     log "${BOLD}${BLUE}╚════════════════════════════════════════════════════════════════╝${NC}"
 
-    # Phase 0: Kill existing services
-    kill_existing_services
-
-    # Phase 1: Pre-flight checks
+    # Check prerequisites and ports before making changes.
     if ! run_preflight_checks; then
         error "Cannot proceed — fix errors above"
         exit 1

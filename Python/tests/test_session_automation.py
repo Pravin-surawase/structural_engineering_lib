@@ -948,6 +948,22 @@ def test_launcher_port_discovery_is_listener_only():
     assert "lsof -ti :" not in commands
 
 
+def test_launcher_requires_free_ports_for_normal_startup():
+    launcher = (REPO_ROOT / "scripts" / "launch_stack.sh").read_text(encoding="utf-8")
+    main = launcher.split("main() {", 1)[1]
+    explicit_cleanup, normal_startup = main.split("# Validate combinations", 1)
+    cleanup = launcher.split("cleanup() {", 1)[1].split("trap cleanup", 1)[0]
+
+    assert "--kill-only)" in explicit_cleanup
+    assert "kill_existing_services" in explicit_cleanup
+    assert "kill_existing_services" not in normal_startup
+    assert normal_startup.index("run_preflight_checks") < normal_startup.index(
+        "launch_services"
+    )
+    assert 'if [[ -n "$DOCKER_COMPOSE_FILE" ]]' in cleanup
+    assert 'docker compose -f "$compose_file" down' in cleanup
+
+
 def test_launcher_uses_worktree_bound_python_runtime():
     launcher = (REPO_ROOT / "scripts" / "launch_stack.sh").read_text(encoding="utf-8")
 

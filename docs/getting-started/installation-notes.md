@@ -43,6 +43,8 @@ The workbench requires **Node.js 24.x and npm 11.x**, matching the
 [repository Node version](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/.nvmrc) and
 [frontend package engines](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/react_app/package.json). Check
 `node --version` and `npm --version` before installing frontend dependencies.
+The launcher needs ports 8000 and 5173 to be free. Use
+`./run.sh dev --check-only` to check prerequisites and ports.
 
 From the repository root:
 
@@ -51,12 +53,14 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 python3 -m pip install -r requirements.txt
 python3 -m pip install -e Python/
-cd react_app && npm install && cd ..
+cd react_app && npm ci && cd ..
 ./run.sh dev
 ```
 
 Open the React workbench at <http://localhost:5173> and FastAPI documentation at
-<http://localhost:8000/docs>. Stop the services with:
+<http://localhost:8000/docs>. Press Ctrl+C in the launcher terminal to stop
+the services it started. For deliberate cleanup, this command stops the
+Compose services and any listeners on the workbench ports:
 
 ```bash
 ./run.sh dev --kill-only

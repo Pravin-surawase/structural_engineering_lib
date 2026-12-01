@@ -2,15 +2,13 @@
 
 Guides for developers and maintainers of the structural engineering library.
 
-**Files:** 16 | **Updated:** 2026-01-11
-
 ---
 
 ## 🚀 Quick Start
 
 | I want to... | Do this |
 |--------------|---------|
-| **Fix a bug** | Read [Development Guide](development-guide.md) → Fix → `pytest` → PR |
+| **Fix a bug** | Read the [Development Guide](development-guide.md), run the affected checks, and open a pull request |
 | **Add a feature** | Read [API Design](../guidelines/api-design-guidelines.md) → Implement → Test → PR |
 | **Set up AI agent** | Read [Git Workflow for AI Agents](git-workflow-ai-agents.md) ⚠️ **CRITICAL** |
 | **Understand tests** | Read [Testing Strategy](testing-strategy.md) |
@@ -60,28 +58,31 @@ Guides for developers and maintainers of the structural engineering library.
 
 ## ✅ Before Contributing
 
+Follow the [contributor setup](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/CONTRIBUTING.md#quick-start) first.
+Run the maintained checks from the repository root:
+
 ```bash
-# 1. Read coding standards
-cat docs/contributing/development-guide.md
-
-# 2. Run tests locally
-cd Python && pytest
-
-# 3. Format code
-python -m black .
-
-# 4. Return the verified diff and suggested commit to Codex
+./run.sh check
 ```
+
+For an affected test suite, use `./run.sh test` for Python,
+`./run.sh test --fastapi` for FastAPI, or `./run.sh test --react` for React.
+Pass the edited Python file paths to `./scripts/python_runtime.sh -m black`
+when formatting.
 
 ---
 
 ## 🏗️ Layer Architecture (Must Follow)
 
-| Layer | Modules | Rules |
+| Layer | Location | Responsibility |
 |-------|---------|-------|
-| **Core** | flexure, shear, detailing, etc. | Pure functions, no I/O |
-| **Application** | api, job_runner, bbs | Orchestrates core |
-| **UI/I-O** | excel_integration, dxf_export, job_cli | External data |
+| **Core types** | `Python/structural_lib/core/` | Shared types and constants |
+| **IS 456 code** | `Python/structural_lib/codes/is456/` | Pure calculations with explicit units |
+| **Services** | `Python/structural_lib/services/` | Orchestration, adapters, and exports |
+| **UI / I/O** | `react_app/`, `fastapi_app/`, and the Python CLI | User and application interfaces |
+
+Each layer imports only from the layers beneath it. See the
+[root architecture overview](https://github.com/Pravin-surawase/structural_engineering_lib#architecture).
 
 ---
 
