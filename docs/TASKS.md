@@ -2,7 +2,7 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated 2026-11-30.** StructLib 0.32.0 is published and verified.
+**Updated 2026-12-01.** StructLib 0.32.1 is published and verified.
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).
 See [Up Next](#up-next) for the next-package checks and onboarding status.
@@ -139,10 +139,10 @@ is an unaccepted proposal. It does not select a subsequent package release.
 
 ## Current Release
 
-**StructLib 0.32.0** is the current public package. The
+**StructLib 0.32.1** is the current public package. The
 [current release guide](getting-started/release-status.md) has the exact install
 pin and footing and slab rerun guidance. The
-[publication ledger](getting-started/releases.md#v0320-published-and-verified)
+[publication ledger](getting-started/releases.md#v0321-published-and-verified)
 records the matching wheel and source archive hashes and clean PyPI install.
 
 See the [session brief](planning/next-session-brief.md#current-boundary) for
@@ -591,7 +591,7 @@ write-back/nightly work remain outside E1.
 | POST-032-PACKAGE-FIXES | Refuse empty design reports and verify retained draft release assets before recovery | Release verification | Merged, package check pending | P1 | [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before uploading missing receipts. Carry both into the next frozen candidate. |
 | FLOOR-REVIEW-TRIAL | First-use evidence for the beam and prepared-floor exercises | Practitioner review | Unscheduled | P1 | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) verified the pinned floor downloads. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the beam link and rehearsed the exercises. The [exercise guide](guides/first-use-trial.md) is available. Four independent outcomes remain unrecorded. |
 | FLOOR-REVIEW-PILOT | Compare an authorized native ETABS export with a same-revision office Excel review | Installed-host review | Waiting for access | P1 | The [real-floor comparison](planning/next-session-brief.md#current-boundary) requires Windows and ETABS access, a matched model/export/Excel revision, and agreed stations, signs, units and tolerances. |
-| NEXT-PACKAGE-GATE | Qualify the frozen 0.32.1 wheel and sdist | Release verification | Candidate preparation | P1 | Rehearse recovery, replay the corrective fixes on the exact archives and pass the [next package checks](planning/next-session-brief.md#next-package-verification). |
+| NEXT-PACKAGE-GATE | Qualify and publish the frozen 0.32.1 wheel and sdist | Release verification | Completed | P1 | Recovery, installed profiles, corrective replays and public downloads passed. [Publication ledger](getting-started/releases.md#v0321-published-and-verified) |
 
 ### Earlier delivery and installed-host queue records
 

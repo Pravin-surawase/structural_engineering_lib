@@ -37,10 +37,10 @@ on POSIX. On Windows and for browser downloads, choose a private destination
 folder with access restricted to the operator. Full JSON sent to standard
 output follows the permissions of any shell redirection.
 
-In the current source checkout, use `--share-summary` to create a separate JSON
-file containing the intake status, mode, aggregate engineering-status counts,
-and review and approval states. A blocked intake remains `BLOCKED` and a
-preview retains `NOT_EVALUATED`. The published 0.32.0 CLI emits the full packet.
+In the published 0.32.1 CLI, use `--share-summary` to write the intake
+status, mode, aggregate engineering-status counts, and review and approval
+states. A blocked intake remains `BLOCKED` and a preview retains
+`NOT_EVALUATED`. The default export writes the private full packet.
 
 ```bash
 ./scripts/python_runtime.sh -m structural_lib floor-review review \
@@ -80,10 +80,10 @@ demo. Choose **Download shareable summary** for status counts. Use
 
 The prepared profile is for an engineer-supplied, single-story list of already
 selected factored `mu_knm` and `vu_kn` actions. It does not claim an ETABS case,
-combination, station, or analysis result. Download the [CSV template](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/floor_review/prepared.csv),
-[Excel template](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/floor_review/prepared.xlsx), or
-[JSON template](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/floor_review/prepared.json)
-from the `v0.32.0` release.
+combination, station, or analysis result. Download the [CSV template](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/examples/floor_review/prepared.csv),
+[Excel template](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/examples/floor_review/prepared.xlsx), or
+[JSON template](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/examples/floor_review/prepared.json)
+from the `v0.32.1` release.
 
 ```bash
 ./scripts/python_runtime.sh -m structural_lib floor-review preview \
@@ -161,13 +161,13 @@ disposes every source row; any blocked or ambiguous row blocks the packet.
   --profile etabs-snapshot
 ```
 
-The [snapshot manifest](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/tests/fixtures/etabs/p5_trial_export/floor-packet.json)
+The [snapshot manifest](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/tests/fixtures/etabs/p5_trial_export/floor-packet.json)
 uses the distinct two-component envelope basis. It is
 preview only: no section review is performed from this snapshot.
 
-Save the manifest, [frame connectivity CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/tests/fixtures/etabs/p5_trial_export/connectivity-frame.csv),
-[frame forces CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/tests/fixtures/etabs/p5_trial_export/element-forces-frames.csv),
-and [E2K model](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/tests/fixtures/etabs/p5_trial_export/trial-hall-model.e2k)
+Save the manifest, [frame connectivity CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/tests/fixtures/etabs/p5_trial_export/connectivity-frame.csv),
+[frame forces CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/tests/fixtures/etabs/p5_trial_export/element-forces-frames.csv),
+and [E2K model](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/tests/fixtures/etabs/p5_trial_export/trial-hall-model.e2k)
 in the same folder with their original filenames.
 
 See [ETABS Exported Snapshot V1](etabs-exported-snapshot-v1.md) for its full
@@ -176,14 +176,14 @@ export contract and row-accounting boundary.
 ### Paired native beam and column actions
 
 Use `etabs-paired` for the narrower native ETABS 22.7.0 Element Forces profile.
-The [paired manifest](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/floor_review/etabs-paired/packet.json)
+The [paired manifest](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/examples/floor_review/etabs-paired/packet.json)
 binds separate beam and column tables to one model hash, analysis
 revision, section/stiffness/connectivity revision, capture ID, I/J orientation,
 right-handed local axes, member/object/element binding, declared stations, and
 exact combinations.
 
-Save the manifest, [beam forces CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/floor_review/etabs-paired/beam-forces.csv),
-and [column forces CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/floor_review/etabs-paired/column-forces.csv)
+Save the manifest, [beam forces CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/examples/floor_review/etabs-paired/beam-forces.csv),
+and [column forces CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/examples/floor_review/etabs-paired/column-forces.csv)
 in the same folder with their original filenames.
 
 ```bash
@@ -239,7 +239,7 @@ missing worksheet to block evaluation.
 | Prepared CSV/JSON | Preview and rectangular beam sizing review | Implemented local fixture | Supported prepared inputs only |
 | Prepared XLSX `Beams` template | Literal worksheet intake | Implemented local fixture; optional dependency | Supported only with exact sheet/header contract |
 | ETABS snapshot CSV/E2K packet | Traceable preview and canonical beam requests | Synthetic P5 fixture | Preview only for the provided envelope basis |
-| ETABS paired native tables | Signed six-component intake; restricted ULS M3/V2 beam section review | Synthetic fixture replay on the installed [0.32.0 wheel and source archive](../getting-started/releases.md#v0320-published-and-verified) | Synthetic fixture qualified. Authorized real-export verification remains open. |
+| ETABS paired native tables | Signed six-component intake; restricted ULS M3/V2 beam section review | Synthetic fixture replay on the installed [0.32.1 wheel and source archive](../getting-started/releases.md#v0321-published-and-verified) | Synthetic fixture qualified. Authorized real-export verification remains open. |
 | ETABS table `.xlsx` projection | Explicit worksheet to CSV boundary | Synthetic equivalence and refusal checks in wheel and sdist qualification | Requires manifest hash and worksheet declaration |
 | ETABS `.edb` | Retained in ETABS only | Historical W2C installed 23.3.1 read-only evidence | Not a local parser; current runtime/model verification required |
 | Legacy CSV adapters | Existing compatibility import | Maintained separately | No snapshot identity or complete row-accounting claim |

@@ -9,26 +9,27 @@
 
 ## Current State
 
-Current source metadata: 0.32.1 prepared candidate.
+Current source metadata: 0.32.1.
 
-**0.32.0 is published and verified.** The [release status](../getting-started/release-status.md)
-and [publication receipt](../getting-started/releases.md#v0320-published-and-verified)
+**0.32.1 is published and verified.** The [release status](../getting-started/release-status.md)
+and [publication receipt](../getting-started/releases.md#v0321-published-and-verified)
 record the exact tag, retained archives and clean public installation. PROJECT01 and
 PROJECT02 remain on HOLD pending member design and checked-output integration.
 
 - [x] Exact retained wheel and source archive qualified on all 23 installed profiles.
 - [x] Independent software review, required PR checks and Weekly Verification passed.
 - [x] TestPyPI download hashes matched before merge. The PyPI and GitHub downloads matched after publication.
-- [x] Fresh PyPI installation imported 0.32.0 from its isolated environment.
+- [x] Fresh PyPI installation imported 0.32.1 from its isolated environment.
 
-## 0.32.1 candidate qualification
+## 0.32.1 qualification and publication
 
-- [ ] Retain the exact wheel and source archive, source identity and hashes.
-- [ ] Pass the installed matrix and the report, drawing and floor-summary
+- [x] Retain the exact wheel and source archive, source identity and hashes.
+- [x] Pass the installed matrix and the report, drawing and floor-summary
   controls on both archives.
-- [ ] Pass exact-wheel preflight, required PR checks and Weekly Verification.
-- [ ] Retain independent software review and recovery evidence.
-- [ ] Record separate authorization before staging, tagging or publication.
+- [x] Pass exact-wheel preflight, required PR checks and Weekly Verification.
+- [x] Retain independent software review and recovery evidence.
+- [x] Record separate authorizations for TestPyPI, the release tag and production.
+- [x] Verify the rendered PyPI description and the anonymous archives from PyPI and GitHub.
 
 The following records are historical receipts for their named versions.
 

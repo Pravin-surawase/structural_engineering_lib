@@ -51,19 +51,19 @@ physical bars and 56.952 kg of scheduled steel. Professional review is required.
 
 ### Install the Python package
 
-**0.32.0 is published and verified** on
-[PyPI](https://pypi.org/project/structural-lib-is456/0.32.0/) and
-[GitHub](https://github.com/Pravin-surawase/structural_engineering_lib/releases/tag/v0.32.0).
+**0.32.1 is published and verified** on
+[PyPI](https://pypi.org/project/structural-lib-is456/0.32.1/) and
+[GitHub](https://github.com/Pravin-surawase/structural_engineering_lib/releases/tag/v0.32.1).
 Install the exact public version:
 
 ```bash
-python3 -m pip install "structural-lib-is456==0.32.0"
+python3 -m pip install "structural-lib-is456==0.32.1"
 ```
 
 The package is installed as `structural-lib-is456` and imported as
 `structural_lib`.
 
-`0.32.0` is a final PEP 440 version. The project's development-maturity
+`0.32.1` is a final PEP 440 version. The project's development-maturity
 classifier remains **Beta**. Pin the exact version for reproducible work.
 See the [current release page](docs/getting-started/release-status.md) for
 publication evidence and the supported scope.
@@ -99,7 +99,7 @@ print(json.dumps(result.to_dict(), allow_nan=False, indent=2))
 The result reports a strength **PASS** and requires qualified engineering
 review. Serviceability, physical cage detailing and provided reinforcement
 are outside this example. Use the
-[beam calculation and status recipe](https://github.com/Pravin-surawase/structural_engineering_lib/blob/v0.32.0/docs/cookbook/python/beam-design.md)
+[beam calculation and status recipe](https://github.com/Pravin-surawase/structural_engineering_lib/blob/v0.32.1/docs/cookbook/python/beam-design.md)
 to inspect the result and run the failure and input-error controls.
 
 ### Upgrade existing Generic CSV files
@@ -202,12 +202,12 @@ complete path.
 ### Run a CLI pipeline
 
 From an empty project folder with an activated virtual environment, install
-StructLib with DXF support and download the [five-beam sample](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/sample_beam_design.csv).
+StructLib with DXF support and download the [five-beam sample](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/examples/sample_beam_design.csv).
 In Windows PowerShell, use `curl.exe` for the download command.
 
 ```bash
-python -m pip install "structural-lib-is456[dxf]==0.32.0"
-curl --fail --location --output sample_beam_design.csv https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.0/Python/examples/sample_beam_design.csv
+python -m pip install "structural-lib-is456[dxf]==0.32.1"
+curl --fail --location --output sample_beam_design.csv https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/examples/sample_beam_design.csv
 python -m structural_lib design sample_beam_design.csv -o results.json
 python -m structural_lib detail results.json -o detailing.json
 python -m structural_lib bbs results.json -o schedule.csv

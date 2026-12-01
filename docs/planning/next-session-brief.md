@@ -4,25 +4,26 @@
 
 | State | Evidence and scope |
 |---|---|
-| **Current** | [StructLib 0.32.0 is published and verified](../getting-started/releases.md#v0320-published-and-verified). TestPyPI downloads matched before [#1140](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1140) merged. PyPI and GitHub retained the same bytes, and a fresh PyPI install imported 0.32.0. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [Qualify the prepared 0.32.1 wheel and source archive](#next-package-verification). The corrective release carries synthetic floor evidence. |
+| **Current** | [StructLib 0.32.1 is published and verified](../getting-started/releases.md#v0321-published-and-verified). TestPyPI downloads matched before [#1155](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1155) merged. PyPI and GitHub carry the same bytes, and a fresh PyPI install imported 0.32.1. [Install and upgrade guidance](../getting-started/release-status.md) |
+| **Next** | Use the verified 0.32.1 quickstarts for onboarding. The floor evidence covers prepared and synthetic inputs. [Package verification](#next-package-verification) |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
-| **Merged after the release freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
+| **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
 | **Draft review** | [Workbench #1129](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1129) passed the PR Gate at `f8b8e679` and conflicts with current `main`. Physical-device, manual screen-reader, and deployed-host checks are pending. The older [planning draft #1019](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1019) overlaps the Task Board and this brief. Reconcile both documents against the current queue if that draft resumes. |
 | **Real-floor ETABS comparison** | The pilot waits for authorized Windows and ETABS access and an office Excel review of the same model and export revision. Agree on signs, units, stations and tolerances for the comparison. Saved exports and synthetic fixtures support offline checks. PROJECT01/02 keep their matched project evidence requirements in the [beam and column programme](beam-column-programme-delivery.md). |
 
 ## Next work
 
-Start users on the verified 0.32.0 package and the tagged samples. In a clean
-macOS Python 3.11 environment, the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
-processed five beams and produced detailing JSON, a bar bending schedule,
-DXF, and HTML. The [floor quickstart](../getting-started/python-quickstart.md#review-one-floor-from-pypi)
-replayed the prepared CSV and Excel checks and rejected a workbook formula.
+Start users on the verified 0.32.1 package and the tagged samples. The
+[CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
+covers the five-beam design, detailing, bar schedule, DXF and HTML reports.
+The [floor quickstart](../getting-started/python-quickstart.md#review-one-floor-from-pypi)
+covers prepared CSV and Excel inputs. The installed checks also rejected a
+workbook formula.
 
-1. The source package description now starts with an executable install and
-   a beam example. Its wheel preflight checks the description. The live
-   PyPI 0.32.0 page retains the description from its original archives.
+1. The published 0.32.1 package description starts with installation and
+   an executable beam example. The rendered PyPI page and the clean
+   installation were checked after publication.
 2. The public [first-use rehearsal](../guides/first-use-trial.md) produced a
    146.7 kg beam schedule and identified the missing moment in the blocked
    floor input.
@@ -41,16 +42,16 @@ when resuming an existing branch or starting a separate task.
 
 ## Next package verification
 
-Freeze the 0.32.1 wheel and source archive and rehearse restoration of both
-archives, receipts and replay inputs from an independent copy. Qualify both
-archives with named ETABS worksheet controls, the package description and CLI
-example, empty-report refusal, distinct beam report links, DXF purpose and
-section callouts, and status-only floor sharing. Retain the draft recovery
-checks, release matrix, PR
-Gate and four core Weekly Verification jobs with the 85% combined branch
-coverage gate. Publication and tagging require separate owner authorization.
-The selected archives must match the TestPyPI and public downloads. Check the
-published package description and replay a fresh public install.
+0.32.1 completed the installed matrix, same-Mac offline recovery, required PR
+checks, four-shard Weekly Verification, public archive read-back and clean
+PyPI install. [Publication receipt](../getting-started/releases.md#v0321-published-and-verified)
+
+For the next selected candidate, freeze the wheel and source archive and
+rehearse recovery from a separately retained copy. Preserve the installed
+matrix, required PR Gate and four-shard Weekly Verification with its 85%
+combined branch coverage gate. Record separate authorization for staging,
+tagging and publication. Verify the selected archive hashes, rendered
+description and clean public install after publication.
 
 The generated session-log entry below records earlier work.
 

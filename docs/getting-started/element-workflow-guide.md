@@ -14,7 +14,7 @@
 
 Use this guide to choose a public Python workflow, run a known example and
 decide what evidence is needed to use or extend it. The examples below are
-anchored to the published **StructLib 0.32.0** package. The
+anchored to the published **StructLib 0.32.1** package. The
 [capability register](../verification/indian-code-capability-coverage.json)
 owns the exact supported and held cases. The
 [generated contracts](../reference/family-facade-contracts.md) own signatures,
@@ -24,12 +24,12 @@ With Python 3.11 or newer and an activated virtual environment, install the
 release used in this guide.
 
 ```bash
-python -m pip install "structural-lib-is456==0.32.0"
+python -m pip install "structural-lib-is456==0.32.1"
 python -m structural_lib install-preflight --json
 ```
 
-Check that the reported version is 0.32.0 and the package origin belongs to
-the intended environment. See the [PyPI release](https://pypi.org/project/structural-lib-is456/0.32.0/)
+Check that the reported version is 0.32.1 and the package origin belongs to
+the intended environment. See the [PyPI release](https://pypi.org/project/structural-lib-is456/0.32.1/)
 and [PyPA virtual-environment guide](https://packaging.python.org/en/latest/guides/installing-using-pip-and-virtual-environments/).
 
 For continuous one-way slab results from 0.31.0, follow the
@@ -84,9 +84,9 @@ and review evidence.
 | Combined footing | [Symmetric combined footing](../cookbook/python/combined-footing-symmetric.md) | Symmetric rectangular footing under equal concentric loads |
 | Strap footing | [Property-line strap footing](../cookbook/python/strap-footing-property-line.md) | Two rectangular pads connected by a prismatic strap that spans clear of soil, with the supplied action and review basis |
 
-The [0.32.0 qualification record](../verification/library-0320-release-artifacts.json)
+The [0.32.1 qualification record](../verification/library-0321-release-artifacts.json)
 covers the supported families and 29 exact-wheel acceptance cases. The
-[public verification receipt](releases.md#v0320-published-and-verified) ties
+[public verification receipt](releases.md#v0321-published-and-verified) ties
 the published wheel to the qualified bytes. Each recipe establishes its named case. Check the
 [evidence crosswalk](../verification/is456-library-first-evidence.md) before
 building around more general geometry, loading, serviceability or detailing.
