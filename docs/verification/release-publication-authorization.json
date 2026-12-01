@@ -4,15 +4,17 @@
   "version": "0.32.1",
   "tag": "v0.32.1",
   "authorized_targets": [
-    "testpypi"
+    "testpypi",
+    "pypi",
+    "github-release"
   ],
   "authorized_by": "Pravin Surawase (repository owner)",
-  "authorized_at_utc": "2026-12-01T13:43:58.997699+00:00",
-  "owner_instruction": "Publish the qualified 0.32.1 wheel and source archive to TestPyPI.",
-  "owner_instruction_evidence": "The owner affirmed the exact-pair TestPyPI step after software qualification. The record was activated after the retained artifact evidence and hosted checks passed.",
-  "authorization_basis": "Use the retained archives from pull request #1155 and verify both TestPyPI downloads against their frozen SHA-256 hashes.",
+  "authorized_at_utc": "2026-12-01T14:13:08.183842+00:00",
+  "owner_instruction": "Publish the TestPyPI-verified 0.32.1 wheel and source archive to production PyPI and the public GitHub Release, and create the exact v0.32.1 tag.",
+  "owner_instruction_evidence": "The owner separately approved production PyPI, the public GitHub Release, and the v0.32.1 tag after the verified TestPyPI handoff.",
+  "authorization_basis": "Preserve the exact reviewed PR #1155 archive pair and use the verified merge commit. Compare anonymous public downloads from both hosts against the frozen hashes.",
   "exact_candidate_review_receipt": "docs/verification/library-0321-exact-candidate-review.json",
-  "exact_candidate_review_receipt_sha256": "917f54a91a4d1cbd4994bbe3d5157417f06f00092d1b4eca7b85cdc639059118",
+  "exact_candidate_review_receipt_sha256": "064b695b05b1ea1e7bef483423534d9a9d20834f0ac6c7188ebe85b2e4ae61c1",
   "independent_review_waiver": null,
   "qualified_artifact_record": "docs/verification/library-0321-release-artifacts.json",
   "qualified_artifacts": [

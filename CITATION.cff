@@ -2,7 +2,7 @@ cff-version: 1.2.0
 title: "Structural Engineering Library (IS 456)"
 version: 0.32.1
 date-released: 2026-12-01
-message: "TestPyPI rehearsal authorized for v0.32.1. The public release is v0.32.0. Case-qualified workflows still require independent verification and qualified professional review for engineering use."
+message: "Normal software release v0.32.1 authorized after exact archive verification on TestPyPI. Case-qualified workflows still require independent verification and qualified professional review for engineering use."
 repository-code: "https://github.com/Pravin-surawase/structural_engineering_lib"
 url: "https://pypi.org/project/structural-lib-is456/"
 authors:

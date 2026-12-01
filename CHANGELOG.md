@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 <a id="0321--prepared-candidate-unreleased-on-hold"></a>
 
-## [0.32.1] — TestPyPI authorization (2026-12-01)
+## [0.32.1] — 2026-12-01
 
 ### Fixed
 

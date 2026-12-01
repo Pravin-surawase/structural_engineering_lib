@@ -1,11 +1,11 @@
 {
   "schema_version": "exact-candidate-review-receipt/v1",
   "decision": "ACCEPT",
-  "review_scope": "Independent software review for the retained TestPyPI candidate.",
+  "review_scope": "Independent software review for the exact retained TestPyPI, PyPI, and GitHub Release archives.",
   "reviewer": {
     "identity": "Independent Codex software reviewer",
     "independent": true,
-    "reviewed_at_utc": "2026-12-01T13:43:39+00:00"
+    "reviewed_at_utc": "2026-12-01T14:12:10+00:00"
   },
   "reviewed_candidate": {
     "head_sha": "61042e261fbd7f65521ac028dc1852e049084799",
@@ -14,7 +14,9 @@
     "version": "0.32.1",
     "tag": "v0.32.1",
     "reviewed_targets": [
-      "testpypi"
+      "testpypi",
+      "pypi",
+      "github-release"
     ]
   },
   "hosted_checks_observed_at_utc": "2026-12-01T13:43:58.997699+00:00",
@@ -37,7 +39,12 @@
     "qualification_receipt_sha256": "4a499b7c98779f2408b73535846455fd756ad47acb79c531fd74bcaac67b477d",
     "qualified_installed_profiles": 23,
     "installed_wheel_acceptance_cases": 29,
-    "distribution_inputs_changed_after_build": false
+    "distribution_inputs_changed_after_build": false,
+    "testpypi_readback": {
+      "status": "PASS",
+      "workflow_url": "https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46659894637",
+      "anonymous_download_receipt_sha256": "4fab4faf7c5a67169e2abbe7f3d5ba860353ee730b8aed5cb029010abeaed3b0"
+    }
   },
   "artifacts": [
     {

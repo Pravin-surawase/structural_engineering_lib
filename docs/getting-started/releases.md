@@ -2291,3 +2291,14 @@ Public installation uses 0.32.0. The production package, release tag and
 GitHub Release each require the separate production decision.
 
 [Retained artifact record](../verification/library-0321-release-artifacts.json) · [Exact review](../verification/library-0321-exact-candidate-review.json) · [Owner authorization](../verification/release-publication-authorization.json)
+
+## v0.32.1 — Production release authorized (2026-12-01)
+
+The owner authorized the `v0.32.1` tag, production PyPI and the public
+GitHub Release for the two retained archives qualified in
+[#1155](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1155).
+Both TestPyPI downloads matched the frozen SHA-256 hashes. A clean install
+of the downloaded wheel reported 0.32.1. Publish the same pair and verify
+both public registries before recording delivery.
+
+[TestPyPI workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46659894637) · [Retained artifact record](../verification/library-0321-release-artifacts.json) · [Exact software review](../verification/library-0321-exact-candidate-review.json)
