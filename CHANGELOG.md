@@ -4,6 +4,34 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+<a id="0321--prepared-candidate-unreleased-on-hold"></a>
+
+## [0.32.1] — 2026-12-01
+
+### Fixed
+
+- Refuse malformed JSON and missing or empty beam lists before writing HTML
+  or JSON. A refused run preserves any existing report.
+- Give each beam a distinct HTML report link, even when beam IDs normalize to
+  similar filenames.
+- Label standalone beam DXFs with their review purpose and approval status.
+  Place physical section callouts outside the concrete outline.
+- Repair formulas, diagrams and first-use links in the documentation.
+- Update the React workbench's locked React Router and cross-spawn versions.
+
+### Changed
+
+- Keep floor-review files private by default and support a status-only
+  `--share-summary` export.
+- Verify existing draft release assets before adding missing receipts during
+  recovery.
+
+### Verification
+
+- Qualify the frozen wheel and source archive through the complete matrix.
+  Replay the report, DXF and floor-summary corrections from both installs.
+- Keep the four-job Weekly Verification and its 85% combined branch coverage gate.
+
 <a id="0320--prepared-candidate-unreleased-on-hold"></a>
 
 ## [0.32.0] — 2026-11-29

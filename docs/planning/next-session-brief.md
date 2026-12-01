@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.32.0 is published and verified](../getting-started/releases.md#v0320-published-and-verified). TestPyPI downloads matched before [#1140](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1140) merged. PyPI and GitHub retained the same bytes, and a fresh PyPI install imported 0.32.0. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [Qualify the next frozen wheel and source archive](#next-package-verification) after the owner selects scope and version. |
+| **Next** | [Qualify the prepared 0.32.1 wheel and source archive](#next-package-verification). The corrective release carries synthetic floor evidence. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the release freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -41,11 +41,12 @@ when resuming an existing branch or starting a separate task.
 
 ## Next package verification
 
-The scope and version of the next release are provisional. After the owner
-selects them, freeze the wheel and source archive and rehearse restoration of
-both archives, receipts and replay inputs from an independent copy. Qualify
-both archives with the floor inputs, package description and CLI example,
-empty-report refusal and draft recovery checks. Retain the release matrix, PR
+Freeze the 0.32.1 wheel and source archive and rehearse restoration of both
+archives, receipts and replay inputs from an independent copy. Qualify both
+archives with named ETABS worksheet controls, the package description and CLI
+example, empty-report refusal, distinct beam report links, DXF purpose and
+section callouts, and status-only floor sharing. Retain the draft recovery
+checks, release matrix, PR
 Gate and four core Weekly Verification jobs with the 85% combined branch
 coverage gate. Publication and tagging require separate owner authorization.
 The selected archives must match the TestPyPI and public downloads. Check the
