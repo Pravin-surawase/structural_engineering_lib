@@ -73,11 +73,12 @@ markdown_extensions:
       permalink: true
 
 extra_javascript:
-  - https://unpkg.com/katex@0/dist/katex.min.js
-  - https://unpkg.com/katex@0/dist/contrib/auto-render.min.js
+  - https://unpkg.com/katex@0.16.11/dist/katex.min.js
+  - https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js
+  - javascripts/renderers.js
 
 extra_css:
-  - https://unpkg.com/katex@0/dist/katex.min.css
+  - https://unpkg.com/katex@0.16.11/dist/katex.min.css
 
 # Exclude internal/archived directories from the published site.
 # These contain stale cross-references that break --strict builds.

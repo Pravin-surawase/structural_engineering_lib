@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -41,6 +42,73 @@ def test_cli_report_from_design_results(tmp_path: Path) -> None:
 
     expected = (REPORT_FIXTURES / "report_single_1.html").read_text(encoding="utf-8")
     assert out_html.read_text(encoding="utf-8") == expected
+
+
+def test_cli_report_keeps_colliding_batch_and_inline_beam_targets_distinct(
+    tmp_path: Path,
+) -> None:
+    """Distinct same-story beam IDs must not overwrite generated report targets."""
+    source = REPORT_FIXTURES / "design_results_1.json"
+    payload = json.loads(source.read_text(encoding="utf-8"))
+    template = payload["beams"][0]
+    payload["beams"] = []
+    for beam_id, mu_knm in (("B 1", 110), ("B_1", 120), ("B_1-2", 130)):
+        beam = deepcopy(template)
+        beam["beam_id"] = beam_id
+        beam["loads"]["mu_knm"] = mu_knm
+        payload["beams"].append(beam)
+    payload["summary"] = {"total_beams": 3, "passed": 3, "failed": 0}
+
+    design_results = tmp_path / "colliding-beams.json"
+    design_results.write_text(json.dumps(payload), encoding="utf-8")
+    package_dir = tmp_path / "package"
+    inline_report = tmp_path / "inline.html"
+
+    _run(
+        [
+            sys.executable,
+            "-m",
+            "structural_lib",
+            "report",
+            str(design_results),
+            "--format",
+            "html",
+            "-o",
+            str(package_dir),
+            "--batch-threshold",
+            "3",
+        ]
+    )
+    _run(
+        [
+            sys.executable,
+            "-m",
+            "structural_lib",
+            "report",
+            str(design_results),
+            "--format",
+            "html",
+            "-o",
+            str(inline_report),
+            "--batch-threshold",
+            "4",
+        ]
+    )
+
+    expected_slugs = ("G_B_1", "G_B_1-2", "G_B_1-2-2")
+    package_index = (package_dir / "index.html").read_text(encoding="utf-8")
+    assert {f"{slug}.html" for slug in expected_slugs} == {
+        path.name for path in (package_dir / "beams").glob("*.html")
+    }
+    for slug, beam_id in zip(expected_slugs, ("B 1", "B_1", "B_1-2"), strict=True):
+        assert f'href="beams/{slug}.html">G/{beam_id}</a>' in package_index
+        detail = (package_dir / "beams" / f"{slug}.html").read_text(encoding="utf-8")
+        assert f"<title>Beam Design Report - G/{beam_id}</title>" in detail
+
+    inline_html = inline_report.read_text(encoding="utf-8")
+    for slug in expected_slugs:
+        assert inline_html.count(f'href="#beam-{slug}"') == 1
+        assert inline_html.count(f'id="beam-{slug}"') == 1
 
 
 @pytest.mark.parametrize("output_format", ("html", "json"))

@@ -192,6 +192,7 @@ def write_physical_dxf(
         ("ELEVATION_LONGITUDINAL", 1),
         ("ELEVATION_LINKS", 3),
         ("LONGITUDINAL_SECTION", 1),
+        ("SECTION_LEADERS", 7),
         ("LINK_PATH_PROJECTION", 3),
         ("OUTLINE", 7),
         ("TEXT", 7),
@@ -276,26 +277,45 @@ def write_physical_dxf(
 
     scale = 3.0
     section_x = right + 500
+    section_right = section_x + width * scale
     outline(section_x, 0, width * scale, depth * scale)
     text("LONGITUDINAL CUT", (section_x, depth * scale + 210))
     text(
         f"Station {station:g} mm; view x{scale:g}", (section_x, depth * scale + 100), 55
     )
-    for bar, (x, y) in section:
-        centre = (section_x + x * scale, (depth - y) * scale)
+    section_bars = [
+        (bar, section_x + x * scale, (depth - y) * scale) for bar, (x, y) in section
+    ]
+    label_x = section_right + 140
+    label_height = 55.0
+    label_pitch = 90.0
+    label_y = -math.inf
+    label_width = 0.0
+    for bar, x, y in sorted(section_bars, key=lambda item: (item[2], -item[1])):
+        centre = (x, y)
+        radius = bar.diameter_mm * scale / 2
         tag(
             msp.add_circle(
                 centre,
-                bar.diameter_mm * scale / 2,
+                radius,
                 dxfattribs={"layer": "LONGITUDINAL_SECTION"},
             ),
             bar,
             "longitudinal_section",
         )
-        text(
-            f"{bar.bar_id} T{bar.diameter_mm:g}",
-            (centre[0] + bar.diameter_mm * scale / 2 + 20, centre[1] + 30),
-            55,
+        label_y = max(y - label_height / 2, label_y + label_pitch)
+        label = f"{bar.bar_id} T{bar.diameter_mm:g}"
+        text(label, (label_x, label_y), label_height)
+        label_width = max(label_width, len(label) * label_height)
+
+        end = (label_x - 25, label_y + label_height / 2)
+        dx, dy = end[0] - x, end[1] - y
+        leader_length = math.hypot(dx, dy)
+        start = (x + radius * dx / leader_length, y + radius * dy / leader_length)
+        tag(
+            msp.add_line(start, end, dxfattribs={"layer": "SECTION_LEADERS"}),
+            bar,
+            "section_leader",
         )
 
     link_groups: dict[
@@ -304,7 +324,7 @@ def write_physical_dxf(
     for bar, vertices in polylines:
         if bar.role is paths.BarPathRole.TRANSVERSE_LINK:
             link_groups.setdefault(bar.bar_mark, (bar, vertices))
-    link_x = section_x + width * scale + 450
+    link_x = max(section_right + 450, label_x + label_width + 120)
     for i, (bar, vertices) in enumerate(link_groups.values()):
         x0 = link_x + i * (width * scale + 350)
         tag(

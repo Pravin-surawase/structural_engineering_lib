@@ -780,7 +780,8 @@ def compute_dxf(
     """Generate DXF CAD drawings from detailing results.
 
     Creates AutoCAD-compatible DXF files with beam elevations, cross-sections,
-    reinforcement layouts, and dimensional annotations. Requires ezdxf package.
+    reinforcement layouts, and dimensional annotations for review. Requires
+    the ezdxf package.
 
     Args:
         detailing_list: List of BeamDetailingResult objects from compute_detailing()
@@ -951,6 +952,7 @@ def compute_dxf(
             sheet_margin_mm=sheet_margin_mm,
             title_block_width_mm=title_block_width_mm,
             title_block_height_mm=title_block_height_mm,
+            review_notice=_dxf_export.LAYOUT_REVIEW_NOTICE,
         )
 
     return output_path

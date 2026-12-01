@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import runpy
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -119,7 +120,28 @@ def test_physical_paths_section_layers_and_quantities_match_package(
         len(list(doc.modelspace().query('LWPOLYLINE[layer=="LINK_PATH_PROJECTION"]')))
         == 1
     )
-    texts = [e.dxf.text for e in doc.modelspace().query("TEXT")]
+    from ezdxf import bbox
+
+    modelspace = doc.modelspace()
+    leaders = {bar_id(e): e for e in modelspace.query('LINE[layer=="SECTION_LEADERS"]')}
+    assert set(leaders) == set(circles)
+    callouts = {f"{path.bar_id} T{path.diameter_mm:g}" for path in expected.values()}
+    text_entities = list(modelspace.query("TEXT"))
+    boxes = sorted(
+        (bbox.extents([e]) for e in text_entities if e.dxf.text in callouts),
+        key=lambda bounds: bounds.extmin.y,
+    )
+    assert len(boxes) == len(circles)
+    section_right = meta["section_origin_x_mm"] + 300 * meta["section_view_scale"]
+    link_edge = bbox.extents(
+        modelspace.query('LWPOLYLINE[layer=="LINK_PATH_PROJECTION"]')
+    )
+    assert all(
+        section_right < box.extmin.x < box.extmax.x < link_edge.extmin.x
+        for box in boxes
+    )
+    assert all(lower.extmax.y < upper.extmin.y for lower, upper in pairwise(boxes))
+    texts = [e.dxf.text for e in text_entities]
     assert "BOUND PHYSICAL PATHS - REVIEW ONLY" in texts
     assert "PROJECT APPROVAL: NONE RECORDED" in texts
     assert f"{schedule.member_id} | Calculation package: READY FOR REVIEW" in texts

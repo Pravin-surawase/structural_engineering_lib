@@ -1503,7 +1503,7 @@ def _safe_slug(value: str) -> str:
 
 
 def _build_beam_index(beams: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    seen: dict[str, int] = {}
+    used_slugs: set[str] = set()
     indexed: list[dict[str, Any]] = []
 
     for idx, beam in enumerate(beams):
@@ -1512,9 +1512,14 @@ def _build_beam_index(beams: list[dict[str, Any]]) -> list[dict[str, Any]]:
         label = f"{story}/{beam_id}" if story else beam_id
 
         base_slug = _safe_slug(label)
-        count = seen.get(base_slug, 0)
-        seen[base_slug] = count + 1
-        slug = base_slug if count == 0 else f"{base_slug}-{count + 1}"
+        slug = base_slug
+        suffix = 2
+        # Filesystem names are case-insensitive on the supported macOS and
+        # Windows defaults, so reserve each generated filename case-insensitively.
+        while slug.casefold() in used_slugs:
+            slug = f"{base_slug}-{suffix}"
+            suffix += 1
+        used_slugs.add(slug.casefold())
 
         indexed.append({"beam": beam, "label": label, "slug": slug})
 

@@ -744,8 +744,7 @@ def cmd_dxf(args: argparse.Namespace) -> int:
     """
     Generate DXF drawings from design results JSON.
 
-    Creates detailed reinforcement drawings in DXF format suitable
-    for CAD software and fabrication.
+    Creates review-only reinforcement drawings in DXF format.
     """
     input_path = _validate_cli_path(Path(args.input), "input")
 
