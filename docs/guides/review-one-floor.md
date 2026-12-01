@@ -40,7 +40,7 @@ output follows the permissions of any shell redirection.
 In the current source checkout, use `--share-summary` to create a separate JSON
 file containing the intake status, mode, aggregate engineering-status counts,
 and review and approval states. A blocked intake remains `BLOCKED` and a
-preview retains `NOT_EVALUATED`.
+preview retains `NOT_EVALUATED`. The published 0.32.0 CLI emits the full packet.
 
 ```bash
 ./scripts/python_runtime.sh -m structural_lib floor-review review \

@@ -79,8 +79,8 @@ flowchart TB
     Span[span_mm]
     Mu[mu_knm]
     Vu[vu_kn]
-    Weights[weights (optional)]
-    CostProfile[cost_profile (optional)]
+    Weights["weights (optional)"]
+    CostProfile["cost_profile (optional)"]
   end
 
   subgraph Orchestrator
