@@ -2281,3 +2281,13 @@ source and retains the full installed matrix, required PR checks and
 four-job Weekly Verification with the 85% combined branch coverage gate.
 [Prepared changelog](../../CHANGELOG.md#0321--prepared-candidate-unreleased-on-hold) ·
 [Qualification handoff](../planning/next-session-brief.md#next-package-verification)
+
+## v0.32.1 — TestPyPI release authorized (2026-12-01)
+
+The owner authorized a TestPyPI rehearsal of the retained wheel and source
+archive from [draft PR #1155](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1155).
+The rehearsal verifies both downloaded files against the qualified archives.
+Public installation uses 0.32.0. The production package, release tag and
+GitHub Release each require the separate production decision.
+
+[Retained artifact record](../verification/library-0321-release-artifacts.json) · [Exact review](../verification/library-0321-exact-candidate-review.json) · [Owner authorization](../verification/release-publication-authorization.json)

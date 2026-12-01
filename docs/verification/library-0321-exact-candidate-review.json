@@ -1,0 +1,57 @@
+{
+  "schema_version": "exact-candidate-review-receipt/v1",
+  "decision": "ACCEPT",
+  "review_scope": "Independent software review for the retained TestPyPI candidate.",
+  "reviewer": {
+    "identity": "Independent Codex software reviewer",
+    "independent": true,
+    "reviewed_at_utc": "2026-12-01T13:43:39+00:00"
+  },
+  "reviewed_candidate": {
+    "head_sha": "61042e261fbd7f65521ac028dc1852e049084799",
+    "tree_sha": "4d69c0d36273f4e7db57c3556974ebb12aaebbd3",
+    "python_tree_sha": "fa6f0f6bdfd036ee086433249685c47f59b01aca",
+    "version": "0.32.1",
+    "tag": "v0.32.1",
+    "reviewed_targets": [
+      "testpypi"
+    ]
+  },
+  "hosted_checks_observed_at_utc": "2026-12-01T13:43:58.997699+00:00",
+  "hosted_checks": {
+    "required_pr_checks": {
+      "status": "PASS",
+      "head_sha": "61042e261fbd7f65521ac028dc1852e049084799",
+      "url": "https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46657017535/job/142677147816"
+    },
+    "weekly_verification": {
+      "status": "PASS",
+      "head_sha": "61042e261fbd7f65521ac028dc1852e049084799",
+      "url": "https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46657050927"
+    }
+  },
+  "local_verification": {
+    "artifact_record": "docs/verification/library-0321-release-artifacts.json",
+    "artifact_record_sha256": "1f1463bb389f8cefe363c696920f44af900aed4a88e3792686939f3d242affdd",
+    "build_head": "3f96581e08a3948e639345e1aa1edd7745288acb",
+    "qualification_receipt_sha256": "4a499b7c98779f2408b73535846455fd756ad47acb79c531fd74bcaac67b477d",
+    "qualified_installed_profiles": 23,
+    "installed_wheel_acceptance_cases": 29,
+    "distribution_inputs_changed_after_build": false
+  },
+  "artifacts": [
+    {
+      "filename": "structural_lib_is456-0.32.1-py3-none-any.whl",
+      "size_bytes": 1625941,
+      "sha256": "1d2c4932010cbd32acb6535dd691c6ff2019b6d9d41c51e1308fe4643362686d"
+    },
+    {
+      "filename": "structural_lib_is456-0.32.1.tar.gz",
+      "size_bytes": 1387584,
+      "sha256": "6961b8579dd88bcfb73ccb089770678828e81801b0968b18f3cd4bd6105d0a28"
+    }
+  ],
+  "professional_approval": false,
+  "qualified_structural_engineering_review": false,
+  "integration_requirement": "Preserve the reviewed ancestry, Python tree, build inputs and exact archive pair. Only maintained publication evidence paths may change after review."
+}

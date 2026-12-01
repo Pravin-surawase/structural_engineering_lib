@@ -4,7 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-## [0.32.1] — Prepared candidate (unreleased; on hold)
+<a id="0321--prepared-candidate-unreleased-on-hold"></a>
+
+## [0.32.1] — TestPyPI authorization (2026-12-01)
 
 ### Fixed
 
