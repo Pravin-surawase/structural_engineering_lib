@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - Label standalone beam DXFs with their review purpose and approval status.
   Place physical section callouts outside the concrete outline.
 - Repair formulas, diagrams and first-use links in the documentation.
+- Update the React workbench's locked React Router and cross-spawn versions.
 
 ### Changed
 
