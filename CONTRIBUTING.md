@@ -216,18 +216,22 @@ This project follows [Semantic Versioning](https://semver.org/) (`major.minor.pa
 
 ### Who Can Release
 
-Only repository **maintainers** can create releases. External contributors submit PRs.
+Repository maintainers run releases. The repository owner authorizes the
+qualified archives for TestPyPI and separately approves the release tag
+and production publication.
 
 ### Release Steps (Maintainers)
 
-1. **Preflight validation:** `./run.sh release preflight 0.X.Y`
-2. **Version bump + changelog:** `./run.sh release run 0.X.Y`
-3. **Tag + publish:** Automated via CI after version bump merges
+Follow the [retained-artifact publication procedure](docs/getting-started/releases.md#retained-artifact-publication-procedure--29-october-2026)
+to qualify the exact wheel and source archive. Verify both downloads from
+TestPyPI before integration. Once the owner approves production, tag the
+verified merge, publish the same archives, and check the public downloads
+and a clean PyPI install.
 
 ### PR Requirements for Contributions
 
 - Use [conventional commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, etc.)
-- All tests must pass (`./run.sh test`)
+- Run the affected tests and pass the required PR checks.
 - At least one maintainer review required
 - No force-pushes or `--no-verify` bypasses
 
@@ -240,9 +244,9 @@ External contributors can request a release by opening an issue titled `release:
 When filing a bug, include:
 
 - What you expected vs what happened
-- Input parameters (b, D, span, fck, fy, Mu/Vu)
+- The input parameters from a small synthetic example or bundled sample
 - Whether you used Python, CLI, FastAPI, or the React workbench
-- Any files (CSV) you can share
+- A synthetic input file and the relevant output, with project identifiers and local paths removed
 
 Report suspected software vulnerabilities privately through the process in
 [`SECURITY.md`](SECURITY.md), not in a public issue.
