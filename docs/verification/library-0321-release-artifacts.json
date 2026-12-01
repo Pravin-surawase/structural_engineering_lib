@@ -1,0 +1,261 @@
+{
+  "schema_version": "qualified-release-artifacts/v1",
+  "version": "0.32.1",
+  "integration_base": "4d6a1afc9e20161a6ede31138ad685128fe25d37",
+  "build_head": "3f96581e08a3948e639345e1aa1edd7745288acb",
+  "build_tree_sha": "681893dd3f317bacd417be16ead42f98f634b60a",
+  "python_tree_sha": "fa6f0f6bdfd036ee086433249685c47f59b01aca",
+  "s5_merge_sha": null,
+  "s5_merge_scope": "The retained archives predate integration and preserve the Python subtree on checked draft PR #1155.",
+  "source_build_inputs_sha256": {
+    "Python/pyproject.toml": "97a8146c9a7ce7ffe597a6a89c985f58108b5cd2dbdb39d79d3de3ccd7a16ce8",
+    "Python/MANIFEST.in": "b703d2df94d48815b9660e1eae7473d32c051dd5bb57bc623775a0890f3773c3",
+    "Python/README.md": "9fac44a8d60a9c8ae01800806d92b698bffb3485a14843e7113bbe10ccb9a101",
+    "Python/LICENSE": "0c91bb1e93e3b9691835e161bbb54c647d43c75cc6d3f5c6b0cf0a472c844208"
+  },
+  "package_file_count": 421,
+  "package_payload_sha256": "83e7d4b8ac2886662310c197939b5e824c9ce365c26a295efddb2049d3c021fa",
+  "artifacts": [
+    {
+      "filename": "structural_lib_is456-0.32.1-py3-none-any.whl",
+      "size_bytes": 1625941,
+      "sha256": "1d2c4932010cbd32acb6535dd691c6ff2019b6d9d41c51e1308fe4643362686d"
+    },
+    {
+      "filename": "structural_lib_is456-0.32.1.tar.gz",
+      "size_bytes": 1387584,
+      "sha256": "6961b8579dd88bcfb73ccb089770678828e81801b0968b18f3cd4bd6105d0a28"
+    }
+  ],
+  "qualification": {
+    "status": "PASS",
+    "profiles": {
+      "base": "PASS",
+      "sdist": "PASS",
+      "dev": "PASS",
+      "dxf": "PASS",
+      "render": "PASS",
+      "report": "PASS",
+      "pdf": "PASS",
+      "validation": "PASS",
+      "cad": "PASS",
+      "pmm": "PASS",
+      "docs": "PASS",
+      "etabs": "PASS",
+      "xlsx": "PASS",
+      "exports": "PASS",
+      "transport": "PASS",
+      "examples": "PASS",
+      "baseline": "PASS",
+      "beam-column-wheel": "PASS",
+      "beam-column-sdist": "PASS",
+      "slab-footing-wheel": "PASS",
+      "slab-footing-sdist": "PASS",
+      "floor-review-wheel": "PASS",
+      "floor-review-sdist": "PASS"
+    },
+    "receipt_sha256": "4a499b7c98779f2408b73535846455fd756ad47acb79c531fd74bcaac67b477d",
+    "performance_comparison": {
+      "beam": {
+        "median_ratio": 0.07234991901546103,
+        "limit": 3.0,
+        "passed": true
+      },
+      "batch100": {
+        "median_ratio": 0.16840037517159315,
+        "limit": 3.0,
+        "passed": true
+      }
+    }
+  },
+  "installed_wheel_uat": {
+    "schema_version": "exact-wheel-uat-receipt/v1",
+    "status": "PASS",
+    "package_version": "0.32.1",
+    "case_count": 29,
+    "professional_approval": false,
+    "qualified_review_required": true,
+    "receipt_sha256": "5b00fcb7129ad582944429249420fe50a90b154ec8190f9c99ff11e174e872f5",
+    "receipt_method": "Clean Python 3.11 install of the exact wheel; SBOM tool ran in a separate environment.",
+    "cases": [
+      {
+        "id": "complete_canonical_row",
+        "status": "PASS"
+      },
+      {
+        "id": "named_adapter_alias",
+        "status": "PASS"
+      },
+      {
+        "id": "unknown_calculation_header",
+        "status": "PASS"
+      },
+      {
+        "id": "missing_required_value",
+        "status": "PASS"
+      },
+      {
+        "id": "empty_required_value",
+        "status": "PASS"
+      },
+      {
+        "id": "malformed_numeric_value",
+        "status": "PASS"
+      },
+      {
+        "id": "non_finite_value",
+        "status": "PASS"
+      },
+      {
+        "id": "conflicting_depth_basis",
+        "status": "PASS"
+      },
+      {
+        "id": "duplicate_member_identity",
+        "status": "PASS"
+      },
+      {
+        "id": "explicit_valid_zero",
+        "status": "PASS"
+      },
+      {
+        "id": "empty_batch",
+        "status": "PASS"
+      },
+      {
+        "id": "ambiguous_adapter",
+        "status": "PASS"
+      },
+      {
+        "id": "invalid_import_row",
+        "status": "PASS"
+      },
+      {
+        "id": "adapter_row_loss_guard",
+        "status": "PASS"
+      },
+      {
+        "id": "unmatched_geometry_force",
+        "status": "PASS"
+      },
+      {
+        "id": "column_missing_materials",
+        "status": "PASS"
+      },
+      {
+        "id": "assumed_footing_basis",
+        "status": "PASS"
+      },
+      {
+        "id": "insufficient_footing_dowels",
+        "status": "PASS"
+      },
+      {
+        "id": "safe_result_review_boundary",
+        "status": "PASS"
+      },
+      {
+        "id": "cli_design_valid",
+        "status": "PASS"
+      },
+      {
+        "id": "cli_design_malformed_only",
+        "status": "PASS"
+      },
+      {
+        "id": "cli_design_mixed_validity",
+        "status": "PASS"
+      },
+      {
+        "id": "cli_design_empty",
+        "status": "PASS"
+      },
+      {
+        "id": "cli_design_missing_depth_basis",
+        "status": "PASS"
+      },
+      {
+        "id": "cli_design_non_finite",
+        "status": "PASS"
+      },
+      {
+        "id": "cli_design_unknown_field",
+        "status": "PASS"
+      },
+      {
+        "id": "cli_design_duplicate_identity",
+        "status": "PASS"
+      },
+      {
+        "id": "cli_design_ambiguous_format",
+        "status": "PASS"
+      },
+      {
+        "id": "cli_design_downstream_consumers",
+        "status": "PASS"
+      }
+    ]
+  },
+  "qualified_base_sbom": {
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.6",
+    "version": 1,
+    "components": [
+      {
+        "type": "library",
+        "name": "annotated-types",
+        "version": "0.8.0",
+        "purl": "pkg:pypi/annotated-types@0.8.0"
+      },
+      {
+        "type": "library",
+        "name": "pip",
+        "version": "26.0.1",
+        "purl": "pkg:pypi/pip@26.0.1"
+      },
+      {
+        "type": "library",
+        "name": "pydantic",
+        "version": "2.14.4",
+        "purl": "pkg:pypi/pydantic@2.14.4"
+      },
+      {
+        "type": "library",
+        "name": "pydantic_core",
+        "version": "2.50.5",
+        "purl": "pkg:pypi/pydantic-core@2.50.5"
+      },
+      {
+        "type": "library",
+        "name": "setuptools",
+        "version": "82.0.0",
+        "purl": "pkg:pypi/setuptools@82.0.0"
+      },
+      {
+        "type": "library",
+        "name": "structural-lib-is456",
+        "version": "0.32.1"
+      },
+      {
+        "type": "library",
+        "name": "typing-inspection",
+        "version": "0.4.5",
+        "purl": "pkg:pypi/typing-inspection@0.4.5"
+      },
+      {
+        "type": "library",
+        "name": "typing_extensions",
+        "version": "4.16.0",
+        "purl": "pkg:pypi/typing-extensions@4.16.0"
+      }
+    ],
+    "generation": {
+      "tool": "cyclonedx-py 7.6.0",
+      "target": "clean exact-wheel base environment",
+      "sbom_sha256": "f4c9e8e5fdd6247ae503a3cfb7a08c7e6a432f43759530b9102a2b5d73ae58da",
+      "dependency_binding_receipt_sha256": "2fa131850a7da7eab2edea01908e15998898c9f9643c0e41072ca252508ea893"
+    }
+  },
+  "professional_approval": false,
+  "qualified_review_required": true
+}
