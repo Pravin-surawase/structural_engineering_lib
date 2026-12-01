@@ -2302,3 +2302,26 @@ of the downloaded wheel reported 0.32.1. Publish the same pair and verify
 both public registries before recording delivery.
 
 [TestPyPI workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46659894637) · [Retained artifact record](../verification/library-0321-release-artifacts.json) · [Exact software review](../verification/library-0321-exact-candidate-review.json)
+
+## v0.32.1 published and verified
+
+**1 December 2026 (Asia/Kolkata).** The annotated `v0.32.1` tag targets
+`2af76182b2fa7960c200627c16cfc6ecb4e3c104` after
+[#1155](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1155)
+merged. The merged tree matches the required PR Gate and retains the
+qualified Python tree `fa6f0f6bdfd036ee086433249685c47f59b01aca`.
+
+| Archive | SHA-256 | Bytes |
+| --- | --- | ---: |
+| `structural_lib_is456-0.32.1-py3-none-any.whl` | `1d2c4932010cbd32acb6535dd691c6ff2019b6d9d41c51e1308fe4643362686d` | 1625941 |
+| `structural_lib_is456-0.32.1.tar.gz` | `6961b8579dd88bcfb73ccb089770678828e81801b0968b18f3cd4bd6105d0a28` | 1387584 |
+
+Both TestPyPI downloads matched before the merge. Anonymous downloads
+from PyPI and GitHub matched after publication, and a clean PyPI install
+imported 0.32.1. The live PyPI page renders the first beam example from the
+qualified wheel description. All 23 installed profiles and the 29-case
+exact-wheel acceptance run passed. Weekly Verification passed with four
+Python shards and 88.96% combined branch-enabled coverage.
+
+[PyPI](https://pypi.org/project/structural-lib-is456/0.32.1/) · [GitHub Release](https://github.com/Pravin-surawase/structural_engineering_lib/releases/tag/v0.32.1) · [Public verification receipt](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.32.1/public-install-verification.json)
+[Artifact record](../verification/library-0321-release-artifacts.json) · [Production workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46665878422) · [Weekly Verification](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46657050927)
