@@ -5,11 +5,11 @@
 **Status:** Review
 **Importance:** High
 **Created:** 2026-03-31
-**Last Updated:** 2026-11-29
+**Last Updated:** 2026-12-01
 
 ## Current State
 
-Current source metadata: 0.32.0 published release.
+Current source metadata: 0.32.1 prepared candidate.
 
 **0.32.0 is published and verified.** The [release status](../getting-started/release-status.md)
 and [publication receipt](../getting-started/releases.md#v0320-published-and-verified)
@@ -20,6 +20,15 @@ PROJECT02 remain on HOLD pending member design and checked-output integration.
 - [x] Independent software review, required PR checks and Weekly Verification passed.
 - [x] TestPyPI download hashes matched before merge. The PyPI and GitHub downloads matched after publication.
 - [x] Fresh PyPI installation imported 0.32.0 from its isolated environment.
+
+## 0.32.1 candidate qualification
+
+- [ ] Retain the exact wheel and source archive, source identity and hashes.
+- [ ] Pass the installed matrix and the report, drawing and floor-summary
+  controls on both archives.
+- [ ] Pass exact-wheel preflight, required PR checks and Weekly Verification.
+- [ ] Retain independent software review and recovery evidence.
+- [ ] Record separate authorization before staging, tagging or publication.
 
 The following records are historical receipts for their named versions.
 

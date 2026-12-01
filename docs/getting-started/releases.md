@@ -2266,3 +2266,18 @@ the 85% combined branch coverage gate.
 
 [PyPI](https://pypi.org/project/structural-lib-is456/0.32.0/) · [GitHub release](https://github.com/Pravin-surawase/structural_engineering_lib/releases/tag/v0.32.0) · [Public verification receipt](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.32.0/public-install-verification.json)
 [Retained artifact record](../verification/library-0320-release-artifacts.json) · [TestPyPI workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46253817820) · [Production workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46254087196) · [Weekly Verification](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46252560424)
+
+## v0.32.1 — Prepared candidate (unreleased; on hold)
+
+This corrective candidate carries the report and DXF fixes, local floor
+review and status-only sharing changes, the revised package description,
+and the post-0.32.0 release recovery checks. The floor evidence covers
+prepared inputs and synthetic examples. The authorized real-floor ETABS
+and Excel comparison remains separate.
+
+The 0.32.1 candidate is not tagged or published. Public 0.32.0 remains the
+current install. Qualification binds the exact archives to the prepared
+source and retains the full installed matrix, required PR checks and
+four-job Weekly Verification with the 85% combined branch coverage gate.
+[Prepared changelog](../../CHANGELOG.md#0321--prepared-candidate-unreleased-on-hold) ·
+[Qualification handoff](../planning/next-session-brief.md#next-package-verification)
