@@ -1240,7 +1240,7 @@
     },
     "launch dev stack": {
       "group": "Infrastructure",
-      "description": "Launch full-stack dev environment (FastAPI + React) with auto-detection of free ports",
+      "description": "Launch the FastAPI and React development stack on free workbench ports",
       "status": "active",
       "command": {
         "display": "bash scripts/launch_stack.sh",
@@ -1259,7 +1259,8 @@
         "--local": "Local mode (default): FastAPI + React processes",
         "--docker": "Docker mode via Colima",
         "--docker-dev": "Docker dev mode with hot reload",
-        "--kill-only": "Kill all dev services",
+        "--kill-only": "Stop Compose services and listeners on the workbench ports",
+        "--check-only": "Check prerequisites and ports without starting services",
         "--no-react": "FastAPI only",
         "--no-fastapi": "React only",
         "--open": "Open browser after launch"

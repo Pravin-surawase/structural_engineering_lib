@@ -64,6 +64,8 @@ bundled sample and are not a general performance claim.
 
 ## Try the same workflow
 
+Install Node.js 24.x and npm 11.x. The launcher needs ports 8000 and 5173
+to be free. Use `./run.sh dev --check-only` to check prerequisites and ports.
 From the repository root:
 
 ```bash
@@ -71,7 +73,7 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e Python/
-cd react_app && npm install && cd ..
+cd react_app && npm ci && cd ..
 ./run.sh dev
 ```
 

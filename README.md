@@ -176,6 +176,8 @@ The workbench requires **Node.js 24.x and npm 11.x**, matching the
 [repository Node version](.nvmrc) and
 [frontend package engines](react_app/package.json). Check
 `node --version` and `npm --version` before installing frontend dependencies.
+The launcher needs ports 8000 and 5173 to be free. Use
+`./run.sh dev --check-only` to check prerequisites and ports.
 
 ```bash
 git clone https://github.com/Pravin-surawase/structural_engineering_lib.git
@@ -186,7 +188,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e Python/
 
-cd react_app && npm install && cd ..
+cd react_app && npm ci && cd ..
 ./run.sh dev
 ```
 

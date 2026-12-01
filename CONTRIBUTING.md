@@ -10,9 +10,8 @@ when your change affects how people or AI assistants learn, call, or upgrade Str
 ```bash
 python3.11 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install -e "Python/[dev]"
+.venv/bin/python -m pip install -e "Python[dev]"
 
-./run.sh session begin --task-id <task> --agent <role>
 ./run.sh check --quick
 ```
 
