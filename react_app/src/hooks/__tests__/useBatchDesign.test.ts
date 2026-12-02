@@ -255,6 +255,72 @@ describe('useBatchDesign', () => {
     expect(JSON.parse(String(options?.body))).toHaveLength(153);
   });
 
+  it.each(['eof', 'read error', 'complete'] as const)(
+    'settles a POST stream ending with %s and retains received results',
+    async (ending) => {
+      const complete = ending === 'complete';
+      const beams = Array.from({ length: 153 }, (_, index) => mockBeam(`B-${index}`));
+      useImportedBeamsStore.getState().setBeams(beams);
+      const frames: Array<[string, object]> = [
+        ['start', { job_id: 'job-post-123' }],
+        ['design_result', {
+          beam_id: 'B-0',
+          status: 'PASS',
+          design_succeeded: true,
+          is_safe: true,
+          evidence,
+          result_envelope: canonicalEnvelope,
+        }],
+        ['progress', { completed: 1, total: beams.length, failed: 0, percent: 1 }],
+      ];
+      if (complete) frames.push(['complete', { duration_seconds: 1 }]);
+      const chunk = new TextEncoder().encode(
+        frames.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join(''),
+      );
+      let chunkSent = false;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (!chunkSent) {
+            chunkSent = true;
+            controller.enqueue(chunk);
+          } else if (ending === 'read error') {
+            controller.error(new Error('Network connection lost'));
+          } else {
+            controller.close();
+          }
+        },
+      }, { highWaterMark: 0 });
+      const fetchMock = vi.fn(async () => new Response(stream));
+      vi.stubGlobal('fetch', fetchMock);
+      const { result } = renderHook(() => useBatchDesign());
+
+      await act(async () => {
+        result.current.startBatchDesign(beams);
+      });
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(result.current).toMatchObject({
+        status: complete ? 'complete' : 'error',
+        error: complete ? null : 'Connection to server lost',
+        jobId: 'job-post-123',
+        progress: { completed: 1, total: beams.length },
+      });
+      expect(result.current.results).toHaveLength(beams.length);
+      expect(result.current.results[0]).toMatchObject({ beam_id: 'B-0', status: 'PASS' });
+      expect(result.current.results[1]).toMatchObject({ beam_id: 'B-1', status: 'HOLD' });
+      const snapshot = useWorkspaceStore.getState().snapshot!;
+      expect(snapshot.members[0].result).toMatchObject({
+        runId: 'job-post-123',
+        lifecycle: 'current',
+      });
+      expect(snapshot.members[1].result).toMatchObject({
+        runId: 'job-post-123',
+        lifecycle: complete ? 'not_evaluated' : 'error',
+      });
+      expect(projectExportReadiness(snapshot).eligible).toBe(false);
+    },
+  );
+
   it('handles start event with job_id', () => {
     const { result } = renderHook(() => useBatchDesign());
 
