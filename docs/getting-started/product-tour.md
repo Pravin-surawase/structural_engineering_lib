@@ -80,10 +80,11 @@ cd react_app && npm ci && cd ..
 Then:
 
 1. Open <http://localhost:5173>.
-2. Choose **Explore**.
+2. Choose **Open workbench**, then **Start project**.
 3. Select **Sample Building**.
-4. Review the import preview and choose **Open Building Editor**.
-5. Select a beam for member-level checks or open **Dashboard** for the batch summary.
+4. In **Preview Import**, check that the sample contains 153 beams across
+   six stories.
+5. Choose **Open review** to enter the Building Editor.
 
 The API documentation is available at <http://localhost:8000/docs> while the
 stack is running.

@@ -197,9 +197,10 @@ Then open:
 - React workbench: <http://localhost:5173>
 - Interactive API docs: <http://localhost:8000/docs>
 
-Choose **Explore**, load the bundled sample building, and open the Building
-Editor. See the [product tour](docs/getting-started/product-tour.md) for the
-complete path.
+Choose **Open workbench**, then **Start project**. Select **Sample Building**
+to load the bundled sample. Check the member count in **Preview Import**,
+then choose **Open review** to enter the Building Editor. See the
+[product tour](docs/getting-started/product-tour.md#try-the-same-workflow).
 
 ### Run a CLI pipeline
 

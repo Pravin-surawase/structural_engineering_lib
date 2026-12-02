@@ -27,22 +27,31 @@ This guide shows how to install, run, and verify the Python library with simple,
 
 This is the easiest path for beginners.
 
-The commands below install the [verified public package](release-status.md).
+From your project folder, use Python 3.11 or later to install the
+[verified public package](release-status.md) in a virtual environment.
 For an unpublished candidate, follow the retained-wheel or source instructions
 in the [examples guide](../../Python/examples/README.md).
 
+**macOS or Linux**
+
 ```bash
-python3 -m pip install --upgrade pip
-
-# Install the verified public version
-python3 -m pip install "structural-lib-is456==0.32.1"
-
-# Optional DXF support
-python3 -m pip install "structural-lib-is456[dxf]==0.32.1"
-
-# Verify the interpreter, package origin/version, and installed extras
-python3 -m structural_lib install-preflight
+python3 -m venv .venv
+./.venv/bin/python -m pip install "structural-lib-is456==0.32.1"
+./.venv/bin/python -m structural_lib install-preflight
 ```
+
+**Windows Command Prompt or PowerShell**
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install "structural-lib-is456==0.32.1"
+.\.venv\Scripts\python.exe -m structural_lib install-preflight
+```
+
+Preflight reports the interpreter, package version and origin, and installed
+extras. Use the same interpreter for the examples. For commands shown with
+`python`, use the full environment interpreter path above or
+[activate the environment for your shell](https://docs.python.org/3/library/venv.html#how-venvs-work).
 
 The pinned package uses a normal PEP 440 version. The project's development
 maturity remains Beta. Use the exact pin for
@@ -53,15 +62,20 @@ engineer.
 
 ## Review one floor from PyPI
 
-Create a clean virtual environment with `python3 -m venv .venv` and activate it
-with `source .venv/bin/activate`. On Windows PowerShell, use
-`py -3 -m venv .venv` and `.\.venv\Scripts\Activate.ps1`. Install the
-verified package with Excel support and check that preflight reports 0.32.1
-and `xlsx: installed`.
+Use the environment from [Fast install](#fast-install-no-repo-clone).
+Install Excel support and check that preflight reports 0.32.1 and
+`xlsx: installed`.
 
 ```bash
-python -m pip install "structural-lib-is456[xlsx]==0.32.1"
-python -m structural_lib install-preflight
+./.venv/bin/python -m pip install "structural-lib-is456[xlsx]==0.32.1"
+./.venv/bin/python -m structural_lib install-preflight
+```
+
+On Windows:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "structural-lib-is456[xlsx]==0.32.1"
+.\.venv\Scripts\python.exe -m structural_lib install-preflight
 ```
 
 Download the synthetic [CSV sample](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/examples/floor_review/prepared.csv)
@@ -70,9 +84,17 @@ as `prepared.csv` and `prepared.xlsx` in your project directory. Run the
 following commands from that directory.
 
 ```bash
-python -m structural_lib floor-review review prepared.csv --profile prepared-csv -o review-csv.json
-python -m structural_lib floor-review preview prepared.xlsx --profile prepared-xlsx
-python -m structural_lib floor-review review prepared.xlsx --profile prepared-xlsx -o review-xlsx.json
+./.venv/bin/python -m structural_lib floor-review review prepared.csv --profile prepared-csv -o review-csv.json
+./.venv/bin/python -m structural_lib floor-review preview prepared.xlsx --profile prepared-xlsx
+./.venv/bin/python -m structural_lib floor-review review prepared.xlsx --profile prepared-xlsx -o review-xlsx.json
+```
+
+On Windows:
+
+```powershell
+.\.venv\Scripts\python.exe -m structural_lib floor-review review prepared.csv --profile prepared-csv -o review-csv.json
+.\.venv\Scripts\python.exe -m structural_lib floor-review preview prepared.xlsx --profile prepared-xlsx
+.\.venv\Scripts\python.exe -m structural_lib floor-review review prepared.xlsx --profile prepared-xlsx -o review-xlsx.json
 ```
 
 Each review should report accepted intake and two passing scoped beam checks.
@@ -93,35 +115,23 @@ Then: `Runtime > Restart runtime` and rerun.
 ---
 
 ## 1) Create a clean workspace (recommended)
-If you are on Windows, replace `python3` with `py`.
-1. Check Python is installed: `python3 --version` (Windows: `py --version`)
-2. Create a folder and virtual environment:
-   ```bash
-   mkdir structural_lib_demo
-   cd structural_lib_demo
-   python3 -m venv .venv
-   source .venv/bin/activate   # Windows: .venv\Scripts\activate
-   ```
-3. Install the library:
-   ```bash
-   python3 -m pip install --upgrade pip
-   python3 -m pip install "structural-lib-is456==0.32.1"
-   python3 -m structural_lib install-preflight
-   ```
-4. Optional DXF support:
-   ```bash
-   python3 -m pip install "structural-lib-is456[dxf]==0.32.1"
-   ```
 
-## 2) Canonical beam design (no files)
+Create a project folder and run [Fast install](#fast-install-no-repo-clone)
+there. For optional DXF output, install
+`structural-lib-is456[dxf]==0.32.1` using the same interpreter.
+
+<a id="2-canonical-beam-design-no-files"></a>
+
+## 2) Canonical beam design
 
 Workflow ID: `is456.beam.design/v1`. Supported case: rectangular IS 456 beam
 with caller-supplied factored action magnitudes. The result may be engineering
 `PASS` or `FAIL`; invalid intake raises `InputContractError` before a result is
 created.
 
-```bash
-python3 - <<'PY'
+Save this example as `check.py` in the project folder.
+
+```python
 from structural_lib.design.is456 import beam
 
 request = beam.input(
@@ -142,8 +152,19 @@ request = beam.input(
 result = beam.design(request)
 print("Engineering status:", result.engineering_status)
 print("Ast required (mm²):", round(result.calculation.flexure.Ast_required))
-PY
 ```
+
+```bash
+./.venv/bin/python check.py
+```
+
+On Windows:
+
+```powershell
+.\.venv\Scripts\python.exe check.py
+```
+
+The example reports `PASS` and 770 mm² of required tension steel.
 
 For explicit detailing and BBS composition, see the
 [canonical beam recipe](../cookbook/python/beam.md).
@@ -208,7 +229,7 @@ print("Ast required (mm²):", round(result.calculation.flexure.Ast_required))
 Run it:
 
 ```bash
-python3 example.py
+python example.py
 ```
 
 ## 4) No CSV? Generate synthetic inputs (batch + full pipeline)
@@ -219,9 +240,9 @@ installed wheel.
 ```bash
 git clone --branch v0.32.1 --single-branch https://github.com/Pravin-surawase/structural_engineering_lib.git
 cd structural_engineering_lib
-python3 -m pip install "structural-lib-is456==0.32.1"
-python3 -m structural_lib install-preflight
-python3 Python/examples/full_pipeline_synthetic.py --count 500 --output-dir ./output/demo_500 --skip-dxf
+python -m pip install "structural-lib-is456==0.32.1"
+python -m structural_lib install-preflight
+python Python/examples/full_pipeline_synthetic.py --count 500 --output-dir ./output/demo_500 --skip-dxf
 ```
 
 Run from the repository root with the virtual environment active. The base
@@ -231,14 +252,16 @@ For DXF output, install the matching optional extra and use a separate output
 directory.
 
 ```bash
-python3 -m pip install "structural-lib-is456[dxf]==0.32.1"
-python3 -m structural_lib install-preflight
-python3 Python/examples/full_pipeline_synthetic.py --count 500 --output-dir ./output/demo_500_dxf
+python -m pip install "structural-lib-is456[dxf]==0.32.1"
+python -m structural_lib install-preflight
+python Python/examples/full_pipeline_synthetic.py --count 500 --output-dir ./output/demo_500_dxf
 ```
 
 ## 5) Use the CLI (CSV -> JSON -> BBS/DXF)
 
-The unified CLI supports design, schedules, and drawings:
+Use the virtual environment from [Fast install](#fast-install-no-repo-clone).
+For the `python` commands below, activate the environment or use its interpreter
+path from that section.
 
 Save the [0.32.1 sample CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/examples/sample_beam_design.csv) as `beams.csv` in
 your project folder, or copy the complete input below.
@@ -262,20 +285,20 @@ The required first run uses only the base package:
 
 ```bash
 # Design beams from CSV
-python3 -m structural_lib design beams.csv -o results.json
+python -m structural_lib design beams.csv -o results.json
 
 # Generate bar bending schedule
-python3 -m structural_lib bbs results.json -o schedule.csv
+python -m structural_lib bbs results.json -o schedule.csv
 
 # Generate an inspectable HTML report
-python3 -m structural_lib report results.json --format=html -o report.html
+python -m structural_lib report results.json --format=html -o report.html
 ```
 
 With the optional `[dxf]` extra installed:
 
 ```bash
 # Generate DXF drawings (requires ezdxf)
-python3 -m structural_lib dxf results.json -o drawings.dxf --title-block --title "Beam Sheet"
+python -m structural_lib dxf results.json -o drawings.dxf --title-block --title "Beam Sheet"
 ```
 
 For optional serviceability checks, `design --deflection` adds Level A checking.
@@ -294,7 +317,7 @@ and is documented in the [CLI reference](../cookbook/cli-reference.md).
 ## 6) Inspect the supported capability contract
 
 ```bash
-python3 -m structural_lib capabilities
+python -m structural_lib capabilities
 ```
 
 Use this machine-readable output to distinguish supported, bounded, and held

@@ -31,31 +31,55 @@ and installed-host evidence; the Python wheel does not install an Excel add-in.
 ## Path 1: Python (step by step, copy/paste)
 
 ### Step 1: Install Python
-- Windows: download from https://www.python.org/downloads/ and check "Add Python to PATH"
-- macOS: download from https://www.python.org/downloads/
-- Check it worked: `python3 --version` (Windows: `py --version`)
+Install [Python 3.11 or later](https://www.python.org/downloads/). On
+Windows, check that `py -3 --version` starts a supported Python. On macOS
+or Linux, run `python3 --version`.
 
 ### Step 2: Create a clean folder
-Open Terminal (macOS) or Command Prompt (Windows), then run:
+
+**macOS or Linux**
+
 ```bash
 mkdir structural_lib_demo
 cd structural_lib_demo
 python3 -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
+```
+
+**Windows Command Prompt or PowerShell**
+
+```powershell
+mkdir structural_lib_demo
+cd structural_lib_demo
+py -3 -m venv .venv
 ```
 
 ### Step 3: Install the library
-The registry commands install the [verified public version](release-status.md).
+Run the commands from `structural_lib_demo`. They use the virtual environment's
+Python directly and install the [verified public version](release-status.md).
 
 ```bash
-python3 -m pip install --upgrade pip
-python3 -m pip install "structural-lib-is456==0.32.1"
-python3 -m structural_lib install-preflight
+./.venv/bin/python -m pip install "structural-lib-is456==0.32.1"
+./.venv/bin/python -m structural_lib install-preflight
 ```
 
-Optional (only if you want DXF drawings):
+On Windows:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "structural-lib-is456==0.32.1"
+.\.venv\Scripts\python.exe -m structural_lib install-preflight
+```
+
+For optional DXF drawings, use the same interpreter and install the
+`structural-lib-is456[dxf]==0.32.1` package extra.
+
 ```bash
-python3 -m pip install "structural-lib-is456[dxf]==0.32.1"
+./.venv/bin/python -m pip install "structural-lib-is456[dxf]==0.32.1"
+```
+
+On Windows:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "structural-lib-is456[dxf]==0.32.1"
 ```
 
 ### Step 4: Run a first check (no files yet)
@@ -79,7 +103,13 @@ print("Ast required (mm^2):", round(result.calculation.flexure.Ast_required))
 
 Run it:
 ```bash
-python3 check.py
+./.venv/bin/python check.py
+```
+
+On Windows:
+
+```powershell
+.\.venv\Scripts\python.exe check.py
 ```
 
 Expected output:
@@ -101,15 +131,29 @@ depth/layout validation when adapting the example to a different member.
 
 Run design and schedule generation with the base package:
 ```bash
-python3 -m structural_lib design beams.csv -o results.json
-python3 -m structural_lib bbs results.json -o schedule.csv
-python3 -m structural_lib report results.json --format=html -o report.html
+./.venv/bin/python -m structural_lib design beams.csv -o results.json
+./.venv/bin/python -m structural_lib bbs results.json -o schedule.csv
+./.venv/bin/python -m structural_lib report results.json --format=html -o report.html
+```
+
+On Windows:
+
+```powershell
+.\.venv\Scripts\python.exe -m structural_lib design beams.csv -o results.json
+.\.venv\Scripts\python.exe -m structural_lib bbs results.json -o schedule.csv
+.\.venv\Scripts\python.exe -m structural_lib report results.json --format=html -o report.html
 ```
 
 After installing the optional DXF extra in Step 3, you can also run:
 
 ```bash
-python3 -m structural_lib dxf results.json -o drawings.dxf
+./.venv/bin/python -m structural_lib dxf results.json -o drawings.dxf
+```
+
+On Windows:
+
+```powershell
+.\.venv\Scripts\python.exe -m structural_lib dxf results.json -o drawings.dxf
 ```
 
 You will get:
@@ -144,8 +188,8 @@ remains a separate gate and is not established by this Python starter replay.
 ---
 
 ## Common fixes
-- "Module not found": make sure the virtual environment is active.
-- "python3 not found" on Windows: use `py` instead of `python3`.
+- "Module not found": run the interpreter from Step 3 and check its package origin with `install-preflight`.
+- "`py` not found" on Windows: check the Python installation and whether the Windows Python launcher is available.
 - DXF not working: install `structural-lib-is456[dxf]==0.32.1`.
 
 ---
