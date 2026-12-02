@@ -154,7 +154,13 @@ _CAPABILITIES = (
                 "load_finite_service_history",
                 "check_finite_service_history",
                 "is456-beam-finite-service-history-input/v1",
-                "Simply supported multilayer and equal continuous rectangular UDL histories with prescribed finite-age creep and shrinkage, final deflection and signed flexural crack checks.",
+                "Finite-age deflection and signed flexural crack checks for simply "
+                "supported multilayer and continuous two-span prismatic rectangular "
+                "members under uniform load, with prescribed creep and shrinkage. "
+                "The unequal-span case requires a mirrored supplied cage, the same "
+                "uniform load on both spans for each case, current signed sustained "
+                "and total rows at every declared station, free axial shortening, "
+                "and uniform through-depth shrinkage.",
                 "docs/cookbook/python/beam-finite-service-history.md",
                 "Python/examples/beam_finite_service_history.py",
             ),
