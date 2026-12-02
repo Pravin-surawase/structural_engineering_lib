@@ -28,6 +28,37 @@ only the calculation scope admitted by its profile. With `-o`, the command
 creates a new JSON file exclusively; without it, it writes JSON to standard
 output. A non-accepted intake exits nonzero.
 
+## Read the result states separately
+
+`intake_status: ACCEPTED` and exit code 0 mean the input passed the named
+profile's intake checks. Read `engineering_statuses` for the outcomes of the
+checks that actually ran and to count unevaluated members. The command emits
+`review_status: QUALIFIED_REVIEW_REQUIRED` and
+`engineering_approval: UNREVIEWED`. Qualified approval is a separate step.
+
+For example, this synthetic paired export is accepted and produces one
+passing beam check, one failing beam check and one unevaluated column:
+
+```bash
+./scripts/python_runtime.sh -m structural_lib floor-review review \
+  Python/examples/floor_review/etabs-paired/packet.json \
+  --profile etabs-paired --share-summary
+```
+
+```json
+{
+  "schema_version": "floor-review-share-summary/v1",
+  "mode": "review",
+  "intake_status": "ACCEPTED",
+  "engineering_statuses": {"FAIL": 1, "NOT_EVALUATED": 1, "PASS": 1},
+  "review_status": "QUALIFIED_REVIEW_REQUIRED",
+  "engineering_approval": "UNREVIEWED"
+}
+```
+
+The `etabs-snapshot` profile is preview-only. Its admitted members stay
+`NOT_EVALUATED` even when the command uses `review`.
+
 ## Keep full packets private
 
 A full packet can contain project and member identifiers, source paths and

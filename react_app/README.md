@@ -20,9 +20,17 @@ React-based IDE for structural beam design with 3D visualization.
 
 ## Quick Start
 
+Follow the [local workbench setup](../docs/getting-started/product-tour.md#try-the-same-workflow)
+to start both the backend and frontend. To run the frontend separately
+against the local backend, use these commands from `react_app/`.
+
 ```bash
-# Install dependencies
-npm install
+# Verify the repository-pinned toolchain (Node 24.x and npm 11.x)
+node --version
+npm --version
+
+# Install the lockfile-pinned dependencies
+npm ci
 
 # Start dev server
 npm run dev
@@ -36,7 +44,7 @@ npm run build
 ### Prerequisites
 
 1. FastAPI backend running on `http://localhost:8000`
-2. Node.js 18+
+2. Node.js 24.x and npm 11.x (see `.nvmrc` and `package.json` `engines`)
 
 ### Environment Variables
 
