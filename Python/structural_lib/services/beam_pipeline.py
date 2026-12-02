@@ -43,8 +43,6 @@ from structural_lib.services.project_beam import (
     resolve_effective_depth_v1,
 )
 
-from . import api
-
 # =============================================================================
 # Schema Version
 # =============================================================================
@@ -793,8 +791,13 @@ def design_single_beam(
             support_condition=support_condition,
         )
 
-    # Run design via existing API
-    case_result = api.design_beam_is456(
+    # Import the owning beam API only after this pipeline module has initialized.
+    # The public services.api facade imports this pipeline, so importing through
+    # that facade here would create a reverse, partially initialized dependency.
+    from .beam_api import design_beam_is456
+
+    # Run design via the existing beam API owner.
+    case_result = design_beam_is456(
         units=validated_units,
         case_id=case_id,
         b_mm=b_mm,
