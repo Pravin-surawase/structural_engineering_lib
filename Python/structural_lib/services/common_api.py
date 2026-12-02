@@ -23,9 +23,8 @@ from structural_lib.core.data_types import (
     ValidationReport,
     VersionInfo,
 )
-from structural_lib.core.validation import require_finite_real
+from structural_lib.core.validation import require_finite_real, validate_units
 from structural_lib.core.version import get_runtime_version
-from structural_lib.services import beam_pipeline, job_runner
 
 # ============================================================================
 # Unit & plausibility validators
@@ -40,7 +39,7 @@ def _require_finite_real(name: str, value: object, *, optional: bool = False) ->
 
 
 def _require_is456_units(units: str) -> None:
-    beam_pipeline.validate_units(units)
+    validate_units(units)
 
 
 def _validate_plausibility(
@@ -139,8 +138,10 @@ def validate_job_spec(path: str | Path) -> ValidationReport:
 
     Returns a ValidationReport with errors/warnings and summary details.
     """
+    from structural_lib.services.job_runner import load_job_spec
+
     try:
-        spec = job_runner.load_job_spec(path)
+        spec = load_job_spec(path)
     except Exception as exc:
         return ValidationReport(ok=False, errors=[str(exc)])
 
@@ -189,6 +190,8 @@ def _beam_has_loads(beam: dict[str, Any]) -> bool:
 
 def validate_design_results(path: str | Path) -> ValidationReport:
     """Validate a design results JSON file (single or multi-beam)."""
+    from structural_lib.services.beam_pipeline import SCHEMA_VERSION
+
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -208,10 +211,10 @@ def validate_design_results(path: str | Path) -> ValidationReport:
     else:
         try:
             schema_version_int = int(schema_version)
-            if schema_version_int != beam_pipeline.SCHEMA_VERSION:
+            if schema_version_int != SCHEMA_VERSION:
                 errors.append(
                     f"Unsupported schema_version: {schema_version_int} "
-                    f"(expected {beam_pipeline.SCHEMA_VERSION})."
+                    f"(expected {SCHEMA_VERSION})."
                 )
         except (ValueError, TypeError):
             errors.append(f"Invalid schema_version: {schema_version!r}.")

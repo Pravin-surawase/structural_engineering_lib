@@ -110,6 +110,50 @@ def require_strict_bool(value: object, field_name: str) -> bool:
     return value
 
 
+# Normalized forms for case-insensitive matching (uppercase, no spaces)
+_VALID_UNIT_NORMALIZED = frozenset(
+    {
+        "IS456",
+        "MM-KN-KNM-NMM2",
+        "MM,KN,KN-M,N/MM2",
+    }
+)
+
+
+class UnitsValidationError(ValueError):
+    """Raised when units parameter is invalid or missing."""
+
+
+def validate_units(units: str | None) -> str:
+    """
+    Normalize the accepted IS 456 unit strings.
+
+    Args:
+        units: Units specifier string.
+
+    Returns:
+        Normalized units string ("IS456").
+
+    Raises:
+        UnitsValidationError: If units is invalid or missing.
+    """
+    if units is None or not isinstance(units, str) or units.strip() == "":
+        raise UnitsValidationError(
+            "units is required. Use 'IS456' for IS 456 standard units "
+            "(mm, N/mm², kN, kN·m)."
+        )
+
+    # Case-insensitive comparison: normalize to uppercase, remove spaces
+    normalized = units.strip().upper().replace(" ", "")
+    if normalized not in _VALID_UNIT_NORMALIZED:
+        raise UnitsValidationError(
+            f"Invalid units '{units}'. Expected 'IS456', 'IS 456', "
+            "'mm-kN-kNm-Nmm2', or 'mm,kN,kN-m,N/mm2' (case-insensitive)."
+        )
+
+    return "IS456"  # Always return canonical form
+
+
 def validate_dimensions(
     b: float,
     d: float,

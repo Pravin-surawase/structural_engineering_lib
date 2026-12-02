@@ -34,6 +34,8 @@ from structural_lib.core.data_types import (
     _utilization_transport_fields,
 )
 from structural_lib.core.errors import DesignError
+from structural_lib.core.validation import UnitsValidationError as UnitsValidationError
+from structural_lib.core.validation import validate_units
 from structural_lib.services.beam_detailing_binding import (
     _require_generated_detailing_depth,
     _require_generated_detailing_shear,
@@ -58,54 +60,6 @@ IS456_UNITS = {
     "moment": "kN·m",
     "area": "mm²",
 }
-
-
-# =============================================================================
-# Units Validation
-# =============================================================================
-
-# Normalized forms for case-insensitive matching (uppercase, no spaces)
-_VALID_UNIT_NORMALIZED = frozenset(
-    {
-        "IS456",
-        "MM-KN-KNM-NMM2",
-        "MM,KN,KN-M,N/MM2",
-    }
-)
-
-
-class UnitsValidationError(ValueError):
-    """Raised when units parameter is invalid or missing."""
-
-
-def validate_units(units: str | None) -> str:
-    """
-    Validate units string at application boundary.
-
-    Args:
-        units: Units specifier string.
-
-    Returns:
-        Normalized units string ("IS456").
-
-    Raises:
-        UnitsValidationError: If units is invalid or missing.
-    """
-    if units is None or not isinstance(units, str) or units.strip() == "":
-        raise UnitsValidationError(
-            "units is required. Use 'IS456' for IS 456 standard units "
-            "(mm, N/mm², kN, kN·m)."
-        )
-
-    # Case-insensitive comparison: normalize to uppercase, remove spaces
-    normalized = units.strip().upper().replace(" ", "")
-    if normalized not in _VALID_UNIT_NORMALIZED:
-        raise UnitsValidationError(
-            f"Invalid units '{units}'. Expected 'IS456', 'IS 456', "
-            "'mm-kN-kNm-Nmm2', or 'mm,kN,kN-m,N/mm2' (case-insensitive)."
-        )
-
-    return "IS456"  # Always return canonical form
 
 
 # =============================================================================

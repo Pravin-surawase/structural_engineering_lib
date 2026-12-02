@@ -32,14 +32,15 @@ Beam subpackage (Phase 1.5 — TASK-700):
 
 from __future__ import annotations
 
+from importlib import import_module as _import_module
+from types import ModuleType as _ModuleType
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+
 # Import beam subpackage (canonical location)
 # Import non-beam modules
 from structural_lib.codes.is456 import (
     beam,  # noqa: F401
-    column,  # noqa: F401
     compliance,
-    footing,  # noqa: F401
-    slab,  # noqa: F401
     slenderness,
     tables,
     traceability,
@@ -65,6 +66,23 @@ from structural_lib.codes.is456.traceability import (
 # Import base classes for IS456Code
 from structural_lib.core.base import DesignCode
 from structural_lib.core.registry import register_code
+
+if _TYPE_CHECKING:
+    from . import column as column
+    from . import footing as footing
+    from . import slab as slab
+
+_LAZY_FAMILIES = {"column", "footing", "slab"}
+
+
+def __getattr__(name: str) -> _ModuleType:
+    if name in _LAZY_FAMILIES:
+        return _import_module(f".{name}", __name__)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | _LAZY_FAMILIES)
 
 
 @register_code("IS456")

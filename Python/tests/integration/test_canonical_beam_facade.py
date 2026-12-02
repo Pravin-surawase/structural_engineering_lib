@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import math
+import subprocess
+import sys
 
 import pytest
 
@@ -50,6 +52,56 @@ def _request(*, with_detailing: bool = False) -> beam.BeamDesignInputV1:
         asv_mm2=detailing.asv_mm2 if detailing is not None else 100,
         detailing=detailing,
     )
+
+
+def test_typed_beam_does_not_load_project_or_output_adapters() -> None:
+    script = """
+import json
+import sys
+
+from structural_lib.design.is456 import beam
+
+request = beam.load_json(sys.stdin.read())
+assert beam.design(request).engineering_status.value == "PASS"
+excluded = (
+    "fastapi_app", "openpyxl", "ezdxf", "comtypes",
+    "structural_lib.__main__",
+    "structural_lib.codes.is13920.column",
+    "structural_lib.codes.is13920.joint",
+    "structural_lib.codes.is456.column",
+    "structural_lib.codes.is456.combined_footing",
+    "structural_lib.codes.is456.footing",
+    "structural_lib.codes.is456.slab",
+    "structural_lib.codes.is456.strap_footing",
+    "structural_lib.reporting", "structural_lib.visualization",
+    "structural_lib.services._physical_dxf",
+    "structural_lib.services.beam_pipeline",
+    "structural_lib.services.calculation_report",
+    "structural_lib.services.cli_design",
+    "structural_lib.services.combined_footing_api",
+    "structural_lib.services.dxf_export",
+    "structural_lib.services.etabs_import",
+    "structural_lib.services.etabs_live_bridge",
+    "structural_lib.services.excel_workbench",
+    "structural_lib.services.floor_review",
+    "structural_lib.services.job_runner",
+    "structural_lib.services.report",
+    "structural_lib.services.strap_footing_api",
+)
+loaded = sorted(
+    name for name in sys.modules
+    if any(name == owner or name.startswith(owner + ".") for owner in excluded)
+)
+print(json.dumps(loaded))
+"""
+    child = subprocess.run(
+        [sys.executable, "-c", script],
+        input=_request().model_dump_json(),
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert json.loads(child.stdout) == []
 
 
 @pytest.mark.parametrize(
