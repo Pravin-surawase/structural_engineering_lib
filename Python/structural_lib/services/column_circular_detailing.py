@@ -546,7 +546,9 @@ def check_circular_column_detailing(request: CircularColumnDetailingInputV1) -> 
         record(
             "COLUMN.CIRCULAR_MEMBER_ACTIONS_HELD",
             "actions",
-            "Supply one tied eight-bar Ø20 perimeter contact lap with zero shear and matching signed actions at both ends and inside the overlap.",
+            "Supply one perimeter contact lap on bar B1 in a tied eight-bar Ø20 "
+            "cage, with zero shear and matching signed actions at both member "
+            "ends and at a station inside the overlap.",
             EngineeringStatus.HOLD,
         )
 
