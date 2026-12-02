@@ -26,7 +26,7 @@ from typing import Any
 from structural_lib.codes.is456 import compliance
 from structural_lib.core.data_types import JobSpec
 
-from . import api, beam_pipeline
+from . import beam_pipeline
 
 
 def load_job_json(path: str | Path) -> JobSpec:
@@ -232,7 +232,12 @@ def run_job_is456(
     _write_json(parsed_dir / "beam.json", beam)
     _write_json(parsed_dir / "cases.json", cases)
 
-    report = api.check_beam_is456(
+    # Import the owning beam API only at the call boundary. The public
+    # services.api facade imports this runner, so a module-level facade import
+    # would create a reverse, partially initialized dependency.
+    from .beam_api import check_beam_is456
+
+    report = check_beam_is456(
         units=units,
         cases=cases,  # type: ignore[arg-type]  # LoadCase is compatible with Dict[str, Any]
         b_mm=float(beam["b_mm"]),
