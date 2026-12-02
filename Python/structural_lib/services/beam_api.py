@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
-from typing import Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from structural_lib.codes.is456 import compliance, slenderness
 from structural_lib.codes.is456.beam import detailing, flexure, serviceability
@@ -34,8 +34,7 @@ from structural_lib.core.validation import (
     require_positive_real,
     require_strict_bool,
 )
-from structural_lib.insights import cost_optimization, design_suggestions
-from structural_lib.services import bbs, beam_pipeline, report
+from structural_lib.services import bbs
 from structural_lib.services.beam_detailing_binding import (
     _require_generated_detailing_depth,
     _require_generated_detailing_shear,
@@ -61,13 +60,36 @@ from .api_results import (
     CostBreakdown,
     CostOptimizationResult,
     DesignAndDetailResult,
-    DesignSuggestionsResult,
     FlangedBeamDesignResult,
     OptimalDesign,
     SmartAnalysisResult,
 )
+from .api_results import (
+    DesignSuggestionsResult as DesignSuggestionsResult,
+)
 from .costing import CostProfile
 from .optimization import OptimizationConstraints
+
+if TYPE_CHECKING:
+    from structural_lib.insights.design_suggestions import (
+        suggest_beam_design_improvements as suggest_beam_design_improvements,
+    )
+
+
+def __getattr__(name: str) -> Any:
+    if name == "suggest_beam_design_improvements":
+        from structural_lib.insights.design_suggestions import (
+            suggest_beam_design_improvements,
+        )
+
+        globals()[name] = suggest_beam_design_improvements
+        return suggest_beam_design_improvements
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | {"suggest_beam_design_improvements"})
+
 
 # ============================================================================
 # Deprecated-parameter resolution helper
@@ -1014,6 +1036,8 @@ def compute_report(
         >>> print(f"Report saved to: {report_path}")
         Report saved to: reports/batch_001/index.html
     """
+    from structural_lib.services import report
+
     fmt = format.lower()
 
     from structural_lib.core.errors import InputContractError, InputIssueV1
@@ -1158,6 +1182,8 @@ def compute_critical(
     output_path: str | Path | None = None,
 ) -> str | Path:
     """Generate critical set export from job outputs."""
+    from structural_lib.services import report
+
     fmt = format.lower()
     if fmt not in {"csv", "html"}:
         raise ValueError("Unknown format. Use format='csv' or format='html'.")
@@ -2677,6 +2703,8 @@ def optimize_beam_cost(
         else (cover_mm if cover_mm is not None else 40)
     )
 
+    from structural_lib.insights import cost_optimization
+
     result = cost_optimization.optimize_beam_design(
         span_mm=span_mm,
         mu_knm=mu_knm,
@@ -2745,100 +2773,6 @@ def optimize_beam_cost(
         candidates_evaluated=result.candidates_evaluated,
         candidates_valid=result.candidates_valid,
         computation_time_sec=result.computation_time_sec,
-    )
-
-
-def suggest_beam_design_improvements(
-    *,
-    units: str,
-    design: beam_pipeline.BeamDesignOutput,
-    span_mm: float | None = None,
-    mu_knm: float | None = None,
-    vu_kn: float | None = None,
-) -> DesignSuggestionsResult:
-    """Get AI-driven design improvement suggestions for an IS 456:2000 beam design.
-
-    Analyzes a completed beam design and provides actionable suggestions for:
-    - Geometry optimization (oversized sections, non-standard dimensions)
-    - Steel detailing (congestion, low utilization, grade optimization)
-    - Cost reduction (optimization opportunities, material grade)
-    - Constructability (bar count, stirrup spacing)
-    - Serviceability (span/depth ratios, deflection checks)
-    - Materials (uncommon grades, upgrade opportunities)
-
-    Each suggestion includes:
-    - Category and impact level (LOW/MEDIUM/HIGH)
-    - Confidence score (0.0-1.0)
-    - Detailed rationale with IS 456 clause references
-    - Estimated benefit (quantified where possible)
-    - Concrete action steps
-
-    Args:
-        units: Units label (must be one of the IS456 aliases).
-        design: Completed beam design from design_beam_is456().
-        span_mm: Beam span (mm), optional context for better suggestions.
-        mu_knm: Factored moment (kNm), optional context.
-        vu_kn: Factored shear (kN), optional context.
-
-    Returns:
-        DesignSuggestionsResult with:
-            - suggestions: List of suggestions sorted by priority
-            - total_count: Number of suggestions
-            - high_impact_count: Number of HIGH impact suggestions
-            - medium_impact_count: Number of MEDIUM impact suggestions
-            - low_impact_count: Number of LOW impact suggestions
-            - analysis_time_ms: Time taken for analysis
-            - engine_version: Suggestion engine version
-
-    Example:
-        >>> design = design_beam_is456(...)
-        >>> result = suggest_beam_design_improvements(
-        ...     units="IS456",
-        ...     design=design,
-        ...     span_mm=5000,
-        ...     mu_knm=120,
-        ...     vu_kn=80
-        ... )
-        >>> print(result.summary())
-        'Found 8 suggestions: 2 high, 4 medium, 2 low impact'
-        >>> for sug in result.high_impact_suggestions():
-        ...     print(f"  • [{sug.impact}] {sug.title}")
-    """
-
-    _require_is456_units(units)
-
-    suggestion_report = design_suggestions.suggest_improvements(
-        design=design,
-        span_mm=span_mm,
-        mu_knm=mu_knm,
-        vu_kn=vu_kn,
-    )
-
-    # Convert internal suggestion report to DesignSuggestionsResult
-    from .api_results import Suggestion
-
-    suggestions = [
-        Suggestion(
-            category=sug.category.value,
-            title=sug.title,
-            impact=sug.impact.value.upper(),
-            confidence=sug.confidence,
-            rationale=sug.rationale,
-            estimated_benefit=sug.estimated_benefit,
-            action_steps=sug.action_steps,
-            clause_refs=[],
-        )
-        for sug in suggestion_report.suggestions
-    ]
-
-    return DesignSuggestionsResult(
-        suggestions=suggestions,
-        total_count=suggestion_report.suggestions_count,
-        high_impact_count=suggestion_report.high_impact_count,
-        medium_impact_count=suggestion_report.medium_impact_count,
-        low_impact_count=suggestion_report.low_impact_count,
-        analysis_time_ms=suggestion_report.analysis_time_ms,
-        engine_version=suggestion_report.engine_version,
     )
 
 
@@ -2940,6 +2874,8 @@ def smart_analyze_design(
     # This public API has no clear-cover or bar-layout inputs. Do not infer a
     # cover from D-d and present it as generated detailing; SmartDesigner uses
     # the canonical strength result for its current estimates.
+    from structural_lib.services import beam_pipeline
+
     pipeline_result = beam_pipeline.design_single_beam(
         units=units,
         b_mm=b_mm,

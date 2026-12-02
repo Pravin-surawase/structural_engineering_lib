@@ -21,6 +21,9 @@ from typing import Any
 from ..beam_pipeline import BeamDesignOutput
 from ..costing import CostProfile
 from ..detailing import BeamDetailingResult
+from ..services import beam_pipeline
+from ..services.api_results import DesignSuggestionsResult, Suggestion
+from ..services.common_api import _require_is456_units
 
 
 class SuggestionCategory(Enum):
@@ -683,3 +686,99 @@ def _check_materials_rules(
         )
 
     return suggestions
+
+
+def suggest_beam_design_improvements(
+    *,
+    units: str,
+    design: beam_pipeline.BeamDesignOutput,
+    span_mm: float | None = None,
+    mu_knm: float | None = None,
+    vu_kn: float | None = None,
+) -> DesignSuggestionsResult:
+    """Get AI-driven design improvement suggestions for an IS 456:2000 beam design.
+
+    Analyzes a completed beam design and provides actionable suggestions for:
+    - Geometry optimization (oversized sections, non-standard dimensions)
+    - Steel detailing (congestion, low utilization, grade optimization)
+    - Cost reduction (optimization opportunities, material grade)
+    - Constructability (bar count, stirrup spacing)
+    - Serviceability (span/depth ratios, deflection checks)
+    - Materials (uncommon grades, upgrade opportunities)
+
+    Each suggestion includes:
+    - Category and impact level (LOW/MEDIUM/HIGH)
+    - Confidence score (0.0-1.0)
+    - Detailed rationale with IS 456 clause references
+    - Estimated benefit (quantified where possible)
+    - Concrete action steps
+
+    Args:
+        units: Units label (must be one of the IS456 aliases).
+        design: Completed beam design from design_beam_is456().
+        span_mm: Beam span (mm), optional context for better suggestions.
+        mu_knm: Factored moment (kNm), optional context.
+        vu_kn: Factored shear (kN), optional context.
+
+    Returns:
+        DesignSuggestionsResult with:
+            - suggestions: List of suggestions sorted by priority
+            - total_count: Number of suggestions
+            - high_impact_count: Number of HIGH impact suggestions
+            - medium_impact_count: Number of MEDIUM impact suggestions
+            - low_impact_count: Number of LOW impact suggestions
+            - analysis_time_ms: Time taken for analysis
+            - engine_version: Suggestion engine version
+
+    Example:
+        >>> design = design_beam_is456(...)
+        >>> result = suggest_beam_design_improvements(
+        ...     units="IS456",
+        ...     design=design,
+        ...     span_mm=5000,
+        ...     mu_knm=120,
+        ...     vu_kn=80
+        ... )
+        >>> print(result.summary())
+        'Found 8 suggestions: 2 high, 4 medium, 2 low impact'
+        >>> for sug in result.high_impact_suggestions():
+        ...     print(f"  • [{sug.impact}] {sug.title}")
+    """
+
+    _require_is456_units(units)
+
+    suggestion_report = suggest_improvements(
+        design=design,
+        span_mm=span_mm,
+        mu_knm=mu_knm,
+        vu_kn=vu_kn,
+    )
+
+    # Convert internal suggestion report to DesignSuggestionsResult
+    suggestions = [
+        Suggestion(
+            category=sug.category.value,
+            title=sug.title,
+            impact=sug.impact.value.upper(),
+            confidence=sug.confidence,
+            rationale=sug.rationale,
+            estimated_benefit=sug.estimated_benefit,
+            action_steps=sug.action_steps,
+            clause_refs=[],
+        )
+        for sug in suggestion_report.suggestions
+    ]
+
+    return DesignSuggestionsResult(
+        suggestions=suggestions,
+        total_count=suggestion_report.suggestions_count,
+        high_impact_count=suggestion_report.high_impact_count,
+        medium_impact_count=suggestion_report.medium_impact_count,
+        low_impact_count=suggestion_report.low_impact_count,
+        analysis_time_ms=suggestion_report.analysis_time_ms,
+        engine_version=suggestion_report.engine_version,
+    )
+
+
+# Preserve the established public callable address.
+suggest_beam_design_improvements.__module__ = "structural_lib.services.beam_api"
