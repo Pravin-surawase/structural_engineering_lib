@@ -229,8 +229,8 @@ services:
 
 ```bash
 ./run.sh dev                  # Local: FastAPI (:8000) + React (:5173)
-./run.sh dev --docker         # Docker mode: uses docker-compose
-./run.sh dev --docker-dev     # Docker dev: hot reload
+./run.sh dev --docker-dev     # Docker development backend + local React
+./run.sh dev --docker --no-react # Authenticated production Compose backend
 ./run.sh dev --kill-only      # Stop all dev services
 ./run.sh dev --no-react       # FastAPI only
 ./run.sh dev --no-fastapi     # React only

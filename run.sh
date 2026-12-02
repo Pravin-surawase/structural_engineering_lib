@@ -767,8 +767,8 @@ workbench ports are free before starting services.
 
 Modes:
   --local          Local mode: uvicorn + npm run dev (default)
-  --docker         Docker mode: docker compose up
-  --docker-dev     Docker dev mode: docker compose -f docker-compose.dev.yml up
+  --docker         Authenticated production Compose backend (requires --no-react)
+  --docker-dev     Docker development stack: Compose dev backend + local React
 
 Options:
   --kill-only      Stop Compose services and listeners on the workbench ports
@@ -780,7 +780,8 @@ Options:
 
 Examples:
   ./run.sh dev                        # Launch full stack (local mode)
-  ./run.sh dev --docker               # Launch with Docker
+  ./run.sh dev --docker-dev           # Launch the Docker development stack
+  ./run.sh dev --docker --no-react    # Launch authenticated production Compose backend
   ./run.sh dev --kill-only            # Stop all services
 EOF
 }

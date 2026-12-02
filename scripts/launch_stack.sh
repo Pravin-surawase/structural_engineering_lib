@@ -38,6 +38,7 @@ FASTAPI_PID=""
 REACT_PID=""
 DOCKER_COMPOSE_FILE=""
 MODE="local"
+CHECK_ONLY=0
 VERBOSE=0
 OPEN_BROWSER=0
 SKIP_REACT=0
@@ -99,8 +100,8 @@ ${BOLD}USAGE:${NC}
 
 ${BOLD}MODES:${NC}
   ${GREEN}--local${NC}        Local development mode (default) — FastAPI + React directly
-  ${GREEN}--docker${NC}       Docker mode — FastAPI via docker-compose + React directly
-  ${GREEN}--docker-dev${NC}   Docker dev mode — FastAPI via docker-compose.dev.yml + React
+  ${GREEN}--docker${NC}       Production Compose FastAPI only (requires --no-react)
+  ${GREEN}--docker-dev${NC}   Docker development mode — Compose dev FastAPI + React
 
 ${BOLD}OPTIONS:${NC}
   ${GREEN}--kill-only${NC}    Stop Compose services and processes listening on the workbench ports
@@ -113,7 +114,8 @@ ${BOLD}OPTIONS:${NC}
 
 ${BOLD}EXAMPLES:${NC}
   ./scripts/launch_stack.sh                    # Local mode
-  ./scripts/launch_stack.sh --docker --open    # Docker mode + open browser
+  ./scripts/launch_stack.sh --docker-dev --open # Docker development mode + open browser
+  ./scripts/launch_stack.sh --docker --no-react # Authenticated production Compose backend
   ./scripts/launch_stack.sh --kill-only        # Just cleanup
   ./scripts/launch_stack.sh --no-react         # FastAPI only
 
@@ -410,6 +412,13 @@ check_docker() {
     fi
 
     success "Docker OK"
+
+    if ! docker compose version &>/dev/null; then
+        error "Docker Compose plugin unavailable — install or enable Docker Compose v2"
+        return 1
+    fi
+
+    success "Docker Compose plugin available"
     return 0
 }
 
@@ -453,9 +462,11 @@ run_preflight_checks() {
         check_node_modules || true  # Non-fatal, we can fix
     fi
 
-    # Check Docker for docker modes (non-fatal — Phase 2 can start Colima)
+    # A check-only run cannot repair a missing prerequisite.
     if [[ "$MODE" == "docker"* ]]; then
-        check_docker || true  # Non-fatal, Phase 2 will fix
+        if ! check_docker && [[ $CHECK_ONLY -eq 1 ]]; then
+            checks_passed=1
+        fi
     fi
 
     # Check netcat (required for wait_for_port)
@@ -522,6 +533,12 @@ fix_prerequisites() {
             return 1
         fi
         success "Docker accessible"
+
+        if ! docker compose version &>/dev/null; then
+            error "Docker Compose plugin unavailable — install or enable Docker Compose v2"
+            return 1
+        fi
+        success "Docker Compose plugin available"
     fi
 
     success "Prerequisites ready"
@@ -795,8 +812,8 @@ main() {
                 exit 0
                 ;;
             --check-only)
-                run_preflight_checks
-                exit $?
+                CHECK_ONLY=1
+                shift
                 ;;
             --no-react)
                 SKIP_REACT=1
@@ -830,6 +847,17 @@ main() {
     if [[ $SKIP_REACT -eq 1 ]] && [[ $SKIP_FASTAPI -eq 1 ]]; then
         error "Cannot skip both React and FastAPI"
         exit 1
+    fi
+
+    if [[ "$MODE" == "docker" ]] && [[ $SKIP_REACT -eq 0 ]]; then
+        error "--docker uses authenticated production Compose and cannot launch the unauthenticated local React client."
+        info "Use ./run.sh dev --docker-dev for the loopback development stack, or ./run.sh dev --docker --no-react for the production Compose backend."
+        exit 2
+    fi
+
+    if [[ $CHECK_ONLY -eq 1 ]]; then
+        run_preflight_checks
+        exit $?
     fi
 
     # Header

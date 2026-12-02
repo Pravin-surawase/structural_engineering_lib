@@ -91,7 +91,8 @@ If `./run.sh <cmd>` produces no output or fails:
 | `./run.sh session summary` | `./scripts/python_runtime.sh scripts/session.py summary` | Add `--write` only intentionally |
 | `./run.sh context summary <area-or-folder>` | `./scripts/python_runtime.sh scripts/repo_context.py summary <area-or-folder>` | — |
 | `./run.sh dev` | `bash scripts/launch_stack.sh` | `colima start && docker compose up --build` |
-| `./run.sh dev --docker` | `bash scripts/launch_stack.sh --docker` | `colima start && docker compose up --build` |
+| `./run.sh dev --docker-dev` | `bash scripts/launch_stack.sh --docker-dev` | `colima start && docker compose -f docker-compose.dev.yml up --build` |
+| `./run.sh dev --docker --no-react` | `bash scripts/launch_stack.sh --docker --no-react` | `colima start && docker compose up --build` |
 | `./run.sh dev --kill-only` | `bash scripts/launch_stack.sh --kill-only` | Stop only listeners started for this task; never kill arbitrary port owners |
 
 If the connected GitHub tool fails at its API/query layer, inspect the PR state
@@ -121,8 +122,8 @@ effective branch rules as well as legacy branch-protection settings.
 ### Full-Stack Dev Launcher (PREFERRED)
 ```bash
 ./run.sh dev                                          # Local: FastAPI + React (default)
-./run.sh dev --docker                                 # Docker mode (needs Colima running)
-./run.sh dev --docker-dev                             # Docker dev mode (hot reload)
+./run.sh dev --docker-dev                             # Docker development stack (needs Colima)
+./run.sh dev --docker --no-react                      # Authenticated production Compose backend
 ./run.sh dev --kill-only                              # Kill all dev services
 ./run.sh dev --no-react                               # FastAPI only
 ./run.sh dev --no-fastapi                             # React only

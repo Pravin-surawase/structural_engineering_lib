@@ -351,7 +351,8 @@ docker compose up --build           # Production
 docker compose -f docker-compose.dev.yml up  # Development (with hot reload)
 
 # Or just use the project launcher
-./run.sh dev --docker
+./run.sh dev --docker-dev      # Docker development backend + local React
+./run.sh dev --docker --no-react  # Authenticated production Compose backend
 ```
 
 ---
