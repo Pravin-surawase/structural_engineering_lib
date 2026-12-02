@@ -216,7 +216,8 @@ grep -r "@router" fastapi_app/routers/ | head -30               # Existing API r
 ./run.sh evolve --fix               # Apply fixes; Codex reviews and commits separately
 ./run.sh evolve --review weekly     # Weekly report-only review
 ./run.sh dev                        # Launch full dev stack (FastAPI + React)
-./run.sh dev --docker               # Launch with Docker (needs Colima)
+./run.sh dev --docker-dev           # Launch the local workbench with a Docker backend
+./run.sh dev --docker --no-react    # Launch the authenticated Compose backend
 ./run.sh dev --kill-only            # Kill all dev services
 ./run.sh release preflight 0.X.Y   # Pre-release validation
 ./run.sh release preflight --docker # Run preflight in Docker (2GB memory limit)

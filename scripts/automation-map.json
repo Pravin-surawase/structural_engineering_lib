@@ -572,8 +572,8 @@
       "permission": "WorkspaceWrite",
       "options": {
         "--local": "Local mode (default): FastAPI + React processes",
-        "--docker": "Docker mode via Colima",
-        "--docker-dev": "Docker dev mode with hot reload",
+        "--docker": "Authenticated production Compose backend (requires --no-react)",
+        "--docker-dev": "Loopback Docker development backend with local React and hot reload",
         "--kill-only": "Stop Compose services and listeners on the workbench ports",
         "--check-only": "Check prerequisites and ports without starting services",
         "--no-react": "FastAPI only",
