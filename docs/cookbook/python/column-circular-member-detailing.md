@@ -93,11 +93,18 @@ crowded turns.
 ## One checked circular compression contact lap
 
 The circular-lap profile covers one straight Ø20 compression contact pair
-with both centres on the same perimeter of a short braced eight-bar tied
-cage. The CL1 reference supplies constant signed U1 actions with zero shear,
-an interval compression basis, 75 mm ring spacing through the overlap and
-the external ring closure detail. The report records both transfer layouts
-and the signed strength checks at each station.
+on bar `B1`, with both centres on the same perimeter of a short braced cage
+with eight Ø20 longitudinal bars and closed rings. Supply the same signed
+load combination and axial force and biaxial moments at both member ends
+and at a station strictly inside the overlap, with zero shear at every
+station. The CL1 reference uses U1, an interval compression basis, 75 mm
+ring spacing through the overlap and the external ring closure detail.
+The report records both transfer layouts and the signed strength checks
+at each station.
+
+Selecting another bar returns `HOLD` and withholds the checked drawing and
+BBS. To evaluate a supported circular section independently of this lap
+detail, use the [circular-member check](circular-column-member-check.md).
 
 ```bash
 ./scripts/python_runtime.sh Python/examples/circular_column_detailing.py \

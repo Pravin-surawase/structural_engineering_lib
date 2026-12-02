@@ -75,9 +75,16 @@ request. [Independent exterior reference](../../verification/library-030-duct02-
 Use `structural_lib.design.is13920.frame` to check PROJECT03 from one
 signed action revision. The frame has one shared beam, an interior
 joint at its west face, an exterior joint at its east face and four
-admitted column legs. Supply the global end forces and couples for
-every beam interval and leg. The five cut boundary beams contribute
-actions. Their own design and schedules remain outside this review.
+admitted column legs. This is the named PROJECT03 profile. Its centre link
+grids use the keys `BX12-O` and `BX12-M` in `detailing.center_fill_mm`. For
+other supported joint geometries, use the individual
+[interior joint](#check-a-ductile-interior-joint) or
+[exterior joint](#check-the-regular-exterior-joint) checks with their own
+supplied inputs.
+
+Supply the global end forces and couples for every beam interval and leg.
+The five cut boundary beams contribute actions. Their own design and
+schedules remain outside this review.
 
 ```python
 from pathlib import Path

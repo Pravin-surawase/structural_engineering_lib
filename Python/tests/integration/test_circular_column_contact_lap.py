@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import json
+from copy import deepcopy
 from io import StringIO
 from pathlib import Path
 from xml.etree import ElementTree
@@ -103,6 +104,25 @@ def test_circular_contact_lap_reference_cases(name: str) -> None:
     assert "Minimum gross-section compressive stress +0.585902 N/mm²" in report
     _assert_pass_calculation(calculation, expected)
     _assert_pass_artifacts(drawing, schedule, expected, input_hash)
+
+
+def test_circular_contact_lap_on_other_bar_names_supported_selection() -> None:
+    payload = deepcopy(_CASES[_PASS]["request"])
+    payload["laps"][0]["bar_id"] = "B2"
+    request = column.load_circular_column_detailing(payload)
+    result = column.check_circular_column_detailing(request)
+
+    assert result.engineering_status.value == "HOLD"
+    issue = next(
+        issue
+        for issue in result.issues
+        if issue.code == "COLUMN.CIRCULAR_MEMBER_ACTIONS_HELD"
+    )
+    assert issue.path == "actions"
+    assert "contact lap on bar B1" in issue.message
+    assert issue.message in column.render_circular_detailing_html(result)
+    assert column.render_circular_detailing_svg(result) is None
+    assert column.render_circular_detailing_bbs_csv(result) is None
 
 
 def _assert_pass_calculation(calculation: dict, expected: dict) -> None:
