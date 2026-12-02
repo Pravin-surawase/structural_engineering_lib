@@ -206,6 +206,8 @@ class PostBatchEventStream {
         if (done) break;
       }
       if (!this.closed && buffer.trim()) this.consumeBlock(buffer.trim());
+      // The completion handler closes the stream before EOF is reached.
+      if (!this.closed) this.dispatch('error');
     } catch (error) {
       if (!this.closed && !(error instanceof DOMException && error.name === 'AbortError')) {
         this.dispatch('error');
