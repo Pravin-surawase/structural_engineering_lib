@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-10-01
+last_updated: 2026-12-02
 doc_type: reference
 ---
 
@@ -12,7 +12,7 @@ doc_type: reference
 **Status:** Active
 **Importance:** High
 **Created:** 2026-10-01
-**Last Updated:** 2026-10-01
+**Last Updated:** 2026-12-02
 
 This checklist continues the owner's existing-scope library correctness work.
 It does not approve draft PR #1019's 50-day programme or add structural systems.
@@ -41,6 +41,36 @@ footing and strap footing. Their approved case limitations remain in force.
 General frame analysis, arbitrary column layouts, experimental P-M-M as a
 stable design decision, installed Windows/ETABS/XLL acceptance, manufacturer
 constitutive laws and new structural-system features are outside this packet.
+
+## Installed beam maintenance evidence · 2 December 2026
+
+The [capability registry](../../Python/structural_lib/services/capabilities.py)
+defines supported inputs. The [clause coverage record](indian-code-capability-coverage.json)
+tracks code coverage. The rows below record specific installed cases checked
+after the [typed beam import change](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1167).
+
+**Tested artifact.** The unpublished maintenance wheel was built from
+`9d85b546063d47982c417d6f40169848c6883d04`, the reviewed tree merged in
+`4c58c6b79ee359db85243cc058c333cf6080d506`.
+Its SHA-256 is `1f063bc4a0720f22249a23e7c8922feebe54b91c9b9fab09180394b880ec415c`.
+The comparison used the published 0.32.1 wheel on macOS with Python 3.11.
+
+| Case and input basis | Verified evidence | Open limits |
+| --- | --- | --- |
+| Ordinary rectangular beam design with explicit section, materials and supplied moment and shear. This route calculates required reinforcement. | The [typed family recipe](../cookbook/python/family-facades.md) passed. The installed [transport replay](../../scripts/verify_canonical_transport_artifact.py) reproduced an overloaded section at 443 mm effective depth and preserved the reason for unavailable utilization on the grossly overloaded control. The five-beam CLI example kept all member IDs, BBS quantities and 1,075 DXF model-space entities. | Input geometry, actions and supported serviceability options follow the adapter contract. Physical placement and fabrication require their own evidence. |
+| Prismatic two-span rectangle with one physical bar layer per face and concurrent signed actions at declared stations. This route checks supplied reinforcement. | Ultimate checks passed with separate governing rows for hogging and shear. Strength failure, missing anchorage and duplicate-station refusal also reproduced. The [independent reference](check_library_029_beam01_reference.py) and [frozen vectors](library-029-beam01-flow01.json) use absolute tolerances of 0.02 kN·m for flexural capacity, 0.01 kN for shear and 0.01 mm for neutral-axis depth. | Serviceability stays HOLD in this workflow. The two-span contract refused four support entries with `INPUT_CONTRACT_INVALID` at `supports`. |
+| Unequal 4 m and 5 m spans, prismatic rectangular section, mirrored continuous cage and paired uniform load histories. | The [independent reference](check_library_030_serv02_unequal_span_reference.py) reproduced the PASS case, the crack-limit failure and three HOLD cases. The [installed checks](../../Python/tests/integration/test_beam_unequal_service_history.py) compare receipt values at the frozen stations with a 1e-6 absolute tolerance. | Different load distributions, restrained shrinkage and new topologies require their own evidence. |
+
+Across both wheels, the 13 valid typed recipes retained 11 PASS, one FAIL
+and one HOLD, and all 13 invalid vectors retained their structured
+diagnostics. The 489 root exports, compatibility calls, CLI job and report,
+HTTP v1/v2 and streaming, workbook and prepared/paired floor replays agreed
+within their existing contracts. Three content-derived values in the
+typed receipts changed with the artifact and repeated on the same wheel.
+
+A three-span extension needs a recurring caller case with independently
+checked signed actions, governing rows and cage limits. Keep the existing
+two-span contract in use while that evidence is gathered.
 
 ## Accepted corrections and identities
 
