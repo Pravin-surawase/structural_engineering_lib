@@ -11,6 +11,7 @@ export interface CatalogBeamInputPanelProps {
   onChange: (name: CatalogBeamTransportName, value: number | undefined) => void;
   onUseManual: () => void;
   disabled?: boolean;
+  widthError?: string | null;
 }
 
 function FieldControl({
@@ -18,11 +19,13 @@ function FieldControl({
   value,
   onChange,
   disabled,
+  error,
 }: {
   field: CatalogField;
   value: number | undefined;
   onChange: (value: number | undefined) => void;
   disabled: boolean;
+  error?: string | null;
 }) {
   const inputId = `catalog-field-${field.field_id}`;
   return (
@@ -57,6 +60,8 @@ function FieldControl({
           step="any"
           required={field.required}
           disabled={disabled}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${inputId}-error` : undefined}
           onChange={(event) => {
             const next = event.target.value;
             onChange(
@@ -66,6 +71,7 @@ function FieldControl({
           className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-blue-400"
         />
       )}
+      {error ? <span id={`${inputId}-error`} role="alert" className="block text-xs text-rose-300">{error}</span> : null}
     </label>
   );
 }
@@ -75,6 +81,7 @@ export function CatalogBeamInputPanel({
   onChange,
   onUseManual,
   disabled = false,
+  widthError = null,
 }: CatalogBeamInputPanelProps) {
   const { catalog, error, loading } = useWorkflowCatalog();
 
@@ -130,6 +137,7 @@ export function CatalogBeamInputPanel({
               field={field}
               value={values[field.transport_name]}
               disabled={disabled}
+              error={field.transport_name === 'width' ? widthError : undefined}
               onChange={(value) => onChange(field.transport_name, value)}
             />
           ))}

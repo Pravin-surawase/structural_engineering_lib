@@ -1,6 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
+import type { BeamDesignResponse } from '../../api/client';
 import { DesignView } from '../../components/design/DesignView';
 
 const mockDesignInputs = vi.hoisted(() => ({
@@ -35,6 +36,8 @@ const mockActions = vi.hoisted(() => ({
   reconnect: vi.fn(),
   reset: vi.fn(),
 }));
+const mockInputErrors = vi.hoisted(() => ({ width: null as string | null, span: null as string | null }));
+const mockResult = vi.hoisted(() => ({ value: null as BeamDesignResponse | null }));
 let mockLength = 4000;
 
 // Mock react-router-dom
@@ -47,11 +50,12 @@ vi.mock('react-router-dom', () => ({
 vi.mock('../../hooks/useLiveDesign', () => ({
   useLiveDesign: vi.fn(() => ({
     state: {
-      result: null,
+      result: mockResult.value,
       inputRevision: 1,
       resultRevision: null,
       resultLifecycle: 'not_evaluated',
       exportEligible: false,
+      inputErrors: mockInputErrors,
       isDesigning: false,
       isConnected: true,
       isLoadingGeometry: false,
@@ -96,7 +100,7 @@ vi.mock('../../components/ui/ConnectionStatus', () => ({
 }));
 
 vi.mock('../../features/catalog/CatalogBeamInputPanel', () => ({
-  CatalogBeamInputPanel: () => React.createElement(
+  CatalogBeamInputPanel: ({ widthError }: { widthError?: string | null }) => React.createElement(
     'div',
     { 'data-testid': 'catalog-beam-inputs' },
     React.createElement('input', { 'aria-label': 'Width in mm' }),
@@ -105,6 +109,7 @@ vi.mock('../../features/catalog/CatalogBeamInputPanel', () => ({
     React.createElement('input', { 'aria-label': 'Shear (Vu) in kN' }),
     React.createElement('select', { 'aria-label': 'Concrete in N/mm2' }),
     React.createElement('select', { 'aria-label': 'Steel in N/mm2' }),
+    widthError ? React.createElement('p', { role: 'alert' }, widthError) : null,
   ),
 }));
 
@@ -127,6 +132,9 @@ describe('DesignView', () => {
       if (mockLoadAnalysis.data) options?.onSuccess?.(mockLoadAnalysis.data);
     });
     mockActions.updateInputs.mockReset();
+    mockInputErrors.width = null;
+    mockInputErrors.span = null;
+    mockResult.value = null;
   });
 
   it('renders without crashing', () => {
@@ -181,6 +189,53 @@ describe('DesignView', () => {
     expect(screen.getAllByLabelText('Shear (Vu) in kN')).toHaveLength(1);
     expect(screen.getAllByLabelText('Concrete in N/mm2')).toHaveLength(1);
     expect(screen.queryByLabelText('Load Calculator')).not.toBeInTheDocument();
+  });
+
+  it('holds manual and catalogue actions when Quick Beam dimensions are invalid', () => {
+    mockInputErrors.width = 'Width must be greater than 0 mm.';
+    render(React.createElement(DesignView));
+    expect(screen.getByRole('button', { name: 'Design beam' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Width must be greater than 0 mm.');
+
+    render(React.createElement(DesignView, { inputMode: 'catalog' }));
+    expect(screen.getAllByRole('button', { name: 'Design beam' })[1]).toBeDisabled();
+    expect(screen.getAllByRole('alert').at(-1)).toHaveTextContent('Width must be greater than 0 mm.');
+  });
+
+  it('hides a retained result while span is invalid', () => {
+    mockResult.value = {
+      success: true,
+      message: 'Previous result',
+      flexure: {
+        ast_required: 500, ast_min: 200, ast_max: 3000, xu: 50, xu_max: 200,
+        is_under_reinforced: true, moment_capacity: 180,
+      },
+      ast_total: 500,
+      asc_total: 0,
+      utilization_ratio: 0.8,
+      result_envelope: {
+        schema_version: 'structural-result-envelope/v2',
+        intake_status: 'VALID',
+        calculation_status: 'COMPLETED',
+        engineering_status: 'PASS',
+        review_status: 'QUALIFIED_REVIEW_REQUIRED',
+        qualified_review_required: true,
+        freshness_status: 'STALE',
+        serviceability_escalation: null,
+        overall_status: 'HOLD',
+        issues: [],
+        result_identity: null,
+      },
+    };
+    const { rerender } = render(React.createElement(DesignView));
+    expect(screen.getByText('Design HOLD')).toBeInTheDocument();
+
+    mockInputErrors.span = 'Span must be greater than 0 m.';
+    rerender(React.createElement(DesignView));
+
+    expect(screen.queryByText('Design HOLD')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Recalculate' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
   });
 
   it('holds a hogging load result instead of transferring it as bottom tension', () => {

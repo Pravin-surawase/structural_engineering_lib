@@ -125,6 +125,54 @@ describe('useLiveDesign request truth', () => {
     expect(result.current.state.exportEligible).toBe(true);
   });
 
+  it('blocks non-positive or non-finite spans and widths, including an in-flight stale response', async () => {
+    const inFlight = deferred<BeamDesignResponse>();
+    mocks.designBeam.mockReturnValueOnce(inFlight.promise);
+    const { result } = renderHook(() => useLiveDesign({ autoDesign: false }));
+
+    act(() => {
+      expect(result.current.actions.triggerDesign()).toBe(true);
+      result.current.actions.updateLength(0);
+    });
+    expect(result.current.state.inputErrors.span).toBe('Span must be greater than 0 m.');
+    expect(result.current.actions.triggerDesign()).toBe(false);
+    expect(mocks.useBeamGeometry).toHaveBeenLastCalledWith(null, { enabled: false });
+
+    await act(async () => {
+      inFlight.resolve(designResult('stale-after-invalid-span'));
+      await inFlight.promise;
+    });
+    expect(result.current.state.result).toBeNull();
+    expect(result.current.state.resultLifecycle).not.toBe('current');
+
+    act(() => result.current.actions.updateInputs({ width: Number.NaN }));
+    expect(result.current.state.inputErrors.width).toBe('Width must be greater than 0 mm.');
+    expect(result.current.actions.triggerDesign()).toBe(false);
+  });
+
+  it('automatically resumes after valid dimensions are restored', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.designBeam.mockResolvedValue(designResult('recovered'));
+      const { result } = renderHook(() => useLiveDesign({ autoDesign: true }));
+      await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+      expect(mocks.designBeam).toHaveBeenCalledTimes(1);
+
+      act(() => result.current.actions.updateInputs({ width: 0 }));
+      await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+      expect(result.current.state.inputErrors.width).toBe('Width must be greater than 0 mm.');
+      expect(mocks.designBeam).toHaveBeenCalledTimes(1);
+
+      act(() => result.current.actions.updateInputs({ width: 300 }));
+      await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+      expect(result.current.state.inputErrors.width).toBeNull();
+      expect(mocks.designBeam).toHaveBeenCalledTimes(2);
+      expect(result.current.state.exportEligible).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('replaces the Strict Mode probe request instead of leaving loading stuck', async () => {
     const first = deferred<BeamDesignResponse>();
     mocks.designBeam

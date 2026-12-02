@@ -90,7 +90,10 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
     autoDesign,
     enabled: true,
   });
-  const trust = state.result ? getTrustPresentation(state.result) : null;
+  const { inputErrors } = state;
+  const hasInputErrors = inputErrors.width !== null || inputErrors.span !== null;
+  const visibleResult = hasInputErrors ? null : state.result;
+  const trust = visibleResult ? getTrustPresentation(visibleResult) : null;
   const canExport = Boolean(state.exportEligible && trust?.canExport);
 
   const codeChecks = useCodeChecks();
@@ -184,7 +187,7 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
             primaryAction={(
               <button
                 onClick={actions.triggerDesign}
-                disabled={state.isDesigning}
+                disabled={state.isDesigning || hasInputErrors}
                 className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {state.isDesigning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
@@ -195,7 +198,7 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
               <>
                 <button
                   onClick={() => setShowCompare((visible) => !visible)}
-                  disabled={!state.exportEligible || combinedCase}
+                  disabled={hasInputErrors || !state.exportEligible || combinedCase}
                   title={combinedCase ? "Comparison automation does not carry torsion or serviceability inputs." : undefined}
                   aria-pressed={showCompare}
                   className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/5 disabled:opacity-40"
@@ -257,6 +260,14 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
             {state.isDesigning && <Loader2 className="w-3.5 h-3.5 text-blue-400 animate-spin" />}
           </div>
 
+          {inputMode === "catalog" && inputErrors.span ? (
+            <div className="text-sm text-rose-300">
+              <p role="alert">{inputErrors.span}</p>
+              <button type="button" onClick={() => navigate("/workbench/quick/manual")} className="font-semibold underline underline-offset-2">
+                Edit span in manual Quick Beam
+              </button>
+            </div>
+          ) : null}
           {inputMode === "catalog" ? (
             <CatalogBeamInputPanel
               values={{
@@ -271,15 +282,16 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
                 fck: inputs.fck,
                 fy: inputs.fy,
               }}
+              widthError={inputErrors.width}
               onChange={updateCatalogInput}
               onUseManual={() => navigate("/workbench/quick/manual")}
             />
           ) : (
           <>
           <AccordionSection title="Dimensions">
-            <InputField label="Width" value={inputs.width} onChange={(v) => actions.updateInputs({ width: v })} unit="mm" min={150} max={600} />
+            <InputField label="Width" value={inputs.width} onChange={(v) => actions.updateInputs({ width: v })} unit="mm" min={150} max={600} error={inputErrors.width} />
             <InputField label="Depth" value={inputs.depth} onChange={(v) => actions.updateInputs({ depth: v })} unit="mm" min={300} max={1200} />
-            <InputField label="Span" value={spanMeters} onChange={(v) => actions.updateLength(v * 1000)} unit="m" min={1} max={15} step={0.5} />
+            <InputField label="Span" value={spanMeters} onChange={(v) => actions.updateLength(v * 1000)} unit="m" min={1} max={15} step={0.5} error={inputErrors.span} />
             <InputField label="Cover" value={inputs.clear_cover ?? 40} onChange={(v) => actions.updateInputs({ clear_cover: v })} unit="mm" min={20} max={75} />
           </AccordionSection>
 
@@ -419,17 +431,17 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
         {/* Workflow hint */}
         <div className="px-4 pt-3 pb-2">
           <WorkflowHint
-            stepNumber={state.result ? 3 : 1}
+            stepNumber={visibleResult ? 3 : 1}
             totalSteps={4}
-            title={state.result ? "Review Results" : "Enter Beam Dimensions"}
+            title={visibleResult ? "Review Results" : "Enter Beam Dimensions"}
             description={
-              state.result
+              visibleResult
                 ? canExport
                   ? "Check the exact governing result and evidence identity before exporting."
                   : "Export and detailing are held until the outer result is PASS."
                 : "Fill in dimensions, materials, and forces in the left panel, then click 'Design Beam'."
             }
-            nextAction={state.result ? (canExport ? (combinedCase ? "Export → HTML/JSON Report" : "Export → BBS/DXF/Report") : "Recalculate or resolve FAIL/HOLD") : "Design Beam"}
+            nextAction={visibleResult ? (canExport ? (combinedCase ? "Export → HTML/JSON Report" : "Export → BBS/DXF/Report") : "Recalculate or resolve FAIL/HOLD") : "Design Beam"}
             storageKey="workflow_hint_design_view"
           />
         </div>
@@ -447,7 +459,7 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
               Export
               <ChevronDown className="w-3 h-3" />
             </button>
-            {showExportMenu && (
+            {showExportMenu && canExport && (
               <div className="absolute right-0 mt-1.5 w-44 rounded-xl bg-zinc-900 border border-white/10 shadow-2xl shadow-black/50 overflow-hidden">
                 {[
                   { label: "Checked BBS (CSV)", blocked: combinedCase, icon: <Download className="w-3.5 h-3.5" />, loading: bbsPending, onClick: () => { exportBBS(exportParams); setShowExportMenu(false); } },
@@ -505,7 +517,7 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
         {/* 3D Viewport — expands to fill when no result */}
         <div
           className={`min-h-0 relative transition-all duration-300 ease-in-out ${
-            !state.result ? "flex-[5]" : resultsCollapsed ? "flex-[5]" : "flex-[3]"
+            !visibleResult || resultsCollapsed ? "flex-[5]" : "flex-[3]"
           }`}
         >
           <Viewport3D mode="design" forceMode />
@@ -532,14 +544,14 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
         </div>
 
         {/* Results — collapses to single bar or expands fully */}
-        {state.result ? (
+        {visibleResult ? (
           resultsCollapsed ? (
             /* Collapsed: single-line summary bar */
             <div
               className="h-10 shrink-0 border-t border-white/5 flex items-center justify-between px-4 cursor-pointer hover:bg-white/[0.02] transition-colors"
               onClick={() => setResultsCollapsed(false)}
             >
-              <CompactResultsBar result={state.result} />
+              <CompactResultsBar result={visibleResult} />
               <ChevronUp className="w-3.5 h-3.5 text-zinc-500" />
             </div>
           ) : (
@@ -552,7 +564,7 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
                 <ChevronDown className="w-3.5 h-3.5 text-white/20" aria-hidden="true" />
               </button>
               <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-3">
-                <CompactResults result={state.result} />
+                <CompactResults result={visibleResult} />
                 {!combinedCase && <CodeChecksPanel data={codeChecks.data} isPending={codeChecks.isPending} />}
                 <RebarSuggestionsPanel data={rebarSuggestions.data} isPending={rebarSuggestions.isPending} />
                 {showCompare && !combinedCase ? <ParetoPanel spanMm={length} muKnm={inputs.moment} vuKn={inputs.shear ?? 0} effectiveDepthOffsetMm={comparisonDepthOffsetMm} /> : null}
@@ -850,9 +862,10 @@ function RebarSuggestionsPanel({ data, isPending }: { data: ReturnType<typeof us
 
 /* ---------- Input Components ---------- */
 
-function InputField({ label, value, onChange, unit, min, max, step = 1, disabled = false }: {
+function InputField({ label, value, onChange, unit, min, max, step = 1, disabled = false, error }: {
   label: string; value: number; onChange: (v: number) => void; unit: string;
   min?: number; max?: number; step?: number; disabled?: boolean;
+  error?: string | null;
 }) {
   const fieldId = `design-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   return (
@@ -871,12 +884,15 @@ function InputField({ label, value, onChange, unit, min, max, step = 1, disabled
           step={step}
           disabled={disabled}
           aria-label={`${label} in ${unit}`}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${fieldId}-error` : undefined}
           className="w-full px-2.5 py-1.5 pr-10 text-xs text-white bg-white/[0.04] border border-white/8 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500/50 disabled:opacity-40"
         />
         <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-zinc-500" aria-hidden="true">
           {unit}
         </span>
       </div>
+      {error ? <p id={`${fieldId}-error`} role="alert" className="mt-1 text-xs text-rose-300">{error}</p> : null}
     </div>
   );
 }
