@@ -50,6 +50,10 @@ case reports software PASS, 19 required checks marked qualified, 39 physical
 bars and 56.952 kg scheduled steel. Open `review/report.html` to inspect the
 reproduced files. Use fresh output directories when repeating the run.
 
+To start with a Python calculation that shows the scoped PASS, FAIL and HOLD
+outcomes for supplied reinforcement and actions, run the
+[two-span beam check on 0.32.1](../cookbook/python/continuous-beam-check.md).
+
 The calculation driver comes from the [v0.32.0 source tag](https://github.com/Pravin-surawase/structural_engineering_lib/blob/v0.32.0/Python/examples/complete_member_workflow.py).
 The review script adds presentation to the exported DXF and HTML and copies
 the calculation JSON and CSV unchanged. The download includes a PDF

@@ -16,11 +16,17 @@ result retains each supplied combination and its analysis revision.
 
 ## Run the worked example
 
-Use the matching 0.29 candidate. Copy the
+Use a clean virtual environment and install the verified public release
+**StructLib 0.32.1**. Copy the
 [Python script](../../../Python/examples/continuous_beam_check.py) and the
 [frozen reference](../../verification/library-029-beam01-flow01.json) to a
-working directory. Run `python -m structural_lib install-preflight` to check
-which package your interpreter will use.
+working directory. The reference retains the original qualification filename.
+Check the installed version and package location before running the cases.
+
+```bash
+python -m pip install "structural-lib-is456==0.32.1"
+python -m structural_lib install-preflight
+```
 
 ```bash
 python continuous_beam_check.py --reference library-029-beam01-flow01.json \
@@ -34,6 +40,11 @@ python continuous_beam_check.py --reference library-029-beam01-flow01.json \
 Each run writes `result.json` and `report.html`. The report and JSON share
 the input hash and analysis and reinforcement revisions. Use a fresh output
 directory for each run. Supply your own complete request with `--input`.
+The three cases return ultimate PASS, strength FAIL and missing-anchorage
+HOLD respectively. Serviceability stays HOLD in all three.
+
+For a separate supplied-cage example with a drawing and bar bending schedule,
+see the [worked-beam review bundle](../../guides/worked-beam-review.md).
 
 ## Read the example
 
