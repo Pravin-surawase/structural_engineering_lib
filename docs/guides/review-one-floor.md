@@ -263,6 +263,40 @@ worksheets from the synthetic paired fixture. They compare each projection
 with its frozen CSV and require formula, error and multiline cells and a
 missing worksheet to block evaluation.
 
+## Python and CLI options
+
+| Entry point | Arguments and defaults |
+| --- | --- |
+| `floor-review {preview,review} input --profile PROFILE` | Both positionals and the profile are required. Profiles are `prepared-csv`, `prepared-xlsx`, `prepared-json`, `etabs-snapshot` and `etabs-paired`. `--share-summary` defaults to off. `-o` or `--output` creates a new file. Omit it to write to stdout. |
+| `floor_review.review_floor_v1(path, *, profile, evaluate=False)` | A path and one profile are required. Set `evaluate=True` for a review. |
+| `floor_review.summarize_floor_review_v1(package)` | Pass the full package returned by the same review. The summary returns the mode, intake state, engineering status counts and review disposition. |
+| `floor_etabs.load_etabs_floor_v1(path, *, profile)` | A JSON manifest path and either `etabs-snapshot` or `etabs-paired`. Returns the captured-file intake and its evidence. |
+| `floor_etabs_excel.project_etabs_worksheet_v1(path, *, worksheet)` | An XLSX path and explicit worksheet name. Returns the UTF-8 CSV bytes of the selected literal sheet. |
+
+Use the modules under `structural_lib.services`. To replay the published
+paired fixture, save its manifest and two tables together, then run this code
+from their directory.
+
+```python
+from structural_lib.services.floor_review import (
+    review_floor_v1,
+    summarize_floor_review_v1,
+)
+
+preview = review_floor_v1("packet.json", profile="etabs-paired")
+assert preview["intake_status"] == "ACCEPTED"
+assert preview["summary"]["engineering_statuses"] == {"NOT_EVALUATED": 3}
+
+review = review_floor_v1("packet.json", profile="etabs-paired", evaluate=True)
+assert review["summary"]["engineering_statuses"] == {
+    "PASS": 1, "FAIL": 1, "NOT_EVALUATED": 1,
+}
+summary = summarize_floor_review_v1(review)
+assert summary["engineering_statuses"] == review["summary"]["engineering_statuses"]
+```
+
+[All ETABS manifest fields and defaults](../reference/etabs-floor-fields.md)
+
 ## Support and qualification matrix
 
 | Source/profile | Local behavior | Evidence status | Disposition |

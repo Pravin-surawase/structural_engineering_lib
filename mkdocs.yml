@@ -138,6 +138,8 @@ nav:
     - Family Facade Contracts: reference/family-facade-contracts.md
     - Family Facade Cookbook: cookbook/python/family-facades.md
     - External Data Intake: specs/csv-import-schema.md
+    - ETABS Floor Review: guides/review-one-floor.md
+    - ETABS Floor Review Input Fields: reference/etabs-floor-fields.md
     - Building Gravity V1: cookbook/python/building-gravity-v1.md
     - Building Gravity V1 Request Fields: reference/building-gravity-v1-fields.md
     - IS 456 Formulas: reference/is456-formulas.md

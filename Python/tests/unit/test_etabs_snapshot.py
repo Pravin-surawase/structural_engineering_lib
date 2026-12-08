@@ -4,9 +4,11 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from structural_lib.core.models import DesignDefaults
 from structural_lib.imports import (
@@ -19,10 +21,12 @@ from structural_lib.imports import (
     ETABSProjectExportIdentityV1,
     ETABSResultIdentityV1,
     ETABSRowDisposition,
+    ETABSSnapshotBuildResultV1,
     ETABSSnapshotStatus,
     build_etabs_canonical_snapshot_v1,
     verify_etabs_canonical_snapshot_hash_v1,
 )
+from structural_lib.services import etabs_snapshot
 from structural_lib.services.project_beam import ProjectBeamDesignInputV1
 
 FIXTURE_ROOT = Path(__file__).parents[1] / "fixtures" / "etabs" / "p5_trial_export"
@@ -95,10 +99,11 @@ def _build(
     archives: tuple[ETABSArchivedTableInputV1, ...] = (_archive(),),
     result_identity: ETABSResultIdentityV1 | None = None,
     units: ETABSExportUnitsV1 | None = None,
+    geometry_csv: Path = FIXTURE_ROOT / "connectivity-frame.csv",
     forces_csv: Path = FIXTURE_ROOT / "element-forces-frames.csv",
 ):
     return build_etabs_canonical_snapshot_v1(
-        FIXTURE_ROOT / "connectivity-frame.csv",
+        geometry_csv,
         forces_csv,
         FIXTURE_ROOT / "trial-hall-model.e2k",
         project_export_identity=_identity(),
@@ -120,6 +125,61 @@ def _build(
         approved_exclusions=approvals,
         archived_tables=archives,
     )
+
+
+@pytest.mark.parametrize(
+    ("argument", "filename", "role", "old_value", "new_value"),
+    [
+        (
+            "geometry_csv",
+            "connectivity-frame.csv",
+            "GEOMETRY_TABLE",
+            b"B300X500",
+            b"B350X500",
+        ),
+        (
+            "forces_csv",
+            "element-forces-frames.csv",
+            "FRAME_FORCE_TABLE",
+            b",5,150,-60,0",
+            b",5,250,-60,0",
+        ),
+    ],
+)
+def test_snapshot_rejects_replacement_after_artifact_verification(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    argument: str,
+    filename: str,
+    role: str,
+    old_value: bytes,
+    new_value: bytes,
+) -> None:
+    source = tmp_path / filename
+    original = (FIXTURE_ROOT / filename).read_bytes()
+    replacement = original.replace(old_value, new_value)
+    assert replacement != original
+    source.write_bytes(original)
+    load = etabs_snapshot.parse_dual_csv_lossless
+
+    def replace_then_load(*args, **kwargs):
+        source.write_bytes(replacement)
+        return load(*args, **kwargs)
+
+    monkeypatch.setattr(etabs_snapshot, "parse_dual_csv_lossless", replace_then_load)
+    result = _build(**{argument: source})
+
+    assert result.status is ETABSSnapshotStatus.BLOCKED
+    assert result.snapshot is None
+    assert result.beam_requests == ()
+    assert result.normalization_ledger_sha256 is None
+    (issue,) = result.issues
+    assert (issue.code, issue.path) == (
+        "etabs.source_artifact_changed",
+        f"source_artifacts.{role}",
+    )
+    artifact = next(item for item in result.source_artifacts if item.role == role)
+    assert artifact.sha256 == sha256(original).hexdigest()
 
 
 @pytest.mark.parametrize("axial", (-300, 300))
@@ -187,6 +247,97 @@ def test_snapshot_is_deterministic_and_emits_canonical_beam_requests() -> None:
         and request.source_metadata["snapshot_sha256"] == first.snapshot.snapshot_sha256
         for request in first.beam_requests
     )
+
+
+@pytest.mark.parametrize(
+    "field", ["source_unique_name", "snapshot_sha256", "source_artifact_hashes"]
+)
+def test_snapshot_verification_rejects_altered_projected_source_metadata(
+    field: str,
+) -> None:
+    result = _build()
+    assert result.snapshot is not None
+    payload = result.snapshot.model_dump(mode="json")
+    payload["beam_requests"][0]["source_metadata"][field] = "altered"
+
+    restored = ETABSCanonicalSnapshotV1.model_validate(payload)
+
+    assert restored.snapshot_sha256 == result.snapshot.snapshot_sha256
+    assert not verify_etabs_canonical_snapshot_hash_v1(restored)
+
+
+def test_accepted_build_result_cannot_publish_requests_outside_its_snapshot() -> None:
+    result = _build()
+    payload = result.model_dump(mode="json")
+    assert (
+        ETABSSnapshotBuildResultV1.model_validate(payload).beam_requests
+        == result.beam_requests
+    )
+    payload["beam_requests"][0]["mu_knm"] = 250.0
+
+    with pytest.raises(ValidationError, match="must match its snapshot"):
+        ETABSSnapshotBuildResultV1.model_validate(payload)
+
+
+def test_snapshot_rejects_two_archived_tables_with_one_source_key(
+    tmp_path: Path,
+) -> None:
+    archives = []
+    for folder in ("first", "second"):
+        table = tmp_path / folder / "catalog.xml"
+        table.parent.mkdir()
+        table.write_text(f"<Table>{folder}</Table>", encoding="utf-8")
+        archives.append(
+            ETABSArchivedTableInputV1(
+                path=table, table_name=folder, export_format="XML"
+            )
+        )
+
+    result = _build(archives=tuple(archives))
+
+    assert result.status is ETABSSnapshotStatus.BLOCKED
+    assert result.beam_requests == ()
+    (issue,) = result.issues
+    assert (issue.code, issue.path) == (
+        "etabs.duplicate_source_artifact",
+        "source_artifacts.ARCHIVED_TABLE:catalog.xml",
+    )
+    assert (
+        len(
+            {
+                item.sha256
+                for item in result.source_artifacts
+                if item.name == "catalog.xml"
+            }
+        )
+        == 2
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("source_edb_name", r"C:\project\trial.edb"),
+        ("source_edb_name", "/project/trial.edb"),
+        ("exported_at_utc", "2026-02-31T12:00:00Z"),
+    ],
+)
+def test_project_export_requires_a_file_name_and_a_real_utc_date(
+    field: str, value: str
+) -> None:
+    source = {**_identity().model_dump(), field: value}
+    with pytest.raises(ValidationError) as error:
+        ETABSProjectExportIdentityV1.model_validate(source)
+    assert error.value.errors()[0]["loc"] == (field,)
+
+
+@pytest.mark.parametrize("value", [True, "20", float("inf")])
+def test_beam_request_basis_rejects_coercions(value: object) -> None:
+    with pytest.raises(ValidationError) as error:
+        ETABSBeamRequestBasisV1.model_validate(
+            {"stirrup_diameter_mm": 8, "tension_bar_diameter_mm": value}
+        )
+    assert error.value.errors()[0]["loc"] == ("tension_bar_diameter_mm",)
 
 
 def test_snapshot_accounts_every_source_row_with_exact_dispositions() -> None:

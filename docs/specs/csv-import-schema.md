@@ -142,7 +142,7 @@ C1,C1,Story1,Column,RC300x300,4,5,0.0,0.0,0.0,0.0,0.0,3.0,90.0,10
 from structural_lib.services.etabs_import import (
     load_frames_geometry,
     merge_forces_and_geometry,
-    FrameGeometry,
+    normalize_etabs_forces,
 )
 
 # Load geometry
@@ -158,7 +158,10 @@ for beam in beams[:5]:
     print(f"{beam.label}: {beam.length_m:.2f} m at Z={beam.point1_z} m")
 
 # Merge with forces for visualization
-envelopes = normalize_etabs_forces("beam_forces.csv")
+envelopes = [
+    env for env in normalize_etabs_forces("beam_forces.csv")
+    if env.case_id == "1.5(DL+LL)"
+]
 merged = merge_forces_and_geometry(envelopes, frames)
 ```
 

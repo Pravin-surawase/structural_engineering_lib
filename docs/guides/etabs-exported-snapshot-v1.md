@@ -80,7 +80,16 @@ artifact identities, units, local-axis mapping, result selection, normalization
 ledger hash, stable member mapping, exhaustive row dispositions, exclusion
 approvals, ambiguity list, and calculation-bearing canonical request payloads.
 The hash excludes itself and the request `source_metadata`; emitted requests
-then carry the verified snapshot hash and full source-hash map.
+then carry the verified snapshot hash and full source-hash map. The verifier
+reconstructs the canonical source fields from the snapshot and checks them
+against each request. The result's top-level requests and evidence must match
+its nested snapshot. Caller annotations outside the canonical fields are
+outside the identity proof.
+
+Intake compares the source artifact hashes with the geometry and forces hashes
+reported by the lossless import. If a file changes between the two reads, the
+result is BLOCKED with `etabs.source_artifact_changed` and the affected role.
+Give archived files distinct names so each source hash has its own key.
 
 The maintained entrypoint is
 `structural_lib.imports.build_etabs_canonical_snapshot_v1`. It delegates CSV
@@ -89,6 +98,67 @@ parsing to `parse_dual_csv_lossless` and emits existing
 delegate. `normalize_etabs_forces`, `load_etabs_csv`, and
 `create_job_from_etabs` remain compatibility helpers and do not establish this
 snapshot contract.
+
+## Python API
+
+Import the following functions from `structural_lib.imports`.
+
+| Function | Arguments | Result |
+| --- | --- | --- |
+| `build_etabs_canonical_snapshot_v1` | Required paths `geometry_csv`, `forces_csv`, `e2k_model_definition`. Required keyword arguments `project_export_identity`, `units`, `local_axis_mapping`, `result_identity`, `defaults`, `beam_request_basis`. Optional `approved_exclusions=()` and `archived_tables=()`. | `ETABSSnapshotBuildResultV1` with typed issues and row accounting. An accepted build includes its immutable snapshot and matching canonical beam requests. |
+| `verify_etabs_canonical_snapshot_hash_v1` | One `ETABSCanonicalSnapshotV1` in `snapshot`. | Boolean for the versioned identity and its projected source fields. |
+
+Use a real UTC timestamp in `YYYY-MM-DDTHH:MM:SSZ` form. Supply the EDB
+basename from Windows. Supply the exact physical starting line for each
+approved exclusion. The selected profile expects metres for coordinates and
+stations, kN for force, kN·m for moment, mm for section geometry, and N/mm² for
+material stress. Request-basis bar diameters are finite positive numbers in mm.
+The request stirrup diameter must match the import basis.
+
+[All snapshot and floor manifest fields](../reference/etabs-floor-fields.md)
+
+Save the [example snapshot packet and its three input files](review-one-floor.md#strict-exported-snapshot)
+in one directory. Run this example from that directory with the package
+installed. For a transferred packet, use the floor preview to check its
+declared artifact SHA-256 values and capture relationships before building
+requests from the verified files.
+
+```python
+import json
+from pathlib import Path
+
+from structural_lib.core.models import DesignDefaults
+from structural_lib.imports import (
+    ETABSApprovedExclusionV1,
+    ETABSBeamRequestBasisV1,
+    ETABSExportUnitsV1,
+    ETABSLocalAxisMappingV1,
+    ETABSProjectExportIdentityV1,
+    ETABSResultIdentityV1,
+    build_etabs_canonical_snapshot_v1,
+    verify_etabs_canonical_snapshot_hash_v1,
+)
+
+packet = json.loads(Path("floor-packet.json").read_text(encoding="utf-8"))
+result = build_etabs_canonical_snapshot_v1(
+    packet["geometry"]["file"],
+    packet["forces"]["file"],
+    packet["model_definition"]["file"],
+    project_export_identity=ETABSProjectExportIdentityV1(**packet["project_export_identity"]),
+    units=ETABSExportUnitsV1(**packet["units"]),
+    local_axis_mapping=ETABSLocalAxisMappingV1(**packet["local_axis_mapping"]),
+    result_identity=ETABSResultIdentityV1(**packet["result_identity"]),
+    defaults=DesignDefaults(**packet["defaults"]),
+    beam_request_basis=ETABSBeamRequestBasisV1(**packet["beam_request_basis"]),
+    approved_exclusions=tuple(
+        ETABSApprovedExclusionV1(**row) for row in packet["approved_exclusions"]
+    ),
+)
+assert result.snapshot is not None
+assert verify_etabs_canonical_snapshot_hash_v1(result.snapshot)
+assert [request.mu_knm for request in result.beam_requests] == [150.0, 130.0]
+assert [request.vu_kn for request in result.beam_requests] == [75.0, 65.0]
+```
 
 ## Deterministic fixture
 

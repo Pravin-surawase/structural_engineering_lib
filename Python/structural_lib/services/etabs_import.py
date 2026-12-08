@@ -641,12 +641,17 @@ def create_job_from_etabs(
     if not envelopes:
         raise ValueError("No envelope data provided")
 
+    first = envelopes[0]
+    if any(
+        (env.story, env.beam_id) != (first.story, first.beam_id) for env in envelopes
+    ):
+        raise ValueError("A job requires envelopes from the same story and beam")
+
     # Calculate effective depth if not provided
     if d_mm is None:
         d_mm = D_mm - cover_mm - stirrup_dia_mm - bar_dia_mm / 2
 
     # Generate job_id from first envelope
-    first = envelopes[0]
     if job_id is None:
         job_id = f"ETABS_{first.story}_{first.beam_id}"
 
@@ -713,17 +718,17 @@ def create_jobs_from_etabs_csv(
     """
     envelopes = normalize_etabs_forces(csv_path, station_multiplier=station_multiplier)
 
-    # Group by story + beam_id to avoid cross-story collision
-    beams: dict[str, list[ETABSEnvelopeResult]] = defaultdict(list)
+    beams: dict[tuple[str, str], list[ETABSEnvelopeResult]] = defaultdict(list)
     for env in envelopes:
-        beams[f"{env.story}_{env.beam_id}"].append(env)
+        beams[env.story, env.beam_id].append(env)
+    if len({f"{story}_{label}" for story, label in beams}) != len(beams):
+        raise ValueError("Different story/beam pairs share the same joined job ID")
 
     jobs: list[dict[str, Any]] = []
 
-    for beam_id, beam_envs in beams.items():
+    for (story, beam_label), beam_envs in beams.items():
         # When looking up geometry, try composite key first, fall back to beam label alone
-        beam_label = beam_id.split("_", 1)[1] if "_" in beam_id else beam_id
-        geom = geometry.get(beam_label, geometry.get(beam_id, {}))
+        geom = geometry.get(f"{story}_{beam_label}", geometry.get(beam_label, {}))
         if "b_mm" not in geom or "D_mm" not in geom:
             # Skip beams without geometry
             continue
@@ -857,35 +862,42 @@ def load_frames_geometry(
 def merge_forces_and_geometry(
     envelopes: list[ETABSEnvelopeResult], frames: list[FrameGeometry]
 ) -> dict[str, tuple[ETABSEnvelopeResult, FrameGeometry | None]]:
-    """Merge force envelopes with frame geometry by UniqueName.
+    """Pair one selected envelope per story and beam with exact geometry.
 
     Args:
         envelopes: Force envelopes from beam_forces.csv
         frames: Frame geometry from frames_geometry.csv
 
     Returns:
-        Dictionary mapping UniqueName to (envelope, geometry)
-        geometry will be None if no match found
+        Dictionary mapping the legacy story/beam key to (envelope, geometry).
+        Geometry is None when the exact pair was not supplied.
 
     Example:
-        >>> envelopes = normalize_etabs_forces("beam_forces.csv")
+        >>> envelopes = [env for env in normalize_etabs_forces("beam_forces.csv") if env.case_id == "ULS"]
         >>> frames = load_frames_geometry("frames_geometry.csv")
         >>> merged = merge_forces_and_geometry(envelopes, frames)
         >>> for uid, (env, geom) in merged.items():
         ...     if geom:
         ...         print(f"{uid}: {env.mu_knm} kNm at ({geom.point1_x}, {geom.point1_y})")
     """
-    # Build geometry lookup by (story, label) to avoid cross-story collision
-    geom_by_key = {(f.story, f.label): f for f in frames}
+    geom_by_key = {}
+    for frame in frames:
+        identity = (frame.story, frame.label)
+        if identity in geom_by_key:
+            raise ValueError(
+                f"Duplicate ETABS geometry for story and label {identity!r}"
+            )
+        geom_by_key[identity] = frame
 
     merged = {}
     for env in envelopes:
-        geom = geom_by_key.get((env.story, env.beam_id))
-        # Fallback: try label-only for backward compat
-        if geom is None:
-            geom = next((f for f in frames if f.label == env.beam_id), None)
         key = f"{env.story}_{env.beam_id}"
-        merged[key] = (env, geom)
+        if key in merged:
+            raise ValueError(
+                f"Multiple envelopes share key {key!r}; select one case per member "
+                "and use unambiguous story/beam names"
+            )
+        merged[key] = (env, geom_by_key.get((env.story, env.beam_id)))
 
     return merged
 
