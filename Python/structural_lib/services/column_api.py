@@ -680,7 +680,9 @@ def biaxial_bending_check_is456(
     """
 
     # Plausibility guards (aligned with existing api.py patterns)
-    _require_finite_column_inputs(Pu_kN=Pu_kN)
+    _require_finite_column_inputs(
+        Pu_kN=Pu_kN, Mux_kNm=Mux_kNm, Muy_kNm=Muy_kNm, b_mm=b_mm, D_mm=D_mm
+    )
     if Pu_kN < 0:
         raise ValueError(f"Axial load Pu_kN must be >= 0, got {Pu_kN}")
     if Mux_kNm < 0:
@@ -695,6 +697,7 @@ def biaxial_bending_check_is456(
     fy_nmm2 = _resolve_deprecated_param(
         fy_nmm2, fy, "fy_nmm2", "fy", "biaxial_bending_check_is456"
     )
+    _require_finite_column_inputs(fck_nmm2=fck_nmm2, fy_nmm2=fy_nmm2)
 
     # Dimension checks
     if not (100 <= b_mm <= 2000):

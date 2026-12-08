@@ -23,6 +23,7 @@ import math
 from structural_lib.codes.is456.column._common import (
     _calculate_puz,
     _require_column_steel_ratio,
+    _require_finite_column_value,
 )
 from structural_lib.codes.is456.column.axial import classify_column, min_eccentricity
 from structural_lib.codes.is456.column.uniaxial import pm_interaction_curve
@@ -34,7 +35,6 @@ from structural_lib.core.data_types import (
 )
 from structural_lib.core.errors import CalculationError, DimensionError, MaterialError
 from structural_lib.core.numerics import clamp, safe_divide
-from structural_lib.core.validation import validate_finite_real
 
 __all__ = [
     "biaxial_bending_check",
@@ -208,6 +208,24 @@ def biaxial_bending_check(
     # ===========================================================
     warnings: list[str] = []
 
+    for name, value in (
+        ("Pu_kN", Pu_kN),
+        ("Mux_kNm", Mux_kNm),
+        ("Muy_kNm", Muy_kNm),
+        ("b_mm", b_mm),
+        ("D_mm", D_mm),
+        ("le_mm", le_mm),
+        ("Asc_mm2", Asc_mm2),
+        ("d_prime_mm", d_prime_mm),
+    ):
+        _require_finite_column_value(name, value, DimensionError, "Cl. 39.6")
+    if l_unsupported_mm is not None:
+        _require_finite_column_value(
+            "l_unsupported_mm", l_unsupported_mm, DimensionError, "Cl. 25.4"
+        )
+    for name, value in (("fck", fck), ("fy", fy)):
+        _require_finite_column_value(name, value, MaterialError, "Cl. 39.6")
+
     # --- Dimensions ---
     if b_mm <= 0:
         raise DimensionError(
@@ -263,13 +281,6 @@ def biaxial_bending_check(
         )
 
     # --- Loads ---
-    axial_errors = validate_finite_real(Pu_kN, "Pu_kN")
-    if axial_errors:
-        raise DimensionError(
-            axial_errors[0].message,
-            details={"field": "Pu_kN"},
-            clause_ref="Cl. 39.6",
-        )
     if Pu_kN < 0:
         raise DimensionError(
             f"Axial load Pu_kN must be >= 0 for compression member, got {Pu_kN}",

@@ -19,7 +19,10 @@ from __future__ import annotations
 
 import math
 
-from structural_lib.codes.is456.column._common import _require_column_steel_ratio
+from structural_lib.codes.is456.column._common import (
+    _require_column_steel_ratio,
+    _require_finite_column_value,
+)
 from structural_lib.codes.is456.common.constants import (
     COLUMN_CONCRETE_COEFF,
     COLUMN_STEEL_COEFF,
@@ -270,6 +273,11 @@ def short_axial_capacity(
         - IS 456 scope limits fck to 60 N/mm² for columns; values above
           60 N/mm² trigger a warning.
     """
+    for name, value in (("fck", fck), ("fy", fy)):
+        _require_finite_column_value(name, value, MaterialError, "Cl. 39.3")
+    for name, value in (("Ag_mm2", Ag_mm2), ("Asc_mm2", Asc_mm2)):
+        _require_finite_column_value(name, value, DimensionError, "Cl. 39.3")
+
     # --- Validate material properties ---
     if fck <= 0:
         raise MaterialError(

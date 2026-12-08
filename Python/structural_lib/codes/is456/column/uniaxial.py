@@ -21,7 +21,10 @@ from __future__ import annotations
 import math
 import warnings as _warnings_mod
 
-from structural_lib.codes.is456.column._common import _require_column_steel_ratio
+from structural_lib.codes.is456.column._common import (
+    _require_column_steel_ratio,
+    _require_finite_column_value,
+)
 from structural_lib.codes.is456.column._strain_compatibility import (
     COLUMN_SECTION_METHOD,
     concrete_stress_at_strain,
@@ -48,28 +51,11 @@ from structural_lib.core.errors import (
     MaterialError,
 )
 from structural_lib.core.numerics import safe_divide
-from structural_lib.core.validation import validate_finite_real
 
 __all__ = [
     "design_short_column_uniaxial",
     "pm_interaction_curve",
 ]
-
-
-def _require_finite_column_value(
-    name: str,
-    value: object,
-    error_type: type[DimensionError] | type[MaterialError],
-    clause_ref: str,
-) -> None:
-    """Apply the shared finite-real invariant using column exception types."""
-    errors = validate_finite_real(value, name)
-    if errors:
-        raise error_type(
-            errors[0].message,
-            details={name: value},
-            clause_ref=clause_ref,
-        )
 
 
 # Number of points to sweep for the P-M interaction envelope

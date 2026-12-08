@@ -3873,18 +3873,23 @@ Calculate minimum design eccentricity for a column.
 
 ---
 
-### `design_column_axial_is456(fck, fy, Ag_mm2, Asc_mm2) → dict`
+### `design_column_axial_is456(fck_nmm2=None, fy_nmm2=None, Ag_mm2=0.0, Asc_mm2=0.0, *, fck=None, fy=None) → ColumnAxialResult`
 
-Calculate axial load capacity for a short column under pure axial load.
+Calculate the short-column axial capacity. Establish short-column and
+minimum-eccentricity applicability from the member geometry first. This
+helper returns a capacity in kN without an applied-load comparison.
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `fck` | `float` | Concrete strength (N/mm²) |
-| `fy` | `float` | Steel yield strength (N/mm²) |
-| `Ag_mm2` | `float` | Gross cross-sectional area (mm²) |
-| `Asc_mm2` | `float` | Area of longitudinal steel (mm²) |
+| Param | Default | Description |
+|-------|---------|-------------|
+| `fck_nmm2` | `None` | Positive finite concrete strength in N/mm². Supply this argument or `fck`. |
+| `fy_nmm2` | `None` | Positive finite steel yield strength in N/mm². Supply this argument or `fy`. |
+| `Ag_mm2` | `0.0` | Gross area in mm². Supply a positive finite value. |
+| `Asc_mm2` | `0.0` | Longitudinal steel area in mm². Supply 0.8–4.0% of the gross area. |
+| `fck`, `fy` | `None` | Deprecated keyword-only aliases. Use one spelling for each material. |
 
-**Returns:** `dict` with keys: `Pu_kN`, `Ac_mm2`, `steel_ratio_pct`, `is_valid`
+`ColumnAxialResult` provides `Pu_kN`, net `Ac_mm2`, fractional `steel_ratio`,
+classification, and warnings. Use `result.to_dict()` for serialization.
+Invalid materials raise `MaterialError`. Invalid areas raise `DimensionError`.
 
 **Reference:** IS 456 Cl 39.3 — `Pu = 0.4·fck·Ac + 0.67·fy·Asc`
 
@@ -3892,9 +3897,14 @@ Calculate axial load capacity for a short column under pure axial load.
 ```python
 from structural_lib import api
 
-classification = api.classify_column_is456(le_mm=3000, D_mm=400)
+assert api.classify_column_is456(le_mm=3000, D_mm=400) == "SHORT"
 e_min = api.min_eccentricity_is456(l_unsupported_mm=3000, D_mm=400)
-result = api.design_column_axial_is456(fck=25, fy=415, Ag_mm2=160000, Asc_mm2=3200)
+assert e_min <= 0.05 * 400
+result = api.design_column_axial_is456(
+    fck_nmm2=25, fy_nmm2=415, Ag_mm2=160000, Asc_mm2=3200,
+)
+assert abs(result.Pu_kN - 2457.76) < 0.01
+assert result.steel_ratio == 0.02
 ```
 
 ---
@@ -4005,29 +4015,35 @@ print(f"le = {result_theo['le_mm']:.0f} mm, method = {result_theo['method']}")
 
 ---
 
-### `biaxial_bending_check_is456(Pu_kN, Mux_kNm, Muy_kNm, b_mm, D_mm, le_mm, fck, fy, Asc_mm2, d_prime_mm, l_unsupported_mm=None) → dict`
+### `biaxial_bending_check_is456(Pu_kN, Mux_kNm, Muy_kNm, b_mm, D_mm, le_mm, fck_nmm2=None, fy_nmm2=None, Asc_mm2=0.0, d_prime_mm=0.0, l_unsupported_mm=None, *, fck=None, fy=None) → ColumnBiaxialResult`
 
-Check column under biaxial bending per IS 456 Cl 39.6. Implements the Bresler load contour formula to check if a column section with symmetrical reinforcement can safely resist combined axial load and biaxial bending moments.
+Check one concurrent axial load and two bending magnitudes in a short
+rectangular column with symmetric reinforcement. The dimensions and
+effective length must indicate a short column about both axes. For
+section capacities at actual bar coordinates and signed directions, use
+the [column interaction slice](../cookbook/python/column-interaction-slice.md).
 
-The Bresler formula: `(Mux / Mux1)^αn + (Muy / Muy1)^αn ≤ 1.0`
+The Bresler formula is `(Mux / Mux1)^αn + (Muy / Muy1)^αn ≤ 1.0`.
+The moment capacities Mux1 and Muy1 are evaluated at the supplied axial
+load. The exponent αn varies with Pu/Puz.
 
-where Mux1, Muy1 are uniaxial moment capacities at the applied axial load Pu, obtained from P-M interaction curves. The exponent αn varies from 1.0 to 2.0 based on the Pu/Puz ratio.
+| Param | Default | Description |
+|-------|---------|-------------|
+| `Pu_kN` | Required | Non-negative factored compression in kN. |
+| `Mux_kNm`, `Muy_kNm` | Required | Non-negative factored moments about x and y in kN·m. |
+| `b_mm`, `D_mm` | Required | Width and depth in mm, 100–2000 each. Use `D_mm` as the bending depth about x and `b_mm` about y. |
+| `le_mm` | Required | Positive effective length in mm, checked about both axes. |
+| `fck_nmm2`, `fy_nmm2` | `None` | Concrete strength from 15–80 N/mm² and steel yield strength from 250–550 N/mm². Supply one spelling for each material. |
+| `Asc_mm2` | `0.0` | Symmetrically placed longitudinal steel area in mm², 0.8–4.0% of the gross area. |
+| `d_prime_mm` | `0.0` | Face-to-steel-centroid distance in mm. Supply a positive value less than half the smaller section dimension. |
+| `l_unsupported_mm` | `None` | Positive unsupported length in mm to apply the minimum eccentricity check about both axes. |
+| `fck`, `fy` | `None` | Deprecated keyword-only material aliases. |
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `Pu_kN` | `float` | Applied factored axial load (kN). Must be ≥ 0 |
-| `Mux_kNm` | `float` | Applied factored moment about x-axis (kNm). Must be ≥ 0 |
-| `Muy_kNm` | `float` | Applied factored moment about y-axis (kNm). Must be ≥ 0 |
-| `b_mm` | `float` | Column width perpendicular to x-axis bending (mm). Typical: 100–2000 |
-| `D_mm` | `float` | Column depth in x-axis bending direction (mm). Typical: 100–2000 |
-| `le_mm` | `float` | Effective length of column (mm). Must be > 0 |
-| `fck` | `float` | Characteristic concrete strength (N/mm²). IS 456 range: 15–80 |
-| `fy` | `float` | Yield strength of steel (N/mm²). IS 456 range: 250–550 |
-| `Asc_mm2` | `float` | Total longitudinal reinforcement area (mm²), symmetrically placed |
-| `d_prime_mm` | `float` | Distance from face to steel centroid (mm). Must be > 0 and < min(b_mm, D_mm)/2 |
-| `l_unsupported_mm` | `float \| None` | Unsupported length (mm) for slenderness warning. If None, slenderness is checked using le_mm only |
-
-**Returns:** `dict` with keys: `Pu_kN`, `Mux_kNm`, `Muy_kNm`, `Mux1_kNm`, `Muy1_kNm`, `Puz_kN`, `alpha_n`, `interaction_ratio`, `is_safe`, `classification`, `clause_ref`, `warnings`
+`ColumnBiaxialResult` provides the applied actions, moment capacities at the
+applied axial force, `Puz_kN`, exponent, interaction ratio, status, and
+warnings. Finite real numbers are required for all supplied quantities.
+Use `result.to_dict()` to retain the unavailable-ratio reason when the
+interaction ratio has no finite value.
 
 **Raises:** `DimensionError`, `MaterialError`, `CalculationError`, `ValueError`
 
@@ -4040,10 +4056,10 @@ from structural_lib import api
 result = api.biaxial_bending_check_is456(
     Pu_kN=800.0, Mux_kNm=60.0, Muy_kNm=40.0,
     b_mm=300.0, D_mm=450.0, le_mm=2100.0,
-    fck=25.0, fy=415.0, Asc_mm2=2700.0, d_prime_mm=50.0,
+    fck_nmm2=25.0, fy_nmm2=415.0, Asc_mm2=2700.0, d_prime_mm=50.0,
 )
-print(f"Safe: {result['is_safe']}, Ratio: {result['interaction_ratio']:.3f}")
-print(f"αn = {result['alpha_n']:.2f}, Classification: {result['classification']}")
+assert result.is_safe
+assert abs(result.interaction_ratio - 0.4018) < 0.0001
 ```
 
 **FastAPI Endpoint:** `POST /api/v1/design/column/biaxial-check`

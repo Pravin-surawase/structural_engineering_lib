@@ -16,7 +16,8 @@ from structural_lib.codes.is456.common.constants import (
     COLUMN_MAX_STEEL_RATIO,
     COLUMN_MIN_STEEL_RATIO,
 )
-from structural_lib.core.errors import DimensionError
+from structural_lib.core.errors import DimensionError, MaterialError
+from structural_lib.core.validation import validate_finite_real
 
 # ---------------------------------------------------------------------------
 # IS 456 Cl 39.6a: Puz coefficients
@@ -28,6 +29,22 @@ from structural_lib.core.errors import DimensionError
 _PUZ_CONCRETE_COEFF: float = 0.45
 _PUZ_STEEL_COEFF: float = 0.75
 _STEEL_RATIO_BOUNDARY_ABS_TOL = 1e-12
+
+
+def _require_finite_column_value(
+    name: str,
+    value: object,
+    error_type: type[DimensionError] | type[MaterialError],
+    clause_ref: str,
+) -> None:
+    """Apply the shared finite-real invariant using column exception types."""
+    errors = validate_finite_real(value, name)
+    if errors:
+        raise error_type(
+            errors[0].message,
+            details={name: value},
+            clause_ref=clause_ref,
+        )
 
 
 def _require_column_steel_ratio(

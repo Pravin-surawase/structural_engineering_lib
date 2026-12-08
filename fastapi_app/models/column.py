@@ -118,6 +118,8 @@ class ColumnAxialRequest(BaseModel):
 
     model_config = ConfigDict(
         populate_by_name=True,
+        strict=True,
+        allow_inf_nan=False,
         json_schema_extra={
             "examples": [
                 {
@@ -238,7 +240,7 @@ class ColumnAxialResponse(BaseModel):
 class ColumnUniaxialRequest(BaseModel):
     """Request model for short column uniaxial bending design per IS 456 Cl 39.5."""
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, strict=True, allow_inf_nan=False)
 
     Pu_kN: float = Field(
         ...,
@@ -472,7 +474,7 @@ class PMInteractionResponse(BaseModel):
 class BiaxialCheckRequest(BaseModel):
     """Request model for biaxial bending check per IS 456 Cl 39.6 (Bresler load contour)."""
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, strict=True, allow_inf_nan=False)
 
     Pu_kN: float = Field(
         ...,
