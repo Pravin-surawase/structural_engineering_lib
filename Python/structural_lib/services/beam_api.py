@@ -14,11 +14,14 @@ from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, TypeVar
 
 from structural_lib.codes.is456 import compliance, slenderness
 from structural_lib.codes.is456.beam import detailing, flexure, serviceability
-from structural_lib.codes.is456.beam.shear import enhanced_shear_strength
+from structural_lib.codes.is456.beam.shear import (
+    enhanced_shear_strength,
+    shear_reinforcement_component_kn,
+)
 from structural_lib.codes.is13920 import beam as ductile
 from structural_lib.core.data_types import (
     BeamType,
@@ -1567,6 +1570,59 @@ def enhanced_shear_strength_is456(
 # ============================================================================
 # Core beam design functions
 # ============================================================================
+
+
+class _BeamDesignShearProjection(TypedDict):
+    tau_v: float
+    tau_c: float
+    tau_c_max: float
+    asv_required: float
+    stirrup_spacing: float
+    sv_max: float
+    shear_capacity: float | None
+
+
+def _project_beam_design_shear(
+    result: ComplianceCaseResult,
+) -> _BeamDesignShearProjection | None:
+    """Describe evaluated shear, using the calculation's resolved input basis."""
+    shear = result.shear
+    if shear is None:
+        return None
+
+    inputs = result.design_inputs
+    depth = float(inputs["d_mm"])
+    fy = float(inputs.get("fy_transverse_nmm2", inputs["fy_nmm2"]))
+    # Convert the required steel contribution in kN to Asv/s in mm²/mm.
+    asv_per_spacing = shear.Vus * 1000.0 / (0.87 * min(fy, 415.0) * depth)
+    spacing = shear.spacing
+    capacity = None
+    asv = inputs.get("asv_mm2")
+    if result.torsion is not None:
+        asv_per_spacing = result.torsion.Asv_total
+        spacing = result.torsion.stirrup_spacing
+    elif shear.is_safe and spacing > 0 and asv is not None:
+        link_capacity = shear_reinforcement_component_kn(
+            area_mm2=float(asv),
+            fy_nmm2=fy,
+            d_mm=depth,
+            angle_deg=90.0,
+            spacing_mm=spacing,
+        )
+        stress_to_force = float(inputs["b_mm"]) * depth / 1000.0
+        capacity = min(
+            shear.tau_c * stress_to_force + link_capacity,
+            shear.tau_c_max * stress_to_force,
+        )
+    return {
+        "tau_v": shear.tau_v,
+        "tau_c": shear.tau_c,
+        "tau_c_max": shear.tau_c_max,
+        "asv_required": asv_per_spacing,
+        "stirrup_spacing": spacing,
+        "sv_max": min(0.75 * depth, 300.0),
+        "shear_capacity": capacity,
+    }
 
 
 def _design_beam_is456_calculation(
