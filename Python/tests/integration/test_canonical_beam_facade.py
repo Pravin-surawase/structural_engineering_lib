@@ -23,6 +23,7 @@ from structural_lib.services.api import (
     design_beam_is456,
     export_bbs,
 )
+from structural_lib.services.bbs import generate_bbs_document
 
 
 def _detailing() -> beam.BeamDetailingOptionsV1:
@@ -238,10 +239,37 @@ def test_explicit_detailing_and_combined_result_have_identical_bbs_accounting():
     assert from_combined.items == from_detailing.items
     assert from_combined.summary == from_detailing.summary
     assert from_combined.total_weight_kg > 0
-
     # The request already contains the standard: the extra keyword is optional.
     assert beam.bbs(beam.design_and_detail(request)) == from_combined
     assert beam.bbs(beam.detail(beam.design(request))) == from_detailing
+
+
+def test_bbs_qualifies_repeated_labels_with_their_story() -> None:
+    request = _request(with_detailing=True)
+    detailings = [
+        beam.design_and_detail(
+            request.model_copy(
+                update={
+                    "identity": request.identity.model_copy(update={"story": story})
+                }
+            ),
+            detailing_standard=beam.DetailingStandard.IS456,
+        ).detailing
+        for story in ("S1", "S2")
+    ]
+    assert all(item.is_ok for item in detailings)
+
+    schedule = beam.bbs(detailings)
+    expected = generate_bbs_document([item.detailing for item in detailings])
+
+    assert schedule.member_ids == ("S1_B1", "S2_B1")
+    assert schedule.items == tuple(expected.items)
+    assert schedule.summary == expected.summary
+    assert len({item.bar_mark for item in schedule.items}) == len(schedule.items) == 18
+    assert all(item.detailing.beam_id == "B1" for item in detailings)
+
+    with pytest.raises(InputContractError, match="bar-mark identity"):
+        beam.bbs([detailings[0], detailings[0]])
 
 
 def test_combined_result_rejects_detailing_for_a_different_action():

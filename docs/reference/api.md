@@ -1025,6 +1025,29 @@ passed, msg = api.verify_calculation(inputs, outputs, cert)
 
 ### 1A.4.4 Calculation Report Generation (v0.17.0+) (`api.CalculationReport`)
 
+For a retained CLI design-results JSON file, use the batch report workflow.
+The summary uses the rows in the report. When a member has an overall status
+in its result envelope, its row uses that status. Results such as HOLD count
+under **Other statuses**.
+
+```bash
+python -m structural_lib report design_results.json --format json -o report.json
+python -m structural_lib report design_results.json --format html \
+    --batch-threshold 1 -o reports/
+```
+
+The positional argument accepts a design-results JSON file or a job output
+folder. The default format is JSON. Omit `-o` / `--output` to write to stdout.
+For design-results HTML, `--batch-threshold` defaults to 80 beams. At or
+above it, supply an output path for the index and member pages. For job
+folders, `--job` and `--results` accept explicit paths. Their defaults are
+`inputs/job.json` and `design/design_results.json` under the job output folder.
+
+The Python job report API also supports PDF. Install
+`structural-lib-is456[pdf]` with the native WeasyPrint dependencies available.
+Call `structural_lib.services.report.export_pdf(data)` with the same `ReportData`
+returned by `load_report_data`; the return value contains the PDF bytes.
+
 Professional engineering calculation sheet generation supporting multiple output formats (HTML, JSON, Markdown).
 
 **Available classes:** `api.CalculationReport`, `api.ProjectInfo`, `api.InputSection`, `api.ResultSection`
@@ -3058,18 +3081,61 @@ def create_beam_detailing(
 
 ## 10. DXF Export Module (`dxf_export.py`) — v0.7+
 
-Generates CAD-ready DXF drawings from detailing results. **Requires:** `pip install ezdxf`
+Exports DXF drawings for detailing review. Install the optional dependency
+with `pip install "structural-lib-is456[dxf]"`. For drawings that retain the
+calculation's physical paths and schedule, use the [worked beam example](../guides/worked-beam-review.md).
 
 ### 10.1 Generate Beam DXF
 **Python:**
 ```python
 def generate_beam_dxf(
-    result: BeamDetailingResult,
+    detailing: BeamDetailingResult,
     output_path: str,
-    scale: float = 1.0,
-    include_section: bool = True
-) -> None  # Creates DXF file at output_path
+    include_dimensions: bool = True,
+    include_annotations: bool = True,
+    include_section_cuts: bool = True,
+    include_title_block: bool = False,
+    title_block: dict | None = None,
+    sheet_margin_mm: float = 200.0,
+    title_block_width_mm: float = 900.0,
+    title_block_height_mm: float = 250.0,
+    *,
+    review_notice: tuple[str, str] | None = None,
+) -> str
 ```
+
+Pass a completed compatibility detailing and a destination path. The three
+`include_dimensions`, `include_annotations`, and `include_section_cuts` switches
+control dimension lines, text callouts, and the support and midspan cuts.
+`include_title_block` adds the sheet border and title. `title_block` overrides
+the `title`, `beam_id`, `story`, `span_line`, `units`, `scale`, `project`,
+`date`, `drawn_by`, or `version` labels. The margin, width and height are
+millimetres for the title-block layout. `review_notice` carries the caller's
+purpose and approval labels. The return value is the saved file path.
+Unresolved multilayer details raise `ValueError`.
+
+For a source-bound physical drawing, use
+`generate_physical_beam_dxf(path_result, package_result, output_path, *, section_station_mm=None, max_arc_sagitta_mm=0.02)`.
+Pass the current physical-path result and the package that binds those same
+paths and BBS. `section_station_mm` defaults to the centre of the resolved
+member extent. `max_arc_sagitta_mm` limits the 3D chord deviation in mm.
+The function returns the saved path and raises `ValueError` for incompatible
+bindings or invalid cut geometry.
+
+For batch sheets, `generate_multi_beam_dxf(detailings, output_path, ...)`
+accepts a non-empty list and returns the saved path. It shares the drawing,
+annotation, section and title-block options and defaults above. Its grid
+options are `columns=2` (at least one), `row_spacing=200.0` mm and
+`col_spacing=500.0` mm. `include_beam_schedule=False` controls the table
+below the views. `group_similar_beams_opt=False` controls drawing one
+representative per group. Enable annotations and keep grouping off if
+comparing the sheet with a schedule of individual member marks.
+
+`quick_dxf(detailing, output_path=None, include_title_block=True, project_name="", *, review_notice=None)`
+enables dimensions, callouts and cuts. It saves to
+`{beam_id}_{story}_detail.dxf` in the working directory if no path is supplied.
+`project_name` labels the title block. `quick_dxf_bytes(detailing, include_title_block=True, project_name="", *, review_notice=None)`
+uses the same drawing options and returns the file contents as bytes.
 
 ### 10.2 DXF Layers
 | Layer Name | Color | Content |
@@ -3090,13 +3156,17 @@ def generate_beam_dxf(
 ### 10.4 BBS/DXF Consistency Utilities
 **Python:**
 ```python
-def extract_bar_marks_from_dxf(path: str) -> Dict[str, Set[str]]
+def extract_bar_marks_from_dxf(path: str | Path) -> dict[str, set[str]]
 
 def compare_bbs_dxf_marks(
-    bbs_csv_path: str,
-    dxf_path: str,
-) -> Dict[str, object]  # ok + missing/extra per beam + summary counts
+    bbs_csv_path: str | Path,
+    dxf_path: str | Path,
+) -> dict[str, object]
 ```
+
+The comparison returns `ok`, per-beam missing and extra marks, and summary
+counts. The [BBS/DXF contract](bbs-dxf-contract.md) specifies input agreement,
+the duplicate-mark error and the equivalent CLI command.
 
 ### 10.5 DXF Render Script (PNG/PDF)
 **CLI:**
@@ -3203,9 +3273,12 @@ Generates Bar Bending Schedules (BBS) and Bill of Materials (BOM) from detailing
 ### 12.2 Weight Calculation
 **Python:**
 ```python
-def calculate_bar_weight(diameter_mm: float, length_mm: float) -> float
+def calculate_bar_weight(
+    diameter_mm: float, length_mm: float, round_weight: bool = True
+) -> float
 ```
-Returns weight in kg (rounded to 0.01).
+Pass the bar diameter and cut length in mm. The function returns kg, rounded
+to 0.01 kg by default. Set `round_weight=False` when summing unrounded masses.
 
 ### 12.3 Cut Length Calculations
 **Python:**
@@ -3232,7 +3305,6 @@ def calculate_stirrup_cut_length(
 ```python
 def generate_bbs_from_detailing(
     detailing: BeamDetailingResult,
-    include_hooks: bool = True,
 ) -> List[BBSLineItem]
 
 def calculate_bbs_summary(
@@ -3245,6 +3317,14 @@ def generate_bbs_document(
     project_name: str = "Beam BBS",
 ) -> BBSDocument
 ```
+
+These compatibility functions consume existing detailing. The optional
+`member_id` labels a summary. `project_name` labels the combined document,
+whose schedule uses story-qualified member IDs when member labels repeat.
+For accepted canonical results, call `beam.bbs(result)` with one accepted
+detailing or design-and-detail result, or a non-empty list of accepted
+detailings. The returned `BeamBBSResultV1` includes qualified member IDs and
+source result schema versions. Unaccepted results raise `InputContractError`.
 
 ### 12.5 Export Functions
 **Python:**
@@ -3277,25 +3357,36 @@ def extract_bar_marks_from_items(
     items: List[BBSLineItem],
 ) -> Dict[str, Set[str]]
 
-def extract_bar_marks_from_bbs_csv(path: str) -> Dict[str, Set[str]]
+def extract_bar_marks_from_bbs_csv(path: str | Path) -> dict[str, set[str]]
 ```
 
 ### 12.7 Example Usage
+
+Install the `dxf` extra before running this example.
+
 ```python
 from structural_lib.detailing import create_beam_detailing
-from structural_lib.bbs import generate_bbs_from_detailing, export_bbs_to_csv
-
-# Create detailing result
-detailing = create_beam_detailing(
-    beam_id="B1", story="Story1", b=300, D=500, span=4000, cover=40,
-    fck=25, fy=500, ast_start=600, ast_mid=800, ast_end=600,
+from structural_lib.services.bbs import (
+    export_bbs_to_csv,
+    export_bbs_to_json,
+    export_bom_summary_csv,
+    generate_bbs_document,
 )
+from structural_lib.services.dxf_export import compare_bbs_dxf_marks, generate_beam_dxf
 
-# Generate BBS
-items = generate_bbs_from_detailing(detailing)
-
-# Export to CSV
-export_bbs_to_csv(items, "output/B1_bbs.csv")
+detailing = create_beam_detailing(
+    beam_id="B1", story="S1", b=230, D=450, span=5000, cover=25,
+    fck=25, fy=415, ast_start=700, ast_mid=500, ast_end=700,
+    asc_start=0, asc_mid=0, asc_end=0, stirrup_dia=8,
+    stirrup_spacing_start=100, stirrup_spacing_mid=150, stirrup_spacing_end=100,
+    is_seismic=False,
+)
+document = generate_bbs_document([detailing], project_name="Review example")
+export_bbs_to_csv(document.items, "schedule.csv", include_summary=False)
+export_bbs_to_json(document, "schedule.json")
+export_bom_summary_csv(document.summary, "bom.csv")
+generate_beam_dxf(detailing, "drawing.dxf")
+assert compare_bbs_dxf_marks("schedule.csv", "drawing.dxf")["ok"]
 ```
 
 ### 12.8 CSV Output Format

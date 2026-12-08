@@ -101,11 +101,24 @@ cut_length_mm,total_length_mm,unit_weight_kg,total_weight_kg,remarks
 - Every `bar_mark` in BBS must appear in DXF callouts for the same beam.
 - Every DXF callout mark must exist in the BBS for that beam.
 - Ordering of callouts is deterministic (no random shuffling).
+- Repeated CSV marks must agree on member, shape, cut length, bar quantity and
+  total length wherever these fields are supplied. Replaying the same row is
+  allowed. Conflicting definitions stop the comparison.
 
-**CLI check:**
+The optional `dxf` extra is required. Run the comparison on files from the same
+detailing revision. The check verifies callout identity. Assess CAD path
+geometry and scheduled quantities against the bound detailing separately.
+
 ```bash
-python -m structural_lib mark-diff --bbs schedule.csv --dxf drawings.dxf
+python -m pip install "structural-lib-is456[dxf]"
+python -m structural_lib mark-diff --bbs schedule.csv --dxf drawings.dxf \
+    --format json -o mark-comparison.json
 ```
+
+`--bbs` and `--dxf` are required paths. `--format` accepts `text` (the default)
+or `json`. `-o` / `--output` writes the selected format to a file and defaults
+to standard output. Exit status 0 means the mark sets match. A mismatch or
+invalid input returns exit status 1.
 
 ## 5) Change Policy
 
