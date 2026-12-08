@@ -106,6 +106,10 @@ uses the EDB filename for those instructions. Use the exported tables as the
 demo input. The browser and processing stay on the computer running the
 demo. Choose **Download shareable summary** for status counts. Use
 **Download full packet (private)** for the complete local review.
+The summary counts passed, failed, held, and not evaluated members. A held
+member entered the review but could not be cleared with the available
+evidence. A member shown as not evaluated has no engineering outcome from
+the selected check.
 
 ## Start with a prepared beam file
 

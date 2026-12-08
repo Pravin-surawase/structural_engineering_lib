@@ -91,7 +91,7 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
     enabled: true,
   });
   const { inputErrors } = state;
-  const hasInputErrors = inputErrors.width !== null || inputErrors.span !== null;
+  const hasInputErrors = Object.values(inputErrors).some(Boolean);
   const visibleResult = hasInputErrors ? null : state.result;
   const trust = visibleResult ? getTrustPresentation(visibleResult) : null;
   const canExport = Boolean(state.exportEligible && trust?.canExport);
@@ -282,7 +282,7 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
                 fck: inputs.fck,
                 fy: inputs.fy,
               }}
-              widthError={inputErrors.width}
+              errors={inputErrors}
               onChange={updateCatalogInput}
               onUseManual={() => navigate("/workbench/quick/manual")}
             />
@@ -290,9 +290,10 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
           <>
           <AccordionSection title="Dimensions">
             <InputField label="Width" value={inputs.width} onChange={(v) => actions.updateInputs({ width: v })} unit="mm" min={150} max={600} error={inputErrors.width} />
-            <InputField label="Depth" value={inputs.depth} onChange={(v) => actions.updateInputs({ depth: v })} unit="mm" min={300} max={1200} />
+            <InputField label="Depth" value={inputs.depth} onChange={(v) => actions.updateInputs({ depth: v })} unit="mm" min={300} max={1200} error={inputErrors.depth} />
             <InputField label="Span" value={spanMeters} onChange={(v) => actions.updateLength(v * 1000)} unit="m" min={1} max={15} step={0.5} error={inputErrors.span} />
-            <InputField label="Cover" value={inputs.clear_cover ?? 40} onChange={(v) => actions.updateInputs({ clear_cover: v })} unit="mm" min={20} max={75} />
+            <InputField label="Cover" value={inputs.clear_cover ?? 40} onChange={(v) => actions.updateInputs({ clear_cover: v })} unit="mm" min={20} max={75} error={inputErrors.clear_cover} />
+            {inputErrors.effective_depth && <p role="alert" className="col-span-2 text-xs text-rose-300">{inputErrors.effective_depth}</p>}
           </AccordionSection>
 
           <AccordionSection title="Materials">
@@ -301,8 +302,8 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
           </AccordionSection>
 
           <AccordionSection title="Design Forces">
-            <InputField label="Moment (Mu)" value={inputs.moment} onChange={(v) => actions.updateInputs({ moment: v })} unit="kN·m" min={0} max={2000} />
-            <InputField label="Shear (Vu)" value={inputs.shear ?? 0} onChange={(v) => actions.updateInputs({ shear: v })} unit="kN" min={0} max={1000} />
+            <InputField label="Moment (Mu)" value={inputs.moment} onChange={(v) => actions.updateInputs({ moment: v })} unit="kN·m" min={0} max={2000} error={inputErrors.moment} />
+            <InputField label="Shear (Vu)" value={inputs.shear ?? 0} onChange={(v) => actions.updateInputs({ shear: v })} unit="kN" min={0} max={1000} error={inputErrors.shear} />
 
             {/* Load Calculator toggle */}
             <div className="col-span-2 flex items-center gap-2 px-1 pt-1">
@@ -386,7 +387,7 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
                 {loadAnalysisResult && <MiniDiagram data={loadAnalysisResult} />}
               </>
             )}
-            <InputField label="Torsion (Tu)" value={inputs.torsion ?? 0} onChange={(v) => actions.updateInputs({ torsion: v })} unit="kN·m" min={0} max={200} step={0.5} />
+            <InputField label="Torsion (Tu)" value={inputs.torsion ?? 0} onChange={(v) => actions.updateInputs({ torsion: v })} unit="kN·m" min={0} max={200} step={0.5} error={inputErrors.torsion} />
           </AccordionSection>
 
           <AccordionSection title="Serviceability" defaultOpen={false}>
@@ -401,7 +402,7 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
             </label>
             {inputs.include_serviceability && (
               <>
-                <OptionalInputField label="Check span" value={inputs.span_mm} onChange={(v) => actions.updateInputs({ span_mm: v })} unit="mm" min={1} />
+                <OptionalInputField label="Check span" value={inputs.span_mm} onChange={(v) => actions.updateInputs({ span_mm: v })} unit="mm" min={1} error={inputErrors.span_mm} />
                 <DropdownField label="Check support" value={inputs.support_condition ?? "simply_supported"} onChange={(v) => actions.updateInputs({ support_condition: v })} options={["simply_supported", "continuous", "cantilever"]} format={(v) => v.replaceAll("_", " ")} />
                 <DropdownField label="Exposure" value={inputs.crack_width_params?.exposure_class ?? "moderate"} onChange={(v) => updateCrackWidthInput("exposure_class", v)} options={["mild", "moderate", "severe", "very_severe"]} format={(v) => v.replaceAll("_", " ")} />
                 <OptionalInputField label="acr" value={inputs.crack_width_params?.acr_mm} onChange={(v) => updateCrackWidthInput("acr_mm", v)} unit="mm" min={0.1} />
@@ -409,6 +410,7 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
                 <OptionalInputField label="h" value={inputs.crack_width_params?.h_mm} onChange={(v) => updateCrackWidthInput("h_mm", v)} unit="mm" min={0.1} />
                 <OptionalInputField label="x" value={inputs.crack_width_params?.x_mm} onChange={(v) => updateCrackWidthInput("x_mm", v)} unit="mm" min={0.1} />
                 <OptionalInputField label="fs,service" value={inputs.crack_width_params?.fs_service_nmm2} onChange={(v) => updateCrackWidthInput("fs_service_nmm2", v)} unit="N/mm²" min={0} />
+                {inputErrors.crack_width_params && <p role="alert" className="col-span-2 text-xs text-rose-300">{inputErrors.crack_width_params}</p>}
                 <p className="col-span-2 text-[10px] leading-4 text-zinc-500">Span, crack geometry, and service stress are required explicitly. Empty values are not inferred from the 3D span or reinforcement.</p>
               </>
             )}
@@ -877,8 +879,8 @@ function InputField({ label, value, onChange, unit, min, max, step = 1, disabled
         <input
           id={fieldId}
           type="number"
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
+          value={Number.isFinite(value) ? value : ""}
+          onChange={(e) => onChange(e.target.valueAsNumber)}
           min={min}
           max={max}
           step={step}
@@ -897,9 +899,9 @@ function InputField({ label, value, onChange, unit, min, max, step = 1, disabled
   );
 }
 
-function OptionalInputField({ label, value, onChange, unit, min, max, step = 1 }: {
+function OptionalInputField({ label, value, onChange, unit, min, max, step = 1, error }: {
   label: string; value: number | undefined; onChange: (v: number | undefined) => void;
-  unit: string; min?: number; max?: number; step?: number;
+  unit: string; min?: number; max?: number; step?: number; error?: string;
 }) {
   const fieldId = `design-optional-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   return (
@@ -915,10 +917,13 @@ function OptionalInputField({ label, value, onChange, unit, min, max, step = 1 }
           max={max}
           step={step}
           aria-label={`${label} in ${unit}`}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${fieldId}-error` : undefined}
           className="w-full px-2.5 py-1.5 pr-12 text-xs text-white bg-white/[0.04] border border-white/8 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500/50"
         />
         <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-zinc-500" aria-hidden="true">{unit}</span>
       </div>
+      {error ? <p id={`${fieldId}-error`} role="alert" className="mt-1 text-xs text-rose-300">{error}</p> : null}
     </div>
   );
 }

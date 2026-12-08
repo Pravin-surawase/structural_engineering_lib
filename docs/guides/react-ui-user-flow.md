@@ -59,6 +59,21 @@ manual quick-beam escape remains `/workbench/quick/manual`. Set
 `VITE_CATALOGUE_QUICK_ENABLED=false` at build time to roll the canonical quick
 route back to that manual renderer.
 
+## Verify a live workbench flow
+
+- Open **Quick beam**. Enter a depth of `0` mm to show an input error and
+  suspend design, 3D geometry and export. Restore a valid depth, such as
+  `450` mm for the default section, and wait for the current check to finish.
+- Import a CSV, select **Open review**, choose **Design All**, and open
+  **Results**. Project CSV and HTML exports require a current passing layout
+  for every member. An input edit holds those exports until the affected
+  layout has been checked against the updated inputs. Batch requests send
+  member data in the POST body.
+- Wait for **Saved** beside the project stages before reloading. The
+  workbench restores the saved revision from local browser storage. The
+  browser may warn about leaving while the workbench shows **Unsaved
+  changes**, **Saving**, or an unsaved **Save needs attention** state.
+
 The persona diagrams below are retained as historical interaction rationale.
 The canonical routes and component ownership above override their older route
 labels and page-shell names.

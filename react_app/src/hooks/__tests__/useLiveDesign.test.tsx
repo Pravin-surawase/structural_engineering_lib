@@ -150,6 +150,30 @@ describe('useLiveDesign request truth', () => {
     expect(result.current.actions.triggerDesign()).toBe(false);
   });
 
+  it.each([
+    ['depth', { depth: 0 }],
+    ['depth', { depth: Number.NaN }],
+    ['moment', { moment: Number.NaN }],
+    ['shear', { shear: -1 }],
+    ['torsion', { torsion: 10, fy: 550 }],
+    ['torsion', { torsion: 10, width: 80, depth: 450 }],
+    ['torsion', { torsion: 10, effective_depth: 390 }],
+    ['clear_cover', { clear_cover: 0 }],
+    ['effective_depth', { effective_depth: 450 }],
+    ['span_mm', { include_serviceability: true, span_mm: 0 }],
+    ['crack_width_params', { include_serviceability: true, span_mm: 4000 }],
+  ] as const)('blocks an invalid %s before requesting design or geometry', (field, patch) => {
+    const { result } = renderHook(() => useLiveDesign({ autoDesign: false }));
+
+    act(() => result.current.actions.updateInputs(patch));
+
+    expect(result.current.state.inputErrors[field]).toBeTruthy();
+    expect(result.current.actions.triggerDesign()).toBe(false);
+    expect(result.current.state.exportEligible).toBe(false);
+    expect(mocks.designBeam).not.toHaveBeenCalled();
+    expect(mocks.useBeamGeometry).toHaveBeenLastCalledWith(null, { enabled: false });
+  });
+
   it('automatically resumes after valid dimensions are restored', async () => {
     vi.useFakeTimers();
     try {

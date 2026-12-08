@@ -48,7 +48,7 @@ interface LiveDesignState {
   /** Whether the retained result may drive a current-revision export. */
   exportEligible: boolean;
   /** Invalid quick inputs that must not be sent to design or export routes. */
-  inputErrors: { width: string | null; span: string | null };
+  inputErrors: QuickBeamInputErrors;
   /** 3D geometry data */
   geometry: Beam3DGeometry | null;
   /** Any error message */
@@ -75,6 +75,84 @@ interface LiveDesignActions {
 }
 
 const QUICK_REQUEST_KEY = 'quick-design';
+
+type QuickBeamInputErrors = { width: string | null; span: string | null } &
+  Partial<Record<Exclude<keyof BeamDesignRequest, 'width'>, string>>;
+
+function inRange(value: number | undefined, minimum: number, maximum = Infinity): boolean {
+  return value !== undefined && Number.isFinite(value) && value >= minimum && value <= maximum;
+}
+
+function positive(value: number | undefined): value is number {
+  return value !== undefined && Number.isFinite(value) && value > 0;
+}
+
+function validateQuickInputs(inputs: BeamDesignRequest, length: number): QuickBeamInputErrors {
+  const errors: QuickBeamInputErrors = { width: null, span: null };
+  if (!positive(inputs.width)) {
+    errors.width = 'Width must be greater than 0 mm.';
+  } else if (inputs.width > 2000) {
+    errors.width = 'Width must be at most 2000 mm.';
+  }
+  if (!positive(inputs.depth) || inputs.depth > 3000) {
+    errors.depth = 'Depth must be greater than 0 mm and at most 3000 mm.';
+  } else if (!errors.width && inputs.depth / inputs.width > 6) {
+    errors.depth = 'Depth must be at most six times the width.';
+  }
+  if (!positive(length)) errors.span = 'Span must be greater than 0 m.';
+  if (!inRange(inputs.moment, 0)) errors.moment = 'Moment must be finite and nonnegative.';
+  if (!inRange(inputs.shear, 0)) errors.shear = 'Shear must be finite and nonnegative.';
+  if (!inRange(inputs.torsion ?? 0, 0)) errors.torsion = 'Torsion must be finite and nonnegative.';
+  if (!inRange(inputs.fck, 15, 40)) errors.fck = 'Concrete grade must be between M15 and M40.';
+  if (!inRange(inputs.fy, 250, 550)) errors.fy = 'Steel grade must be between Fe 250 and Fe 550.';
+  if (!inRange(inputs.clear_cover, 20, 75) || inputs.clear_cover >= inputs.depth) {
+    errors.clear_cover = 'Cover must be between 20 and 75 mm and less than the overall depth.';
+  }
+  if (!inRange(inputs.stirrup_dia_mm, 6, 16)) {
+    errors.stirrup_dia_mm = 'Stirrup diameter must be between 6 and 16 mm.';
+  }
+  if (!inRange(inputs.main_bar_dia_mm, 8, 36)) {
+    errors.main_bar_dia_mm = 'Main bar diameter must be between 8 and 36 mm.';
+  }
+  if (inputs.effective_depth !== undefined) {
+    if (!positive(inputs.effective_depth) || inputs.effective_depth >= inputs.depth) {
+      errors.effective_depth = 'Effective depth must be greater than 0 mm and less than overall depth.';
+    }
+  } else if (
+    !errors.depth && !errors.clear_cover && !errors.stirrup_dia_mm && !errors.main_bar_dia_mm
+    && inputs.depth <= inputs.clear_cover + inputs.stirrup_dia_mm + inputs.main_bar_dia_mm / 2
+  ) {
+    errors.depth = 'Depth must leave room for cover, the link, and the bar centroid.';
+  }
+  if (positive(inputs.torsion)) {
+    const derivedDepth = inputs.depth - inputs.clear_cover
+      - inputs.stirrup_dia_mm - inputs.main_bar_dia_mm / 2;
+    if (inputs.fy > 500) {
+      errors.torsion = 'Torsion checks support steel grades up to Fe 500.';
+    } else if (Math.min(inputs.width, inputs.depth) <= 2 * inputs.clear_cover + inputs.stirrup_dia_mm) {
+      errors.torsion = 'Torsion checks require a positive closed-stirrup core.';
+    } else if (
+      inputs.effective_depth !== undefined
+      && Math.abs(inputs.effective_depth - derivedDepth)
+        > 1e-9 * Math.max(Math.abs(inputs.effective_depth), Math.abs(derivedDepth))
+    ) {
+      errors.torsion = 'Torsion checks require effective depth to match the single-layer bar centroid.';
+    }
+  }
+  if (inputs.include_serviceability) {
+    if (!positive(inputs.span_mm)) errors.span_mm = 'Enter a positive check span in mm.';
+    const crack = inputs.crack_width_params;
+    if (
+      !crack || !positive(crack.acr_mm) || !positive(crack.cmin_mm)
+      || !positive(crack.h_mm) || !positive(crack.x_mm) || crack.h_mm <= crack.x_mm
+      || (!positive(crack.epsilon_m) && !inRange(crack.fs_service_nmm2, 0))
+    ) {
+      errors.crack_width_params =
+        'Enter positive crack geometry with h greater than x, plus a nonnegative service stress or positive strain.';
+    }
+  }
+  return errors;
+}
 
 function canonicalQuickInputs(inputs: BeamDesignRequest, length: number): string {
   const includeServiceability = inputs.include_serviceability ?? false;
@@ -176,11 +254,8 @@ export function useLiveDesign(options: LiveDesignOptions = {}): {
     setError,
     reset,
   } = store;
-  const inputErrors = {
-    width: Number.isFinite(inputs.width) && inputs.width > 0 ? null : 'Width must be greater than 0 mm.',
-    span: Number.isFinite(length) && length > 0 ? null : 'Span must be greater than 0 m.',
-  };
-  const hasInputErrors = inputErrors.width !== null || inputErrors.span !== null;
+  const inputErrors = validateQuickInputs(inputs, length);
+  const hasInputErrors = Object.values(inputErrors).some(Boolean);
   const canRunDesign = enabled && !hasInputErrors;
 
   // Debounce ref for auto-design

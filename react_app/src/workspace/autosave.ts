@@ -25,7 +25,7 @@ export class WorkspaceAutosaveCoordinator {
   private readonly callbacks: WorkspaceAutosaveCallbacks;
   private readonly persistedRevisions = new Map<string, number | null>();
   private readonly externalRevisions = new Map<string, number>();
-  private queued: WorkspaceSnapshotV1 | null = null;
+  private queued: { source: WorkspaceSnapshotV1; copy: WorkspaceSnapshotV1 } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private activeFlush: Promise<void> | null = null;
 
@@ -52,7 +52,7 @@ export class WorkspaceAutosaveCoordinator {
     if (!this.persistedRevisions.has(snapshot.projectId)) {
       throw new Error('Autosave must be primed with the persisted project revision.');
     }
-    this.queued = structuredClone(snapshot);
+    this.queued = { source: snapshot, copy: structuredClone(snapshot) };
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = null;
@@ -88,7 +88,7 @@ export class WorkspaceAutosaveCoordinator {
 
   private async flushQueued(): Promise<void> {
     while (this.queued) {
-      const snapshot = this.queued;
+      const { source, copy: snapshot } = this.queued;
       this.queued = null;
       const expectedRevision = this.persistedRevisions.get(snapshot.projectId);
       const externalRevision = this.externalRevisions.get(snapshot.projectId);
@@ -98,21 +98,21 @@ export class WorkspaceAutosaveCoordinator {
           expectedRevision,
           externalRevision,
         );
-        this.callbacks.onStateChange?.('conflict', snapshot, error);
+        this.callbacks.onStateChange?.('conflict', source, error);
         throw error;
       }
 
-      this.callbacks.onStateChange?.('saving', snapshot);
+      this.callbacks.onStateChange?.('saving', source);
       try {
         await this.persistence.save(snapshot, {
           expectedProjectRevision: expectedRevision,
         });
         this.persistedRevisions.set(snapshot.projectId, snapshot.projectRevision);
-        this.callbacks.onStateChange?.('saved', snapshot);
+        this.callbacks.onStateChange?.('saved', source);
       } catch (error) {
         this.callbacks.onStateChange?.(
           error instanceof WorkspaceConflictError ? 'conflict' : 'error',
-          snapshot,
+          source,
           error,
         );
         throw error;
