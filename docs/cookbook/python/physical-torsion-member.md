@@ -134,6 +134,48 @@ lengths and detail revision.
 
 ## APIs, held obligations and verification
 
+### Check one concurrent station
+
+`beam.check_torsion(request)` checks supplied reinforcement at one station.
+`TorsionCheckRequest` takes the `profile_id`, one `action`, one
+`flexural_capacity`, a `link` and the `perimeter_bar_ids`. Set `link=None`
+to record missing closed-link evidence. `code_data_revision_id` defaults to
+`is456-wp02-v1`.
+
+| Request group | Required inputs |
+| --- | --- |
+| `ConcurrentActionRow` | Give `row_id`, `station_id`, `action_basis`, `v2_kn`, `v3_kn`, `torsion_knm`, `m2_knm`, `m3_knm` and `source_identity`. Use one static concurrent or staged-step row. V2 and M3 retain their signs. The strength equations use the magnitude of torsion. The selected profile holds biaxial interaction outside its scope. |
+| `FlexuralCapacityRequest` | Give `profile_id`, rectangular `section_kind`, `web_width_mm`, `depth_mm`, actual `bars`, `tension_face`, `concrete_strength_n_per_mm2` and `steel_yield_strength_n_per_mm2`. Leave `flange_width_mm` and `flange_thickness_mm` at their null defaults and `axial_force_kn` at its zero default for this profile. Its `code_data_revision_id` defaults to `is456-wp01-v1`. |
+| `TransverseLink` | Give `link_id`, `diameter_mm`, integer counts for active `legs_v2` and `legs_v3`, `spacing_mm`, `steel_yield_strength_n_per_mm2`, Boolean `closed`, `centre_width_mm` and `centre_depth_mm`. |
+| `perimeter_bar_ids` | Identify the longitudinal corner bars. Their centre spacing governs the torsion demand for links. The separate transverse-link centre dimensions govern link enclosure and spacing. |
+
+Copy the [station example](../../../Python/examples/torsion_station_reference.py)
+and use the matching source-built wheel. The 100 mm and 125 mm link cases
+use the same signed action. The first passes and the second fails for
+insufficient transverse reinforcement.
+
+```python
+from dataclasses import replace
+from math import isclose
+
+from structural_lib import beam
+from torsion_station_reference import station_request
+
+request = station_request(100)
+checked = beam.check_torsion(request)
+assert checked.engineering.value == "pass"
+assert isclose(checked.outputs["equivalent_shear_kn"], 140.0, abs_tol=1e-9)
+
+invalid = replace(request, action=replace(request.action, torsion_knm=float("nan")))
+rejected = beam.check_torsion(invalid)
+assert rejected.execution.value == "rejected_input"
+assert rejected.diagnostics[0].field_or_location == "action.torsion_knm"
+```
+
+The station result retains the checked action and bending faces. Member-level
+acceptance also requires current load transfer, anchorage, serviceability and
+physical detail evidence. [Independent station replay](../../verification/check_library_027_torsion_reference.py)
+
 The new reusable Python operations are `beam.check_closed_link_detail`,
 `beam.check_mild_durability` and `beam.check_torsion_support_transfer`,
 with public frozen request dataclasses. Their semantic results retain

@@ -8,11 +8,13 @@ from enum import StrEnum
 
 from structural_lib.codes.is456 import tables
 from structural_lib.codes.is456.beam.torsion import calculate_torsion_stirrup_area
+from structural_lib.core.validation import validate_finite_reals
 
 from .flexure import (
     FlexuralCapacityRequest,
     FlexureCheckRequest,
     SectionKind,
+    _capacity_input_issues,
     check_flexure,
 )
 from .reinforcement import Face
@@ -459,23 +461,83 @@ def check_shear(request: ShearCheckRequest) -> OperationResult:
 
 
 def check_torsion(request: TorsionCheckRequest) -> OperationResult:
-    inputs = effective_inputs(
-        profile_id=request.profile_id,
-        action=request.action,
-        flexural_capacity=request.flexural_capacity,
-        link=request.link,
-        perimeter_bar_ids=request.perimeter_bar_ids,
-        code_data_revision_id=request.code_data_revision_id,
+    action = request.action
+    link = request.link
+    values: dict[str, object] = {
+        "action.v2_kn": action.v2_kn,
+        "action.v3_kn": action.v3_kn,
+        "action.torsion_knm": action.torsion_knm,
+        "action.m2_knm": action.m2_knm,
+        "action.m3_knm": action.m3_knm,
+    }
+    if link is not None:
+        values.update(
+            {
+                "link.diameter_mm": link.diameter_mm,
+                "link.spacing_mm": link.spacing_mm,
+                "link.steel_yield_strength_n_per_mm2": link.steel_yield_strength_n_per_mm2,
+                "link.centre_width_mm": link.centre_width_mm,
+                "link.centre_depth_mm": link.centre_depth_mm,
+            }
+        )
+    invalid = [
+        _diagnostic(
+            TORSION_CHECK_OPERATION,
+            "INPUT.RANGE",
+            error.message,
+            error.field or "request",
+            "Supply a finite real number in the declared unit.",
+        )
+        for error in validate_finite_reals(**values)
+    ]
+    if link is not None:
+        if not isinstance(link.closed, bool):
+            invalid.append(
+                _diagnostic(
+                    TORSION_CHECK_OPERATION,
+                    "INPUT.TYPE",
+                    "The link closure must be declared with a Boolean.",
+                    "link.closed",
+                    "Declare whether the actual link is closed.",
+                )
+            )
+        for field, count in (
+            ("link.legs_v2", link.legs_v2),
+            ("link.legs_v3", link.legs_v3),
+        ):
+            if isinstance(count, bool) or not isinstance(count, int):
+                invalid.append(
+                    _diagnostic(
+                        TORSION_CHECK_OPERATION,
+                        "INPUT.TYPE",
+                        "The active link leg count must be an integer.",
+                        field,
+                        "Supply the actual number of active legs.",
+                    )
+                )
+    invalid.extend(
+        _capacity_input_issues(request.flexural_capacity, TORSION_CHECK_OPERATION)
     )
     provenance = _provenance(
         (
             "is456-torsion-check-wp02-v3"
-            if request.action.torsion_knm != 0
+            if invalid or action.torsion_knm != 0
             else "is456-torsion-check-wp02-v2"
         ),
         request.code_data_revision_id,
     )
-    action = request.action
+    if invalid:
+        return rejected_result(
+            TORSION_CHECK_OPERATION, {}, tuple(invalid), provenance=provenance
+        )
+    inputs = effective_inputs(
+        profile_id=request.profile_id,
+        action=action,
+        flexural_capacity=request.flexural_capacity,
+        link=link,
+        perimeter_bar_ids=request.perimeter_bar_ids,
+        code_data_revision_id=request.code_data_revision_id,
+    )
     if action.action_basis not in (
         ActionBasis.STATIC_CONCURRENT,
         ActionBasis.STAGED_STEP,
@@ -498,16 +560,6 @@ def check_torsion(request: TorsionCheckRequest) -> OperationResult:
         not action.row_id.strip()
         or not action.station_id.strip()
         or not action.source_identity.strip()
-        or any(
-            not math.isfinite(value)
-            for value in (
-                action.v2_kn,
-                action.v3_kn,
-                action.torsion_knm,
-                action.m2_knm,
-                action.m3_knm,
-            )
-        )
     ):
         return rejected_result(
             TORSION_CHECK_OPERATION,
@@ -551,7 +603,7 @@ def check_torsion(request: TorsionCheckRequest) -> OperationResult:
             ),
             provenance=provenance,
         )
-    if request.link is None:
+    if link is None:
         return not_evaluated_result(
             TORSION_CHECK_OPERATION,
             inputs,
@@ -564,7 +616,6 @@ def check_torsion(request: TorsionCheckRequest) -> OperationResult:
             ),
             provenance=provenance,
         )
-    link = request.link
     if not link.closed:
         return completed_result(
             TORSION_CHECK_OPERATION,
@@ -751,6 +802,21 @@ def check_torsion(request: TorsionCheckRequest) -> OperationResult:
             provenance=provenance,
         )
     active_area = sum(math.pi * bar.diameter_mm**2 / 4.0 for bar in active_bars)
+    if active_area <= 0 or any(bar.diameter_mm <= 0 for bar in active_bars):
+        return rejected_result(
+            TORSION_CHECK_OPERATION,
+            inputs,
+            (
+                _diagnostic(
+                    TORSION_CHECK_OPERATION,
+                    "INPUT.RANGE",
+                    "Active tension bars require positive diameters.",
+                    "flexural_capacity.bars",
+                    "Correct the actual tension bar diameters.",
+                ),
+            ),
+            provenance=provenance,
+        )
     active_y = (
         sum(
             math.pi * bar.diameter_mm**2 / 4.0 * bar.y_from_top_mm
