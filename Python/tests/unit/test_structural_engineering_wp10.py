@@ -132,6 +132,47 @@ def _snapshot_payload(document: dict) -> bytes:
 
 
 @pytest.mark.parametrize(
+    ("fixture_name", "field", "value"),
+    [
+        ("wp10-vectors.json", "selected", False),
+        ("wp10-vectors.json", "name", "another combination"),
+        ("wp10-normalization-vectors.json", "selected", False),
+        ("wp10-normalization-vectors.json", "source_id", "combo:another"),
+    ],
+)
+def test_portable_replay_requires_matching_raw_result_selection(
+    fixture_name: str, field: str, value: bool | str
+) -> None:
+    document = json.loads(FIXTURE_PATH.with_name(fixture_name).read_bytes())[
+        "valid_snapshot"
+    ]
+    raw = document["raw_capture"]
+    selection = next(
+        record
+        for record in raw["model_records"]
+        if record["record_kind"] == "result_selection"
+    )
+    fields = selection["fields"]
+    fields.get("data", fields)[field] = value
+    digest = raw_capture_sha256(raw)
+    for record in (raw, document["source_identity"]):
+        record["raw_capture_sha256"] = digest
+        record["raw_capture_id"] = f"raw_capture_id:{CANONICALIZATION_VERSION}:{digest}"
+
+    payload = _snapshot_payload(document)
+    for result in (
+        parse_analysis_snapshot_json(payload),
+        parse_analysis_snapshot_transport(
+            b"STRUCTSNAP-GZIP-1\n" + gzip.compress(payload, mtime=0)
+        ),
+        parse_analysis_snapshot_transport(_compact_transport(_compact_rows(document))),
+    ):
+        assert result.snapshot is None
+        assert result.operation_state == "fenced"
+        assert result.diagnostics[0].code == "ETABS.SELECTION_UNPROVED"
+
+
+@pytest.mark.parametrize(
     ("force", "moment", "factor_field"),
     [(1000, 1000, "force_to_kn"), (1000, 1, "force_to_kn"), (1, 1000, "moment_to_knm")],
 )

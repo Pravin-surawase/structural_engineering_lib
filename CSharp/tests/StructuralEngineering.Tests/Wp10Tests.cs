@@ -93,6 +93,44 @@ public sealed class Wp10Tests
         }
     }
 
+    [Theory]
+    [InlineData("wp10-vectors.json", "selected", "false")]
+    [InlineData("wp10-vectors.json", "name", "\"another combination\"")]
+    [InlineData("wp10-normalization-vectors.json", "selected", "false")]
+    [InlineData("wp10-normalization-vectors.json", "source_id", "\"combo:another\"")]
+    public void PortableReaderRequiresMatchingRawResultSelection(string fixtureName, string field, string valueJson)
+    {
+        var snapshot = Assert.IsType<AnalysisSnapshot>(AnalysisSnapshotCodec.ParseAndValidate(
+            LoadFixture(fixtureName)["valid_snapshot"]!.ToJsonString()).Snapshot);
+        var records = snapshot.RawCapture.ModelRecords.Select(record =>
+        {
+            if (record.RecordKind != RawModelRecordKind.ResultSelection) return record;
+            var fields = JsonSerializer.SerializeToNode(record.Fields)!.AsObject();
+            var data = fields["data"]?.AsObject() ?? fields;
+            data[field] = JsonNode.Parse(valueJson);
+            return record with { Fields = fields.Deserialize<Dictionary<string, JsonElement>>()! };
+        }).ToArray();
+        var raw = snapshot.RawCapture with { ModelRecords = records };
+        var rawSha = AnalysisSnapshotCodec.RawCaptureSha256(raw);
+        var rawId = $"raw_capture_id:{AnalysisSnapshotCodec.CanonicalizationVersion}:{rawSha}";
+        var updated = snapshot with
+        {
+            RawCapture = raw with { RawCaptureSha256 = rawSha, RawCaptureId = rawId },
+            SourceIdentity = snapshot.SourceIdentity with { RawCaptureSha256 = rawSha, RawCaptureId = rawId }
+        };
+        var snapshotSha = AnalysisSnapshotCodec.SnapshotSha256(updated);
+        updated = updated with
+        {
+            SnapshotSha256 = snapshotSha,
+            SnapshotId = $"analysis_snapshot_id:{AnalysisSnapshotCodec.CanonicalizationVersion}:{snapshotSha}"
+        };
+
+        var result = AnalysisSnapshotCodec.ParseAndValidate(AnalysisSnapshotCodec.CanonicalJson(updated));
+        Assert.Null(result.Snapshot);
+        Assert.Equal(SnapshotOperationState.Fenced, result.OperationState);
+        Assert.Equal("ETABS.SELECTION_UNPROVED", Assert.Single(result.Diagnostics).Code);
+    }
+
     [Fact]
     public void SnapshotRejectsActionsScaledAgainstDeclaredSourceUnits()
     {
@@ -317,7 +355,7 @@ public sealed class Wp10Tests
             Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) }
         }).Trim('"');
 
-    private static JsonObject LoadFixture()
+    private static JsonObject LoadFixture(string fileName = "wp10-vectors.json")
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null)
@@ -327,7 +365,7 @@ public sealed class Wp10Tests
                 "contracts",
                 "structural-engineering",
                 "conformance",
-                "wp10-vectors.json");
+                fileName);
             if (File.Exists(path))
                 return JsonNode.Parse(File.ReadAllText(path))!.AsObject();
             directory = directory.Parent;
