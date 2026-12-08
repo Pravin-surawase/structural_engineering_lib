@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 
 from structural_lib.beam.member import MemberDesignOutput, MemberLeafExpectation
@@ -62,7 +63,7 @@ OPTIMIZE_BEAM_OPERATION = "structural.beam.optimize/v1"
 MEMBER_DESIGN_OPERATION = "is456.beam_member.design/v1"
 QUANTITY_OPERATION = "structural.construction_quantities.calculate/v1"
 COST_OPERATION = "structural.construction_cost.estimate/v1"
-METHOD_REVISION = "structural-beam-optimization-wp08-v1"
+METHOD_REVISION = "structural-beam-optimization-wp08-v2"
 TRAVERSAL_ORDER = "candidate_id_ordinal_ascending"
 MAXIMUM_DOMAIN_CANDIDATES = 100_000
 _NONNEGATIVE_DECIMAL = re.compile(r"^(0|[0-9]+)(\.[0-9]+)?$")
@@ -956,6 +957,37 @@ def _cost_metric(
     )
 
 
+def _cost_comparison_issue(costs: list[ConstructionCostOutput]) -> str | None:
+    """Compare only costs with one declared currency and rate basis."""
+    if len({cost.currency for cost in costs}) > 1:
+        return "OBJECTIVE.COST_CURRENCY_MISMATCH"
+    bases = {
+        (
+            cost.rate_profile_id,
+            cost.rate_profile_revision_id,
+            cost.valuation_date,
+            cost.geography,
+            cost.source,
+            frozenset(cost.included_categories),
+            frozenset(cost.excluded_categories),
+            frozenset(
+                (
+                    line.rate_id,
+                    line.category,
+                    line.basis,
+                    line.unit,
+                    line.unit_rate_decimal,
+                )
+                for line in cost.lines
+            ),
+        )
+        for cost in costs
+    }
+    if len(bases) > 1:
+        return "OBJECTIVE.COST_BASIS_MISMATCH"
+    return None
+
+
 def _objective_metrics(
     candidate: BeamCandidateDefinition,
     evaluation: CandidateEvaluation,
@@ -1058,7 +1090,13 @@ def _objective_metrics(
     return tuple(metrics), reasons
 
 
-def _metric_sort_value(metric: ObjectiveMetric) -> float:
+def _metric_sort_value(
+    metric: ObjectiveMetric,
+    cost: ConstructionCostOutput | None,
+) -> float | Decimal:
+    if metric.kind is CandidateObjectiveKind.COST:
+        assert cost is not None
+        return Decimal(cost.total_decimal)
     if metric.kind is CandidateObjectiveKind.UTILIZATION_RESERVE:
         return -metric.value
     return metric.value
@@ -1239,6 +1277,29 @@ def _rank_output(request: CandidateRankingRequest) -> CandidateRankingOutput:
                     evaluation.member_binding.result_id,
                 )
             )
+    if CandidateObjectiveKind.COST in request.objective_profile.objectives:
+        costs = [evaluation.cost for _, evaluation, _ in feasible if evaluation.cost]
+        comparison_issue = _cost_comparison_issue(costs)
+        if comparison_issue is not None:
+            incomparable = {candidate.candidate_id for candidate, _, _ in feasible}
+            for index, record in enumerate(records):
+                if record.candidate_id not in incomparable:
+                    continue
+                records[index] = replace(
+                    record,
+                    disposition=CandidateDisposition.INCOMPLETE,
+                    reason_codes=(comparison_issue,),
+                )
+                exclusions.append(
+                    CandidateExclusion(
+                        record.candidate_id,
+                        CandidateDisposition.INCOMPLETE,
+                        (comparison_issue,),
+                        evaluation_by_id[record.candidate_id].member_binding.result_id,
+                    )
+                )
+            incomplete_count += len(feasible)
+            feasible.clear()
     duplicate_count = sum(
         item.disposition is CandidateDisposition.DUPLICATE_PHYSICAL_DEFINITION
         for item in exclusions
@@ -1263,7 +1324,7 @@ def _rank_output(request: CandidateRankingRequest) -> CandidateRankingOutput:
             recorded_ids.add(exclusion.candidate_id)
     feasible.sort(
         key=lambda item: (
-            *(_metric_sort_value(metric) for metric in item[2]),
+            *(_metric_sort_value(metric, item[1].cost) for metric in item[2]),
             *_tie_values(item[0], item[1], tie_breakers),
         )
     )

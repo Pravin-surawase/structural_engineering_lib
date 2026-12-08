@@ -48,9 +48,17 @@ from structural_lib.beam_optimization import (
 )
 from structural_lib.construction.contracts import (
     ConstructionCostOutput,
+    ConstructionCostRequest,
     ConstructionQuantityOutput,
+    CostBasis,
+    CostCategory,
+    CostRate,
+    HumanCostScope,
+    MeasuredRateProfile,
     WasteLedger,
+    WastePricingBasis,
 )
+from structural_lib.construction.cost import estimate_construction_cost
 
 PROVENANCE = Provenance("test-data-r1", "test-method-r1", ("WP08 test fixture",))
 
@@ -801,3 +809,101 @@ def test_cost_objective_requires_nonblank_currency() -> None:
         "OBJECTIVE.COST_MISSING"
         in result.outputs["ranking"]["exclusions"][0]["reason_codes"]
     )
+
+
+def _priced_formwork(
+    evaluation: CandidateEvaluation, *, currency: str, revision: str, rate: str
+) -> CandidateEvaluation:
+    quantities = evaluation.quantities
+    basis = MeasuredRateProfile(
+        profile_id="quoted-formwork",
+        revision_id=revision,
+        currency=currency,
+        valuation_date="2026-09-04",
+        time_zone="UTC",
+        geography="Test project",
+        source="fixture:dated-quotation",
+        scope=HumanCostScope(
+            (CostCategory.FORMWORK,),
+            tuple(
+                category
+                for category in CostCategory
+                if category is not CostCategory.FORMWORK
+            ),
+        ),
+        rates=(
+            CostRate(
+                "formwork",
+                CostCategory.FORMWORK,
+                CostBasis.FORMWORK_AREA_M2,
+                "Beam formwork",
+                rate,
+                "fixture:dated-quotation",
+            ),
+        ),
+        waste_pricing_basis=WastePricingBasis.SCHEDULED_STEEL,
+        overhead_percent_decimal="0",
+        tax_percent_decimal="0",
+    )
+    result = estimate_construction_cost(
+        ConstructionCostRequest(
+            quantities.profile_id,
+            quantities.project_basis_id,
+            quantities.member_id,
+            quantities.detail_revision_id,
+            evaluation.quantity_binding.result_id,
+            evaluation.quantity_binding.output_payload_id,
+            quantities,
+            basis,
+        )
+    )
+    assert result.engineering is EngineeringState.PASS
+    cost = result.output_as("cost", ConstructionCostOutput)
+    return replace(
+        evaluation, cost=cost, cost_binding=candidate_result_binding(result, cost)
+    )
+
+
+@pytest.mark.parametrize(
+    ("currency", "revision", "rate", "reason"),
+    [
+        ("USD", "rates-r1", "12", "OBJECTIVE.COST_CURRENCY_MISMATCH"),
+        ("INR", "rates-r2", "1500", "OBJECTIVE.COST_BASIS_MISMATCH"),
+        ("INR", "rates-r1", "12", "OBJECTIVE.COST_BASIS_MISMATCH"),
+    ],
+)
+def test_cost_ranking_requires_comparable_estimates(
+    currency: str, revision: str, rate: str, reason: str
+) -> None:
+    domain = _domain(longitudinal=_domain().longitudinal_choices[:2])
+    first, second = build_candidate_domain(domain).candidates
+    evaluations = (
+        _priced_formwork(
+            _evaluation(first.candidate_id),
+            currency="INR",
+            revision="rates-r1",
+            rate="1500",
+        ),
+        _priced_formwork(
+            _evaluation(second.candidate_id),
+            currency=currency,
+            revision=revision,
+            rate=rate,
+        ),
+    )
+
+    ranking = _rank(domain, evaluations).outputs["ranking"]
+    assert ranking["terminal_state"] == "evidence_incomplete"
+    assert ranking["enumeration_complete"] is True
+    assert ranking["selected_candidate_id"] is None
+    assert ranking["ranked_candidates"] == []
+    assert ranking["optimality_claimed"] is False
+    assert ranking["performance"]["incomplete_count"] == 2
+    assert {tuple(entry["reason_codes"]) for entry in ranking["exclusions"]} == {
+        (reason,)
+    }
+
+    steel_ranking = _rank(
+        domain, evaluations, profile=_profile(CandidateObjectiveKind.STEEL_MASS)
+    ).outputs["ranking"]
+    assert steel_ranking["terminal_state"] == "complete_enumeration"

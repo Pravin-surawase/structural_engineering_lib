@@ -27,10 +27,14 @@ class RankingWorkflow:
     complete: beam.OperationResult
     budget_limited: beam.OperationResult
     stale: beam.OperationResult
+    comparable_cost: beam.OperationResult
+    mixed_currency: beam.OperationResult
 
 
 def evaluate_fixture(
     candidate: optimization.BeamCandidateDefinition,
+    *,
+    quotation_currency: str = "INR",
 ) -> tuple[optimization.CandidateEvaluation, Workflow]:
     """Map only the declared four-bar fixture; reject unsupported domain edits."""
     diameter_mm = candidate.physical.bottom_bar_diameter_mm
@@ -58,6 +62,7 @@ def evaluate_fixture(
         bar_diameter_mm=diameter_mm,
         detail_revision=candidate.candidate_id,
         include_links=True,
+        quotation_currency=quotation_currency,
     )
     evaluation = optimization.bind_candidate_evaluation(
         candidate_id=candidate.candidate_id,
@@ -182,7 +187,36 @@ def build_ranking_workflow() -> RankingWorkflow:
         for evaluation, workflow in evaluated
     )
     stale = optimization.optimize_beam(replace(request, evaluations=stale_evaluations))
-    return RankingWorkflow(domain, evaluations, complete, budget_limited, stale)
+    cost_request = replace(
+        request,
+        objective_profile=replace(
+            objectives,
+            profile_id="priced-cost",
+            objectives=(optimization.CandidateObjectiveKind.COST,),
+        ),
+    )
+    comparable_cost = optimization.optimize_beam(cost_request)
+    # A separately priced passing alternative carries a different currency.
+    mixed_evaluations = tuple(
+        (
+            evaluate_fixture(candidate, quotation_currency="USD")[0]
+            if candidate.physical.bottom_bar_diameter_mm == 25
+            else evaluation
+        )
+        for candidate, evaluation in zip(domain.candidates, evaluations, strict=True)
+    )
+    mixed_currency = optimization.optimize_beam(
+        replace(cost_request, evaluations=mixed_evaluations)
+    )
+    return RankingWorkflow(
+        domain,
+        evaluations,
+        complete,
+        budget_limited,
+        stale,
+        comparable_cost,
+        mixed_currency,
+    )
 
 
 def main() -> None:
@@ -194,6 +228,12 @@ def main() -> None:
         "optimization", optimization.BeamOptimizationOutput
     ).ranking
     stale = workflow.stale.output_as(
+        "optimization", optimization.BeamOptimizationOutput
+    ).ranking
+    comparable_cost = workflow.comparable_cost.output_as(
+        "optimization", optimization.BeamOptimizationOutput
+    ).ranking
+    mixed_currency = workflow.mixed_currency.output_as(
         "optimization", optimization.BeamOptimizationOutput
     ).ranking
     selected = next(
@@ -212,6 +252,23 @@ def main() -> None:
     assert partial.selected_candidate_id is None and not partial.optimality_claimed
     assert stale.terminal_state is optimization.SearchTerminalState.EVIDENCE_INCOMPLETE
     assert stale.selected_candidate_id is None and not stale.optimality_claimed
+    assert comparable_cost.selected_candidate_id == selected.candidate_id
+    assert comparable_cost.ranked_candidates[0].objective_metrics[0].unit == "INR"
+    assert (
+        mixed_currency.terminal_state
+        is optimization.SearchTerminalState.EVIDENCE_INCOMPLETE
+    )
+    assert (
+        mixed_currency.selected_candidate_id is None
+        and not mixed_currency.optimality_claimed
+    )
+    assert (
+        sum(
+            "OBJECTIVE.COST_CURRENCY_MISMATCH" in entry.reason_codes
+            for entry in mixed_currency.exclusions
+        )
+        == 2
+    )
     print(
         json.dumps(
             {
@@ -237,6 +294,8 @@ def main() -> None:
                 "complete": complete.terminal_state,
                 "budget_limited": partial.terminal_state,
                 "stale": stale.terminal_state,
+                "comparable_cost": comparable_cost.terminal_state,
+                "mixed_currency": mixed_currency.terminal_state,
                 "partial_or_stale_optimum_claimed": partial.optimality_claimed
                 or stale.optimality_claimed,
             },

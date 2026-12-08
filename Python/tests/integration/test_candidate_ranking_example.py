@@ -27,6 +27,8 @@ def test_candidate_example_excludes_failed_and_stale_evidence(tmp_path: Path) ->
     assert output["complete"] == "complete_enumeration"
     assert output["budget_limited"] == "budget_exhausted_incomplete"
     assert output["stale"] == "evidence_incomplete"
+    assert output["comparable_cost"] == "complete_enumeration"
+    assert output["mixed_currency"] == "evidence_incomplete"
     assert output["partial_or_stale_optimum_claimed"] is False
 
 

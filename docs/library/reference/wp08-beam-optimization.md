@@ -89,6 +89,16 @@ come from the bound WP07 outputs. Carbon and congestion need their own value and
 basis identity. Tie breakers are ordered explicitly; candidate ID is always
 appended as the final deterministic tie.
 
+For cost ranking, price every rankable candidate in the same currency
+using a common dated rate profile, revision, geography, cost scope, and
+unit rates. Use one overhead and tax policy in that rate revision. The
+ranker orders the original decimal totals. Mixed currencies produce
+`OBJECTIVE.COST_CURRENCY_MISMATCH`, and conflicting declared pricing
+bases produce `OBJECTIVE.COST_BASIS_MISMATCH`. The affected cost ranking
+returns `evidence_incomplete` with no selected candidate. The original
+estimate values, currency units, and result identities remain in the
+evaluation ledger. Steel-mass ranking uses the quantity results alone.
+
 `evaluation_budget` counts candidate evaluations rather than elapsed time.
 Supplied evaluations must be the canonical prefix of unique physical,
 resolved-coupling candidates. The caller records whether the prefix ended by
@@ -134,6 +144,12 @@ using less steel. The passing 20 mm alternative is lighter than the passing
 25 mm alternative, so it is selected. Two-result budget and stale-member
 journeys remain partial and claim no optimum. Both AO05 and AO21 produce the
 same ranking from the complete evidence.
+
+The example also prices the passing alternatives with the same INR rate
+profile. The cost ranking selects the 20 mm option. Repricing one passing
+option in a separately declared USD quotation produces
+`mixed_currency: evidence_incomplete` and no optimum. These rates are
+synthetic teaching inputs.
 
 This is a fixed-action teaching profile containing geometry, positive flexure
 and ordinary-frame seismic applicability. It does not qualify shear,
