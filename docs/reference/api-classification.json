@@ -15361,7 +15361,7 @@
           "kind": "function",
           "classification": "preview",
           "declared_export": true,
-          "defined_in": "structural_lib.design.is456.beam",
+          "defined_in": "structural_lib.design.is456._beam_detailing",
           "claim_disposition": "canonical",
           "documentation": {
             "role": "CANONICAL_WORKFLOW_OPERATION",
@@ -33096,7 +33096,7 @@
           "kind": "function",
           "classification": "preview",
           "declared_export": true,
-          "defined_in": "structural_lib.services.beam_api",
+          "defined_in": "structural_lib.insights.design_suggestions",
           "claim_disposition": "compatibility",
           "documentation": {
             "role": "COMPATIBILITY_OPERATION",
@@ -38095,7 +38095,7 @@
           "kind": "function",
           "classification": "preview",
           "declared_export": true,
-          "defined_in": "structural_lib.services.beam_api",
+          "defined_in": "structural_lib.insights.design_suggestions",
           "claim_disposition": "compatibility",
           "documentation": {
             "role": "COMPATIBILITY_OPERATION",
@@ -42961,7 +42961,7 @@
           "kind": "function",
           "classification": "compatibility",
           "declared_export": true,
-          "defined_in": "structural_lib.services.beam_api",
+          "defined_in": "structural_lib.insights.design_suggestions",
           "claim_disposition": "compatibility",
           "documentation": {
             "role": "COMPATIBILITY_OPERATION",

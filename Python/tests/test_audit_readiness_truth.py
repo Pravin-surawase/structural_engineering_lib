@@ -288,6 +288,13 @@ def test_current_input_audit_uses_registry_and_reports_every_unproven() -> None:
     assert report["summary"]["unproven_count"] == len(report["unresolved_parameters"])
     assert all(item["status"] == "UNPROVEN" for item in report["unresolved_parameters"])
     assert any(item.inventory_basis == "classified public owner" for item in functions)
+    continuous_detailing = next(
+        item for item in functions if item.name == "load_continuous_detailing"
+    )
+    assert continuous_detailing.module == "design/is456/_beam_detailing.py"
+    assert "structural_lib.design.is456.beam.load_continuous_detailing" in (
+        continuous_detailing.routes
+    )
     assert any(
         item.inventory_basis == "explicit lower-level compatibility helper"
         for item in functions
