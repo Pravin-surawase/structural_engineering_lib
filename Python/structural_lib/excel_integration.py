@@ -29,3 +29,6 @@ from structural_lib.services.excel_integration import (  # noqa: F401, E402
     main,
     process_single_beam,
 )
+
+if __name__ == "__main__":
+    main()
