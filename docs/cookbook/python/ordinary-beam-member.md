@@ -107,6 +107,42 @@ assert rejected.execution.value == "rejected_input"
 assert rejected.diagnostics[0].field_or_location == "paths[0].diameter_mm"
 ```
 
+### Check development length
+
+`beam.development_length(request)` takes a `DevelopmentLengthRequest`.
+Supply `profile_id`, `bar_diameter_mm`, `bar_stress_n_per_mm2`,
+`steel_yield_strength_n_per_mm2`, `concrete_grade_n_per_mm2`,
+`bar_surface` and `stress_state`. Use `BarSurface` and `StressState` enum
+members. `bundle_size` defaults to 1, and `code_data_revision_id` defaults
+to `is456-amd6-wp05-v1`. The result gives
+`required_development_length_mm` for the supplied material and stress.
+`beam.check_anchorage` compares this requirement with the actual path.
+
+```python
+from math import isclose
+from structural_lib import beam
+
+request = beam.DevelopmentLengthRequest(
+    "member-path-demo", 20, 0.87 * 415, 415, 20,
+    beam.BarSurface.DEFORMED, beam.StressState.TENSION,
+)
+result = beam.development_length(request)
+assert result.engineering.value == "pass"
+assert isclose(result.outputs["required_development_length_mm"], 940.234375)
+```
+
+`beam.check_anchorage(AnchorageCheckRequest)` takes `profile_id`,
+`member_id`, `reinforcement_revision_id` and `paths`. Its
+`code_data_revision_id` has the same default as the development request.
+Each `AnchoragePath` takes the following evidence.
+
+| Check basis | Fields |
+| --- | --- |
+| Bar and section | `bar_id`, `critical_section_id`, typed `location` and `direction`, `path_start_x_mm`, `path_end_x_mm` and `critical_section_x_mm` |
+| Support geometry | `support_id`, `support_near_face_x_mm` and `support_centre_x_mm`. Give the actual near face and the direction into the support for support anchorage. |
+| Development and bends | `development`, `bends` and `bend_schedule_reference`. An `AnchorageBend` takes `bend_id` and `angle_degrees`. Supply an empty bend tuple and null reference for a straight detail. |
+| Simple support | `simple_support_evidence` defaults to null. Where required, give `moment_resistance_nmm`, `support_shear_n` and the concurrent `action_row_ids`. |
+
 ## Reproduce the admission and failure controls
 
 Run the replay verifier with an installed package and an unused output

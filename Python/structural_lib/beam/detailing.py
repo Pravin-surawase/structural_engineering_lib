@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from structural_lib.core.geometry import circle_inside_rounded_rectangle
+from structural_lib.core.validation import validate_finite_real, validate_finite_reals
 
 from .reinforcement import _minimum_is456_bar_clearance_mm
 from .semantics import (
@@ -406,11 +407,11 @@ def _diagnostic(
 
 
 def _positive(value: float | None) -> bool:
-    return isinstance(value, (int, float)) and math.isfinite(value) and value > 0
+    return value is not None and not validate_finite_real(value, "value") and value > 0
 
 
 def _nonnegative(value: float | None) -> bool:
-    return isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
+    return value is not None and not validate_finite_real(value, "value") and value >= 0
 
 
 def _not_evaluated(
@@ -449,11 +450,34 @@ def _bond_stress_plain_tension(concrete_grade: float) -> float | None:
 
 
 def development_length(request: DevelopmentLengthRequest) -> OperationResult:
-    inputs = effective_inputs(request=request)
     provenance = _provenance(
         "is456-development-length-amd6-wp05-v1",
         request.code_data_revision_id,
     )
+    errors = validate_finite_reals(
+        bar_diameter_mm=request.bar_diameter_mm,
+        bar_stress_n_per_mm2=request.bar_stress_n_per_mm2,
+        steel_yield_strength_n_per_mm2=request.steel_yield_strength_n_per_mm2,
+        concrete_grade_n_per_mm2=request.concrete_grade_n_per_mm2,
+        bundle_size=request.bundle_size,
+    )
+    if errors:
+        return rejected_result(
+            DEVELOPMENT_LENGTH_OPERATION,
+            {},
+            tuple(
+                _diagnostic(
+                    DEVELOPMENT_LENGTH_OPERATION,
+                    "INPUT.INVALID",
+                    error.message,
+                    error.field or "request",
+                    "Supply finite real bar and material data in the declared units.",
+                )
+                for error in errors
+            ),
+            provenance=provenance,
+        )
+    inputs = effective_inputs(request=request)
     if (
         not request.profile_id
         or request.code_data_revision_id != IS456_CODE_DATA_REVISION
@@ -463,6 +487,7 @@ def development_length(request: DevelopmentLengthRequest) -> OperationResult:
         or not _positive(request.concrete_grade_n_per_mm2)
         or not isinstance(request.bar_surface, BarSurface)
         or not isinstance(request.stress_state, StressState)
+        or not isinstance(request.bundle_size, int)
         or request.bundle_size not in (1, 2, 3, 4)
     ):
         return rejected_result(
@@ -574,11 +599,27 @@ def _anchorage_bend_value(
 
 
 def check_anchorage(request: AnchorageCheckRequest) -> OperationResult:
-    inputs = effective_inputs(request=request)
     provenance = _provenance(
         "is456-anchorage-path-check-wp05-v2",
         request.code_data_revision_id,
     )
+    try:
+        inputs = effective_inputs(request=request)
+    except ValueError:
+        return rejected_result(
+            ANCHORAGE_CHECK_OPERATION,
+            {},
+            (
+                _diagnostic(
+                    ANCHORAGE_CHECK_OPERATION,
+                    "PATH.GEOMETRY",
+                    "Anchorage evidence must contain finite values.",
+                    "paths",
+                    "Correct the actual path geometry and development inputs.",
+                ),
+            ),
+            provenance=provenance,
+        )
     if (
         not request.profile_id
         or not request.member_id
@@ -625,13 +666,10 @@ def check_anchorage(request: AnchorageCheckRequest) -> OperationResult:
             not path.critical_section_id
             or not isinstance(path.location, AnchorageLocation)
             or not isinstance(path.direction, AnchorageDirection)
-            or not all(
-                math.isfinite(value)
-                for value in (
-                    path.path_start_x_mm,
-                    path.path_end_x_mm,
-                    path.critical_section_x_mm,
-                )
+            or validate_finite_reals(
+                path_start_x_mm=path.path_start_x_mm,
+                path_end_x_mm=path.path_end_x_mm,
+                critical_section_x_mm=path.critical_section_x_mm,
             )
             or path.path_start_x_mm >= path.path_end_x_mm
             or not (
@@ -659,22 +697,18 @@ def check_anchorage(request: AnchorageCheckRequest) -> OperationResult:
         )
         support_near_face = path.support_near_face_x_mm
         support_centre = path.support_centre_x_mm
-        support_geometry_invalid = (
-            support_near_face is None
-            or not math.isfinite(support_near_face)
-            or support_centre is None
-            or not math.isfinite(support_centre)
+        support_issues = validate_finite_reals(
+            support_near_face_x_mm=support_near_face, support_centre_x_mm=support_centre
         )
-        critical_section_at_face = support_near_face is not None and math.isclose(
-            path.critical_section_x_mm,
-            support_near_face,
-            rel_tol=0.0,
-            abs_tol=1e-9,
+        critical_section_at_face = (
+            not support_issues
+            and support_near_face is not None
+            and math.isclose(
+                path.critical_section_x_mm, support_near_face, rel_tol=0.0, abs_tol=1e-9
+            )
         )
         if at_support and (
-            not path.support_id
-            or support_geometry_invalid
-            or not critical_section_at_face
+            not path.support_id or support_issues or not critical_section_at_face
         ):
             return rejected_result(
                 ANCHORAGE_CHECK_OPERATION,
@@ -896,11 +930,27 @@ def _lap_required_length(
 def check_laps_and_curtailment(
     request: LapCurtailmentCheckRequest,
 ) -> OperationResult:
-    inputs = effective_inputs(request=request)
     provenance = _provenance(
         "is456-lap-curtailment-evidence-check-wp05-v2",
         request.code_data_revision_id,
     )
+    try:
+        inputs = effective_inputs(request=request)
+    except ValueError:
+        return rejected_result(
+            LAP_CURTAILMENT_CHECK_OPERATION,
+            {},
+            (
+                _diagnostic(
+                    LAP_CURTAILMENT_CHECK_OPERATION,
+                    "INPUT.INVALID",
+                    "Lap and curtailment evidence must contain finite values.",
+                    "request",
+                    "Correct the declared detail and action values.",
+                ),
+            ),
+            provenance=provenance,
+        )
     if (
         not request.profile_id
         or not request.member_id
@@ -1056,8 +1106,11 @@ def check_laps_and_curtailment(
                 math.isfinite(value) for value in (splice.start_x_mm, splice.end_x_mm)
             )
             or splice.start_x_mm >= splice.end_x_mm
-            or not (0 < splice.percentage_spliced_at_section <= 100)
+            or not _positive(splice.percentage_spliced_at_section)
+            or splice.percentage_spliced_at_section > 100
             or not splice.stagger_group
+            or not isinstance(splice.direct_tension, bool)
+            or (splice.kind is SpliceKind.LAP and len(splice.bar_ids) < 2)
             or (
                 splice.direct_tension and splice.stress_state is not StressState.TENSION
             )
@@ -1104,6 +1157,11 @@ def check_laps_and_curtailment(
         )
         qualification_ok = True
         if splice.kind is SpliceKind.LAP:
+            overlap_start = max(
+                splice.start_x_mm, *(bar.start_station_mm for bar in bars)
+            )
+            overlap_end = min(splice.end_x_mm, *(bar.end_station_mm for bar in bars))
+            actual_length = max(0.0, overlap_end - overlap_start)
             required_values: list[float] = []
             for bar in bars:
                 required, development = _lap_required_length(

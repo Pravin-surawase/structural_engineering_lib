@@ -77,6 +77,22 @@ def _qualified(operation: str = "qualified.operation/v1") -> QualifiedCheckRefer
     )
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("bar_diameter_mm", True),
+        ("bar_stress_n_per_mm2", True),
+        ("bar_diameter_mm", float("nan")),
+    ],
+)
+def test_development_length_rejects_malformed_dimensions_and_stress(field, value):
+    result = development_length(replace(_development(), **{field: value}))
+    assert result.execution == "rejected_input"
+    assert result.diagnostics[0].code == "INPUT.INVALID"
+    assert result.diagnostics[0].field_or_location == field
+    assert not result.outputs
+
+
 def _bar(
     bar_id: str,
     role: ReinforcementRole,
@@ -397,6 +413,29 @@ def test_lap_and_curtailment_checks_actual_schedule_and_demand() -> None:
     assert cutoff["actual_extension_mm"] == 1000
     assert cutoff["continuing_area_mm2"] == pytest.approx(628.3185307179587)
     assert cutoff["action_row_id"] == "action:ULS-4000"
+
+
+def test_lap_length_is_limited_by_the_actual_participating_bars() -> None:
+    request = _lap_curtailment_request()
+    bars = (
+        request.bars[0],
+        replace(request.bars[1], start_station_mm=3000),
+        request.bars[2],
+    )
+    result = check_laps_and_curtailment(replace(request, bars=bars))
+    splice = result.outputs["splice_checks"][0]
+    assert result.engineering == "fail"
+    assert splice["actual_length_mm"] == 500
+    assert splice["required_length_mm"] == pytest.approx(940.234375)
+
+
+@pytest.mark.parametrize("percentage", [True, float("nan")])
+def test_invalid_lap_percentage_cannot_qualify(percentage) -> None:
+    request = _lap_curtailment_request()
+    splice = replace(request.splices[0], percentage_spliced_at_section=percentage)
+    result = check_laps_and_curtailment(replace(request, splices=(splice,)))
+    assert result.execution == "rejected_input"
+    assert not result.outputs
 
 
 def test_lap_in_prohibited_zone_is_completed_failure() -> None:

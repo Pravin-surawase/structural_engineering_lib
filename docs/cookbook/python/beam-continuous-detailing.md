@@ -225,6 +225,19 @@ the active input.
 
 ## Check one separated bottom bar lap
 
+The lap check measures usable overlap from the intersection of the
+declared splice interval and the actual participating bar paths. A bar
+that starts late or ends early can reduce the checked lap length. Provide
+the physical path extents and the concurrent action rows used for the
+splice zone.
+
+The direct lap and curtailment API also takes a declared
+`percentage_spliced_at_section`. Base that input on the member's bar
+inventory and simultaneous lap groups. The bounded single-lap workflow
+obtains the denominator from the declared tension-face bars. The general
+IS 456 provision calls for additional precautions beyond half the bars.
+[IS 456 Clause 26.2.5 and 26.2.5.1](https://www.cracindia.in/admin/uploads/IS-456.pdf#page=57)
+
 Set `lap` with the original and partner IDs, the partner's transverse
 centre and the start, interior and end stations of the overlap. Retain
 the placement reference and every declared ULS combination at those
