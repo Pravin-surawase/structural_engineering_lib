@@ -145,6 +145,39 @@ Each `AnchoragePath` takes the following evidence.
 
 [Run the straight anchorage and cutoff example](beam-continuous-detailing.md#run-a-direct-cutoff-with-bound-checks).
 
+### Read development lengths and schedule allowances
+
+The compatibility detailing result uses the largest selected longitudinal
+diameter, including torsion side bars. For the 16 mm deformed bar below,
+IS 456 Clause 26.2.1.1 gives a tension bond stress of 2.24 N/mm² in M25
+concrete. The compression bond stress is 1.25 times that value. At the
+same steel stress, the exact compression requirement is 621.43 mm and
+`ld_compression` rounds it up to 622 mm.
+
+The legacy bar bending schedule allows for tension on both faces. It also
+retains any larger caller-supplied allowance for ordinary top bars. Use
+the explicit stress-state check and resolved bar path for member-specific
+anchorage evidence.
+
+```python
+from structural_lib import detail_beam_is456
+from structural_lib.services.bbs import generate_bbs_from_detailing
+
+detail = detail_beam_is456(
+    units="IS456", beam_id="B1", story="S1", b_mm=300, D_mm=500,
+    span_mm=6000, cover_mm=25, fck_nmm2=25, fy_nmm2=500,
+    ast_start_mm2=800, ast_mid_mm2=600, ast_end_mm2=800,
+    primary_tension_face="TOP",
+)
+assert detail.ld_tension == 777
+assert detail.ld_compression == 622
+top_start = next(
+    row for row in generate_bbs_from_detailing(detail)
+    if row.location == "top" and row.zone == "start"
+)
+assert top_start.cut_length_mm == 3880
+```
+
 ### Check the cage at a section
 
 `beam.check_reinforcement_arrangement(request)` takes a

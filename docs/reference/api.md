@@ -701,8 +701,34 @@ def detail_beam_is456(
     stirrup_spacing_mid_mm: float = 200.0,
     stirrup_spacing_end_mm: float = 150.0,
     is_seismic: bool = False,
+    preferred_tension_bar_dia_mm: float | None = None,
+    preferred_compression_bar_dia_mm: float | None = None,
+    nominal_top_steel_ratio: float = 0.25,
+    stirrup_legs: int | None = None,
+    torsion_primary_required_mm2: float | None = None,
+    torsion_opposite_required_mm2: float = 0.0,
+    torsion_max_stirrup_spacing_mm: float | None = None,
+    side_face_bar_dia_mm: float | None = None,
+    primary_tension_face: Literal["TOP", "BOTTOM"] = "BOTTOM",
 ) -> BeamDetailingResult
 ```
+
+| Arguments | Meaning |
+| --- | --- |
+| `units`, `beam_id`, `story` | Required IS 456 unit label and member identity. The examples use `"IS456"`. |
+| `b_mm`, `D_mm`, `span_mm`, `cover_mm` | Required section width, depth, span and clear cover in mm. |
+| `fck_nmm2`, `fy_nmm2` | Required concrete strength and longitudinal steel yield strength in N/mm². |
+| `ast_start_mm2`, `ast_mid_mm2`, `ast_end_mm2` | Required tension steel areas at the three sections in mm². |
+| `asc_start_mm2`, `asc_mid_mm2`, `asc_end_mm2`, `nominal_top_steel_ratio` | Opposite-face steel areas in mm². At a section with zero Asc, the selector uses the drafting ratio times Ast. |
+| `stirrup_dia_mm`, `stirrup_spacing_start_mm`, `stirrup_spacing_mid_mm`, `stirrup_spacing_end_mm`, `stirrup_legs` | Link diameter and section spacings in mm. Omit the leg count or pass `None` to use the width-based selection. |
+| `preferred_tension_bar_dia_mm`, `preferred_compression_bar_dia_mm` | Preferred standard diameters on the selected and opposite faces. `None` lets the ordinary selector choose. |
+| `is_seismic` | Selects the compatibility route's seismic lap treatment. |
+| `primary_tension_face` | Physical face carrying the Ast demand. |
+| `torsion_primary_required_mm2`, `torsion_opposite_required_mm2`, `torsion_max_stirrup_spacing_mm`, `side_face_bar_dia_mm` | Primary and opposite torsion areas in mm², link spacing limit in mm, and optional side-bar diameter in mm. A supplied primary area activates the torsion route. This route requires the explicit corner diameters and link limit, and a side-bar diameter when the depth exceeds 450 mm. |
+
+The returned `BeamDetailingResult` includes bar and link selections,
+`is_valid`, and the separate tension, compression and lap lengths. See the
+[worked development-length and schedule example](../cookbook/python/ordinary-beam-member.md#read-development-lengths-and-schedule-allowances).
 
 ### 1A.4 Combined Design + Detailing (`design_and_detail_beam_is456`)
 
@@ -3366,31 +3392,41 @@ Calculates reinforcement detailing parameters per IS 456:2000 and SP 34:1987.
 **Python:**
 ```python
 def calculate_development_length(
-    bar_dia: float,           # mm
-    fy: float,                # N/mm² (250, 415, 500, 550)
-    fck: float,               # N/mm² (15-50)
-    bar_type: str = "deformed", # "deformed" or "plain"
-    is_compression: bool = False
-) -> float  # Returns Ld in mm
+    bar_dia: float,
+    fck: float,
+    fy: float,
+    bar_type: str = "deformed",
+    stress_ratio: float = 0.87,
+) -> float
 ```
 
-**Formula:** `Ld = (φ × σs) / (4 × τbd)`
-- σs = 0.87 × fy (tension) or 0.67 × fy (compression)
-- τbd from bond stress table with 60% increase for deformed bars
+Pass a positive bar diameter in mm and concrete and steel strengths in N/mm².
+`bar_type` selects plain or deformed bars. `stress_ratio` supplies σs/fy.
+The result uses `φ × σs / (4 × τbd)` on the tension bond-stress basis and
+rounds to the nearest mm for display. Use the unrounded primitive in
+[Anchorage Functions](#921-anchorage-functions-v0175) for an exact tension
+requirement. The explicit `beam.development_length` operation accepts
+`StressState.COMPRESSION` and applies the compression bond basis.
 
 ### 9.2 Lap Length
 **Python:**
 ```python
 def calculate_lap_length(
     bar_dia: float,
-    fy: float,
     fck: float,
+    fy: float,
     bar_type: str = "deformed",
-    lap_zone: str = "tension"  # "tension" or "compression"
-) -> float  # Returns lap length in mm
+    splice_percent: float = 50.0,
+    is_seismic: bool = False,
+    in_tension: bool = True,
+) -> float
 ```
 
-**Multiplier:** 1.5× for tension zones, 1.0× for compression zones.
+Use the same diameter, material units and bar types as for development
+length. The routine rounds the lap up to a whole mm. A tension lap uses
+`Ld`, `1.3 × Ld` above 50% spliced, or `1.5 × Ld` with `is_seismic=True`,
+with a minimum of 30 diameters. With `in_tension=False`, the routine uses
+the compression development length and a minimum of 24 diameters.
 
 ### 9.2.1 Anchorage Functions (v0.17.5+)
 
@@ -3552,9 +3588,21 @@ def create_beam_detailing(
     stirrup_spacing_start: float = 150,
     stirrup_spacing_mid: float = 200,
     stirrup_spacing_end: float = 150,
-    is_seismic: bool = False
+    is_seismic: bool = False,
+    preferred_tension_bar_dia: float | None = None,
+    preferred_compression_bar_dia: float | None = None,
+    nominal_top_steel_ratio: float = 0.25,
+    stirrup_legs: int | None = None,
+    torsion_primary_required: float | None = None,
+    torsion_opposite_required: float = 0.0,
+    torsion_max_stirrup_spacing: float | None = None,
+    side_face_bar_dia: float | None = None,
+    primary_tension_face: Literal["TOP", "BOTTOM"] = "BOTTOM",
 ) -> BeamDetailingResult
 ```
+
+The short argument names above use the units and roles in the
+[public detailing wrapper](#1a3-detailing-output-detail_beam_is456).
 
 **BeamDetailingResult Fields:**
 | Field | Type | Description |
@@ -3565,11 +3613,12 @@ def create_beam_detailing(
 | `top_bars` | List[BarArrangement] | [start, mid, end] |
 | `bottom_bars` | List[BarArrangement] | [start, mid, end] |
 | `stirrups` | List[StirrupArrangement] | [start, mid, end] |
-| `ld_tension` | float | Development length (mm) |
-| `ld_compression` | float | Compression Ld (mm) |
+| `ld_tension` | float | Tension development length based on the largest selected longitudinal diameter, rounded to the nearest mm. |
+| `ld_compression` | float | Compression development length for the same diameter, using the 1.25 compression bond-stress factor and rounded up to a whole mm. |
 | `lap_length` | float | Lap splice length (mm) |
 | `is_valid` | bool | Validity status |
 | `remarks` | str | Notes/warnings |
+| `torsion` | TorsionDetailingResult or None | Selected corner and side reinforcement for the supported torsion route. |
 
 ---
 
@@ -3815,6 +3864,10 @@ def generate_bbs_document(
 These compatibility functions consume existing detailing. The optional
 `member_id` labels a summary. `project_name` labels the combined document,
 whose schedule uses story-qualified member IDs when member labels repeat.
+The estimated schedule uses the tension development allowance for
+longitudinal bars. For ordinary top bars the allowance also retains any
+larger caller-supplied compression length. Torsion side bars contribute
+to the governing diameter and use the tension allowance.
 For accepted canonical results, call `beam.bbs(result)` with one accepted
 detailing or design-and-detail result, or a non-empty list of accepted
 detailings. The returned `BeamBBSResultV1` includes qualified member IDs and

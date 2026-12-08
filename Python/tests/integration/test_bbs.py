@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from structural_lib import detail_beam_is456
 from structural_lib.detailing import (
     BarArrangement,
     BeamDetailingResult,
@@ -212,6 +213,73 @@ class TestCutLengths:
 # =============================================================================
 
 
+def _legacy_beam_detailing(**updates):
+    inputs = {
+        "units": "IS456",
+        "beam_id": "B1",
+        "story": "S1",
+        "b_mm": 300,
+        "D_mm": 500,
+        "span_mm": 6000,
+        "cover_mm": 25,
+        "fck_nmm2": 25,
+        "fy_nmm2": 500,
+        "ast_start_mm2": 800,
+        "ast_mid_mm2": 600,
+        "ast_end_mm2": 800,
+    }
+    return detail_beam_is456(**(inputs | updates))
+
+
+@pytest.mark.parametrize("face", ["BOTTOM", "TOP"])
+def test_legacy_detailing_reports_compression_length_without_shortening_bbs(face):
+    detailing = _legacy_beam_detailing(primary_tension_face=face)
+    assert detailing.ld_tension == 777
+    assert detailing.ld_compression == 622
+    assert detailing.lap_length == 777
+    items = generate_bbs_from_detailing(detailing)
+    longitudinal = {
+        (item.location, item.zone): item.cut_length_mm
+        for item in items
+        if item.location in {"top", "bottom"}
+    }
+    assert longitudinal == {
+        (location, zone): cut_length
+        for location in ("top", "bottom")
+        for zone, cut_length in (("start", 3880), ("mid", 5150), ("end", 3880))
+    }
+
+
+def test_torsion_side_face_bar_diameter_governs_legacy_development_and_bbs():
+    detailing = _legacy_beam_detailing(
+        ast_start_mm2=600,
+        ast_end_mm2=600,
+        asc_start_mm2=300,
+        asc_mid_mm2=300,
+        asc_end_mm2=300,
+        preferred_tension_bar_dia_mm=16,
+        preferred_compression_bar_dia_mm=16,
+        side_face_bar_dia_mm=25,
+        torsion_primary_required_mm2=600,
+        torsion_opposite_required_mm2=300,
+        torsion_max_stirrup_spacing_mm=200,
+    )
+    assert detailing.ld_tension == 1214
+    assert detailing.ld_compression == 971
+    assert detailing.lap_length == 1214
+    items = generate_bbs_from_detailing(detailing)
+    longitudinal = {
+        item.location: (item.diameter_mm, item.zone, item.cut_length_mm)
+        for item in items
+        if item.location in {"top", "bottom", "side-face"}
+    }
+    assert longitudinal == {
+        "top": (16, "full", 8430),
+        "bottom": (16, "full", 8430),
+        "side-face": (25, "full", 8430),
+    }
+
+
 class TestBBSGeneration:
     """Tests for BBS generation from detailing results."""
 
@@ -263,6 +331,21 @@ class TestBBSGeneration:
         """BBS should generate line items from detailing."""
         items = generate_bbs_from_detailing(sample_detailing)
         assert len(items) > 0
+
+    @pytest.mark.parametrize(
+        ("compression_length", "top_cut"), [(450, 2700), (650, 2750)]
+    )
+    def test_bbs_top_allowance_covers_tension_and_explicit_larger_lengths(
+        self, sample_detailing, compression_length, top_cut
+    ):
+        items = generate_bbs_from_detailing(
+            replace(sample_detailing, ld_compression=compression_length)
+        )
+        cuts = {
+            item.location: item.cut_length_mm for item in items if item.zone == "start"
+        }
+        assert cuts["bottom"] == 2700
+        assert cuts["top"] == top_cut
 
     def test_bbs_includes_all_zones(self, sample_detailing):
         """BBS should include items for all zones."""
