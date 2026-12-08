@@ -213,25 +213,6 @@ def run_job_is456(
     if not isinstance(cases, list):
         raise ValueError("cases must be an array")
 
-    out_root = Path(out_dir)
-
-    inputs_dir = out_root / "inputs"
-    parsed_dir = out_root / "parsed"
-    design_dir = out_root / "design"
-    deliverables_dir = out_root / "deliverables"
-    logs_dir = out_root / "logs"
-
-    for d in (inputs_dir, parsed_dir, design_dir, deliverables_dir, logs_dir):
-        _ensure_dir(d)
-
-    # Inputs
-    if copy_inputs:
-        _write_json(inputs_dir / "job.json", job)
-
-    # Parsed (minimal split; future-proof for ETABS parsing)
-    _write_json(parsed_dir / "beam.json", beam)
-    _write_json(parsed_dir / "cases.json", cases)
-
     # Import the owning beam API only at the call boundary. The public
     # services.api facade imports this runner, so a module-level facade import
     # would create a reverse, partially initialized dependency.
@@ -260,8 +241,6 @@ def run_job_is456(
         "code": code,
         "units": units,
     }
-    _write_json(design_dir / "design_results.json", design_results)
-
     # Keep the existing CSV columns while sharing JSON's ratio projection.
     rows = []
     for case in design_results["cases"]:
@@ -300,6 +279,23 @@ def run_job_is456(
         "util_crack_width",
         "remarks",
     ]
+
+    # Only replace inputs after calculation has succeeded and the matching
+    # results are ready. A rejected rerun must leave the previous job intact.
+    out_root = Path(out_dir)
+    inputs_dir = out_root / "inputs"
+    parsed_dir = out_root / "parsed"
+    design_dir = out_root / "design"
+    deliverables_dir = out_root / "deliverables"
+    logs_dir = out_root / "logs"
+    for directory in (inputs_dir, parsed_dir, design_dir, deliverables_dir, logs_dir):
+        _ensure_dir(directory)
+
+    if copy_inputs:
+        _write_json(inputs_dir / "job.json", job)
+    _write_json(parsed_dir / "beam.json", beam)
+    _write_json(parsed_dir / "cases.json", cases)
+    _write_json(design_dir / "design_results.json", design_results)
     _write_csv(design_dir / "compliance_summary.csv", rows, fieldnames)
 
     # Small return summary

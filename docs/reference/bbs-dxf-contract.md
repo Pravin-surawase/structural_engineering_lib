@@ -117,8 +117,8 @@ python -m structural_lib mark-diff --bbs schedule.csv --dxf drawings.dxf \
 
 `--bbs` and `--dxf` are required paths. `--format` accepts `text` (the default)
 or `json`. `-o` / `--output` writes the selected format to a file and defaults
-to standard output. Exit status 0 means the mark sets match. A mismatch or
-invalid input returns exit status 1.
+to standard output. Exit status 0 means the mark sets match. A mismatch
+returns 2. An unreadable, invalid or ambiguous file returns 1.
 
 ## 5) Change Policy
 

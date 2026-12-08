@@ -1474,6 +1474,31 @@ def test_job_execution(sample_job_file, tmp_path):
     assert len(csv_files) > 0 or len(json_files) > 0
 
 
+def test_failed_job_rerun_preserves_the_previous_inputs_and_results(
+    sample_job_file, tmp_path, capsys
+):
+    output_dir = tmp_path / "job_output"
+    assert cli_main.main(["job", str(sample_job_file), "-o", str(output_dir)]) == 0
+    original = {
+        path.relative_to(output_dir): path.read_bytes()
+        for path in output_dir.rglob("*")
+        if path.is_file()
+    }
+    invalid_job = json.loads(sample_job_file.read_text(encoding="utf-8"))
+    invalid_job["job_id"] = "rejected-rerun"
+    invalid_job["beam"]["b_mm"] = None
+    invalid_file = tmp_path / "invalid_job.json"
+    invalid_file.write_text(json.dumps(invalid_job), encoding="utf-8")
+
+    assert cli_main.main(["job", str(invalid_file), "-o", str(output_dir)]) == 1
+    assert {name: (output_dir / name).read_bytes() for name in original} == original
+    capsys.readouterr()
+    assert cli_main.main(["report", str(output_dir)]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["job_id"] != invalid_job["job_id"]
+    assert payload["beam"]["b_mm"] is not None
+
+
 def test_validate_job_auto(sample_job_file):
     """Validate job.json with auto detection."""
     rc = cli_main.main(["validate", str(sample_job_file)])
