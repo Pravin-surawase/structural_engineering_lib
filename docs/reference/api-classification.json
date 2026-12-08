@@ -18606,7 +18606,7 @@
       "module": "structural_lib.design.is456.slab",
       "export_classification": "preview",
       "declared_export_count": 43,
-      "classified_symbol_count": 58,
+      "classified_symbol_count": 59,
       "symbols": [
         {
           "name": "Any",
@@ -18771,6 +18771,23 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "ContinuousSlabCapacityExceededError",
+          "qualified_name": "structural_lib.design.is456.slab.ContinuousSlabCapacityExceededError",
+          "kind": "class",
+          "classification": "internal",
+          "declared_export": false,
+          "defined_in": "structural_lib.codes.is456.slab.one_way_continuous",
+          "claim_disposition": "internal",
+          "documentation": {
+            "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
+            "obligations": [],
             "signature": "",
             "docstring_sections": [],
             "missing_docstring_sections": [],
@@ -19348,7 +19365,7 @@
               "GENERATED_REFERENCE",
               "REGISTERED_EXECUTABLE_EXAMPLE"
             ],
-            "signature": "(request: 'ContinuousOneWaySlabInputV1') -> 'CanonicalFamilyResultV1[ContinuousOneWaySlabDesignResult]'",
+            "signature": "(request: 'ContinuousOneWaySlabInputV1') -> 'CanonicalFamilyResultV1[ContinuousOneWaySlabDesignResult | SlabCapacityFailureResult]'",
             "docstring_sections": [
               "examples",
               "limitations",

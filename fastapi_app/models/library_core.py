@@ -4,9 +4,19 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StrictBool, StrictInt
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    Field,
+    StrictBool,
+    StrictInt,
+    TypeAdapter,
+)
 
 _SlabNumber = Annotated[float, Field(strict=True, allow_inf_nan=False)]
+_StrictBoolean = TypeAdapter(StrictBool)
+_SlabTrue = Annotated[Literal[True], BeforeValidator(_StrictBoolean.validate_python)]
+_SlabFalse = Annotated[Literal[False], BeforeValidator(_StrictBoolean.validate_python)]
 
 
 class FootingLoadTransferRequest(BaseModel):
@@ -61,6 +71,8 @@ class CompleteOneWaySlabDesignRequest(
 ):
     """Simply supported one-way flexure/detailing plus shear/serviceability."""
 
+    fck_n_per_mm2: _SlabNumber = Field(ge=20, le=40)
+
 
 class ContinuousOneWaySlabDesignRequest(SlabServiceabilityCarrierRequest):
     """Explicit continuous one-way coefficient-method request."""
@@ -76,14 +88,14 @@ class ContinuousOneWaySlabDesignRequest(SlabServiceabilityCarrierRequest):
     negative_moment_coefficient: _SlabNumber = Field(gt=0, le=1)
     shear_coefficient: _SlabNumber = Field(gt=0, le=1)
     coefficient_source_reference: str = Field(min_length=1)
-    coefficient_source_is_approved: Literal[True]
+    coefficient_source_is_approved: _SlabTrue
     qualified_coefficient_acceptance_reference: str = Field(min_length=1)
-    qualified_coefficient_acceptance_acknowledged: Literal[True]
+    qualified_coefficient_acceptance_acknowledged: _SlabTrue
     number_of_spans: StrictInt = Field(ge=3)
     maximum_span_variation_percent: _SlabNumber = Field(ge=0, le=15)
-    uniform_cross_section_acknowledged: Literal[True]
-    substantially_uniform_load_acknowledged: Literal[True]
-    redistribution_applied: Literal[False]
+    uniform_cross_section_acknowledged: _SlabTrue
+    substantially_uniform_load_acknowledged: _SlabTrue
+    redistribution_applied: _SlabFalse
     positive_bar_diameter_mm: _SlabNumber = Field(gt=0)
     positive_bar_spacing_mm: _SlabNumber = Field(gt=0)
     negative_bar_diameter_mm: _SlabNumber = Field(gt=0)
@@ -116,9 +128,9 @@ class BuiltinContinuousOneWaySlabDesignRequest(SlabServiceabilityCarrierRequest)
     fy_n_per_mm2: Literal[250.0, 415.0, 500.0]
     number_of_spans: StrictInt = Field(ge=3)
     maximum_span_variation_percent: _SlabNumber = Field(ge=0, le=15)
-    uniform_cross_section_acknowledged: Literal[True]
-    substantially_uniform_load_acknowledged: Literal[True]
-    redistribution_applied: Literal[False]
+    uniform_cross_section_acknowledged: _SlabTrue
+    substantially_uniform_load_acknowledged: _SlabTrue
+    redistribution_applied: _SlabFalse
     positive_bar_diameter_mm: _SlabNumber = Field(gt=0)
     positive_bar_spacing_mm: _SlabNumber = Field(gt=0)
     negative_bar_diameter_mm: _SlabNumber = Field(gt=0)

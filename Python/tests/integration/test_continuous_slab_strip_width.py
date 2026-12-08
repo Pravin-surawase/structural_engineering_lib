@@ -10,7 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from structural_lib.codes.is456.slab.models import SlabContractError
+from structural_lib.codes.is456.slab.models import (
+    SlabCapacityFailureResult,
+    SlabContractError,
+)
 from structural_lib.design.is456 import slab
 from structural_lib.services.slab_api import (
     ContinuousOneWaySlabDesignResult,
@@ -106,6 +109,7 @@ def test_continuous_slab_public_result_is_invariant_to_strip_width(case) -> None
         ), f"{case['id']} at {width_mm} mm"
         json.dumps(result.to_dict(), allow_nan=False)
         calculation = result.calculation
+        assert isinstance(calculation, ContinuousOneWaySlabDesignResult)
         assert calculation.flexure.coefficient_correctness_verified_by_library is True
         coefficients = calculation.flexure.input.coefficients
         assert coefficients.method.value == provenance["method"]
@@ -163,3 +167,31 @@ def test_continuous_slab_capacity_diagnostic_reports_physical_strip_totals() -> 
     assert failure.result_envelope.issues[0].code == expected["issue_code"]
     assert failure.factored_moment_knm == _approx(expected["factored_moment_knm"])
     assert failure.limiting_moment_knm == _approx(expected["limiting_moment_knm"])
+
+
+def test_continuous_facade_retains_capacity_failure_as_completed() -> None:
+    payload = deepcopy(_BUILT_IN["cookbook_base"]["request"])
+    payload["actions"].update(
+        factored_dead_and_fixed_imposed_load_kn_per_m2=100.0,
+        factored_nonfixed_imposed_load_kn_per_m2=0.0,
+    )
+    payload["geometry"]["strip_width_mm"] = 500.0
+    result = slab.design_continuous_one_way(slab.load_continuous_one_way(payload))
+
+    assert result.intake_status.value == "VALID"
+    assert result.calculation_status.value == "COMPLETED"
+    assert result.engineering_status.value == "FAIL"
+    failure = result.calculation
+    assert isinstance(failure, SlabCapacityFailureResult)
+    assert failure.governing_region == "continuous_positive_midspan"
+    assert failure.factored_moment_knm == _approx(37.5)
+    assert failure.utilization_ratio > 1
+    assert "IS456_TABLE_12_13" in failure.source_refs
+    assert (
+        "end_span_positive|next_to_end_support_negative|end_support"
+        in failure.source_refs
+    )
+    serialized = result.to_dict()
+    assert serialized["calculation"]["result_envelope"]["issues"][0]["code"] == (
+        "SLAB_FLEXURE_CAPACITY_EXCEEDED"
+    )

@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-18
+last_updated: 2026-12-08
 doc_type: guide
 complexity: intermediate
 tags: [canonical-api, family-facades, lib-pro-012-r0]
@@ -174,6 +174,26 @@ except InputContractError as error:
     print([issue.to_dict() for issue in error.issues])
 ```
 
+## Flexural capacity failure
+
+This example increases the fixed load in the passing case above and uses a
+500 mm strip. The calculated demand is 37.5 kN·m for that physical strip.
+
+```python
+failed_payload = json.loads(request_json)
+failed_payload["geometry"]["strip_width_mm"] = 500.0
+failed_payload["actions"]["factored_dead_and_fixed_imposed_load_kn_per_m2"] = 100.0
+failed_payload["actions"]["factored_nonfixed_imposed_load_kn_per_m2"] = 0.0
+failed = slab.design_continuous_one_way(slab.load_continuous_one_way(failed_payload))
+assert failed.intake_status.value == "VALID"
+assert failed.calculation_status.value == "COMPLETED"
+assert failed.engineering_status.value == "FAIL"
+capacity = failed.to_dict()["calculation"]
+assert abs(capacity["factored_moment_knm"] - 37.5) < 1e-10
+assert capacity["limiting_moment_knm"] < capacity["factored_moment_knm"]
+assert capacity["governing_region"] == "continuous_positive_midspan"
+```
+
 ## Python API
 
 Typed request groups are exported from `structural_lib.design.is456.slab` alongside the
@@ -192,12 +212,55 @@ and group imports require its matching build rather than an older published whee
         - load_continuous_one_way_json
         - design_continuous_one_way
 
+### Request groups and defaults
+
+`slab.input_continuous_one_way` takes six required keyword-only groups as typed models
+or mappings. The full mapping's optional `schema_version` defaults to
+`"continuous-one-way-slab-input/v1"`.
+
+| Group | Fields |
+| --- | --- |
+| `identity` | Supply nonempty `family_id` and `case_id` up to 80 characters. Optional `member_id` and `story` allow up to 80 characters, and `source_reference` allows up to 240. All three default to `None`. |
+| `geometry` | Supply positive `short_effective_span_mm`, `long_effective_span_mm`, `thickness_mm`, `effective_depth_mm` and `strip_width_mm`. Use the actual effective spans and depth below the thickness. The larger span must exceed twice the smaller span. Supply integer `number_of_spans` at least 3, `maximum_span_variation_percent` from 0 through 15, and `uniform_cross_section_acknowledged=True`. |
+| `actions` | Supply nonnegative `factored_dead_and_fixed_imposed_load_kn_per_m2` and `factored_nonfixed_imposed_load_kn_per_m2` with a positive sum. Choose `positive_location` from `end_span_positive`, `interior_span_positive`; `negative_location` from `next_to_end_support_negative`, `other_interior_support_negative`; and `shear_location` from `end_support`, `next_to_end_support_outer`, `next_to_end_support_inner`, `other_interior_support`. Supply `substantially_uniform_load_acknowledged=True` and `redistribution_applied=False`. |
+| `materials` | Supply `fck_nmm2` from 20 to 40 and `fy_nmm2` of 250, 415 or 500. |
+| `reinforcement` | Supply positive `positive_bar_diameter_mm`, `positive_bar_spacing_mm`, `negative_bar_diameter_mm`, `negative_bar_spacing_mm`, `distribution_bar_diameter_mm` and `distribution_bar_spacing_mm`. |
+| `serviceability_evidence` | Supply positive `reviewed_base_span_depth_limit` and `reviewed_aggregate_modification_factor`, nonempty `serviceability_limit_source_reference` and `qualified_serviceability_acceptance_reference`, and both `serviceability_limit_source_is_approved=True` and `qualified_serviceability_acceptance_acknowledged=True`. These fields record the caller's review basis. |
+
+Run this block after the passing recipe to build the same request from typed groups.
+
+```python
+rebuilt = slab.input_continuous_one_way(
+    identity=request.identity,
+    geometry=request.geometry,
+    actions=request.actions,
+    materials=request.materials,
+    reinforcement=request.reinforcement,
+    serviceability_evidence=request.serviceability_evidence,
+)
+assert rebuilt == request
+```
+
 ## Compatibility and evidence
 
-The scalar built-in and supplied-coefficient services use the smaller of the
-supplied effective spans for actions and the reviewed span-to-depth comparison.
-Send loads, coefficients, dimensions and reviewed limits to the HTTP endpoints
-as finite JSON numbers.
+The scalar Python and HTTP services use the smaller
+effective span consistently for actions and the reviewed span-to-depth ratio.
+They default `strip_width_mm` to 1,000 mm. HTTP routes
+`/api/v1/design/slab/one-way/continuous` and
+`/api/v1/design/slab/one-way/continuous/builtin` accept finite JSON numbers and
+explicit JSON booleans for approval and domain choices. A capacity failure on
+either route returns HTTP 200 with a structured failure in `data`. Invalid
+inputs return HTTP 422. The existing scalar Python compatibility functions
+raise `ContinuousSlabCapacityExceededError` and expose the diagnostic as
+`error.result`.
+
+::: structural_lib.services.slab_api
+    options:
+      show_root_heading: false
+      show_signature_annotations: true
+      members:
+        - design_continuous_one_way_slab_is456
+        - design_continuous_one_way_slab_builtin_is456
 
 - Maintained calculation owner: `structural_lib.services.slab_api.design_continuous_one_way_slab_builtin_is456`
 - Result consumer: `to_dict() -> finite JSON + structural-result-envelope/v2`
@@ -205,6 +268,6 @@ as finite JSON numbers.
 - Exact signatures, units, enums, field decisions, and status guidance:
   [family facade contracts](../../reference/family-facade-contracts.md)
 
-Use the [Current Release page](../../getting-started/release-status.md) to
-check public package availability. The strip-width example above was checked
-on source with the correction. Results require qualified review.
+Replay this recipe with a local build of source package version `0.32.1`.
+Use the [release guide](../../getting-started/release-status.md) for the public
+package. Results require qualified review.

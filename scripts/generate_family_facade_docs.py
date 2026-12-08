@@ -146,6 +146,68 @@ means the input was evaluated and a check failed. See the
 """
 
 
+def _one_way_slab_input_groups(*, continuous: bool) -> str:
+    constructor = "input_continuous_one_way" if continuous else "input_one_way"
+    schema = (
+        "continuous-one-way-slab-input/v1" if continuous else "one-way-slab-input/v1"
+    )
+    geometry = (
+        " Supply integer `number_of_spans` at least 3, "
+        "`maximum_span_variation_percent` from 0 through 15, "
+        "and `uniform_cross_section_acknowledged=True`."
+        if continuous
+        else ""
+    )
+    actions = (
+        "Supply nonnegative `factored_dead_and_fixed_imposed_load_kn_per_m2` and "
+        "`factored_nonfixed_imposed_load_kn_per_m2` with a positive sum. "
+        "Choose `positive_location` from `end_span_positive`, `interior_span_positive`; "
+        "`negative_location` from `next_to_end_support_negative`, `other_interior_support_negative`; "
+        "and `shear_location` from `end_support`, `next_to_end_support_outer`, "
+        "`next_to_end_support_inner`, `other_interior_support`. "
+        "Supply `substantially_uniform_load_acknowledged=True` and "
+        "`redistribution_applied=False`."
+        if continuous
+        else "Supply positive `factored_area_load_kn_per_m2` for one already-factored UDL."
+    )
+    reinforcement = (
+        "`positive_bar_diameter_mm`, `positive_bar_spacing_mm`, "
+        "`negative_bar_diameter_mm`, `negative_bar_spacing_mm`,"
+        if continuous
+        else "`main_bar_diameter_mm`, `main_bar_spacing_mm`,"
+    )
+    return f"""### Request groups and defaults
+
+`slab.{constructor}` takes six required keyword-only groups as typed models
+or mappings. The full mapping's optional `schema_version` defaults to
+`"{schema}"`.
+
+| Group | Fields |
+| --- | --- |
+| `identity` | Supply nonempty `family_id` and `case_id` up to 80 characters. Optional `member_id` and `story` allow up to 80 characters, and `source_reference` allows up to 240. All three default to `None`. |
+| `geometry` | Supply positive `short_effective_span_mm`, `long_effective_span_mm`, `thickness_mm`, `effective_depth_mm` and `strip_width_mm`. Use the actual effective spans and depth below the thickness. The larger span must exceed twice the smaller span.{geometry} |
+| `actions` | {actions} |
+| `materials` | Supply `fck_nmm2` from 20 to 40 and `fy_nmm2` of 250, 415 or 500. |
+| `reinforcement` | Supply positive {reinforcement} `distribution_bar_diameter_mm` and `distribution_bar_spacing_mm`. |
+| `serviceability_evidence` | Supply positive `reviewed_base_span_depth_limit` and `reviewed_aggregate_modification_factor`, nonempty `serviceability_limit_source_reference` and `qualified_serviceability_acceptance_reference`, and both `serviceability_limit_source_is_approved=True` and `qualified_serviceability_acceptance_acknowledged=True`. These fields record the caller's review basis. |
+
+Run this block after the passing recipe to build the same request from typed groups.
+
+```python
+rebuilt = slab.{constructor}(
+    identity=request.identity,
+    geometry=request.geometry,
+    actions=request.actions,
+    materials=request.materials,
+    reinforcement=request.reinforcement,
+    serviceability_evidence=request.serviceability_evidence,
+)
+assert rebuilt == request
+```
+
+"""
+
+
 def _page(workflow: Any, recipe: Any) -> str:
     alias = workflow.module.rsplit(".", 1)[-1]
     payload = json.dumps(recipe.payload, indent=4, sort_keys=True, allow_nan=False)
@@ -293,20 +355,82 @@ takes all five groups. The request defaults to
 """
     rerun_note = ""
     corrected_example = ""
+    transport_notes = ""
     replay_guidance = (
         f"Replay this recipe with a local build of source package version `{PROJECT_VERSION}`.\n"
         "Use the [release guide](../../getting-started/release-status.md) for the public\n"
         "package. Results require qualified review."
     )
-    if workflow.journey_id == "is456.slab.continuous-one-way/v1":
-        last_updated = "2026-11-18"
+    if workflow.journey_id == "is456.slab.one-way/v1":
+        last_updated = "2026-12-08"
+        input_groups = _one_way_slab_input_groups(continuous=False)
+        transport_notes = """The scalar Python service and the HTTP routes at
+`/api/v1/design/slab/one-way` and `/api/v1/design/slab/one-way/complete`
+default `strip_width_mm` to 1,000 mm. The grouped Python request requires it.
+The flexure-and-bars route accepts fck 20–80 N/mm². The complete workflow
+includes the shear table and accepts fck 20–40 N/mm².
+The completed check uses the smaller span for flexure, shear and
+the reviewed span-to-depth comparison. Send HTTP quantities as finite JSON
+numbers and approval choices as JSON booleans.
+
+For the bounded direct deflection and crack checks, see the
+[direct slab service guide](slab-direct-service.md).
+
+::: structural_lib.services.slab_api
+    options:
+      show_root_heading: false
+      show_signature_annotations: true
+      members:
+        - design_one_way_slab_is456
+        - design_complete_one_way_slab_is456
+
+"""
+    elif workflow.journey_id == "is456.slab.continuous-one-way/v1":
+        last_updated = "2026-12-08"
+        input_groups = _one_way_slab_input_groups(continuous=True)
         rerun_note = _CONTINUOUS_SLAB_RERUN
         corrected_example = _continuous_slab_width_example()
-        replay_guidance = (
-            "Use the [Current Release page](../../getting-started/release-status.md) to\n"
-            "check public package availability. The strip-width example above was checked\n"
-            "on source with the correction. Results require qualified review."
-        )
+        engineering_failure = """## Flexural capacity failure
+
+This example increases the fixed load in the passing case above and uses a
+500 mm strip. The calculated demand is 37.5 kN·m for that physical strip.
+
+```python
+failed_payload = json.loads(request_json)
+failed_payload["geometry"]["strip_width_mm"] = 500.0
+failed_payload["actions"]["factored_dead_and_fixed_imposed_load_kn_per_m2"] = 100.0
+failed_payload["actions"]["factored_nonfixed_imposed_load_kn_per_m2"] = 0.0
+failed = slab.design_continuous_one_way(slab.load_continuous_one_way(failed_payload))
+assert failed.intake_status.value == "VALID"
+assert failed.calculation_status.value == "COMPLETED"
+assert failed.engineering_status.value == "FAIL"
+capacity = failed.to_dict()["calculation"]
+assert abs(capacity["factored_moment_knm"] - 37.5) < 1e-10
+assert capacity["limiting_moment_knm"] < capacity["factored_moment_knm"]
+assert capacity["governing_region"] == "continuous_positive_midspan"
+```
+
+"""
+        transport_notes = """The scalar Python and HTTP services use the smaller
+effective span consistently for actions and the reviewed span-to-depth ratio.
+They default `strip_width_mm` to 1,000 mm. HTTP routes
+`/api/v1/design/slab/one-way/continuous` and
+`/api/v1/design/slab/one-way/continuous/builtin` accept finite JSON numbers and
+explicit JSON booleans for approval and domain choices. A capacity failure on
+either route returns HTTP 200 with a structured failure in `data`. Invalid
+inputs return HTTP 422. The existing scalar Python compatibility functions
+raise `ContinuousSlabCapacityExceededError` and expose the diagnostic as
+`error.result`.
+
+::: structural_lib.services.slab_api
+    options:
+      show_root_heading: false
+      show_signature_annotations: true
+      members:
+        - design_continuous_one_way_slab_is456
+        - design_continuous_one_way_slab_builtin_is456
+
+"""
     return f'''---
 owner: Main Agent
 status: active
@@ -387,7 +511,7 @@ and group imports require its matching build rather than an older published whee
 
 {input_groups}## Compatibility and evidence
 
-- Maintained calculation owner: `{workflow.compatibility_owner}`
+{transport_notes}- Maintained calculation owner: `{workflow.compatibility_owner}`
 - Result consumer: `{workflow.consumer_contract}`
 - Evidence class: {workflow.evidence_class}
 - Exact signatures, units, enums, field decisions, and status guidance:

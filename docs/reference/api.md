@@ -133,17 +133,24 @@ The bounded regular interior flat-slab route returns
 ```python
 from structural_lib import api
 
-# Compatibility routes retained unchanged.
-simple = api.design_one_way_slab_is456(...)
+# Interior flexure compatibility route.
 interior_flexure = api.design_two_way_slab_is456(...)
 
-# Complete bounded workflows.
-simple_complete = api.design_complete_one_way_slab_is456(...)
-continuous_builtin = api.design_continuous_one_way_slab_builtin_is456(...)
-continuous_external = api.design_continuous_one_way_slab_is456(...)
+# Bounded two-way workflows.
 two_way_builtin = api.design_two_way_slab_panel_builtin_is456(...)
 two_way_external = api.design_two_way_slab_panel_is456(...)
 ```
+
+For the one-way scalar services and runnable facade requests, see the
+[simply supported one-way guide](../cookbook/python/slab-one-way.md) and
+[continuous one-way guide](../cookbook/python/slab-continuous-one-way.md).
+The scalar entry points are `api.design_one_way_slab_is456`,
+`api.design_complete_one_way_slab_is456`,
+`api.design_continuous_one_way_slab_is456`, and
+`api.design_continuous_one_way_slab_builtin_is456`.
+The continuous facade returns a calculated flexural-capacity `FAIL` and its
+diagnostic. The scalar Python services raise
+`ContinuousSlabCapacityExceededError` with that diagnostic in `error.result`.
 
 The built-in continuous route resolves normalized IS 456 Tables 12/13 values
 from action/load locations. The built-in two-way route derives its Table 26/27

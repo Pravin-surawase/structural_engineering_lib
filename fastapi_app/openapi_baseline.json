@@ -1190,54 +1190,6 @@
         "title": "APIResponse[ConcentricIsolatedFootingResponse]",
         "type": "object"
       },
-      "APIResponse_ContinuousOneWaySlabDesignResponse_": {
-        "example": {
-          "data": {
-            "Ast_mm2": 603.2
-          },
-          "success": true
-        },
-        "properties": {
-          "clause_refs": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Clause Refs"
-          },
-          "data": {
-            "$ref": "#/components/schemas/ContinuousOneWaySlabDesignResponse"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProblemDetailResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "success": {
-            "const": true,
-            "default": true,
-            "title": "Success",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "title": "APIResponse[ContinuousOneWaySlabDesignResponse]",
-        "type": "object"
-      },
       "APIResponse_CostOptimizationResponse_": {
         "example": {
           "data": {
@@ -3348,6 +3300,62 @@
           "data"
         ],
         "title": "APIResponse[TwoWaySlabPanelDesignResponse]",
+        "type": "object"
+      },
+      "APIResponse_Union_ContinuousOneWaySlabDesignResponse__SlabCapacityFailureResponse__": {
+        "example": {
+          "data": {
+            "Ast_mm2": 603.2
+          },
+          "success": true
+        },
+        "properties": {
+          "clause_refs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clause Refs"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContinuousOneWaySlabDesignResponse"
+              },
+              {
+                "$ref": "#/components/schemas/SlabCapacityFailureResponse"
+              }
+            ],
+            "title": "Data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProblemDetailResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "const": true,
+            "default": true,
+            "title": "Success",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "APIResponse[Union[ContinuousOneWaySlabDesignResponse, SlabCapacityFailureResponse]]",
         "type": "object"
       },
       "APIResponse_WorkflowCancellationResponse_": {
@@ -12750,7 +12758,7 @@
             "type": "number"
           },
           "fck_n_per_mm2": {
-            "maximum": 80.0,
+            "maximum": 40.0,
             "minimum": 20.0,
             "title": "Fck N Per Mm2",
             "type": "number"
@@ -37166,7 +37174,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/APIResponse_ContinuousOneWaySlabDesignResponse_"
+                  "$ref": "#/components/schemas/APIResponse_Union_ContinuousOneWaySlabDesignResponse__SlabCapacityFailureResponse__"
                 }
               }
             },
@@ -37289,7 +37297,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/APIResponse_ContinuousOneWaySlabDesignResponse_"
+                  "$ref": "#/components/schemas/APIResponse_Union_ContinuousOneWaySlabDesignResponse__SlabCapacityFailureResponse__"
                 }
               }
             },

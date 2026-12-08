@@ -32,6 +32,7 @@ __all__ = [
     "ContinuousOneWaySlabActionResult",
     "ContinuousOneWaySlabInput",
     "ContinuousOneWaySlabResult",
+    "ContinuousSlabCapacityExceededError",
     "design_continuous_one_way_slab_flexure",
 ]
 
@@ -81,7 +82,12 @@ class ContinuousOneWaySlabInput:
             raise SlabContractError("number_of_spans must be an integer")
         if self.number_of_spans < 3:
             raise SlabContractError("coefficient method requires at least three spans")
-        variation = float(self.maximum_span_variation_percent)
+        variation = self.maximum_span_variation_percent
+        if isinstance(variation, bool) or not isinstance(variation, Real):
+            raise SlabContractError(
+                "maximum_span_variation_percent must be a real percentage"
+            )
+        variation = float(variation)
         if not math.isfinite(variation) or variation < 0.0 or variation > 15.0:
             raise SlabContractError(
                 "maximum_span_variation_percent must be between 0 and 15"
@@ -130,8 +136,8 @@ class ContinuousOneWaySlabResult:
     source_refs: tuple[str, ...]
 
 
-class _ContinuousSlabCapacityExceededError(SlabContractError):
-    """Expose a known engineering failure while preserving the legacy exception."""
+class ContinuousSlabCapacityExceededError(SlabContractError):
+    """A calculated capacity failure raised by the scalar continuous slab API."""
 
     def __init__(self, result: SlabCapacityFailureResult) -> None:
         self.result = result
@@ -151,6 +157,7 @@ def _moment_action(
     d_mm: float,
     fck: float,
     fy: float,
+    source_refs: tuple[str, ...],
 ) -> ContinuousOneWaySlabActionResult:
     # A one-metre strip turns the area load into line load on the result basis.
     moment_knm_per_m = coefficient * factored_area_load_kn_per_m2 * span_m**2
@@ -158,14 +165,14 @@ def _moment_action(
         b_mm=1000.0, d_mm=d_mm, fck_n_per_mm2=fck, fy_n_per_mm2=fy
     )
     if moment_knm_per_m > limit_knm_per_m:
-        raise _ContinuousSlabCapacityExceededError(
+        raise ContinuousSlabCapacityExceededError(
             slab_capacity_failure(
                 component="continuous_one_way_slab_flexure",
                 governing_region=action_id,
                 factored_moment_knm=moment_knm_per_m * strip_width_m,
                 limiting_moment_knm=limit_knm_per_m * strip_width_m,
                 clause_refs=("IS 456:2000 Cl. 24.1", "IS 456:2000 Cl. 38.1"),
-                source_refs=("IS 456:2000 Cl. 22.5",),
+                source_refs=source_refs,
             )
         )
     ast, xu = calculate_ast_from_rectangular_stress_block(
@@ -201,6 +208,11 @@ def design_continuous_one_way_slab_flexure(
     strip_width_m = (design_input.geometry.strip_width_mm or 1000.0) / 1000.0
     area_load = design_input.factored_area_load_kn_per_m2
     span_m = design_input.geometry.short_effective_span_mm / 1000.0
+    source_refs = (
+        "IS 456:2000 Cl. 22.5",
+        design_input.coefficients.source_reference,
+        design_input.coefficients.qualified_acceptance_reference,
+    )
     positive = _moment_action(
         action_id="continuous_positive_midspan",
         location="midspan_bottom",
@@ -211,6 +223,7 @@ def design_continuous_one_way_slab_flexure(
         d_mm=design_input.d_mm,
         fck=design_input.fck_n_per_mm2,
         fy=design_input.fy_n_per_mm2,
+        source_refs=source_refs,
     )
     negative = _moment_action(
         action_id="continuous_negative_support",
@@ -222,6 +235,7 @@ def design_continuous_one_way_slab_flexure(
         d_mm=design_input.d_mm,
         fck=design_input.fck_n_per_mm2,
         fy=design_input.fy_n_per_mm2,
+        source_refs=source_refs,
     )
     return ContinuousOneWaySlabResult(
         input=design_input,
@@ -235,9 +249,5 @@ def design_continuous_one_way_slab_flexure(
             design_input.coefficients.verified_by_library
         ),
         complete_engineering_design_approved=False,
-        source_refs=(
-            "IS 456:2000 Cl. 22.5",
-            design_input.coefficients.source_reference,
-            design_input.coefficients.qualified_acceptance_reference,
-        ),
+        source_refs=source_refs,
     )

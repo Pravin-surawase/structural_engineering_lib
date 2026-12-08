@@ -36,6 +36,7 @@ from structural_lib.codes.is456.slab.one_way import (
 from structural_lib.codes.is456.slab.one_way_continuous import (
     ContinuousOneWaySlabInput,
     ContinuousOneWaySlabResult,
+    ContinuousSlabCapacityExceededError,
     design_continuous_one_way_slab_flexure,
 )
 from structural_lib.codes.is456.slab.one_way_detailing import (
@@ -52,6 +53,7 @@ from structural_lib.codes.is456.slab.shear import (
     SlabShearInput,
     SlabShearResult,
     check_solid_slab_one_way_shear,
+    validate_slab_shear_concrete_grade,
 )
 from structural_lib.codes.is456.slab.topology import (
     CornerLiftCondition,
@@ -173,9 +175,13 @@ def design_one_way_slab_is456(
 ) -> OneWaySlabDesignResult:
     """Design the bounded simply supported one-way slab strip.
 
-    Inputs use mm, kN/m2 and N/mm2. This route checks flexure and supplied
-    reinforcement only. A span/depth ratio above the basic limit is returned
-    as a qualified-review requirement, not silently accepted.
+    Supply both effective spans, overall thickness, effective depth, main and
+    distribution bar diameters and spacings, and the optional strip width
+    (default 1000), all in mm. The smaller span governs. Supply one factored
+    UDL in kN/m², concrete grade 20–80 and steel grade 250, 415 or 500 in N/mm².
+
+    The result covers flexure and supplied reinforcement. A span/depth ratio
+    above the basic limit requires qualified review.
     """
     geometry = SolidRectangularSlabGeometry(
         span_a_effective_mm=short_effective_span_mm,
@@ -227,7 +233,18 @@ def design_complete_one_way_slab_is456(
     qualified_serviceability_acceptance_acknowledged: bool,
     strip_width_mm: float = 1000.0,
 ) -> CompleteOneWaySlabDesignResult:
-    """Complete the bounded simply supported strip checks without inference."""
+    """Check simply supported flexure, detailing, shear and reviewed span/depth.
+
+    Supply the same geometry, UDL, bars and optional 1000 mm strip width as
+    `design_one_way_slab_is456`. Ordinary concrete shear uses fck 20–40 N/mm².
+    Supply the base span/depth limit and aggregate modification factor as
+    positive dimensionless values. Supply the limit source and qualified
+    acceptance references, and explicitly pass both approval flags as booleans.
+
+    A flexural capacity failure carries the calculated demand and limit.
+    Its shear and reviewed serviceability checks are unavailable.
+    """
+    fck_n_per_mm2 = validate_slab_shear_concrete_grade(fck_n_per_mm2)
     reinforcement = design_one_way_slab_is456(
         short_effective_span_mm=short_effective_span_mm,
         long_effective_span_mm=long_effective_span_mm,
@@ -332,11 +349,11 @@ def _check_continuous_one_way_slab_strength(
     negative_bars: ProvidedSlabBars,
     distribution_bars: ProvidedSlabBars,
 ) -> _ContinuousOneWaySlabStrengthResult:
+    fck_n_per_mm2 = validate_slab_shear_concrete_grade(request.fck_n_per_mm2)
     flexure = design_continuous_one_way_slab_flexure(request)
     thickness_mm = request.geometry.thickness_mm
     d_mm = request.d_mm
     fy_n_per_mm2 = request.fy_n_per_mm2
-    fck_n_per_mm2 = request.fck_n_per_mm2
     positive = check_slab_reinforcement_region(
         region_id="continuous_positive_midspan",
         required_for_moment_mm2_per_m=(flexure.positive_midspan.ast_required_mm2_per_m),
@@ -431,7 +448,23 @@ def design_continuous_one_way_slab_is456(
     qualified_serviceability_acceptance_acknowledged: bool,
     strip_width_mm: float = 1000.0,
 ) -> ContinuousOneWaySlabDesignResult:
-    """Run the bounded continuous one-way coefficient workflow end to end."""
+    """Check a continuous strip using externally reviewed coefficients.
+
+    Supply effective spans, thickness, depth and positive, negative and
+    distribution bar diameters and spacings in mm. The strip width defaults to
+    1000 mm. Supply one factored UDL in kN/m², fck 20–40 and fy 250, 415 or 500
+    in N/mm². Supply the positive moment, negative moment and shear coefficient
+    magnitudes, approval and acceptance references, and explicit Boolean
+    approval and acknowledgement.
+
+    Supply at least three spans and 0–15 percent maximum span variation.
+    Acknowledge uniform section and substantially uniform load, and declare
+    redistribution false. Supply the reviewed span/depth limit, modification
+    factor, source and acceptance references, and both approval flags.
+    Completed moment, shear and steel quantities use the one-metre basis.
+    `ContinuousSlabCapacityExceededError.result` gives demand and limit in kN·m
+    for the physical strip when flexural capacity is exceeded.
+    """
     geometry = SolidRectangularSlabGeometry(
         short_effective_span_mm,
         long_effective_span_mm,
@@ -530,7 +563,18 @@ def design_continuous_one_way_slab_builtin_is456(
     qualified_serviceability_acceptance_acknowledged: bool,
     strip_width_mm: float = 1000.0,
 ) -> ContinuousOneWaySlabDesignResult:
-    """Run continuous one-way design with built-in Table 12/13 coefficients."""
+    """Check a continuous strip using built-in IS 456 Tables 12 and 13.
+
+    Supply the same geometry, materials, bar, scope and reviewed-service
+    inputs as the supplied-coefficient service, including its 1000 mm
+    default strip width. Supply the factored dead and fixed imposed UDL and
+    the factored non-fixed imposed UDL separately in kN/m². Both are
+    nonnegative and their sum must be positive. Select the positive span,
+    negative support and shear support locations from the table location
+    enumerations. The library resolves the coefficients for those locations.
+    `ContinuousSlabCapacityExceededError.result` retains the flexural failure
+    and the coefficient source.
+    """
     coefficients = resolve_builtin_one_way_continuous_coefficients(
         factored_dead_and_fixed_imposed_load_kn_per_m2=(
             factored_dead_and_fixed_imposed_load_kn_per_m2
@@ -546,50 +590,60 @@ def design_continuous_one_way_slab_builtin_is456(
         factored_dead_and_fixed_imposed_load_kn_per_m2
         + factored_nonfixed_imposed_load_kn_per_m2
     )
-    result = design_continuous_one_way_slab_is456(
-        factored_area_load_kn_per_m2=total_load,
-        positive_moment_coefficient=coefficients.positive_midspan,
-        negative_moment_coefficient=coefficients.negative_support,
-        shear_coefficient=coefficients.shear_support,
-        coefficient_source_reference=coefficients.source_reference,
-        coefficient_source_is_approved=True,
-        qualified_coefficient_acceptance_reference=(
-            coefficients.qualified_acceptance_reference
-        ),
-        qualified_coefficient_acceptance_acknowledged=True,
-        short_effective_span_mm=short_effective_span_mm,
-        long_effective_span_mm=long_effective_span_mm,
-        thickness_mm=thickness_mm,
-        d_mm=d_mm,
-        fck_n_per_mm2=fck_n_per_mm2,
-        fy_n_per_mm2=fy_n_per_mm2,
-        number_of_spans=number_of_spans,
-        maximum_span_variation_percent=maximum_span_variation_percent,
-        uniform_cross_section_acknowledged=uniform_cross_section_acknowledged,
-        substantially_uniform_load_acknowledged=(
-            substantially_uniform_load_acknowledged
-        ),
-        redistribution_applied=redistribution_applied,
-        positive_bar_diameter_mm=positive_bar_diameter_mm,
-        positive_bar_spacing_mm=positive_bar_spacing_mm,
-        negative_bar_diameter_mm=negative_bar_diameter_mm,
-        negative_bar_spacing_mm=negative_bar_spacing_mm,
-        distribution_bar_diameter_mm=distribution_bar_diameter_mm,
-        distribution_bar_spacing_mm=distribution_bar_spacing_mm,
-        reviewed_base_span_depth_limit=reviewed_base_span_depth_limit,
-        reviewed_aggregate_modification_factor=(reviewed_aggregate_modification_factor),
-        serviceability_limit_source_reference=serviceability_limit_source_reference,
-        serviceability_limit_source_is_approved=(
-            serviceability_limit_source_is_approved
-        ),
-        qualified_serviceability_acceptance_reference=(
-            qualified_serviceability_acceptance_reference
-        ),
-        qualified_serviceability_acceptance_acknowledged=(
-            qualified_serviceability_acceptance_acknowledged
-        ),
-        strip_width_mm=strip_width_mm,
-    )
+    try:
+        result = design_continuous_one_way_slab_is456(
+            factored_area_load_kn_per_m2=total_load,
+            positive_moment_coefficient=coefficients.positive_midspan,
+            negative_moment_coefficient=coefficients.negative_support,
+            shear_coefficient=coefficients.shear_support,
+            coefficient_source_reference=coefficients.source_reference,
+            coefficient_source_is_approved=True,
+            qualified_coefficient_acceptance_reference=(
+                coefficients.qualified_acceptance_reference
+            ),
+            qualified_coefficient_acceptance_acknowledged=True,
+            short_effective_span_mm=short_effective_span_mm,
+            long_effective_span_mm=long_effective_span_mm,
+            thickness_mm=thickness_mm,
+            d_mm=d_mm,
+            fck_n_per_mm2=fck_n_per_mm2,
+            fy_n_per_mm2=fy_n_per_mm2,
+            number_of_spans=number_of_spans,
+            maximum_span_variation_percent=maximum_span_variation_percent,
+            uniform_cross_section_acknowledged=uniform_cross_section_acknowledged,
+            substantially_uniform_load_acknowledged=(
+                substantially_uniform_load_acknowledged
+            ),
+            redistribution_applied=redistribution_applied,
+            positive_bar_diameter_mm=positive_bar_diameter_mm,
+            positive_bar_spacing_mm=positive_bar_spacing_mm,
+            negative_bar_diameter_mm=negative_bar_diameter_mm,
+            negative_bar_spacing_mm=negative_bar_spacing_mm,
+            distribution_bar_diameter_mm=distribution_bar_diameter_mm,
+            distribution_bar_spacing_mm=distribution_bar_spacing_mm,
+            reviewed_base_span_depth_limit=reviewed_base_span_depth_limit,
+            reviewed_aggregate_modification_factor=(
+                reviewed_aggregate_modification_factor
+            ),
+            serviceability_limit_source_reference=serviceability_limit_source_reference,
+            serviceability_limit_source_is_approved=(
+                serviceability_limit_source_is_approved
+            ),
+            qualified_serviceability_acceptance_reference=(
+                qualified_serviceability_acceptance_reference
+            ),
+            qualified_serviceability_acceptance_acknowledged=(
+                qualified_serviceability_acceptance_acknowledged
+            ),
+            strip_width_mm=strip_width_mm,
+        )
+    except ContinuousSlabCapacityExceededError as error:
+        assert coefficients.case_id is not None
+        failure = replace(
+            error.result,
+            source_refs=(*error.result.source_refs, coefficients.case_id),
+        )
+        raise ContinuousSlabCapacityExceededError(failure) from error
     built_in_input = replace(result.flexure.input, coefficients=coefficients)
     built_in_flexure = replace(
         result.flexure,
