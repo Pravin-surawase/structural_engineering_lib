@@ -45,6 +45,26 @@ def sample_beam_export():
     }
 
 
+def test_export_openapi_declares_attachment_media_types(client):
+    paths = client.get("/openapi.json").json()["paths"]
+    expectations = {
+        "bbs": {"text/csv"},
+        "dxf": {"application/octet-stream"},
+        "report": {"text/html", "application/json", "application/pdf"},
+        "building-summary": {"text/csv", "text/html", "application/pdf"},
+    }
+    for name, media_types in expectations.items():
+        contract = paths[f"/api/v1/export/{name}"]["post"]["responses"]["200"]
+        assert "Content-Disposition" in contract["headers"]
+        assert set(contract["content"]) == media_types
+        for media_type in media_types:
+            schema = contract["content"][media_type]["schema"]
+            if media_type == "application/json":
+                assert schema["type"] == "object"
+            else:
+                assert schema == {"type": "string", "format": "binary"}
+
+
 # =============================================================================
 # BBS Export
 # =============================================================================

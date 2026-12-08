@@ -396,6 +396,34 @@ class TestDesignEndpoints:
         response = client.post("/api/v1/design/beam/torsion", json=request)
         assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
 
+    def test_torsion_request_geometry_is_required_in_openapi_and_at_runtime(
+        self, client
+    ):
+        spec = client.get("/openapi.json").json()
+        schema = spec["components"]["schemas"]["TorsionDesignRequest"]
+        basis = {
+            "effective_depth": 450,
+            "corner_bar_centres_mm": [200, 400],
+            "d_opposite_mm": 450,
+        }
+        assert basis.keys() <= set(schema["required"])
+        request = {"width": 300, "depth": 500, "torsion": 10, "moment": 120, **basis}
+        for field in basis:
+            incomplete = {key: value for key, value in request.items() if key != field}
+            assert (
+                client.post("/api/v1/design/beam/torsion", json=incomplete).status_code
+                == 422
+            )
+            assert (
+                client.post(
+                    "/api/v1/design/beam/torsion", json={**request, field: None}
+                ).status_code
+                == 422
+            )
+        assert (
+            client.post("/api/v1/design/beam/torsion", json=request).status_code == 200
+        )
+
 
 class TestDetailingEndpoints:
     """Tests for beam detailing endpoints."""
@@ -1414,6 +1442,8 @@ class TestDepthValidationUX01:
                 "width": 230,
                 "depth": 400,
                 "effective_depth": 500,  # > depth
+                "corner_bar_centres_mm": [200, 300],
+                "d_opposite_mm": 350,
                 "moment": 100,
                 "shear": 50,
                 "fck": 25,

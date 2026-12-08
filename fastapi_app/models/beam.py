@@ -846,27 +846,22 @@ class TorsionDesignRequest(BaseModel):
         le=4.0,
         description="Tension steel percentage (%)",
     )
-    effective_depth: float | None = Field(
-        default=None,
+    effective_depth: float = Field(
         gt=0,
-        description="Explicit effective depth d (mm), required for torsion.",
+        description="Effective depth to the tension reinforcement centreline (mm).",
     )
-    corner_bar_centres_mm: tuple[float, float] | None = None
-    d_opposite_mm: float | None = Field(default=None, gt=0)
+    corner_bar_centres_mm: tuple[float, float] = Field(
+        description="Width and depth between corner bar centres, in that order (mm).",
+    )
+    d_opposite_mm: float = Field(
+        gt=0, description="Effective depth to the opposite reinforcement face (mm)."
+    )
     fy_transverse_nmm2: float | None = Field(default=None, ge=250, le=500)
 
     @model_validator(mode="after")
     def validate_depth_relationships(self) -> "TorsionDesignRequest":
         """Validate cross-field depth constraints."""
-        if (
-            self.effective_depth is None
-            or self.corner_bar_centres_mm is None
-            or self.d_opposite_mm is None
-        ):
-            raise ValueError(
-                "TORSION_BASIS_REQUIRED: effective_depth, corner_bar_centres_mm and d_opposite_mm must be explicit"
-            )
-        if self.effective_depth is not None and self.effective_depth >= self.depth:
+        if self.effective_depth >= self.depth:
             raise ValueError(
                 f"effective_depth ({self.effective_depth}mm) must be less than "
                 f"depth ({self.depth}mm). Typical: effective_depth = depth - 40 to 60mm"

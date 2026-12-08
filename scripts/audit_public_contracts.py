@@ -49,19 +49,35 @@ def references(value: Any) -> set[str]:
 def _test_calls() -> list[tuple[str, str, str]]:
     found = []
     for path in sorted((REPO_ROOT / "fastapi_app/tests").glob("test_*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
+        module = ast.parse(path.read_text())
+        constants = {
+            statement.targets[0].id: statement.value
+            for statement in module.body
+            if isinstance(statement, ast.Assign)
+            and len(statement.targets) == 1
+            and isinstance(statement.targets[0], ast.Name)
+            and isinstance(statement.value, ast.Constant)
+        }
+        for node in ast.walk(module):
             if (
                 not isinstance(node, ast.Call)
                 or not isinstance(node.func, ast.Attribute)
-                or node.func.attr not in METHODS
                 or not node.args
             ):
                 continue
+            method = node.func.attr
             arg = node.args[0]
+            if method == "stream" and len(node.args) >= 2:
+                if not isinstance(arg, ast.Constant) or not isinstance(arg.value, str):
+                    continue
+                method = arg.value.lower()
+                arg = node.args[1]
+            if method not in METHODS:
+                continue
+            if isinstance(arg, ast.Name):
+                arg = constants.get(arg.id, arg)
             if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-                found.append(
-                    (node.func.attr, arg.value, str(path.relative_to(REPO_ROOT)))
-                )
+                found.append((method, arg.value, str(path.relative_to(REPO_ROOT))))
     return found
 
 

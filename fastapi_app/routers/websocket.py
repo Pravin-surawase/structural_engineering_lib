@@ -16,6 +16,7 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from datetime import datetime, timezone
 from typing import Any, Literal
@@ -169,7 +170,18 @@ async def design_websocket(
             try:
                 # Decode before dispatch without discarding duplicate actions or
                 # accepting non-standard numeric values such as NaN/Infinity.
-                data = parse_json_or_error(await websocket.receive_text())
+                raw = await websocket.receive_text()
+                try:
+                    data = parse_json_or_error(raw)
+                except InputContractError as exc:
+                    if not _is_supplied_check_frame(raw):
+                        raise
+                    await manager.send_json(
+                        session_id,
+                        websocket,
+                        _supplied_check_error(f"Invalid input: {exc.message}"),
+                    )
+                    continue
                 if not isinstance(data, dict):
                     raise InputContractError(
                         (
@@ -403,6 +415,29 @@ class WSBeamCheckErrorMessageV2(BaseModel):
     message: str
 
 
+def _is_supplied_check_frame(raw: str) -> bool:
+    """Classify rejected frames with exactly one recognizable operation field."""
+    try:
+        fields = json.loads(raw, object_pairs_hook=tuple)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(fields, tuple) and [
+        value for name, value in fields if name == "type"
+    ] == ["check_beam"]
+
+
+def _supplied_check_error(
+    message: str, correlation_id: str | None = None
+) -> dict[str, Any]:
+    return WSBeamCheckErrorMessageV2(
+        type="error",
+        schema_version="beam-supplied-check-error/v2",
+        terminal_status="ERROR",
+        correlation_id=correlation_id,
+        message=message,
+    ).model_dump(mode="json")
+
+
 _WS_BEAM_CHECK_MACHINE_MESSAGE_V2 = TypeAdapter(
     WSBeamCheckMessageV2 | WSBeamCheckResultMessageV2 | WSBeamCheckErrorMessageV2
 )
@@ -521,17 +556,12 @@ async def handle_check_beam(
     try:
         validated = WSBeamCheckMessageV2.model_validate(message).params
     except ValidationError as e:
-        error = WSBeamCheckErrorMessageV2(
-            type="error",
-            schema_version="beam-supplied-check-error/v2",
-            terminal_status="ERROR",
-            correlation_id=correlation_id,
-            message=sanitize_error(e, "live check input"),
-        )
         await manager.send_json(
             session_id,
             websocket,
-            error.model_dump(mode="json"),
+            _supplied_check_error(
+                sanitize_error(e, "live check input"), correlation_id
+            ),
         )
         return
 
@@ -539,17 +569,12 @@ async def handle_check_beam(
         result = await asyncio.to_thread(check_supplied_beam_v2, validated)
     except (ValueError, TypeError, RuntimeError, KeyError, AttributeError) as e:
         logger.exception("Supplied beam WebSocket check failed for %s", session_id)
-        error = WSBeamCheckErrorMessageV2(
-            type="error",
-            schema_version="beam-supplied-check-error/v2",
-            terminal_status="ERROR",
-            correlation_id=validated.correlation_id,
-            message=sanitize_error(e, "live check calculation"),
-        )
         await manager.send_json(
             session_id,
             websocket,
-            error.model_dump(mode="json"),
+            _supplied_check_error(
+                sanitize_error(e, "live check calculation"), validated.correlation_id
+            ),
         )
         return
 

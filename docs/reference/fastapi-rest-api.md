@@ -260,6 +260,58 @@ The old flat field names are not adapted or silently ignored. See the
 [field-by-field V1 migration](../migration/beam-supplied-check-v2.md), the live
 OpenAPI document for HTTP, and the checked-in
 [WebSocket machine schema](beam-supplied-check-websocket-v2.schema.json).
+For a rejected frame with one recognizable `check_beam` operation, the
+connection sends a V2 terminal error. If the frame fails strict JSON
+decoding, its correlation ID is null. Frames whose operation cannot be
+identified receive a connection-level error.
+
+### `POST /api/v1/design/beam/torsion`
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/design/beam/torsion \
+  -H "Content-Type: application/json" \
+  -d '{
+    "width": 300,
+    "depth": 500,
+    "torsion": 10,
+    "moment": 120,
+    "shear": 80,
+    "effective_depth": 450,
+    "corner_bar_centres_mm": [200, 400],
+    "d_opposite_mm": 450
+  }'
+```
+
+| Field | Unit | Required or default |
+| --- | --- | --- |
+| `width`, `depth` | mm | Required overall section dimensions |
+| `torsion`, `moment` | kN·m | Required factored torsion and bending; torsion must be positive |
+| `effective_depth` | mm | Required depth to the tension reinforcement centreline |
+| `corner_bar_centres_mm` | mm | Required pair of centre-to-centre dimensions, width first and depth second |
+| `d_opposite_mm` | mm | Required effective depth for opposite-face tension |
+| `shear` | kN | Factored shear, defaults to 0 |
+| `fck`, `fy` | N/mm² | Concrete and longitudinal steel grades, default to 25 and 500 |
+| `fy_transverse_nmm2` | N/mm² | Defaults to null, which uses `fy` subject to the transverse grade check |
+| `clear_cover`, `stirrup_dia` | mm | Default to 25 and 8 |
+| `pt` | % | Tension steel percentage, defaults to 1.0 |
+
+The three reinforcement geometry fields require explicit values. A missing or
+null value returns 422. HTTP 200 carries the calculation result. Read
+`data.is_safe`, `data.warnings`, and the clause-related output quantities to
+review the checks.
+
+### Download responses
+
+| Operation | Successful media types |
+| --- | --- |
+| `POST /api/v1/export/bbs` | `text/csv` |
+| `POST /api/v1/export/dxf` | `application/octet-stream` |
+| `POST /api/v1/export/report` | `text/html`, `application/json`, or `application/pdf` for a legacy request |
+| `POST /api/v1/export/building-summary` | `text/csv`, `text/html`, `application/pdf` |
+
+Each success response carries a `Content-Disposition` attachment filename.
+Decode JSON responses as objects and read the other formats as file bytes.
+The live OpenAPI schema lists the available formats.
 
 ## Endpoint families
 
