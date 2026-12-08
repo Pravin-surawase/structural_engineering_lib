@@ -1,6 +1,14 @@
 """The exact-wheel acceptance matrix remains data-driven and executable."""
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
 from structural_lib.release_uat import run
+from structural_lib.services import release_uat
 
 
 def test_release_negative_matrix_and_public_examples_pass() -> None:
@@ -15,6 +23,11 @@ def test_release_negative_matrix_and_public_examples_pass() -> None:
     }
     assert receipt["qualified_review_required"] is True
     assert receipt["professional_approval"] is False
+    assert receipt["installation"] is None
+    exercised = set(receipt["cli_commands_exercised"])
+    assert (
+        {"design", "bbs", "detail"} <= exercised <= {"design", "bbs", "detail", "dxf"}
+    )
     inventory = receipt["advertised_entry_points"]
     assert inventory["schema_version"] == "advertised-entry-point-inventory/v2"
     assert inventory["entry_count"] == 29
@@ -72,3 +85,97 @@ def test_release_negative_matrix_and_public_examples_pass() -> None:
         ]
         for entry in family_entries
     )
+
+
+def test_optimized_cli_rejects_source_when_wheel_is_required(tmp_path: Path) -> None:
+    receipt = tmp_path / "uat.json"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-O",
+            "-m",
+            "structural_lib.release_uat",
+            "--require-installed-wheel",
+            "--output",
+            str(receipt),
+        ],
+        env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])},
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert result.returncode != 0
+    assert "installed package" in result.stderr
+    assert not receipt.exists()
+
+
+def test_optimized_cli_rejects_failed_workflow_check(tmp_path: Path) -> None:
+    receipt = tmp_path / "uat.json"
+    script = """
+import sys
+from structural_lib.services import release_uat as uat
+
+design = uat.design_project_beams_v1
+
+def design_accepting_unknown_field(rows):
+    if rows and "mystery_load_kn" in rows[0]:
+        return design([{k: v for k, v in rows[0].items() if k != "mystery_load_kn"}])
+    return design(rows)
+
+uat.design_project_beams_v1 = design_accepting_unknown_field
+raise SystemExit(uat.main(["--output", sys.argv[1]]))
+"""
+    result = subprocess.run(
+        [sys.executable, "-O", "-c", script, str(receipt)],
+        env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])},
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert result.returncode != 0
+    assert "unknown_calculation_header" in result.stderr
+    assert not receipt.exists()
+
+
+def test_installed_check_requires_distribution_metadata(monkeypatch) -> None:
+    package_origin = Path(release_uat.structural_lib.__file__).resolve()
+    monkeypatch.setattr(
+        release_uat.sysconfig,
+        "get_paths",
+        lambda: {"purelib": str(package_origin.parent)},
+    )
+
+    def missing_distribution(name: str) -> None:
+        raise release_uat.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(release_uat.metadata, "distribution", missing_distribution)
+
+    with pytest.raises(AssertionError, match="Installed wheel metadata is missing"):
+        run(require_installed_wheel=True)
+
+
+def test_cli_requires_expected_archive_identity_before_writing_receipt(
+    tmp_path: Path, monkeypatch
+) -> None:
+    receipt = tmp_path / "uat.json"
+    monkeypatch.setattr(
+        release_uat,
+        "run",
+        lambda **_options: {"installation": {"archive_sha256": "a" * 64}},
+    )
+
+    with pytest.raises(AssertionError, match="does not match the expected wheel"):
+        release_uat.main(
+            [
+                "--require-installed-wheel",
+                "--expected-wheel-sha256",
+                "b" * 64,
+                "--output",
+                str(receipt),
+            ]
+        )
+    assert not receipt.exists()

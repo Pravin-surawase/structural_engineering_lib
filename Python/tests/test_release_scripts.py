@@ -901,6 +901,8 @@ class TestReleaseVerifyDependencies:
 
         assert '"structural_lib.release_uat"' in helper
         assert '"--require-installed-wheel"' in helper
+        assert '"--expected-wheel-sha256"' in helper
+        assert "_sha256(wheel)" in helper
 
     def test_wheel_verify_commands_are_package_scoped_and_isolated(
         self, tmp_path, monkeypatch

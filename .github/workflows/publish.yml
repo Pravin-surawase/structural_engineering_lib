@@ -310,6 +310,7 @@ jobs:
             echo "Expected exactly one wheel, found ${#wheels[@]}"
             exit 1
           fi
+          wheel_sha256="$(sha256sum "${wheels[0]}" | cut -d ' ' -f1)"
           uat_root="$(mktemp -d)"
           test -n "$uat_root"
           python -m venv "$uat_root/venv"
@@ -319,6 +320,7 @@ jobs:
             cd "$uat_root"
             "$uat_root/venv/bin/python" -m structural_lib.release_uat \
               --require-installed-wheel \
+              --expected-wheel-sha256 "$wheel_sha256" \
               --output "$GITHUB_WORKSPACE/Python/release-assets/exact-wheel-uat.json"
             "$uat_root/venv/bin/python" -m structural_lib --help >/dev/null
             "$uat_root/venv/bin/python" -m structural_lib install-preflight --json \
@@ -367,6 +369,13 @@ jobs:
           uat = json.loads(uat_path.read_text(encoding="utf-8"))
           assert uat["status"] == "PASS"
           assert uat["professional_approval"] is False
+          wheel_sha256 = next(
+              artifact["sha256"]
+              for artifact in manifest["artifacts"]
+              if artifact["filename"].endswith(".whl")
+          )
+          if uat["installation"]["archive_sha256"] != wheel_sha256:
+              raise SystemExit("The UAT receipt identifies a different wheel.")
           authorization_path = Path(
               "../docs/verification/release-publication-authorization.json"
           )
@@ -429,6 +438,7 @@ jobs:
                       "matrix_schema_version": uat["matrix_schema_version"],
                       "matrix_sha256": uat["matrix_sha256"],
                       "case_count": uat["case_count"],
+                      "wheel_archive_sha256": wheel_sha256,
                       "library_content_identity": uat["library_content_identity"],
                       "public_examples": uat["public_examples"],
                   },

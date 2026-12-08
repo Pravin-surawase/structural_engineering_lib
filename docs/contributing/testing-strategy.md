@@ -138,6 +138,39 @@ Keep these claims separate:
 The cumulative receipt must say which class supports each claim. Green CI and
 source-free artifact replay are software evidence, not professional approval.
 
+## Installed release acceptance
+
+The release acceptance runner executes the packaged input-safety matrix and
+the maintained Python examples. Its JSON receipt lists each executed case and
+its result. `cli_commands_exercised` lists the commands that ran, including
+`dxf` when the optional dependency is present. `advertised_entry_points`
+lists the wider catalog and the acceptance references maintained for each
+entry point.
+
+Run the following with a freshly installed candidate wheel. Set
+`STRUCTLIB_WHEEL_SHA256` to the SHA-256 computed from that wheel before
+installation, and use the Python executable from the same environment.
+
+```bash
+python -m structural_lib.release_uat \
+  --require-installed-wheel \
+  --expected-wheel-sha256 "$STRUCTLIB_WHEEL_SHA256" \
+  --output release-uat.json
+```
+
+Both flags are optional. `--require-installed-wheel` checks the import path
+and the installed distribution's version, wheel metadata, and package file
+hashes from its RECORD. `--expected-wheel-sha256` also requires the installer
+to have recorded the matching archive hash for a wheel and requires the
+installed-wheel flag. Omit `--output` to print the receipt to standard output.
+The command exits unsuccessfully when a check fails.
+
+From Python, `structural_lib.release_uat.run(require_installed_wheel=False)`
+returns the same receipt mapping. The only argument is optional and
+keyword-only. Its default permits a source-tree run, with `installation` set
+to `null` in the JSON receipt. Failed checks raise `AssertionError`. File or
+JSON errors from unavailable or unreadable evidence propagate to the caller.
+
 ## CI and hosted acceptance
 
 The path/domain owner is `scripts/verification-manifest.json`. Unknown impact
