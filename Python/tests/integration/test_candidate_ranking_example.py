@@ -32,6 +32,26 @@ def test_candidate_example_excludes_failed_and_stale_evidence(tmp_path: Path) ->
     assert output["partial_or_stale_optimum_claimed"] is False
 
 
+def test_project_candidate_example_holds_reused_supplemental_sources(
+    tmp_path: Path,
+) -> None:
+    root = Path(__file__).resolve().parents[3]
+    example = root / "Python/examples/beam_candidate_evidence_workflow.py"
+    fixture = root / "docs/verification/library-032-beam-candidate-source-evidence.json"
+    result = subprocess.run(
+        [sys.executable, str(example), "--fixture", str(fixture)],
+        cwd=tmp_path,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+
+    assert json.loads(result.stdout) == {
+        "candidate:+100": "PASS",
+        "candidate:borrowed-evidence": "HOLD",
+    }
+
+
 def test_beam_checks_example_executes_its_declared_checks(tmp_path: Path) -> None:
     example = (
         Path(__file__).resolve().parents[2] / "examples" / "beam_checks_workflow.py"

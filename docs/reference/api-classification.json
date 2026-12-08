@@ -32021,7 +32021,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(candidate: 'BeamCandidateDefinitionV2', /, *, criteria: 'ProjectBeamCriteriaV1', catalogue: 'ProjectBeamCandidateCatalogueV1') -> 'BeamCandidateEvaluationResultV2'",
+            "signature": "(candidate: 'BeamCandidateDefinitionV2', /, *, criteria: 'ProjectBeamCriteriaV1', catalogue: 'ProjectBeamCandidateCatalogueV1', source_results: 'tuple[OperationResult, ...]' = (), service_action_rows: 'tuple[BeamActionRowV1, ...]' = ()) -> 'BeamCandidateEvaluationResultV2'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -32925,7 +32925,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(request: 'BeamCandidateSearchRequestV1', /, *, criteria: 'ProjectBeamCriteriaV1', catalogue: 'ProjectBeamCandidateCatalogueV1') -> 'BeamCandidateSearchResultV1'",
+            "signature": "(request: 'BeamCandidateSearchRequestV1', /, *, criteria: 'ProjectBeamCriteriaV1', catalogue: 'ProjectBeamCandidateCatalogueV1', source_results: 'tuple[OperationResult, ...]' = (), service_action_rows: 'tuple[BeamActionRowV1, ...]' = ()) -> 'BeamCandidateSearchResultV1'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []

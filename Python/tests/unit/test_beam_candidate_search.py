@@ -23,7 +23,7 @@ from structural_lib.services.beam_project_contracts import (
     BeamMemberReinforcementScheduleDraftV1,
     build_beam_member_reinforcement_schedule_v1,
 )
-from tests.unit.test_beam_candidate_evaluator import _candidate
+from tests.unit.test_beam_candidate_evaluator import _bound_candidate, _candidate
 
 
 def _variant(
@@ -98,7 +98,18 @@ def _domain(criteria, catalogue, candidates):
     )
 
 
-def _search(criteria, catalogue, domain, *, maximum: int):
+def _search(criteria, catalogue, domain, *, maximum: int, bind_sources: bool = True):
+    sources = ()
+    rows = ()
+    if bind_sources:
+        prepared = tuple(
+            _bound_candidate(criteria, catalogue, candidate)
+            for candidate in domain.candidates
+        )
+        domain = _domain(criteria, catalogue, tuple(item[0] for item in prepared))
+        sources = tuple(source for item in prepared for source in item[1])
+        by_digest = {row.row_sha256: row for item in prepared for row in item[2]}
+        rows = tuple(by_digest.values())
     return search_beam_candidates_v1(
         BeamCandidateSearchRequestV1(
             search_id="fixture:search-1",
@@ -108,6 +119,8 @@ def _search(criteria, catalogue, domain, *, maximum: int):
         ),
         criteria=criteria,
         catalogue=catalogue,
+        source_results=sources,
+        service_action_rows=rows,
     )
 
 
@@ -276,6 +289,41 @@ def test_complete_fixture_hold_blocks_every_search_claim() -> None:
     assert result.infeasible_claimed is False
 
 
+def test_search_never_ranks_a_candidate_with_reused_supplemental_results() -> None:
+    criteria, catalogue, base = _candidate()
+    reviewed, sources, rows = _bound_candidate(criteria, catalogue, base)
+    changed = _variant(
+        criteria,
+        catalogue,
+        reviewed,
+        candidate_id="candidate:borrowed-evidence",
+        tension_count=5,
+    )
+    result = search_beam_candidates_v1(
+        BeamCandidateSearchRequestV1(
+            search_id="fixture:reused-evidence",
+            domain=_domain(criteria, catalogue, (reviewed, changed)),
+            maximum_generated_candidates=2,
+            maximum_evaluated_candidates=2,
+        ),
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=sources,
+        service_action_rows=rows,
+    )
+
+    assert result.budget.terminal_state == "BLOCKED_MANDATORY_CHECK"
+    assert not result.optimality_claimed
+    assert {item.candidate_id: item.verdict for item in result.direct} == {
+        reviewed.candidate_id: "PASS",
+        changed.candidate_id: "HOLD",
+    }
+    assert {item.candidate_id for item in result.cost_ranked} == {reviewed.candidate_id}
+    assert {item.candidate_id for item in result.pareto_front} == {
+        reviewed.candidate_id
+    }
+
+
 def test_one_held_candidate_keeps_complete_domain_ranking_provisional() -> None:
     criteria, catalogue, base = _candidate()
     held_draft = BeamCandidateDefinitionDraftV2.model_validate(
@@ -312,7 +360,7 @@ def test_domain_and_search_budget_digests_fail_closed() -> None:
     domain = _domain(criteria, catalogue, (candidate,))
     tampered_domain = domain.model_copy(update={"domain_sha256": "f" * 64})
     with pytest.raises(ValidationError, match="domain_sha256"):
-        _search(criteria, catalogue, tampered_domain, maximum=1)
+        _search(criteria, catalogue, tampered_domain, maximum=1, bind_sources=False)
 
     with pytest.raises(ValidationError, match="evaluated bound"):
         BeamCandidateSearchRequestV1(

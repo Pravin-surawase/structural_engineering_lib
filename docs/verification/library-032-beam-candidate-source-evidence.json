@@ -1,0 +1,1175 @@
+{
+  "fixture_version": "beam-candidate-evidence-example/v1",
+  "scope": "Synthetic offline fixture for current candidate-source software qualification.",
+  "criteria": {
+    "criteria_id": "fixture:beam-criteria-1",
+    "criteria_status": "PROJECT_REVIEWED",
+    "code_standard": "IS456",
+    "code_revision": "IS 456:2000 with reviewed project amendments",
+    "source_references": [
+      "fixture:criteria-source"
+    ],
+    "reviewed_by": "fixture:qualified-reviewer",
+    "strength_scenarios": [
+      {
+        "scenario_id": "ULS-1",
+        "purpose": "STRENGTH",
+        "selection_ids": [
+          "selection:uls-1"
+        ],
+        "action_components": [
+          "P",
+          "V2",
+          "V3",
+          "T",
+          "M2",
+          "M3"
+        ],
+        "source_reference": "fixture:strength-domain"
+      }
+    ],
+    "service_scenarios": [
+      {
+        "scenario_id": "SLS-1",
+        "purpose": "SERVICEABILITY",
+        "selection_ids": [
+          "selection:sls-1"
+        ],
+        "action_components": [
+          "M3"
+        ],
+        "source_reference": "fixture:service-domain"
+      }
+    ],
+    "positive_m3_tension_face": "BOTTOM",
+    "negative_m3_tension_face": "TOP",
+    "max_abs_axial_kn": 5.0,
+    "max_abs_minor_shear_kn": 5.0,
+    "max_abs_minor_moment_knm": 5.0,
+    "torsion_disposition": "MANDATORY",
+    "excluded_effects": [
+      "No seismic capacity-design claim in this fixture."
+    ],
+    "mandatory_checks": [
+      "FLEXURE",
+      "SHEAR",
+      "TORSION",
+      "SERVICEABILITY",
+      "DETAILING",
+      "ANCHORAGE",
+      "LAP",
+      "SUPPORT",
+      "AGGREGATE",
+      "CONSTRUCTABILITY"
+    ],
+    "scope_dispositions": [
+      [
+        "anchorage",
+        "MANDATORY"
+      ],
+      [
+        "capacity_design",
+        "HELD"
+      ],
+      [
+        "side_face",
+        "N_A"
+      ],
+      [
+        "crack_width",
+        "MANDATORY"
+      ]
+    ],
+    "sensitivity_scenarios": [
+      "cover:+5mm",
+      "steel-cost:+10pct"
+    ],
+    "objectives": [
+      "STEEL_MASS",
+      "COST",
+      "CONGESTION"
+    ],
+    "tie_breaks": [
+      "LOWER_UTILIZATION",
+      "FEWER_BAR_MARKS",
+      "PROPERTY_ID"
+    ],
+    "stop_policy": {
+      "maximum_generated_candidates": 1000,
+      "maximum_evaluated_candidates": 1000,
+      "allow_incomplete_shortlist": false,
+      "incomplete_optimality_claim": false
+    },
+    "serviceability_mandatory": true,
+    "hidden_fallbacks_allowed": false,
+    "declared_at_utc": "2026-09-02T00:00:00Z",
+    "candidate_inspection_started_at_utc": "2026-09-02T00:01:00Z",
+    "assumptions": [
+      "Authored software fixture; not actual project criteria."
+    ],
+    "limitations": [
+      "Actual project review remains required."
+    ],
+    "schema_version": "project-beam-criteria/v1",
+    "criteria_sha256": "dcd379f14091abe9a2a76b600df21dd9e3542f8acb2c12bc8b66adb4960d297d"
+  },
+  "catalogue": {
+    "catalogue_id": "fixture:catalogue-1",
+    "catalogue_status": "PROJECT_REVIEWED",
+    "criteria_sha256": "dcd379f14091abe9a2a76b600df21dd9e3542f8acb2c12bc8b66adb4960d297d",
+    "catalogue_revision": "fixture-r1",
+    "existing_beam_properties": [
+      {
+        "property_id": "property:R300x500",
+        "source_property_name": "R300x500",
+        "width_t2_mm": 300.0,
+        "depth_t3_mm": 500.0,
+        "concrete_material": "M25",
+        "fck_nmm2": 25.0,
+        "longitudinal_rebar_material": "HYSD500",
+        "transverse_rebar_material": "MS250",
+        "fy_longitudinal_nmm2": 500.0,
+        "fy_transverse_nmm2": 250.0,
+        "modifiers": [
+          [
+            "A",
+            1.0
+          ],
+          [
+            "I22",
+            1.0
+          ],
+          [
+            "I33",
+            1.0
+          ]
+        ],
+        "rebar_type": "BEAM",
+        "auto_select_state": "NOT_AUTO_SELECT",
+        "source_reference": "fixture:property-inventory",
+        "property_sha256": "7f5bbe92b52b5b737f32570941a1f2cfbdefe0fcfdb56edf10c6287555170445"
+      }
+    ],
+    "longitudinal_stock": [
+      {
+        "diameter_mm": 16.0,
+        "grade_nmm2": 500.0,
+        "stock_revision": "bars-r1"
+      },
+      {
+        "diameter_mm": 20.0,
+        "grade_nmm2": 500.0,
+        "stock_revision": "bars-r1"
+      }
+    ],
+    "transverse_stock": [
+      {
+        "diameter_mm": 8.0,
+        "grade_nmm2": 250.0,
+        "permitted_legs": [
+          2,
+          4
+        ],
+        "permitted_spacing_mm": [
+          100.0,
+          150.0,
+          200.0
+        ],
+        "stock_revision": "stirrups-r1"
+      }
+    ],
+    "cost_basis": {
+      "currency": "INR",
+      "concrete_per_m3": 8000.0,
+      "longitudinal_steel_per_kg": 75.0,
+      "transverse_steel_per_kg": 80.0,
+      "formwork_per_m2": 900.0,
+      "cost_revision": "cost-r1",
+      "exclusions": [
+        "Taxes and escalation excluded."
+      ]
+    },
+    "source_references": [
+      "fixture:catalogue-source"
+    ],
+    "reviewed_by": "fixture:qualified-reviewer",
+    "declared_at_utc": "2026-09-02T00:00:00Z",
+    "candidate_generation_started_at_utc": "2026-09-02T00:02:00Z",
+    "limitations": [
+      "Authored fixture cannot authorize ETABS mutation."
+    ],
+    "schema_version": "project-beam-candidate-catalogue/v1",
+    "catalogue_sha256": "3a5321d9d28578a44cbf33f377b5c2d9aed2479bfcc6c899b502264b448bc2d7"
+  },
+  "candidates": [
+    {
+      "candidate_id": "candidate:+100",
+      "member_identity": {
+        "member_id": "B1",
+        "story": "L1",
+        "case_id": "selection:uls-1"
+      },
+      "action_row": {
+        "row_id": "row:+100",
+        "model_identity_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "baseline_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "catalogue_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "member_id": "B1",
+        "source_frame_name": "B1",
+        "station_id": "B1@500",
+        "selection_id": "selection:uls-1",
+        "selection_kind": "COMBINATION",
+        "selection_name": "ULS-1",
+        "output_case_name": "ULS-1",
+        "object_name": "B1",
+        "object_station_mm": 500.0,
+        "element_name": "B1-1",
+        "element_station_mm": 500.0,
+        "step_type": "Max",
+        "step_number": 0.0,
+        "source_row_index": 0,
+        "p_kn": 0.0,
+        "v2_kn": 20.0,
+        "v3_kn": 0.0,
+        "t_knm": 1.0,
+        "m2_knm": 0.0,
+        "m3_knm": 100.0,
+        "force_unit": "kN",
+        "moment_unit": "kN.m",
+        "length_unit": "mm",
+        "local_axis_basis": "fixture retained ETABS local axes",
+        "row_sha256": "0a19916188e800a05bbeed623be49d711ee9374b12a13dc507a9bcc9d36a0f54"
+      },
+      "strength_scenario_id": "ULS-1",
+      "primary_tension_face": "BOTTOM",
+      "existing_property_id": "property:R300x500",
+      "existing_property_sha256": "7f5bbe92b52b5b737f32570941a1f2cfbdefe0fcfdb56edf10c6287555170445",
+      "criteria_sha256": "dcd379f14091abe9a2a76b600df21dd9e3542f8acb2c12bc8b66adb4960d297d",
+      "catalogue_sha256": "3a5321d9d28578a44cbf33f377b5c2d9aed2479bfcc6c899b502264b448bc2d7",
+      "schedule": {
+        "schedule_id": "fixture:schedule-B1-r1",
+        "schedule_status": "COMPLETE",
+        "schedule_revision": "r1",
+        "member_id": "B1",
+        "span_mm": 5000.0,
+        "existing_property_id": "property:R300x500",
+        "criteria_sha256": "dcd379f14091abe9a2a76b600df21dd9e3542f8acb2c12bc8b66adb4960d297d",
+        "catalogue_sha256": "3a5321d9d28578a44cbf33f377b5c2d9aed2479bfcc6c899b502264b448bc2d7",
+        "longitudinal_layers": [
+          {
+            "face": "BOTTOM",
+            "layer_index": 1,
+            "extent": "FULL_SPAN",
+            "bar_count": 4,
+            "bar_diameter_mm": 20.0,
+            "grade_nmm2": 500.0
+          },
+          {
+            "face": "TOP",
+            "layer_index": 1,
+            "extent": "FULL_SPAN",
+            "bar_count": 3,
+            "bar_diameter_mm": 20.0,
+            "grade_nmm2": 500.0
+          }
+        ],
+        "transverse_zones": [
+          {
+            "zone_id": "I",
+            "start_mm": 0.0,
+            "end_mm": 1000.0,
+            "stirrup_diameter_mm": 8.0,
+            "grade_nmm2": 250.0,
+            "legs": 2,
+            "spacing_mm": 100.0
+          },
+          {
+            "zone_id": "MID",
+            "start_mm": 1000.0,
+            "end_mm": 4000.0,
+            "stirrup_diameter_mm": 8.0,
+            "grade_nmm2": 250.0,
+            "legs": 2,
+            "spacing_mm": 200.0
+          },
+          {
+            "zone_id": "J",
+            "start_mm": 4000.0,
+            "end_mm": 5000.0,
+            "stirrup_diameter_mm": 8.0,
+            "grade_nmm2": 250.0,
+            "legs": 2,
+            "spacing_mm": 100.0
+          }
+        ],
+        "side_face_disposition": "NOT_APPLICABLE",
+        "curtailment_supported": false,
+        "mixed_longitudinal_diameters_supported": false,
+        "multiple_longitudinal_layers_supported": false,
+        "source_references": [
+          "fixture:schedule-source"
+        ],
+        "limitations": [
+          "Full-span single-layer bars only."
+        ],
+        "schema_version": "beam-member-reinforcement-schedule/v1",
+        "schedule_sha256": "119ab3e4014d79a3fdb8b37e2e2d79d24157e0f5c4bfbb6dd24bde6ccec8f814"
+      },
+      "clear_cover_mm": 40.0,
+      "nominal_max_aggregate_size_mm": 20.0,
+      "support": {
+        "start_width_mm": 5000.0,
+        "end_width_mm": 5000.0,
+        "source_reference": "fixture:supports"
+      },
+      "service_scenario_ids": [
+        "SLS-1"
+      ],
+      "supplemental_checks": [
+        {
+          "check": "TORSION",
+          "status": "PASS",
+          "scenario_ids": [
+            "ULS-1"
+          ],
+          "source_references": [
+            "result_id:pf4-canonical-json-v1:f4a57f45011e79d88a83847096e9b05ade8017d5b9290b0afde4bc230176b58e"
+          ],
+          "basis": "Fixture result from the maintained torsion owner."
+        },
+        {
+          "check": "SERVICEABILITY",
+          "status": "PASS",
+          "scenario_ids": [
+            "SLS-1"
+          ],
+          "source_references": [
+            "result_id:pf4-canonical-json-v1:f46d291cd9b84b0f67462e771df732ed82d23ebc86ace6ead60be7379b6fee79",
+            "result_id:pf4-canonical-json-v1:be302cee614a367d6d23d9f136e1568a59058a261d230b3b712cbafdc84555ff"
+          ],
+          "basis": "Fixture result from the maintained serviceability owner."
+        },
+        {
+          "check": "LAP",
+          "status": "PASS",
+          "scenario_ids": [],
+          "source_references": [
+            "result_id:pf4-canonical-json-v1:97fd0ee3ba311ed8961f251be0e97db05d4cd3ecafcff4c85fe7b10367a2c81c"
+          ],
+          "basis": "No lap occurs in the full-span fixture schedule."
+        }
+      ],
+      "bar_type": "deformed",
+      "has_standard_bend_at_start": true,
+      "has_standard_bend_at_end": true,
+      "side_face_disposition": "NOT_APPLICABLE",
+      "source_references": [
+        "fixture:candidate"
+      ],
+      "limitations": [
+        "Software acceptance fixture only."
+      ],
+      "strength_action_basis": "static_concurrent",
+      "schema_version": "beam-candidate-definition/v2",
+      "candidate_sha256": "84dfd9cad3c84000fc7ca0bb4283e42a73713c82780ed427380c442ad42efbd2"
+    },
+    {
+      "candidate_id": "candidate:borrowed-evidence",
+      "member_identity": {
+        "member_id": "B1",
+        "story": "L1",
+        "case_id": "selection:uls-1"
+      },
+      "action_row": {
+        "row_id": "row:+100",
+        "model_identity_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "baseline_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "catalogue_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "member_id": "B1",
+        "source_frame_name": "B1",
+        "station_id": "B1@500",
+        "selection_id": "selection:uls-1",
+        "selection_kind": "COMBINATION",
+        "selection_name": "ULS-1",
+        "output_case_name": "ULS-1",
+        "object_name": "B1",
+        "object_station_mm": 500.0,
+        "element_name": "B1-1",
+        "element_station_mm": 500.0,
+        "step_type": "Max",
+        "step_number": 0.0,
+        "source_row_index": 0,
+        "p_kn": 0.0,
+        "v2_kn": 20.0,
+        "v3_kn": 0.0,
+        "t_knm": 1.0,
+        "m2_knm": 0.0,
+        "m3_knm": 101.0,
+        "force_unit": "kN",
+        "moment_unit": "kN.m",
+        "length_unit": "mm",
+        "local_axis_basis": "fixture retained ETABS local axes",
+        "row_sha256": "9039f1dc0d3870f7bd392c1440d8b9f2c3a5ea7995fa09022ad7c4851dc8d27c"
+      },
+      "strength_scenario_id": "ULS-1",
+      "primary_tension_face": "BOTTOM",
+      "existing_property_id": "property:R300x500",
+      "existing_property_sha256": "7f5bbe92b52b5b737f32570941a1f2cfbdefe0fcfdb56edf10c6287555170445",
+      "criteria_sha256": "dcd379f14091abe9a2a76b600df21dd9e3542f8acb2c12bc8b66adb4960d297d",
+      "catalogue_sha256": "3a5321d9d28578a44cbf33f377b5c2d9aed2479bfcc6c899b502264b448bc2d7",
+      "schedule": {
+        "schedule_id": "fixture:schedule-B1-r1",
+        "schedule_status": "COMPLETE",
+        "schedule_revision": "r1",
+        "member_id": "B1",
+        "span_mm": 5000.0,
+        "existing_property_id": "property:R300x500",
+        "criteria_sha256": "dcd379f14091abe9a2a76b600df21dd9e3542f8acb2c12bc8b66adb4960d297d",
+        "catalogue_sha256": "3a5321d9d28578a44cbf33f377b5c2d9aed2479bfcc6c899b502264b448bc2d7",
+        "longitudinal_layers": [
+          {
+            "face": "BOTTOM",
+            "layer_index": 1,
+            "extent": "FULL_SPAN",
+            "bar_count": 4,
+            "bar_diameter_mm": 20.0,
+            "grade_nmm2": 500.0
+          },
+          {
+            "face": "TOP",
+            "layer_index": 1,
+            "extent": "FULL_SPAN",
+            "bar_count": 3,
+            "bar_diameter_mm": 20.0,
+            "grade_nmm2": 500.0
+          }
+        ],
+        "transverse_zones": [
+          {
+            "zone_id": "I",
+            "start_mm": 0.0,
+            "end_mm": 1000.0,
+            "stirrup_diameter_mm": 8.0,
+            "grade_nmm2": 250.0,
+            "legs": 2,
+            "spacing_mm": 100.0
+          },
+          {
+            "zone_id": "MID",
+            "start_mm": 1000.0,
+            "end_mm": 4000.0,
+            "stirrup_diameter_mm": 8.0,
+            "grade_nmm2": 250.0,
+            "legs": 2,
+            "spacing_mm": 200.0
+          },
+          {
+            "zone_id": "J",
+            "start_mm": 4000.0,
+            "end_mm": 5000.0,
+            "stirrup_diameter_mm": 8.0,
+            "grade_nmm2": 250.0,
+            "legs": 2,
+            "spacing_mm": 100.0
+          }
+        ],
+        "side_face_disposition": "NOT_APPLICABLE",
+        "curtailment_supported": false,
+        "mixed_longitudinal_diameters_supported": false,
+        "multiple_longitudinal_layers_supported": false,
+        "source_references": [
+          "fixture:schedule-source"
+        ],
+        "limitations": [
+          "Full-span single-layer bars only."
+        ],
+        "schema_version": "beam-member-reinforcement-schedule/v1",
+        "schedule_sha256": "119ab3e4014d79a3fdb8b37e2e2d79d24157e0f5c4bfbb6dd24bde6ccec8f814"
+      },
+      "clear_cover_mm": 40.0,
+      "nominal_max_aggregate_size_mm": 20.0,
+      "support": {
+        "start_width_mm": 5000.0,
+        "end_width_mm": 5000.0,
+        "source_reference": "fixture:supports"
+      },
+      "service_scenario_ids": [
+        "SLS-1"
+      ],
+      "supplemental_checks": [
+        {
+          "check": "TORSION",
+          "status": "PASS",
+          "scenario_ids": [
+            "ULS-1"
+          ],
+          "source_references": [
+            "result_id:pf4-canonical-json-v1:f4a57f45011e79d88a83847096e9b05ade8017d5b9290b0afde4bc230176b58e"
+          ],
+          "basis": "Fixture result from the maintained torsion owner."
+        },
+        {
+          "check": "SERVICEABILITY",
+          "status": "PASS",
+          "scenario_ids": [
+            "SLS-1"
+          ],
+          "source_references": [
+            "result_id:pf4-canonical-json-v1:f46d291cd9b84b0f67462e771df732ed82d23ebc86ace6ead60be7379b6fee79",
+            "result_id:pf4-canonical-json-v1:be302cee614a367d6d23d9f136e1568a59058a261d230b3b712cbafdc84555ff"
+          ],
+          "basis": "Fixture result from the maintained serviceability owner."
+        },
+        {
+          "check": "LAP",
+          "status": "PASS",
+          "scenario_ids": [],
+          "source_references": [
+            "result_id:pf4-canonical-json-v1:97fd0ee3ba311ed8961f251be0e97db05d4cd3ecafcff4c85fe7b10367a2c81c"
+          ],
+          "basis": "No lap occurs in the full-span fixture schedule."
+        }
+      ],
+      "bar_type": "deformed",
+      "has_standard_bend_at_start": true,
+      "has_standard_bend_at_end": true,
+      "side_face_disposition": "NOT_APPLICABLE",
+      "source_references": [
+        "fixture:candidate"
+      ],
+      "limitations": [
+        "Software acceptance fixture only."
+      ],
+      "strength_action_basis": "static_concurrent",
+      "schema_version": "beam-candidate-definition/v2",
+      "candidate_sha256": "843f946cf6db73649bba55212a2ef82c585b40e3c4bff3dc85785759f7f3940d"
+    }
+  ],
+  "source_results": [
+    {
+      "schema_version": "structural-operation-result/v1",
+      "operation_semantic_id": "is456.beam.torsion.check/v1",
+      "execution": "completed",
+      "applicability": "applicable",
+      "engineering": "pass",
+      "completeness": "complete_for_scope",
+      "freshness": "current",
+      "approval": "unreviewed",
+      "effective_inputs": {
+        "profile_id": {
+          "value": "beam_candidate_check_profile:pf4-canonical-json-v1:c656ac67eddfdd5dbffbb455320c3164cb49eae76cec9c8612724bb2ccd5e796",
+          "state": "supplied",
+          "origin": "caller",
+          "dependencies": [],
+          "rule": null
+        },
+        "action": {
+          "value": {
+            "row_id": "row:+100",
+            "station_id": "B1@500",
+            "action_basis": "static_concurrent",
+            "v2_kn": 20,
+            "v3_kn": 0,
+            "torsion_knm": 1,
+            "m2_knm": 0,
+            "m3_knm": 100,
+            "source_identity": "0a19916188e800a05bbeed623be49d711ee9374b12a13dc507a9bcc9d36a0f54"
+          },
+          "state": "supplied",
+          "origin": "caller",
+          "dependencies": [],
+          "rule": null
+        },
+        "flexural_capacity": {
+          "value": {
+            "profile_id": "beam_candidate_check_profile:pf4-canonical-json-v1:c656ac67eddfdd5dbffbb455320c3164cb49eae76cec9c8612724bb2ccd5e796",
+            "section_kind": "rectangular",
+            "web_width_mm": 300,
+            "depth_mm": 500,
+            "concrete_strength_n_per_mm2": 25,
+            "steel_yield_strength_n_per_mm2": 500,
+            "bars": [
+              {
+                "bar_id": "bottom-0",
+                "diameter_mm": 20,
+                "x_from_left_mm": 58,
+                "y_from_top_mm": 442,
+                "face": "bottom",
+                "layer": 1
+              },
+              {
+                "bar_id": "bottom-1",
+                "diameter_mm": 20,
+                "x_from_left_mm": 119.33333333333334,
+                "y_from_top_mm": 442,
+                "face": "bottom",
+                "layer": 1
+              },
+              {
+                "bar_id": "bottom-2",
+                "diameter_mm": 20,
+                "x_from_left_mm": 180.66666666666669,
+                "y_from_top_mm": 442,
+                "face": "bottom",
+                "layer": 1
+              },
+              {
+                "bar_id": "bottom-3",
+                "diameter_mm": 20,
+                "x_from_left_mm": 242,
+                "y_from_top_mm": 442,
+                "face": "bottom",
+                "layer": 1
+              },
+              {
+                "bar_id": "top-0",
+                "diameter_mm": 20,
+                "x_from_left_mm": 58,
+                "y_from_top_mm": 58,
+                "face": "top",
+                "layer": 1
+              },
+              {
+                "bar_id": "top-1",
+                "diameter_mm": 20,
+                "x_from_left_mm": 150,
+                "y_from_top_mm": 58,
+                "face": "top",
+                "layer": 1
+              },
+              {
+                "bar_id": "top-2",
+                "diameter_mm": 20,
+                "x_from_left_mm": 242,
+                "y_from_top_mm": 58,
+                "face": "top",
+                "layer": 1
+              }
+            ],
+            "tension_face": "bottom",
+            "flange_width_mm": null,
+            "flange_thickness_mm": null,
+            "axial_force_kn": 0,
+            "code_data_revision_id": "is456-wp01-v1"
+          },
+          "state": "supplied",
+          "origin": "caller",
+          "dependencies": [],
+          "rule": null
+        },
+        "link": {
+          "value": {
+            "link_id": "I",
+            "diameter_mm": 8,
+            "legs_v2": 2,
+            "legs_v3": 2,
+            "spacing_mm": 100,
+            "steel_yield_strength_n_per_mm2": 250,
+            "closed": true,
+            "centre_width_mm": 212,
+            "centre_depth_mm": 412
+          },
+          "state": "supplied",
+          "origin": "caller",
+          "dependencies": [],
+          "rule": null
+        },
+        "perimeter_bar_ids": {
+          "value": [
+            "bottom-0",
+            "bottom-3",
+            "top-0",
+            "top-2"
+          ],
+          "state": "supplied",
+          "origin": "caller",
+          "dependencies": [],
+          "rule": null
+        },
+        "code_data_revision_id": {
+          "value": "is456-wp02-v1",
+          "state": "supplied",
+          "origin": "caller",
+          "dependencies": [],
+          "rule": null
+        }
+      },
+      "outputs": {
+        "corner_width_mm": 184,
+        "corner_depth_mm": 384,
+        "corner_geometry_pass": true,
+        "link_enclosure_status": "HOLD",
+        "torsion_area_per_spacing_mm": 0.06507163085124104,
+        "shear_area_per_spacing_mm": 0.09578544061302682,
+        "shear_floor_area_per_spacing_mm": 0,
+        "action_row_id": "row:+100",
+        "station_id": "B1@500",
+        "equivalent_shear_kn": 25.333333333333332,
+        "torsion_moment_knm": 1.5686274509803924,
+        "primary_equivalent_moment_knm": 101.56862745098039,
+        "opposite_equivalent_moment_knm": 0,
+        "tau_ve_n_per_mm2": 0.1910507792860734,
+        "tau_c_n_per_mm2": 0.6253532256425768,
+        "tau_c_max_n_per_mm2": 3.1,
+        "required_link_area_per_spacing_mm": 0.5517241379310345,
+        "provided_link_area_per_spacing_mm": 1.0053096491487339,
+        "maximum_spacing_mm": 156,
+        "perimeter_bar_ids": [
+          "bottom-0",
+          "bottom-3",
+          "top-0",
+          "top-2"
+        ],
+        "flexure_result_id": "result_id:pf4-canonical-json-v1:8fadf77cb478a0477d659a129696824cad6a2fe3783078e778cb262aef4f050b",
+        "stress_pass": true,
+        "transverse_pass": true,
+        "longitudinal_pass": true,
+        "perimeter_pass": true
+      },
+      "diagnostics": [],
+      "provenance": {
+        "code_data_revision_id": "is456-wp02-v1",
+        "method_revision_id": "is456-torsion-check-wp02-v3",
+        "source_references": [
+          "IS 456:2000 normalized WP02 shear and torsion rules"
+        ]
+      },
+      "normalized_input_id": "normalized_input_id:pf4-canonical-json-v1:daa773435bbba316ffb7fb6e50dde675ecb297ea2776df00fbaddfb464c5be42",
+      "calculation_id": "calculation_id:pf4-canonical-json-v1:7a985129f58b6950c70b6fcba8f01dc7adb7447d7fdf094593d96de7261e8585",
+      "result_id": "result_id:pf4-canonical-json-v1:f4a57f45011e79d88a83847096e9b05ade8017d5b9290b0afde4bc230176b58e"
+    },
+    {
+      "schema_version": "structural-operation-result/v1",
+      "operation_semantic_id": "is456.beam.deflection.check/v1",
+      "execution": "completed",
+      "applicability": "applicable",
+      "engineering": "pass",
+      "completeness": "complete_for_scope",
+      "freshness": "current",
+      "approval": "unreviewed",
+      "effective_inputs": {
+        "request": {
+          "value": {
+            "profile_id": "beam_candidate_check_profile:pf4-canonical-json-v1:891fb42fc69ae539993080badab00e55a059dda69a254a6fcbf3992be01533ae",
+            "method": "calculated_components",
+            "screening": null,
+            "calculated": {
+              "service_action_snapshot_id": "fixture:service-snapshot",
+              "total_service_action_row_ids": [
+                "row:sls-1"
+              ],
+              "sustained_service_action_row_ids": [
+                "row:sls-1"
+              ],
+              "analysis_result_id": "fixture:service-analysis",
+              "reinforcement_revision_id": "119ab3e4014d79a3fdb8b37e2e2d79d24157e0f5c4bfbb6dd24bde6ccec8f814",
+              "effective_span_mm": 5000,
+              "instantaneous_total_deflection_mm": 8,
+              "instantaneous_sustained_deflection_mm": 5,
+              "creep_multiplier": 1.2,
+              "shrinkage_deflection_mm": 1,
+              "finish_installation_age_days": 90,
+              "deflection_at_finish_installation_mm": 4,
+              "age_at_loading_days": 28,
+              "assessment_age_days": 1853,
+              "sustained_duration_days": 1825,
+              "relative_humidity_percent": 60,
+              "notional_size_mm": 150,
+              "stiffness_method": "supplied-stiffness",
+              "cracking_method": "supplied-cracking",
+              "creep_method": "supplied-creep",
+              "shrinkage_method": "supplied-shrinkage"
+            },
+            "total_limit": {
+              "profile_id": "beam_candidate_check_profile:pf4-canonical-json-v1:891fb42fc69ae539993080badab00e55a059dda69a254a6fcbf3992be01533ae",
+              "span_mm": 5000,
+              "criterion": "total_final",
+              "selected_source": "code",
+              "project_limit_mm": null,
+              "supplied_limit_mm": null,
+              "code_data_revision_id": "is456-wp04-v1"
+            },
+            "after_finishes_limit": {
+              "profile_id": "beam_candidate_check_profile:pf4-canonical-json-v1:891fb42fc69ae539993080badab00e55a059dda69a254a6fcbf3992be01533ae",
+              "span_mm": 5000,
+              "criterion": "after_finishes",
+              "selected_source": "code",
+              "project_limit_mm": null,
+              "supplied_limit_mm": null,
+              "code_data_revision_id": "is456-wp04-v1"
+            },
+            "code_data_revision_id": "is456-wp04-v1"
+          },
+          "state": "supplied",
+          "origin": "caller",
+          "dependencies": [],
+          "rule": null
+        }
+      },
+      "outputs": {
+        "method": "calculated_components",
+        "result_kind": "calculated_component_aggregation",
+        "instantaneous_total_deflection_mm": 8,
+        "instantaneous_sustained_deflection_mm": 5,
+        "creep_additional_deflection_mm": 6,
+        "shrinkage_deflection_mm": 1,
+        "total_final_deflection_mm": 15,
+        "deflection_at_finish_installation_mm": 4,
+        "after_finishes_deflection_mm": 11,
+        "total_limit_mm": 20,
+        "after_finishes_limit_mm": 14.285714285714286,
+        "total_pass": true,
+        "after_finishes_pass": true,
+        "passed": true,
+        "service_action_snapshot_id": "fixture:service-snapshot",
+        "total_service_action_row_ids": [
+          "row:sls-1"
+        ],
+        "sustained_service_action_row_ids": [
+          "row:sls-1"
+        ],
+        "analysis_result_id": "fixture:service-analysis",
+        "reinforcement_revision_id": "119ab3e4014d79a3fdb8b37e2e2d79d24157e0f5c4bfbb6dd24bde6ccec8f814"
+      },
+      "diagnostics": [],
+      "provenance": {
+        "code_data_revision_id": "is456-wp04-v1",
+        "method_revision_id": "is456-deflection-check-wp04-v1",
+        "source_references": [
+          "IS 456:2000 serviceability provisions with Amendment 4 exposure ceiling",
+          "IS 456 Annex F flexural crack-width relationship"
+        ]
+      },
+      "normalized_input_id": "normalized_input_id:pf4-canonical-json-v1:4c4b157ef49e222e1be47506060d6b289b0a21e7c69153448340a5cce550e13c",
+      "calculation_id": "calculation_id:pf4-canonical-json-v1:47f56e84cb907493d877b9c567366fbfb161d43480f3496cfb36431637d99a99",
+      "result_id": "result_id:pf4-canonical-json-v1:f46d291cd9b84b0f67462e771df732ed82d23ebc86ace6ead60be7379b6fee79"
+    },
+    {
+      "schema_version": "structural-operation-result/v1",
+      "operation_semantic_id": "is456.beam.crack_width.check/v1",
+      "execution": "completed",
+      "applicability": "applicable",
+      "engineering": "pass",
+      "completeness": "complete_for_scope",
+      "freshness": "current",
+      "approval": "unreviewed",
+      "effective_inputs": {
+        "request": {
+          "value": {
+            "profile_id": "beam_candidate_check_profile:pf4-canonical-json-v1:891fb42fc69ae539993080badab00e55a059dda69a254a6fcbf3992be01533ae",
+            "member_id": "B1",
+            "station_id": "B1@500",
+            "service_action_row_id": "row:sls-1",
+            "reinforcement_revision_id": "119ab3e4014d79a3fdb8b37e2e2d79d24157e0f5c4bfbb6dd24bde6ccec8f814",
+            "section_width_mm": 300,
+            "section_depth_mm": 500,
+            "neutral_axis_depth_from_compression_face_mm": 150,
+            "tension_face": "bottom",
+            "bars": [
+              {
+                "bar_id": "bottom-0",
+                "diameter_mm": 20,
+                "x_from_left_mm": 58,
+                "y_from_top_mm": 442,
+                "face": "bottom",
+                "layer": 1
+              },
+              {
+                "bar_id": "bottom-1",
+                "diameter_mm": 20,
+                "x_from_left_mm": 119.33333333333334,
+                "y_from_top_mm": 442,
+                "face": "bottom",
+                "layer": 1
+              },
+              {
+                "bar_id": "bottom-2",
+                "diameter_mm": 20,
+                "x_from_left_mm": 180.66666666666669,
+                "y_from_top_mm": 442,
+                "face": "bottom",
+                "layer": 1
+              },
+              {
+                "bar_id": "bottom-3",
+                "diameter_mm": 20,
+                "x_from_left_mm": 242,
+                "y_from_top_mm": 442,
+                "face": "bottom",
+                "layer": 1
+              },
+              {
+                "bar_id": "top-0",
+                "diameter_mm": 20,
+                "x_from_left_mm": 58,
+                "y_from_top_mm": 58,
+                "face": "top",
+                "layer": 1
+              },
+              {
+                "bar_id": "top-1",
+                "diameter_mm": 20,
+                "x_from_left_mm": 150,
+                "y_from_top_mm": 58,
+                "face": "top",
+                "layer": 1
+              },
+              {
+                "bar_id": "top-2",
+                "diameter_mm": 20,
+                "x_from_left_mm": 242,
+                "y_from_top_mm": 58,
+                "face": "top",
+                "layer": 1
+              }
+            ],
+            "surface_point_x_from_left_mm": 150,
+            "service_steel_stress_n_per_mm2": 200,
+            "steel_yield_strength_n_per_mm2": 500,
+            "steel_modulus_n_per_mm2": 200000,
+            "mean_strain_at_tension_surface": 0.0003,
+            "limit": {
+              "profile_id": "beam_candidate_check_profile:pf4-canonical-json-v1:891fb42fc69ae539993080badab00e55a059dda69a254a6fcbf3992be01533ae",
+              "exposure_class": "moderate",
+              "cracking_harmful": false,
+              "selected_source": "code",
+              "project_limit_mm": null,
+              "supplied_limit_mm": null,
+              "code_data_revision_id": "is456-wp04-v1"
+            },
+            "code_data_revision_id": "is456-wp04-v1"
+          },
+          "state": "supplied",
+          "origin": "caller",
+          "dependencies": [],
+          "rule": null
+        }
+      },
+      "outputs": {
+        "member_id": "B1",
+        "station_id": "B1@500",
+        "service_action_row_id": "row:sls-1",
+        "reinforcement_revision_id": "119ab3e4014d79a3fdb8b37e2e2d79d24157e0f5c4bfbb6dd24bde6ccec8f814",
+        "tension_face": "bottom",
+        "nearest_bar_id": "bottom-1",
+        "effective_depth_mm": 442,
+        "acr_mm": 55.60826506199081,
+        "cmin_mm": 48,
+        "neutral_axis_depth_mm": 150,
+        "service_steel_stress_n_per_mm2": 200,
+        "elastic_surface_strain": 0.0011986301369863014,
+        "mean_strain_at_tension_surface": 0.0003,
+        "denominator": 1.0434758003542333,
+        "calculated_crack_width_mm": 0.04796224171063852,
+        "limit_mm": 0.2,
+        "utilization": 0.2398112085531926,
+        "passed": true
+      },
+      "diagnostics": [],
+      "provenance": {
+        "code_data_revision_id": "is456-wp04-v1",
+        "method_revision_id": "is456-annex-f-crack-width-wp04-v1",
+        "source_references": [
+          "IS 456:2000 serviceability provisions with Amendment 4 exposure ceiling",
+          "IS 456 Annex F flexural crack-width relationship"
+        ]
+      },
+      "normalized_input_id": "normalized_input_id:pf4-canonical-json-v1:c259227b545bce675b29fbf55def29e5196cb88baefcf04957f5ca7b88a435d9",
+      "calculation_id": "calculation_id:pf4-canonical-json-v1:ff3b02c727e486190dd9f5d61a8a6ac2c8b64497b7bba82ebd025bc493f48b99",
+      "result_id": "result_id:pf4-canonical-json-v1:be302cee614a367d6d23d9f136e1568a59058a261d230b3b712cbafdc84555ff"
+    },
+    {
+      "schema_version": "structural-operation-result/v1",
+      "operation_semantic_id": "is456.beam.lap_curtailment.check/v1",
+      "execution": "completed",
+      "applicability": "applicable",
+      "engineering": "pass",
+      "completeness": "complete_for_scope",
+      "freshness": "current",
+      "approval": "unreviewed",
+      "effective_inputs": {
+        "request": {
+          "value": {
+            "profile_id": "beam_candidate_check_profile:pf4-canonical-json-v1:68d98dac3aca20dab2aceee3d2133522a6af5b5b3401c510d23f5032fbe0060d",
+            "member_id": "B1",
+            "physical_span_id": "fixture:span",
+            "demand_revision_id": "0a19916188e800a05bbeed623be49d711ee9374b12a13dc507a9bcc9d36a0f54",
+            "reinforcement_revision_id": "119ab3e4014d79a3fdb8b37e2e2d79d24157e0f5c4bfbb6dd24bde6ccec8f814",
+            "member_start_x_mm": 0,
+            "member_end_x_mm": 5000,
+            "effective_depth_mm": 442,
+            "concrete_grade_n_per_mm2": 25,
+            "steel_yield_strength_n_per_mm2": 500,
+            "bar_surface": "deformed",
+            "bars": [
+              {
+                "bar_id": "bottom-0",
+                "bar_mark": "bottom-0",
+                "role": "bottom_longitudinal",
+                "diameter_mm": 20,
+                "layer": 1,
+                "x_from_left_mm": 58,
+                "y_from_top_mm": 442,
+                "start_station_mm": 0,
+                "end_station_mm": 5000,
+                "design_stress_n_per_mm2": 435,
+                "bundle_size": 1
+              },
+              {
+                "bar_id": "bottom-1",
+                "bar_mark": "bottom-1",
+                "role": "bottom_longitudinal",
+                "diameter_mm": 20,
+                "layer": 1,
+                "x_from_left_mm": 119.33333333333334,
+                "y_from_top_mm": 442,
+                "start_station_mm": 0,
+                "end_station_mm": 5000,
+                "design_stress_n_per_mm2": 435,
+                "bundle_size": 1
+              },
+              {
+                "bar_id": "bottom-2",
+                "bar_mark": "bottom-2",
+                "role": "bottom_longitudinal",
+                "diameter_mm": 20,
+                "layer": 1,
+                "x_from_left_mm": 180.66666666666669,
+                "y_from_top_mm": 442,
+                "start_station_mm": 0,
+                "end_station_mm": 5000,
+                "design_stress_n_per_mm2": 435,
+                "bundle_size": 1
+              },
+              {
+                "bar_id": "bottom-3",
+                "bar_mark": "bottom-3",
+                "role": "bottom_longitudinal",
+                "diameter_mm": 20,
+                "layer": 1,
+                "x_from_left_mm": 242,
+                "y_from_top_mm": 442,
+                "start_station_mm": 0,
+                "end_station_mm": 5000,
+                "design_stress_n_per_mm2": 435,
+                "bundle_size": 1
+              },
+              {
+                "bar_id": "top-0",
+                "bar_mark": "top-0",
+                "role": "top_longitudinal",
+                "diameter_mm": 20,
+                "layer": 1,
+                "x_from_left_mm": 58,
+                "y_from_top_mm": 58,
+                "start_station_mm": 0,
+                "end_station_mm": 5000,
+                "design_stress_n_per_mm2": 435,
+                "bundle_size": 1
+              },
+              {
+                "bar_id": "top-1",
+                "bar_mark": "top-1",
+                "role": "top_longitudinal",
+                "diameter_mm": 20,
+                "layer": 1,
+                "x_from_left_mm": 150,
+                "y_from_top_mm": 58,
+                "start_station_mm": 0,
+                "end_station_mm": 5000,
+                "design_stress_n_per_mm2": 435,
+                "bundle_size": 1
+              },
+              {
+                "bar_id": "top-2",
+                "bar_mark": "top-2",
+                "role": "top_longitudinal",
+                "diameter_mm": 20,
+                "layer": 1,
+                "x_from_left_mm": 242,
+                "y_from_top_mm": 58,
+                "start_station_mm": 0,
+                "end_station_mm": 5000,
+                "design_stress_n_per_mm2": 435,
+                "bundle_size": 1
+              }
+            ],
+            "demands": [
+              {
+                "station_id": "B1@500",
+                "station_x_mm": 500,
+                "role": "bottom_longitudinal",
+                "required_area_mm2": 569.8080358625133,
+                "shear_demand_n": 20000,
+                "shear_capacity_n": 179567.2808411192,
+                "action_row_id": "row:+100"
+              }
+            ],
+            "splices": [],
+            "curtailments": [],
+            "prohibited_splice_zones": [],
+            "code_data_revision_id": "is456-amd6-wp05-v1"
+          },
+          "state": "supplied",
+          "origin": "caller",
+          "dependencies": [],
+          "rule": null
+        }
+      },
+      "outputs": {
+        "member_id": "B1",
+        "physical_span_id": "fixture:span",
+        "demand_revision_id": "0a19916188e800a05bbeed623be49d711ee9374b12a13dc507a9bcc9d36a0f54",
+        "reinforcement_revision_id": "119ab3e4014d79a3fdb8b37e2e2d79d24157e0f5c4bfbb6dd24bde6ccec8f814",
+        "splice_checks": [],
+        "curtailment_checks": [],
+        "passed": true
+      },
+      "diagnostics": [],
+      "provenance": {
+        "code_data_revision_id": "is456-amd6-wp05-v1",
+        "method_revision_id": "is456-lap-curtailment-evidence-check-wp05-v2",
+        "source_references": [
+          "IS 456:2000 with Amendment 6 (2024)",
+          "IS 456 clauses 26.2, 26.3 and 26.4 normalized for WP05"
+        ]
+      },
+      "normalized_input_id": "normalized_input_id:pf4-canonical-json-v1:1ae28debeaa4dbc66e846af9f6533b5861f86c4ab4abbcc2fb75681a64e31fe6",
+      "calculation_id": "calculation_id:pf4-canonical-json-v1:c184ad8b8fa10d7984906476d121cbc61941a2157a693031c0dfd4e341142451",
+      "result_id": "result_id:pf4-canonical-json-v1:97fd0ee3ba311ed8961f251be0e97db05d4cd3ecafcff4c85fe7b10367a2c81c"
+    }
+  ],
+  "service_action_rows": [
+    {
+      "row_id": "row:sls-1",
+      "model_identity_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "baseline_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "catalogue_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "member_id": "B1",
+      "source_frame_name": "B1",
+      "station_id": "B1@500",
+      "selection_id": "selection:sls-1",
+      "selection_kind": "COMBINATION",
+      "selection_name": "SLS-1",
+      "output_case_name": "ULS-1",
+      "object_name": "B1",
+      "object_station_mm": 500.0,
+      "element_name": "B1-1",
+      "element_station_mm": 500.0,
+      "step_type": "Max",
+      "step_number": 0.0,
+      "source_row_index": 0,
+      "p_kn": 0.0,
+      "v2_kn": 20.0,
+      "v3_kn": 0.0,
+      "t_knm": 1.0,
+      "m2_knm": 0.0,
+      "m3_knm": 50.0,
+      "force_unit": "kN",
+      "moment_unit": "kN.m",
+      "length_unit": "mm",
+      "local_axis_basis": "fixture retained ETABS local axes",
+      "row_sha256": "93ff2fbcf78ccfa6305a4e534451e38f85ffb69a1cccf2f34af12a9413e57e43"
+    }
+  ]
+}

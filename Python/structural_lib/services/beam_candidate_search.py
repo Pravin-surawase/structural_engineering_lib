@@ -13,6 +13,8 @@ from typing import Any, Literal, NoReturn, Self, TypeVar
 
 from pydantic import Field, model_validator
 
+from structural_lib.beam.semantics import OperationResult
+from structural_lib.core.analysis_contracts import BeamActionRowV1
 from structural_lib.services.beam_candidate_evaluator import (
     BeamCandidateDefinitionV2,
     BeamCandidateEvaluationResultV2,
@@ -416,6 +418,8 @@ def search_beam_candidates_v1(
     *,
     criteria: ProjectBeamCriteriaV1,
     catalogue: ProjectBeamCandidateCatalogueV1,
+    source_results: tuple[OperationResult, ...] = (),
+    service_action_rows: tuple[BeamActionRowV1, ...] = (),
 ) -> BeamCandidateSearchResultV1:
     """Evaluate a bounded prefix and make only completeness-supported claims."""
 
@@ -443,7 +447,13 @@ def search_beam_candidates_v1(
     generated = domain.candidates[:generated_limit]
     evaluated_candidates = generated[:evaluated_limit]
     evaluations = tuple(
-        evaluate_beam_candidate_v2(candidate, criteria=criteria, catalogue=catalogue)
+        evaluate_beam_candidate_v2(
+            candidate,
+            criteria=criteria,
+            catalogue=catalogue,
+            source_results=source_results,
+            service_action_rows=service_action_rows,
+        )
         for candidate in evaluated_candidates
     )
     enumeration_complete = len(evaluations) == len(domain.candidates)
