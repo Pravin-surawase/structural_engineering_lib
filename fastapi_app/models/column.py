@@ -18,6 +18,8 @@ class EffectiveLengthRequest(BaseModel):
     """Request model for effective length calculation per IS 456 Cl 25.2, Table 28."""
 
     model_config = ConfigDict(
+        strict=True,
+        allow_inf_nan=False,
         json_schema_extra={
             "examples": [
                 {
@@ -26,7 +28,7 @@ class EffectiveLengthRequest(BaseModel):
                     "use_theoretical": False,
                 }
             ]
-        }
+        },
     )
 
     l_mm: float = Field(
@@ -728,7 +730,7 @@ class AdditionalMomentResponse(BaseModel):
 class LongColumnRequest(BaseModel):
     """Request for long (slender) column design per IS 456 Cl 39.7."""
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, strict=True, allow_inf_nan=False)
 
     Pu_kN: float = Field(
         ..., ge=0, description="Factored axial load (kN)", examples=[1500.0]

@@ -4009,7 +4009,11 @@ Calculate effective length per IS 456 Cl 25.2, Table 28. Computes the effective 
 
 **Returns:** `dict` with keys: `le_mm`, `ratio`, `end_condition`, `method`
 
-**Raises:** `ValueError` if `l_mm` is out of range or `end_condition` is invalid.
+The returned `method` identifies the table column used. It reports
+`"recommended"` when theoretical values are unavailable.
+
+**Raises:** `ValueError` if `l_mm` is out of range, `end_condition` is invalid,
+or `use_theoretical` is not a Boolean.
 
 **Reference:** IS 456 Cl 25.2, Table 28
 
@@ -4027,6 +4031,11 @@ result_theo = api.calculate_effective_length_is456(
     l_mm=4000.0, end_condition='HINGED_HINGED', use_theoretical=True
 )
 print(f"le = {result_theo['le_mm']:.0f} mm, method = {result_theo['method']}")
+
+fallback = api.calculate_effective_length_is456(
+    l_mm=3000, end_condition="FIXED_PARTIAL", use_theoretical=True,
+)
+assert fallback["le_mm"] == 4500 and fallback["method"] == "recommended"
 ```
 
 **FastAPI Endpoint:** `POST /api/v1/design/column/effective-length`
@@ -4120,29 +4129,32 @@ print(f"Ma_x: {result['Ma_x_kNm']:.2f} kN·m, Ma_y: {result['Ma_y_kNm']:.2f} kN�
 
 ---
 
-### `design_long_column_is456(Pu_kN, M1x_kNm, M2x_kNm, M1y_kNm, M2y_kNm, b_mm, D_mm, lex_mm, ley_mm, fck, fy, Asc_mm2, d_prime_mm, braced=True, *, l_unsupported_mm) → dict`
+### `design_long_column_is456(Pu_kN, M1x_kNm, M2x_kNm, M1y_kNm, M2y_kNm, b_mm, D_mm, lex_mm, ley_mm, fck_nmm2=None, fy_nmm2=None, Asc_mm2=0.0, d_prime_mm=0.0, braced=True, *, l_unsupported_mm, fck=None, fy=None) → LongColumnResult`
 
-Design a long (slender) column per IS 456 Cl 39.7. Calculates additional moments (Cl 39.7.1), augments applied moments, and checks biaxial capacity with the Bresler formula.
+Check a rectangular column with opposite-face symmetric steel using
+signed end moments and separately supplied axis effective lengths. The
+calculation checks each axis for slenderness, combines the applicable
+additional moments, and checks the augmented actions.
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `Pu_kN` | `float` | Factored axial load (kN). Must be ≥ 0 |
-| `M1x_kNm` | `float` | End moment 1 about x-axis (kNm) |
-| `M2x_kNm` | `float` | End moment 2 about x-axis (kNm) |
-| `M1y_kNm` | `float` | End moment 1 about y-axis (kNm) |
-| `M2y_kNm` | `float` | End moment 2 about y-axis (kNm) |
-| `b_mm` | `float` | Column width (mm). Typical: 100–2000 |
-| `D_mm` | `float` | Column depth (mm). Typical: 100–2000 |
-| `lex_mm` | `float` | Effective length about x-axis (mm) |
-| `ley_mm` | `float` | Effective length about y-axis (mm) |
-| `l_unsupported_mm` | `float` | Unsupported member length (mm), required for the two-axis minimum-eccentricity envelope |
-| `fck` | `float` | Concrete strength (N/mm²). IS 456 range: 15–80 |
-| `fy` | `float` | Steel yield strength (N/mm²). IS 456 range: 250–550 |
-| `Asc_mm2` | `float` | Total longitudinal steel area (mm²), symmetrically placed |
-| `d_prime_mm` | `float` | Cover to centroid of reinforcement (mm) |
-| `braced` | `bool` | If True, braced frame (sway prevented). Default: True |
+| Param | Default | Description |
+|-------|---------|-------------|
+| `Pu_kN` | Required | Non-negative factored compression in kN. |
+| `M1x_kNm`, `M2x_kNm`, `M1y_kNm`, `M2y_kNm` | Required | Signed end moments for one concurrent combination in kN·m. Use `abs(M1) <= abs(M2)` on each axis. Same signs indicate single curvature and opposite signs indicate double curvature. |
+| `b_mm`, `D_mm` | Required | Width and depth in mm, 100–2000 each. |
+| `lex_mm`, `ley_mm` | Required | Positive effective lengths in mm about x and y, respectively. The effective slenderness ratio is limited to 60 about each axis. |
+| `fck_nmm2`, `fy_nmm2` | `None` | Concrete strength in 15–80 N/mm² and steel yield strength in 250–550 N/mm². Supply one spelling for each material. |
+| `Asc_mm2` | `0.0` | Supply total longitudinal steel from 0.8–4.0% of the gross area, in mm². |
+| `d_prime_mm` | `0.0` | Supply a positive face-to-steel-centroid distance in mm below half the smaller section dimension. |
+| `braced` | `True` | Boolean that selects the braced curvature expression. Use `False` for the unbraced calculation. |
+| `l_unsupported_mm` | Required keyword | Positive unsupported member length in mm for the minimum eccentricity on both axes. |
+| `fck`, `fy` | `None` | Deprecated keyword-only aliases. |
 
-**Returns:** `dict` with keys: `is_safe`, `classification`, `Pu_kN`, `M1x_kNm`, `M2x_kNm`, `M1y_kNm`, `M2y_kNm`, `Ma_x_kNm`, `Ma_y_kNm`, `Mx_design_kNm`, `My_design_kNm`, `biaxial_check`, `clause_ref`, `warnings`
+`LongColumnResult` contains `Mux_design_kNm` and `Muy_design_kNm`,
+per-axis classifications and reduction factors, the governing check, and
+`interaction_ratio` and `is_safe`. The compatibility fields `k` and
+`Pb_kN` give the x-axis values. Use `result.to_dict()` for serialization.
+An end-moment order violation raises `InputContractError` with the
+affected moment field.
 
 **Reference:** IS 456 Cl 39.7 (slender column design), Cl 39.7.1 (additional moment)
 
@@ -4151,14 +4163,14 @@ Design a long (slender) column per IS 456 Cl 39.7. Calculates additional moments
 from structural_lib import api
 
 result = api.design_long_column_is456(
-    Pu_kN=1200.0,
-    M1x_kNm=60.0, M2x_kNm=80.0,
-    M1y_kNm=40.0, M2y_kNm=50.0,
-    b_mm=300.0, D_mm=450.0,
-    lex_mm=5400.0, ley_mm=3600.0,
-    fck=25.0, fy=415.0, Asc_mm2=2700.0, d_prime_mm=50.0,
+    Pu_kN=1000,
+    M1x_kNm=-170, M2x_kNm=170, M1y_kNm=0, M2y_kNm=0,
+    b_mm=300, D_mm=450, lex_mm=6000, ley_mm=2400,
+    fck_nmm2=25, fy_nmm2=415, Asc_mm2=2700, d_prime_mm=50,
+    braced=False, l_unsupported_mm=6000,
 )
-print(f"Safe: {result['is_safe']}, Design Mx: {result['Mx_design_kNm']:.2f} kN·m")
+assert abs(result.Mux_design_kNm - 202.81) < 0.005
+assert not result.is_safe
 ```
 
 **FastAPI Endpoint:** `POST /api/v1/design/column/long-column`

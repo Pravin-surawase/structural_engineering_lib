@@ -30,6 +30,7 @@ import math
 from structural_lib.codes.is456.column._common import (
     _calculate_puz,
     _require_column_steel_ratio,
+    _require_finite_column_value,
 )
 from structural_lib.codes.is456.column.axial import classify_column, min_eccentricity
 from structural_lib.codes.is456.column.biaxial import biaxial_bending_check
@@ -49,6 +50,7 @@ from structural_lib.core.errors import (
     InputIssueV1,
     MaterialError,
 )
+from structural_lib.core.validation import require_strict_bool
 
 __all__ = [
     "design_long_column",
@@ -149,6 +151,7 @@ def design_long_column(
         DimensionError: If geometric dimensions are invalid or le/D > 60.
         MaterialError: If material properties are out of range.
         InputContractError: If either signed end-moment pair is out of order.
+        ValueError: If braced is not a Boolean.
 
     References:
         IS 456:2000, Cl. 39.7, 39.7.1, 39.7.1.1
@@ -156,6 +159,25 @@ def design_long_column(
     # ===========================================================
     # 1. Input validation
     # ===========================================================
+    require_strict_bool(braced, "braced")
+    for name, value in (
+        ("Pu_kN", Pu_kN),
+        ("M1x_kNm", M1x_kNm),
+        ("M2x_kNm", M2x_kNm),
+        ("M1y_kNm", M1y_kNm),
+        ("M2y_kNm", M2y_kNm),
+        ("b_mm", b_mm),
+        ("D_mm", D_mm),
+        ("lex_mm", lex_mm),
+        ("ley_mm", ley_mm),
+        ("Asc_mm2", Asc_mm2),
+        ("d_prime_mm", d_prime_mm),
+        ("l_unsupported_mm", l_unsupported_mm),
+    ):
+        _require_finite_column_value(name, value, DimensionError, "Cl. 39.7")
+    for name, value in (("fck", fck), ("fy", fy)):
+        _require_finite_column_value(name, value, MaterialError, "Cl. 39.7")
+
     order_issues = [
         issue
         for axis, m1, m2 in (("x", M1x_kNm, M2x_kNm), ("y", M1y_kNm, M2y_kNm))

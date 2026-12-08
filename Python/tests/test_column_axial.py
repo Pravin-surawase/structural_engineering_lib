@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import pytest
 
+from structural_lib import api
 from structural_lib.codes.is456.column.axial import (
     classify_column,
     effective_length,
@@ -21,6 +22,25 @@ from structural_lib.core.data_types import (
     EndCondition,
 )
 from structural_lib.core.errors import DimensionError
+
+
+def test_effective_length_requires_boolean_selection_and_reports_fallback():
+    with pytest.raises(ValueError, match="use_theoretical must be a boolean"):
+        api.calculate_effective_length_is456(
+            6000, "FIXED_FIXED", use_theoretical="false"
+        )
+    applied = api.calculate_effective_length_is456(6000, "FIXED_FIXED")
+    assert applied["le_mm"] == 3900
+    assert api.classify_column_is456(applied["le_mm"], 300) == "SLENDER"
+    assert api.calculate_effective_length_is456(
+        3000, "FIXED_PARTIAL", use_theoretical=True
+    ) == {
+        "le_mm": 4500,
+        "ratio": 1.50,
+        "end_condition": "FIXED_PARTIAL",
+        "method": "recommended",
+    }
+
 
 # ===========================================================================
 # 1. Unit tests — All 7 end conditions, l=3000mm, recommended ratios

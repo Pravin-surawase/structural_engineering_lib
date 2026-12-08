@@ -225,6 +225,31 @@ class TestInitialMomentUnbraced:
         assert result.Mux_design_kNm >= 100.0
 
 
+def test_long_column_rejects_text_bracing_before_selecting_curvature_basis():
+    request = {
+        "Pu_kN": 1000,
+        "M1x_kNm": -170,
+        "M2x_kNm": 170,
+        "M1y_kNm": 0,
+        "M2y_kNm": 0,
+        "b_mm": 300,
+        "D_mm": 450,
+        "lex_mm": 6000,
+        "ley_mm": 2400,
+        "fck_nmm2": 25,
+        "fy_nmm2": 415,
+        "Asc_mm2": 2700,
+        "d_prime_mm": 50,
+        "l_unsupported_mm": 6000,
+    }
+    result = api.design_long_column_is456(**request, braced=False)
+    assert result.braced is False
+    assert result.Mux_design_kNm == pytest.approx(202.81, abs=0.005)
+    assert not result.is_safe
+    with pytest.raises(ValueError, match="braced must be a boolean"):
+        api.design_long_column_is456(**request, braced="false")
+
+
 class TestDesignMomentLowerBound:
     """Test 7: M_design >= M2 always (lower bound)."""
 

@@ -13,8 +13,8 @@ import warnings
 from typing import Any, NotRequired, TypedDict, TypeVar, cast
 
 from structural_lib.codes.is456.column.axial import (
+    _effective_length_selection,
     classify_column,
-    effective_length,
     min_eccentricity,
     short_axial_capacity,
 )
@@ -185,21 +185,17 @@ def calculate_effective_length_is456(
             f"Valid options: {valid_conditions}"
         ) from err
 
-    # Call the underlying IS 456 function
-    le_mm = effective_length(
+    le_mm, ratio, method = _effective_length_selection(
         l_mm=l_mm,
         end_condition=end_cond_enum,
         use_theoretical=use_theoretical,
     )
 
-    # Calculate the ratio for reference
-    ratio = le_mm / l_mm
-
     return {
         "le_mm": le_mm,
         "ratio": ratio,
         "end_condition": end_condition,
-        "method": "theoretical" if use_theoretical else "recommended",
+        "method": method,
     }
 
 
@@ -952,6 +948,9 @@ def design_long_column_is456(
     )
     fy_nmm2 = _resolve_deprecated_param(
         fy_nmm2, fy, "fy_nmm2", "fy", "design_long_column_is456"
+    )
+    _require_finite_column_inputs(
+        Pu_kN=Pu_kN, b_mm=b_mm, D_mm=D_mm, fck_nmm2=fck_nmm2, fy_nmm2=fy_nmm2
     )
 
     # Plausibility guards (unit confusion detection)

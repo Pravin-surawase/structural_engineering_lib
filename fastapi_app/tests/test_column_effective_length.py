@@ -77,6 +77,18 @@ class TestEffectiveLengthHappyPath:
         assert data["method"] == "theoretical"
         assert data["ratio"] == 1.0
 
+    def test_recommended_fallback_and_boolean_request(self):
+        payload = {
+            "l_mm": 3000,
+            "end_condition": "FIXED_PARTIAL",
+            "use_theoretical": True,
+        }
+        result = unwrap(client.post(ENDPOINT, json=payload))
+        assert result["le_mm"] == 4500
+        assert result["method"] == "recommended"
+        response = client.post(ENDPOINT, json=payload | {"use_theoretical": "false"})
+        assert response.status_code == 422
+
     def test_fixed_hinged(self):
         resp = client.post(
             ENDPOINT,
