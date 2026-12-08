@@ -32,8 +32,6 @@ from structural_lib.core.errors import (
     E_FLEXURE_005,
     E_INPUT_002,
     E_INPUT_003,
-    E_INPUT_004,
-    E_INPUT_005,
     E_INPUT_010,
     E_INPUT_012,
     E_INPUT_013,
@@ -41,9 +39,11 @@ from structural_lib.core.errors import (
     E_INPUT_015,
     E_INPUT_016,
     ConfigurationError,
+    DesignError,
     DimensionError,
     E_INPUT_003a,
     MaterialError,
+    Severity,
 )
 from structural_lib.core.validation import (
     require_finite_real,
@@ -785,10 +785,10 @@ def design_flanged_beam(
         d: Effective depth (mm).
         Df: Flange thickness (mm).
         d_total: Overall depth (mm).
-        mu_knm: Factored bending moment (kN·m).
+        mu_knm: Nonnegative factored sagging moment (kN·m).
         fck: Concrete compressive strength (N/mm²).
         fy: Steel yield strength (N/mm²).
-        d_dash: Compression steel depth d' (mm).
+        d_dash: Compression steel depth d' (mm), default 50 mm.
 
     Returns:
         FlexureResult with flanged beam design outputs and errors.
@@ -808,19 +808,42 @@ def design_flanged_beam(
         - Does not check lateral stability (Cl. 23.3).
         - Assumes monolithic construction with slab; precast composite
           sections with shear connectors are outside scope.
-        - Valid for fck ≤ 80 N/mm² (IS 456 scope).
+        - Material domain is 15–80 N/mm² concrete and 250–550 N/mm² steel.
     """
-    input_errors = []
-    if bw <= 0:
-        input_errors.append(E_INPUT_012)
-    if bf <= 0:
-        input_errors.append(E_INPUT_013)
-    if d <= 0:
-        input_errors.append(E_INPUT_002)
-    if Df <= 0:
-        input_errors.append(E_INPUT_014)
-    if d_total <= 0:
-        input_errors.append(E_INPUT_003a)
+    input_errors = validate_finite_reals(
+        bw=bw, bf=bf, d=d, Df=Df, d_total=d_total, mu_knm=mu_knm, d_dash=d_dash
+    )
+    if not input_errors:
+        if bw <= 0:
+            input_errors.append(E_INPUT_012)
+        if bf <= 0:
+            input_errors.append(E_INPUT_013)
+        if d <= 0:
+            input_errors.append(E_INPUT_002)
+        if Df <= 0:
+            input_errors.append(E_INPUT_014)
+        if d_total <= 0:
+            input_errors.append(E_INPUT_003a)
+        if mu_knm < 0:
+            input_errors.append(
+                DesignError(
+                    code="FLANGED_MOMENT_SCOPE_HOLD",
+                    severity=Severity.ERROR,
+                    message="The flanged design requires nonnegative sagging moment.",
+                    field="mu_knm",
+                    recovery="Use a signed section check with the web in compression for hogging.",
+                )
+            )
+        elif not math.isfinite(mu_knm * 1_000_000.0):
+            input_errors.append(
+                DesignError(
+                    code="E_INPUT_017",
+                    severity=Severity.ERROR,
+                    message="The supplied moment exceeds the supported numeric range.",
+                    field="mu_knm",
+                    recovery="Check the supplied demand and kN·m units.",
+                )
+            )
 
     if input_errors:
         return FlexureResult(
@@ -870,12 +893,7 @@ def design_flanged_beam(
             errors=[E_INPUT_016],
         )
 
-    material_errors = []
-    if fck <= 0:
-        material_errors.append(E_INPUT_004)
-    if fy <= 0:
-        material_errors.append(E_INPUT_005)
-
+    material_errors = validate_materials(fck, fy)
     if material_errors:
         return FlexureResult(
             Mu_lim=0.0,
@@ -888,17 +906,16 @@ def design_flanged_beam(
             errors=material_errors,
         )
 
-    mu_abs = abs(mu_knm)
-    mu_target_nmm = mu_abs * 1000000.0
+    mu_target_nmm = mu_knm * 1000000.0
     tolerance_nmm = max(1e-6, 1e-12 * mu_target_nmm)
     xu_max = materials.get_xu_max_d(fy) * d
     mu_lim_t = calculate_mu_lim_flanged(bw, bf, d, Df, fck, fy)
 
     if xu_max <= Df:
         # G-2.1: the limiting concrete block remains wholly in the flange.
-        if mu_abs <= mu_lim_t:
+        if mu_knm <= mu_lim_t:
             return design_singly_reinforced(bf, d, d_total, mu_knm, fck, fy)
-        rectangular = design_doubly_reinforced(bf, d, d_dash, d_total, mu_abs, fck, fy)
+        rectangular = design_doubly_reinforced(bf, d, d_dash, d_total, mu_knm, fck, fy)
         # Retain the existing flanged doubly-reinforced bw*D cap; changing that
         # convention to gross T-section area is a separate qualification.
         ast_max = 0.04 * bw * d_total
@@ -920,7 +937,7 @@ def design_flanged_beam(
     mu_capacity_at_df_nmm = 0.36 * fck * bf * Df * (d - 0.42 * Df)
     mu_capacity_at_df = mu_capacity_at_df_nmm / 1000000.0
 
-    if mu_abs <= mu_capacity_at_df:
+    if mu_knm <= mu_capacity_at_df:
         # Neutral axis in flange. Design as rectangular beam with width bf
         return design_singly_reinforced(bf, d, d_total, mu_knm, fck, fy)
 
@@ -942,7 +959,7 @@ def design_flanged_beam(
         m_flange_knm = m_flange_nmm / 1000000.0
 
         # Remaining moment to be taken by Web (as Doubly Reinforced Rectangular)
-        mu_web_target = mu_abs - m_flange_knm
+        mu_web_target = mu_knm - m_flange_knm
 
         # Design Web
         web_result = design_doubly_reinforced(

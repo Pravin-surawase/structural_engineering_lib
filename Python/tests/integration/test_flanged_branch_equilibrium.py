@@ -107,6 +107,31 @@ def test_rounded_branch_gap_cannot_be_reported_as_a_converged_safe_design(case):
     assert any(check.startswith("flexure") for check in service.design.failed_checks)
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "code"),
+    [
+        ("mu_knm", -256.49463375, "FLANGED_MOMENT_SCOPE_HOLD"),
+        ("mu_knm", float("inf"), "E_INPUT_017"),
+        ("mu_knm", 1e308, "E_INPUT_017"),
+        ("Df", float("nan"), "E_INPUT_017"),
+        ("fck", 81.0, "E_INPUT_018"),
+        ("fy", 600.0, "E_INPUT_019"),
+    ],
+)
+def test_flanged_design_rejects_out_of_profile_inputs(field, value, code):
+    verified = next(
+        case for case in _REFERENCE["cases"] if case["id"] == "anchor-xu-80"
+    )
+    inputs = {**verified["inputs"], "mu_knm": verified["mu_knm"]}
+    inputs[field] = value
+
+    result = design_flanged_beam(**inputs)
+
+    assert not result.is_safe
+    assert result.xu == result.Ast_required == result.Mu_lim == 0
+    assert [(error.code, error.field) for error in result.errors] == [(code, field)]
+
+
 @pytest.mark.parametrize("df", (216.0, 225.0, 280.0))
 def test_flange_containing_the_limit_uses_rectangular_compression_with_retained_cap(df):
     # G-2.1 defines the concrete geometry; this checks reuse of the unchanged

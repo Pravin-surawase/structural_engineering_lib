@@ -145,23 +145,43 @@ print(f"Asc: {result.asc_required:.1f} mm²")
 ```
 
 ### Flanged Beam (T-Beam)
+
+Use `flexure.design_flanged_beam(bw, bf, d, Df, d_total, mu_knm, fck, fy, d_dash=50.0)`
+for flange compression in sagging. Give the web width `bw`, effective flange
+width `bf`, effective depth `d`, flange thickness `Df`, overall depth
+`d_total`, and optional compression steel depth `d_dash` in mm. Supply a
+nonnegative factored moment `mu_knm` in kN·m, `fck` from 15–80 N/mm² and
+`fy` from 250–550 N/mm². The default `d_dash` is 50 mm.
+
+Read `is_safe` and `errors` before using the returned `Ast_required` and
+`Asc_required` in mm², neutral axis `xu` in mm, or `Mu_lim` in kN·m.
+For hogging, use the [signed section check](python/signed-beam-section-check.md)
+with the flange in tension and web in compression.
+
 ```python
+from math import isclose
 from structural_lib.codes.is456.beam import flexure
 
 Df = 150
-result = flexure.design_flanged_beam(
+section = dict(
     bw=300,
     bf=1000,
     d=500,
     Df=Df,
     d_total=550,
-    mu_knm=200,
     fck=25,
     fy=500,
 )
 
-print(f"Ast: {result.ast_required:.1f} mm²")
+result = flexure.design_flanged_beam(**section, mu_knm=200)
+assert result.is_safe
+assert isclose(result.Ast_required, 956.7004233029479, abs_tol=1e-7)
+print(f"Ast: {result.Ast_required:.1f} mm²")
 print(f"NA location: {'in flange' if result.xu <= Df else 'in web'}")
+
+hogging = flexure.design_flanged_beam(**section, mu_knm=-200)
+assert not hogging.is_safe
+assert hogging.errors[0].code == "FLANGED_MOMENT_SCOPE_HOLD"
 ```
 
 ---

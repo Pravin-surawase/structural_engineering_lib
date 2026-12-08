@@ -5,7 +5,7 @@
 **Status:** active
 **Importance:** Medium
 **Created:** 2026-11-07
-**Last Updated:** 2026-11-07
+**Last Updated:** 2026-12-08
 **Related Tasks:** LIB-027-PACKET-E
 **Abstract:** Source-bound T geometry, flange provision, zero-torque admission, service screening and matching installed consumer artifacts.
 
@@ -19,14 +19,15 @@ Its 30 obligations comprise 18 member rules, including ordinary seismic
 non-applicability, and full tension development at 12 actual bar ends.
 Engineering approval remains **unreviewed**, even when every leaf qualifies.
 
-Use the current development build. Published 0.26.0 predates these APIs;
-development-wheel metadata may still say 0.26.0 until Goal 5 prepares the
-versioned release candidate. Packet E does not publish 0.27.
+Use the StructLib 0.32.1 wheel built from the same revision as this guide, or
+install that revision's source in a clean environment. Confirm the installed
+version and path with `python -m structural_lib install-preflight`.
 
 ```bash
 python -m pip install ./Python
 python -I Python/examples/t_beam_member.py --case main --output-dir t-main
 python -I Python/examples/t_beam_member.py --case width-limited --output-dir t-wide
+python -I Python/examples/t_beam_member.py --probe shoulder-bar --output-dir t-shoulder
 ```
 
 For an external consumer, install the retained qualified development wheel
@@ -35,7 +36,15 @@ in a fresh environment, copy only
 outside the checkout, and run it with that installed interpreter. The base
 package is sufficient; no report, plotting, NumPy or CAD extra is required.
 
-Both cases should report `PASS`, 30/30 qualified and `issue_ready`. Outputs are
+The two adequate cases report `PASS`, 30/30 qualified and `issue_ready`.
+The shoulder-bar control returns `FAIL` with `T_GEOMETRY.BAR_COVER` and a draft
+package. Its CSV rows are marked `draft`.
+
+`--case` defaults to `main` and also accepts `width-limited`. `--probe`
+defaults to `adequate`. The other controls are `overload`, `insufficient-bars`,
+`service-fail`, `short-anchor`, `short-hook`, `missing-support`,
+`missing-flange`, `missing-service`, `depth-conflict`, `shoulder-bar` and
+`end-cover`. Omit `--output-dir` for the JSON summary on stdout. Outputs are
 `calculation.json`, `bbs.csv`, `report.html`, plus standalone JSON request
 files and their JSON schemas in `requests/` and `schemas/`.
 
