@@ -564,20 +564,34 @@ def extract_bar_marks_from_items(
     return marks_by_beam
 
 
+def _mark_schedule_number(row: dict[str, str], field: str, mark: str) -> float | None:
+    raw = (row.get(field) or "").strip()
+    if not raw:
+        return None
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError(f"Invalid {field} for bar mark '{mark}': '{raw}'") from exc
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f"Invalid {field} for bar mark '{mark}': '{raw}'")
+    return value
+
+
 def extract_bar_marks_from_bbs_csv(path: str | Path) -> dict[str, set[str]]:
     """Load bar marks from a BBS CSV file, grouped by beam.
 
     A mark is a fabrication identity, not a display label.  Replaying the
-    same row is harmless for this mark-presence comparison, but two cut
-    lengths (or member IDs) under one mark make the schedule ambiguous and
-    must be rejected instead of being collapsed into a set.
+    same row is harmless for this mark-presence comparison. A mark cannot
+    identify conflicting members, shapes, cut lengths, quantities or total lengths.
     """
     p = Path(path)
     if not p.exists():
         raise FileNotFoundError(f"BBS file not found: {p}")
 
     marks_by_beam: dict[str, set[str]] = {}
-    definitions_by_mark: dict[str, tuple[str, float | None, str]] = {}
+    definitions_by_mark: dict[
+        str, tuple[str, str, float | None, float | None, float | None]
+    ] = {}
     with p.open("r", encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         if not reader.fieldnames or "bar_mark" not in reader.fieldnames:
@@ -591,30 +605,24 @@ def extract_bar_marks_from_bbs_csv(path: str | Path) -> dict[str, set[str]]:
             if not parsed:
                 raise ValueError(f"Invalid bar_mark in BBS CSV: '{mark_raw}'")
             member_id = (row.get("member_id") or "").strip().upper()
-            cut_length_raw = (row.get("cut_length_mm") or "").strip()
-            try:
-                cut_length = float(cut_length_raw) if cut_length_raw else None
-            except ValueError as exc:
-                raise ValueError(
-                    f"Invalid cut_length_mm for bar mark '{parsed['mark']}': "
-                    f"'{cut_length_raw}'"
-                ) from exc
-            if cut_length is not None and (
-                not math.isfinite(cut_length) or cut_length <= 0
-            ):
-                raise ValueError(
-                    f"Invalid cut_length_mm for bar mark '{parsed['mark']}'."
-                )
+            mark = parsed["mark"]
             shape = (row.get("shape_code") or row.get("shape") or "").strip().upper()
-            definition = (member_id, cut_length, shape)
-            previous = definitions_by_mark.setdefault(parsed["mark"], definition)
+            definition = (
+                member_id,
+                shape,
+                _mark_schedule_number(row, "cut_length_mm", mark),
+                _mark_schedule_number(row, "no_of_bars", mark),
+                _mark_schedule_number(row, "total_length_mm", mark),
+            )
+            previous = definitions_by_mark.setdefault(mark, definition)
             if previous != definition:
                 raise ValueError(
                     "Conflicting BBS rows reuse bar mark "
-                    f"'{parsed['mark']}' with a different member_id, cut_length_mm or shape."
+                    f"'{mark}' with a different member, shape, cut length, quantity "
+                    "or total length."
                 )
             beam_id = parsed["beam_id"]
-            marks_by_beam.setdefault(beam_id, set()).add(parsed["mark"])
+            marks_by_beam.setdefault(beam_id, set()).add(mark)
 
     return marks_by_beam
 

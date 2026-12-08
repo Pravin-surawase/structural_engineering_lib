@@ -4,11 +4,36 @@ import sys
 import tempfile
 import unittest
 
+import pytest
+
 # Add parent directory to path to import structural_lib
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from structural_lib.detailing import create_beam_detailing
 from structural_lib.services import bbs, dxf_export
+
+
+@pytest.mark.parametrize("quantity,total_length", [(5, 10000), (2, 25000)])
+def test_mark_diff_rejects_conflicting_schedule_quantities(
+    tmp_path, quantity, total_length
+):
+    ezdxf = pytest.importorskip("ezdxf")
+    mark = "S1-B1-B-S-D20-01"
+    schedule = tmp_path / "schedule.csv"
+    drawing = tmp_path / "drawing.dxf"
+    header = "bar_mark,member_id,shape_code,no_of_bars,cut_length_mm,total_length_mm\n"
+    row = f"{mark},S1_B1,A,2,5000,10000\n"
+    doc = ezdxf.new("R2010")
+    doc.modelspace().add_text(mark)
+    doc.saveas(drawing)
+
+    schedule.write_text(header + row + row, encoding="utf-8")
+    assert dxf_export.compare_bbs_dxf_marks(schedule, drawing)["ok"]
+
+    conflicting = f"{mark},S1_B1,A,{quantity},5000,{total_length}\n"
+    schedule.write_text(header + row + conflicting, encoding="utf-8")
+    with pytest.raises(ValueError, match="Conflicting BBS rows reuse bar mark"):
+        dxf_export.compare_bbs_dxf_marks(schedule, drawing)
 
 
 class TestBBSDXFConsistency(unittest.TestCase):

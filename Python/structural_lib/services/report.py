@@ -35,6 +35,7 @@ import io
 import json
 import math
 import re
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import field as _field
@@ -1356,7 +1357,9 @@ def _render_cli_beam_evidence(data: ReportData) -> str:
 </div>"""
     if load_basis and not data.steel_zones and not envelope:
         return actions_section
-    return actions_section + f"""
+    return (
+        actions_section
+        + f"""
 <div class="section">
     <h2>Required and Provided Steel by Zone</h2>
     {detailing}
@@ -1366,20 +1369,22 @@ def _render_cli_beam_evidence(data: ReportData) -> str:
         <tbody>{steel}</tbody>
     </table>
 </div>"""
+    )
+
+
+def _report_overall_status(
+    is_ok: bool, envelope: Mapping[str, Any] | None
+) -> OverallStatus:
+    if envelope is None:
+        return OverallStatus.PASS if is_ok else OverallStatus.FAIL
+    try:
+        return OverallStatus(envelope.get("overall_status"))
+    except ValueError:
+        return OverallStatus.HOLD
 
 
 def _render_report_sections(data: ReportData) -> str:
-    overall = OverallStatus.PASS if data.is_ok else OverallStatus.FAIL
-    if data.result_envelope is not None:
-        supplied_status = data.result_envelope.get("overall_status")
-        try:
-            overall = (
-                OverallStatus(supplied_status)
-                if isinstance(supplied_status, str)
-                else OverallStatus.HOLD
-            )
-        except ValueError:
-            overall = OverallStatus.HOLD
+    overall = _report_overall_status(data.is_ok, data.result_envelope)
     status, status_class = {
         OverallStatus.PASS: ("✓ PASS", "status-pass"),
         OverallStatus.FAIL: ("✗ FAIL", "status-fail"),
@@ -1722,12 +1727,50 @@ def _beam_report_data_from_design(
     )
 
 
+def _design_report_summary(
+    design_results: dict[str, Any], beams: list[dict[str, Any]]
+) -> dict[str, Any]:
+    statuses = [_design_report_beam_status(beam) for beam in beams]
+    passed = statuses.count(OverallStatus.PASS)
+    failed = statuses.count(OverallStatus.FAIL)
+    summary = {
+        **_safe_dict(design_results.get("summary")),
+        "total_beams": len(beams),
+        "passed": passed,
+        "failed": failed,
+    }
+    other = len(beams) - passed - failed
+    summary.pop("other", None)
+    if other:
+        summary["other"] = other
+    return summary
+
+
+def _design_report_beam_status(beam: dict[str, Any]) -> OverallStatus:
+    envelope = beam.get("result_envelope")
+    return _report_overall_status(
+        bool(beam.get("is_ok", False)),
+        envelope if isinstance(envelope, Mapping) and envelope else None,
+    )
+
+
+def _render_design_report_counts(summary: dict[str, Any]) -> str:
+    counts = (
+        f"<strong>Total beams:</strong> {summary['total_beams']} | "
+        f"<strong>Passed:</strong> {summary['passed']} | "
+        f"<strong>Failed:</strong> {summary['failed']}"
+    )
+    if "other" in summary:
+        counts += f" | <strong>Other statuses:</strong> {summary['other']}"
+    return counts
+
+
 def export_design_json(design_results: dict[str, Any], *, indent: int = 2) -> str:
     """Export report JSON for multi-beam design results."""
     beams = design_results.get("beams", [])
     code = str(design_results.get("code", "") or "")
     units = str(design_results.get("units", "") or "")
-    summary = design_results.get("summary", {})
+    summary = _design_report_summary(design_results, beams)
 
     beam_reports = []
     for beam in beams:
@@ -1762,9 +1805,12 @@ def _render_batch_index_table(
                 ),
             )
         )
-        is_ok = bool(beam.get("is_ok", False))
-        status = "PASS" if is_ok else "FAIL"
-        status_class = "status-pass" if is_ok else "status-fail"
+        overall = _design_report_beam_status(beam)
+        status = overall.value.replace("_", " ")
+        status_class = {
+            OverallStatus.PASS: "status-pass",
+            OverallStatus.FAIL: "status-fail",
+        }.get(overall, "status-warn")
         rows.append(f"""        <tr>
             <td><a href="{link_prefix}{slug}{link_suffix}">{label}</a></td>
             <td class="{status_class}">{status}</td>
@@ -1812,16 +1858,13 @@ def render_design_report_single(
             )
         )
 
-    summary = design_results.get("summary", {})
-    total = summary.get("total_beams", len(beams))
-    passed = summary.get("passed", "")
-    failed = summary.get("failed", "")
+    counts = _render_design_report_counts(_design_report_summary(design_results, beams))
 
     body = f"""<h1>Beam Design Report (Batch)</h1>
 <div class="summary">
     <p><strong>Code:</strong> {html.escape(code)}</p>
     <p><strong>Units:</strong> {html.escape(units)}</p>
-    <p><strong>Total beams:</strong> {total} | <strong>Passed:</strong> {passed} | <strong>Failed:</strong> {failed}</p>
+    <p>{counts}</p>
 </div>
 <div class="section">
     <h2>Beam Index</h2>
@@ -1870,16 +1913,13 @@ def write_design_report_package(
     index_table = _render_batch_index_table(
         indexed, link_prefix="beams/", link_suffix=".html"
     )
-    summary = design_results.get("summary", {})
-    total = summary.get("total_beams", len(beams))
-    passed = summary.get("passed", "")
-    failed = summary.get("failed", "")
+    counts = _render_design_report_counts(_design_report_summary(design_results, beams))
 
     index_body = f"""<h1>Beam Design Report (Batch)</h1>
 <div class="summary">
     <p><strong>Code:</strong> {html.escape(code)}</p>
     <p><strong>Units:</strong> {html.escape(units)}</p>
-    <p><strong>Total beams:</strong> {total} | <strong>Passed:</strong> {passed} | <strong>Failed:</strong> {failed}</p>
+    <p>{counts}</p>
 </div>
 <div class="section">
     <h2>Beam Index</h2>
@@ -1887,19 +1927,27 @@ def write_design_report_package(
 </div>"""
 
     index_path = out_dir / "index.html"
-    index_path.write_text(
-        _wrap_html("Beam Design Report (Batch)", index_body), encoding="utf-8"
-    )
+    beam_paths = [beams_dir / f"{item['slug']}.html" for item in indexed]
+    for destination in [index_path, *beam_paths]:
+        if destination.is_dir():
+            raise IsADirectoryError(f"Report destination is a directory: {destination}")
 
-    written = [index_path]
-    for item in indexed:
-        data = _beam_report_data_from_design(item["beam"], code=code, units=units)
-        html_output = export_html(data)
-        beam_path = beams_dir / f"{item['slug']}.html"
-        beam_path.write_text(html_output, encoding="utf-8")
-        written.append(beam_path)
+    # Finish rendering before changing any existing report page. Publish the
+    # index last so it only links to pages already written.
+    with tempfile.TemporaryDirectory(dir=out_dir, prefix=".report-") as staging:
+        stage = Path(staging)
+        for item, beam_path in zip(indexed, beam_paths, strict=True):
+            data = _beam_report_data_from_design(item["beam"], code=code, units=units)
+            (stage / beam_path.name).write_text(export_html(data), encoding="utf-8")
+        staged_index = stage / "index"
+        staged_index.write_text(
+            _wrap_html("Beam Design Report (Batch)", index_body), encoding="utf-8"
+        )
+        for beam_path in beam_paths:
+            (stage / beam_path.name).replace(beam_path)
+        staged_index.replace(index_path)
 
-    return written
+    return [index_path, *beam_paths]
 
 
 # =============================================================================

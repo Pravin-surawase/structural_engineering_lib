@@ -463,6 +463,66 @@ class TestDesignResultsReport:
         assert "B1" in html
         assert "B2" in html
 
+    def test_batch_reports_reconcile_summary_with_member_statuses(
+        self, sample_design_results_path: Path, tmp_path: Path
+    ) -> None:
+        data = load_design_results(sample_design_results_path)
+        data["summary"] = {"total_beams": 99, "passed": 99, "failed": 0}
+        data["beams"][0]["is_ok"] = False
+        data["beams"][1]["is_ok"] = True
+
+        exported = json.loads(export_design_json(data))
+        assert exported["summary"] == {"total_beams": 2, "passed": 1, "failed": 1}
+        assert [beam["is_ok"] for beam in exported["beams"]] == [False, True]
+        index, *_ = write_design_report_package(
+            data, output_path=tmp_path / "report", batch_threshold=1
+        )
+        for html in (render_design_report_single(data), index.read_text("utf-8")):
+            assert "<strong>Total beams:</strong> 2" in html
+            assert "<strong>Passed:</strong> 1" in html
+            assert "<strong>Failed:</strong> 1" in html
+            assert '<td class="status-fail">FAIL</td>' in html
+            assert '<td class="status-pass">PASS</td>' in html
+
+        data["beams"][1]["result_envelope"] = {"overall_status": "HOLD"}
+        expected = {"total_beams": 2, "passed": 0, "failed": 1, "other": 1}
+        exported = json.loads(export_design_json(data))
+        assert exported["summary"] == expected
+        assert exported["beams"][1]["result_envelope"]["overall_status"] == "HOLD"
+        index, *_ = write_design_report_package(
+            data, output_path=tmp_path / "report", batch_threshold=1
+        )
+        for html in (render_design_report_single(data), index.read_text("utf-8")):
+            assert "<strong>Passed:</strong> 0" in html
+            assert "<strong>Other statuses:</strong> 1" in html
+            assert '<td class="status-warn">HOLD</td>' in html
+            assert '<td class="status-pass">PASS</td>' not in html
+
+    def test_batch_report_keeps_previous_pages_if_a_render_fails(
+        self, sample_design_results_path: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        from structural_lib.services import report
+
+        data = load_design_results(sample_design_results_path)
+        folder = tmp_path / "report"
+        written = write_design_report_package(
+            data, output_path=folder, batch_threshold=1
+        )
+        original = {path: path.read_bytes() for path in written}
+        render = report.export_html
+
+        def fail_second_beam(beam):
+            if beam.job_id == "G/B2":
+                raise ValueError("Unable to render second beam")
+            return render(beam)
+
+        monkeypatch.setattr(report, "export_html", fail_second_beam)
+        data["beams"][0]["is_ok"] = False
+        with pytest.raises(ValueError, match="Unable to render second beam"):
+            write_design_report_package(data, output_path=folder, batch_threshold=1)
+        assert {path: path.read_bytes() for path in written} == original
+        assert not list(folder.glob(".report-*"))
+
     def test_write_design_report_package_folder(
         self, sample_design_results_path: Path, tmp_path: Path
     ) -> None:
