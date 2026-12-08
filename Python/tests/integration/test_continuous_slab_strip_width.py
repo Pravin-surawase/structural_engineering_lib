@@ -119,9 +119,16 @@ def test_continuous_slab_public_result_is_invariant_to_strip_width(case) -> None
         assert calculation.serviceability == reference.serviceability
 
 
-def test_continuous_slab_supplied_coefficients_are_invariant_to_strip_width() -> None:
+@pytest.mark.parametrize("reverse_spans", [False, True])
+def test_continuous_slab_supplied_coefficients_are_invariant_to_strip_width(
+    reverse_spans: bool,
+) -> None:
     case = _SUPPLIED
     kwargs = {**case["base_kwargs"], **case["kwargs_overrides"]}
+    if reverse_spans:
+        short = kwargs["short_effective_span_mm"]
+        long = kwargs["long_effective_span_mm"]
+        kwargs.update(short_effective_span_mm=long, long_effective_span_mm=short)
     provenance = case["expected_provenance"]
     for width_mm in case["widths_mm"]:
         result = design_continuous_one_way_slab_is456(**kwargs, strip_width_mm=width_mm)

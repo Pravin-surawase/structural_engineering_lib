@@ -76,7 +76,8 @@ def test_footing_load_transfer_endpoint_accepts_four_integral_dowels(client):
     assert _unwrap(response)["provided_bar_count"] == 4
 
 
-def test_one_way_slab_endpoint_calls_supported_public_workflow(client):
+@pytest.mark.parametrize("load", [10, True, "10"])
+def test_one_way_slab_endpoint_validates_load_and_calls_workflow(client, load):
     response = client.post(
         "/api/v1/design/slab/one-way",
         json={
@@ -84,7 +85,7 @@ def test_one_way_slab_endpoint_calls_supported_public_workflow(client):
             "long_effective_span_mm": 7500,
             "thickness_mm": 150,
             "d_mm": 125,
-            "factored_area_load_kn_per_m2": 10,
+            "factored_area_load_kn_per_m2": load,
             "fck_n_per_mm2": 20,
             "fy_n_per_mm2": 415,
             "main_bar_diameter_mm": 10,
@@ -93,6 +94,11 @@ def test_one_way_slab_endpoint_calls_supported_public_workflow(client):
             "distribution_bar_spacing_mm": 250,
         },
     )
+
+    if type(load) is not int:
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "REQUEST_VALIDATION_ERROR"
+        return
 
     assert response.status_code == 200
     data = _unwrap(response)
@@ -358,6 +364,23 @@ def test_continuous_endpoint_rejects_redistribution_or_unapproved_source(client)
     ):
         response = client.post("/api/v1/design/slab/one-way/continuous", json=payload)
         assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"positive_moment_coefficient": True},
+        {"factored_area_load_kn_per_m2": True},
+        {"reviewed_aggregate_modification_factor": "1.18"},
+    ],
+)
+def test_continuous_one_way_slab_rejects_coerced_numbers(client, override):
+    response = client.post(
+        "/api/v1/design/slab/one-way/continuous",
+        json=_continuous_slab_payload(**override),
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "REQUEST_VALIDATION_ERROR"
 
 
 def test_two_way_slab_panel_endpoint_returns_b04_topology_and_torsion(client):

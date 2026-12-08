@@ -63,6 +63,17 @@ def test_complete_route_serializes_explicit_retained_boundaries() -> None:
     json.dumps(dataclasses.asdict(result))
 
 
+def test_complete_route_uses_normalized_short_span_for_serviceability() -> None:
+    ordered = _complete_simply_supported()
+    reversed_spans = _complete_simply_supported(
+        short_effective_span_mm=7500.0, long_effective_span_mm=3000.0
+    )
+
+    assert reversed_spans.reinforcement.flexure.factored_moment_knm == 11.25
+    assert reversed_spans.serviceability.actual_span_depth_ratio == 24.0
+    assert reversed_spans.serviceability == ordered.serviceability
+
+
 def test_ordinary_shear_failure_never_claims_automatic_reinforcement() -> None:
     result = check_solid_slab_one_way_shear(
         SlabShearInput(

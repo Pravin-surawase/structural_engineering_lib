@@ -274,7 +274,7 @@ def design_complete_one_way_slab_is456(
     )
     serviceability = check_slab_span_depth_serviceability(
         SlabServiceabilityInput(
-            effective_span_mm=short_effective_span_mm,
+            effective_span_mm=reinforcement.flexure.effective_short_span_mm,
             effective_depth_mm=d_mm,
             reviewed_base_span_depth_limit=reviewed_base_span_depth_limit,
             reviewed_aggregate_modification_factor=(
@@ -471,7 +471,7 @@ def design_continuous_one_way_slab_is456(
     )
     serviceability = check_slab_span_depth_serviceability(
         SlabServiceabilityInput(
-            effective_span_mm=short_effective_span_mm,
+            effective_span_mm=geometry.short_effective_span_mm,
             effective_depth_mm=d_mm,
             reviewed_base_span_depth_limit=reviewed_base_span_depth_limit,
             reviewed_aggregate_modification_factor=(

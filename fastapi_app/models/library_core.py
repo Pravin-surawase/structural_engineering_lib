@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool, StrictInt
+
+_SlabNumber = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 
 
 class FootingLoadTransferRequest(BaseModel):
@@ -29,25 +31,25 @@ class FootingLoadTransferRequest(BaseModel):
 class OneWaySlabDesignRequest(BaseModel):
     """Explicit inputs for the supported simply supported one-way slab strip."""
 
-    short_effective_span_mm: float = Field(gt=0)
-    long_effective_span_mm: float = Field(gt=0)
-    thickness_mm: float = Field(gt=0)
-    d_mm: float = Field(gt=0)
-    factored_area_load_kn_per_m2: float = Field(gt=0)
-    fck_n_per_mm2: float = Field(ge=20, le=80)
+    short_effective_span_mm: _SlabNumber = Field(gt=0)
+    long_effective_span_mm: _SlabNumber = Field(gt=0)
+    thickness_mm: _SlabNumber = Field(gt=0)
+    d_mm: _SlabNumber = Field(gt=0)
+    factored_area_load_kn_per_m2: _SlabNumber = Field(gt=0)
+    fck_n_per_mm2: _SlabNumber = Field(ge=20, le=80)
     fy_n_per_mm2: Literal[250.0, 415.0, 500.0]
-    main_bar_diameter_mm: float = Field(gt=0)
-    main_bar_spacing_mm: float = Field(gt=0)
-    distribution_bar_diameter_mm: float = Field(gt=0)
-    distribution_bar_spacing_mm: float = Field(gt=0)
-    strip_width_mm: float = Field(default=1000.0, gt=0)
+    main_bar_diameter_mm: _SlabNumber = Field(gt=0)
+    main_bar_spacing_mm: _SlabNumber = Field(gt=0)
+    distribution_bar_diameter_mm: _SlabNumber = Field(gt=0)
+    distribution_bar_spacing_mm: _SlabNumber = Field(gt=0)
+    strip_width_mm: _SlabNumber = Field(default=1000.0, gt=0)
 
 
 class SlabServiceabilityCarrierRequest(BaseModel):
     """Reviewed external serviceability-limit carrier; no silent defaults."""
 
-    reviewed_base_span_depth_limit: float = Field(gt=0)
-    reviewed_aggregate_modification_factor: float = Field(gt=0)
+    reviewed_base_span_depth_limit: _SlabNumber = Field(gt=0)
+    reviewed_aggregate_modification_factor: _SlabNumber = Field(gt=0)
     serviceability_limit_source_reference: str = Field(min_length=1)
     serviceability_limit_source_is_approved: StrictBool
     qualified_serviceability_acceptance_reference: str = Field(min_length=1)
@@ -63,43 +65,43 @@ class CompleteOneWaySlabDesignRequest(
 class ContinuousOneWaySlabDesignRequest(SlabServiceabilityCarrierRequest):
     """Explicit continuous one-way coefficient-method request."""
 
-    short_effective_span_mm: float = Field(gt=0)
-    long_effective_span_mm: float = Field(gt=0)
-    thickness_mm: float = Field(gt=0)
-    d_mm: float = Field(gt=0)
-    factored_area_load_kn_per_m2: float = Field(gt=0)
-    fck_n_per_mm2: float = Field(ge=20, le=40)
+    short_effective_span_mm: _SlabNumber = Field(gt=0)
+    long_effective_span_mm: _SlabNumber = Field(gt=0)
+    thickness_mm: _SlabNumber = Field(gt=0)
+    d_mm: _SlabNumber = Field(gt=0)
+    factored_area_load_kn_per_m2: _SlabNumber = Field(gt=0)
+    fck_n_per_mm2: _SlabNumber = Field(ge=20, le=40)
     fy_n_per_mm2: Literal[250.0, 415.0, 500.0]
-    positive_moment_coefficient: float = Field(gt=0, le=1)
-    negative_moment_coefficient: float = Field(gt=0, le=1)
-    shear_coefficient: float = Field(gt=0, le=1)
+    positive_moment_coefficient: _SlabNumber = Field(gt=0, le=1)
+    negative_moment_coefficient: _SlabNumber = Field(gt=0, le=1)
+    shear_coefficient: _SlabNumber = Field(gt=0, le=1)
     coefficient_source_reference: str = Field(min_length=1)
     coefficient_source_is_approved: Literal[True]
     qualified_coefficient_acceptance_reference: str = Field(min_length=1)
     qualified_coefficient_acceptance_acknowledged: Literal[True]
     number_of_spans: StrictInt = Field(ge=3)
-    maximum_span_variation_percent: float = Field(ge=0, le=15)
+    maximum_span_variation_percent: _SlabNumber = Field(ge=0, le=15)
     uniform_cross_section_acknowledged: Literal[True]
     substantially_uniform_load_acknowledged: Literal[True]
     redistribution_applied: Literal[False]
-    positive_bar_diameter_mm: float = Field(gt=0)
-    positive_bar_spacing_mm: float = Field(gt=0)
-    negative_bar_diameter_mm: float = Field(gt=0)
-    negative_bar_spacing_mm: float = Field(gt=0)
-    distribution_bar_diameter_mm: float = Field(gt=0)
-    distribution_bar_spacing_mm: float = Field(gt=0)
-    strip_width_mm: float = Field(default=1000.0, gt=0)
+    positive_bar_diameter_mm: _SlabNumber = Field(gt=0)
+    positive_bar_spacing_mm: _SlabNumber = Field(gt=0)
+    negative_bar_diameter_mm: _SlabNumber = Field(gt=0)
+    negative_bar_spacing_mm: _SlabNumber = Field(gt=0)
+    distribution_bar_diameter_mm: _SlabNumber = Field(gt=0)
+    distribution_bar_spacing_mm: _SlabNumber = Field(gt=0)
+    strip_width_mm: _SlabNumber = Field(default=1000.0, gt=0)
 
 
 class BuiltinContinuousOneWaySlabDesignRequest(SlabServiceabilityCarrierRequest):
     """Continuous one-way request resolved from built-in Tables 12 and 13."""
 
-    short_effective_span_mm: float = Field(gt=0)
-    long_effective_span_mm: float = Field(gt=0)
-    thickness_mm: float = Field(gt=0)
-    d_mm: float = Field(gt=0)
-    factored_dead_and_fixed_imposed_load_kn_per_m2: float = Field(ge=0)
-    factored_nonfixed_imposed_load_kn_per_m2: float = Field(ge=0)
+    short_effective_span_mm: _SlabNumber = Field(gt=0)
+    long_effective_span_mm: _SlabNumber = Field(gt=0)
+    thickness_mm: _SlabNumber = Field(gt=0)
+    d_mm: _SlabNumber = Field(gt=0)
+    factored_dead_and_fixed_imposed_load_kn_per_m2: _SlabNumber = Field(ge=0)
+    factored_nonfixed_imposed_load_kn_per_m2: _SlabNumber = Field(ge=0)
     positive_location: Literal["end_span_positive", "interior_span_positive"]
     negative_location: Literal[
         "next_to_end_support_negative", "other_interior_support_negative"
@@ -110,20 +112,20 @@ class BuiltinContinuousOneWaySlabDesignRequest(SlabServiceabilityCarrierRequest)
         "next_to_end_support_inner",
         "other_interior_support",
     ]
-    fck_n_per_mm2: float = Field(ge=20, le=40)
+    fck_n_per_mm2: _SlabNumber = Field(ge=20, le=40)
     fy_n_per_mm2: Literal[250.0, 415.0, 500.0]
     number_of_spans: StrictInt = Field(ge=3)
-    maximum_span_variation_percent: float = Field(ge=0, le=15)
+    maximum_span_variation_percent: _SlabNumber = Field(ge=0, le=15)
     uniform_cross_section_acknowledged: Literal[True]
     substantially_uniform_load_acknowledged: Literal[True]
     redistribution_applied: Literal[False]
-    positive_bar_diameter_mm: float = Field(gt=0)
-    positive_bar_spacing_mm: float = Field(gt=0)
-    negative_bar_diameter_mm: float = Field(gt=0)
-    negative_bar_spacing_mm: float = Field(gt=0)
-    distribution_bar_diameter_mm: float = Field(gt=0)
-    distribution_bar_spacing_mm: float = Field(gt=0)
-    strip_width_mm: float = Field(default=1000.0, gt=0)
+    positive_bar_diameter_mm: _SlabNumber = Field(gt=0)
+    positive_bar_spacing_mm: _SlabNumber = Field(gt=0)
+    negative_bar_diameter_mm: _SlabNumber = Field(gt=0)
+    negative_bar_spacing_mm: _SlabNumber = Field(gt=0)
+    distribution_bar_diameter_mm: _SlabNumber = Field(gt=0)
+    distribution_bar_spacing_mm: _SlabNumber = Field(gt=0)
+    strip_width_mm: _SlabNumber = Field(default=1000.0, gt=0)
 
 
 EdgeContinuity = Literal["continuous", "discontinuous"]

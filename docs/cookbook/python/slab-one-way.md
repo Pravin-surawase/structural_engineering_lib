@@ -117,6 +117,11 @@ and group imports require its matching build rather than an older published whee
 
 ## Compatibility and evidence
 
+The scalar Python service and its HTTP route use the smaller of the supplied
+effective spans for flexure, shear and the reviewed span-to-depth comparison.
+Send loads, dimensions and reviewed limits to the HTTP route as finite JSON
+numbers. Supply approval and acknowledgement choices as JSON booleans.
+
 - Maintained calculation owner: `structural_lib.services.slab_api.design_complete_one_way_slab_is456`
 - Result consumer: `to_dict() -> finite JSON + structural-result-envelope/v2`
 - Evidence class: independent arithmetic + wrapper parity

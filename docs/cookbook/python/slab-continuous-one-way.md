@@ -194,6 +194,11 @@ and group imports require its matching build rather than an older published whee
 
 ## Compatibility and evidence
 
+The scalar built-in and supplied-coefficient services use the smaller of the
+supplied effective spans for actions and the reviewed span-to-depth comparison.
+Send loads, coefficients, dimensions and reviewed limits to the HTTP endpoints
+as finite JSON numbers.
+
 - Maintained calculation owner: `structural_lib.services.slab_api.design_continuous_one_way_slab_builtin_is456`
 - Result consumer: `to_dict() -> finite JSON + structural-result-envelope/v2`
 - Evidence class: normalized data + wrapper parity + generated regression
