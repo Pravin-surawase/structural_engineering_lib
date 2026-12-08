@@ -320,7 +320,7 @@ def test_untyped_multi_leg_link_geometry_holds_quantity_and_feasibility() -> Non
     assert "multi-leg link geometry" in result.composition.issues[0]
 
 
-def test_top_bottom_mirror_preserves_logical_capacity_and_quantity() -> None:
+def test_top_bottom_mirror_preserves_quantities_and_holds_top_anchorage() -> None:
     criteria, catalogue, positive = _candidate(m3_knm=100.0)
     positive_result = evaluate_beam_candidate_v2(
         positive, criteria=criteria, catalogue=catalogue
@@ -368,7 +368,18 @@ def test_top_bottom_mirror_preserves_logical_capacity_and_quantity() -> None:
         mirrored, criteria=criteria, catalogue=catalogue
     )
 
-    assert mirrored_result.verdict == positive_result.verdict == "PASS"
+    assert positive_result.verdict == "PASS"
+    assert mirrored_result.verdict == "HOLD"
+    mirrored_checks = {item.check: item.status for item in mirrored_result.checks}
+    assert mirrored_checks["FLEXURE"] == mirrored_checks["SHEAR"] == "PASS"
+    assert mirrored_checks["ANCHORAGE"] == mirrored_checks["SUPPORT"] == "HOLD"
+    longitudinal = mirrored_result.supplied_check["longitudinal"]
+    assert longitudinal["checks"]["start_anchorage"] is None
+    assert longitudinal["checks"]["end_anchorage"] is None
+    assert any(
+        issue["code"] == "BEAM_TOP_TENSION_ANCHORAGE_NOT_EVALUATED"
+        for issue in longitudinal["issues"]
+    )
     assert mirrored_result.composition.effective_depth_mm == pytest.approx(
         positive_result.composition.effective_depth_mm
     )
