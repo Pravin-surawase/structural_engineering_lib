@@ -26,6 +26,33 @@ def test_job_cli_requires_subcommand():
         job_cli.main([])
 
 
+def test_job_cli_suggest_reports_inconsistent_depth_as_an_input_error(tmp_path, capsys):
+    output = tmp_path / "suggestions.json"
+    args = [
+        "suggest",
+        "--span",
+        "5000",
+        "--mu",
+        "120",
+        "--vu",
+        "80",
+        "--b",
+        "300",
+        "--D",
+        "500",
+        "--output",
+        str(output),
+    ]
+    assert job_cli.main([*args, "--d", "450"]) == 1
+    captured = capsys.readouterr()
+    assert "DETAILING_EFFECTIVE_DEPTH_MISMATCH" in captured.err
+    assert not captured.out
+    assert not output.exists()
+
+    assert job_cli.main([*args, "--d", "444"]) == 0
+    assert output.exists()
+
+
 def test_job_cli_unreachable_guard(monkeypatch):
     import structural_lib.services.job_cli as job_cli_svc
 

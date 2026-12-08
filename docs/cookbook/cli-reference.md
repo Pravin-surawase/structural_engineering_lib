@@ -697,6 +697,31 @@ done
 
 ---
 
+## Additional installed commands
+
+The job module exposes the same file runner and the advisory cost and
+suggestion commands.
+
+```bash
+python -m structural_lib.services.job_cli run --job Python/examples/sample_job_report.json --out legacy-job/
+python -m structural_lib.services.job_cli optimize --span 5000 --mu 120 --vu 80 -o optimal.json
+```
+
+`run` requires both paths. `optimize` requires span (mm), moment (kN·m) and
+shear (kN). Its `--cover` defaults to 40 mm and `--units` to `IS456`.
+Both `optimize` and [`suggest`](../reference/insights-api.md#cli-integration)
+write a structured result when `-o` / `--output` is supplied.
+
+```bash
+python -m structural_lib.cli.clause_cli --stats
+python -m structural_lib.cli.clause_cli --report --json
+```
+
+The clause tool accepts `-c` / `--clause` for a reference, `-s` /
+`--search` for a keyword, `-g` / `--category` for a category, `-r` /
+`--report` for traceability, or `--stats` for a count. `--json` applies
+to the report. Output goes to stdout.
+
 ## Help
 
 Get help for any command:

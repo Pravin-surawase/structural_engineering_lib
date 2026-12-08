@@ -917,34 +917,19 @@ Use the `suggest` subcommand for terminal-based suggestions:
 
 ```bash
 # Get suggestions for a design
-python -m structural_lib.job_cli suggest \
+python -m structural_lib.services.job_cli suggest \
   --span 5000 --mu 120 --vu 80 \
-  --b 300 --D 500 --d 450 \
+  --b 300 --D 500 --d 444 --cover 40 \
   --fck 25 --fy 500 \
   --output suggestions.json
-
-# Example output:
-# ======================================================================
-# DESIGN IMPROVEMENT SUGGESTIONS
-# ======================================================================
-#
-# 📊 Analysis Summary:
-#    Total suggestions: 3
-#    High impact:       1
-#    Medium impact:     1
-#    Low impact:        1
-#    Analysis time:     0.8ms
-#
-# 💡 Top Recommendations:
-#
-# 1. 🔴 Explore cost-optimized designs
-#    Category: cost | Impact: HIGH | Confidence: 85%
-#    Current design may not be cost-optimal
-#    💰 8-20% cost reduction typical
-#    Actions:
-#       • Run optimize_beam_cost() function
-#       • Compare with current design
 ```
+
+Use mm for `--span`, `--b`, `--D`, `--d`, and `--cover`, kN·m for
+`--mu`, kN for `--vu`, and N/mm² for `--fck` and `--fy`. The cover and
+grades default to 40, 25 and 500 respectively. `--units` defaults to
+`IS456`. The supplied effective depth must agree with the generated bar
+centroid. The command prints advisory suggestions and writes JSON when
+`-o` / `--output` is supplied.
 
 ### Batch Processing Example
 
