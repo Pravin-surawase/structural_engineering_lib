@@ -20,6 +20,7 @@ from .semantics import (
     effective_inputs,
     not_evaluated_result,
     partial_result,
+    rejected_result,
 )
 from .serviceability import (
     CrackWidthCheckRequest,
@@ -28,6 +29,7 @@ from .serviceability import (
     DeflectionMethod,
     DeflectionScreeningBasis,
     SupportCondition,
+    _numeric_rejection,
     check_crack_width,
     check_deflection,
 )
@@ -68,7 +70,7 @@ def _check_t_flange_and_serviceability(
 def _check_t_serviceability(
     request: TServiceabilityRequest, *, flange: OperationResult | None
 ) -> OperationResult:
-    op, inputs = T_SERVICEABILITY_OPERATION, effective_inputs(request=request)
+    op = T_SERVICEABILITY_OPERATION
     provenance = Provenance(
         T_SERVICEABILITY_REVISION,
         T_SERVICEABILITY_REVISION,
@@ -78,6 +80,40 @@ def _check_t_serviceability(
             "AnnexF fully cracked actual-T elastic strain, no tension-stiffening reduction; actual eligible parallel slab steel separately audited",
         ),
     )
+    numeric_values: dict[str, object] = {
+        "concrete_grade_nmm2": request.concrete_grade_nmm2,
+        "steel_yield_strength_nmm2": request.steel_yield_strength_nmm2,
+        "steel_modulus_nmm2": request.steel_modulus_nmm2,
+    }
+    if request.crack_limit is not None:
+        numeric_values.update(
+            {
+                "crack_limit.project_limit_mm": request.crack_limit.project_limit_mm,
+                "crack_limit.supplied_limit_mm": request.crack_limit.supplied_limit_mm,
+            }
+        )
+    invalid = _numeric_rejection(op, provenance, numeric_values)
+    if invalid is not None:
+        return invalid
+    try:
+        inputs = effective_inputs(request=request)
+    except ValueError:
+        return rejected_result(
+            op,
+            {},
+            (
+                Diagnostic(
+                    "T_SLS.INPUT",
+                    "error",
+                    "The flange or service action basis contains non-finite values.",
+                    op,
+                    "flange",
+                    "T-serviceability",
+                    "Supply finite physical geometry and action evidence.",
+                ),
+            ),
+            provenance=provenance,
+        )
 
     def hold(code: str, message: str) -> OperationResult:
         return not_evaluated_result(

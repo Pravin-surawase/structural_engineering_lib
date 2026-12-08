@@ -2256,7 +2256,7 @@ def check_deflection_span_depth(
         *,
         span_mm: float,
         d_mm: float,
-        support_condition: SupportCondition | str = "simply_supported",
+        support_condition: SupportCondition | str = SupportCondition.SIMPLY_SUPPORTED,
         base_allowable_ld: float | None = None,
         mf_tension_steel: float | None = None,
         mf_compression_steel: float | None = None,
@@ -2285,7 +2285,7 @@ def check_deflection_span_depth(
 ```python
 def check_crack_width(
         *,
-        exposure_class: ExposureClass | str = "moderate",
+        exposure_class: ExposureClass | str = ExposureClass.MODERATE,
         limit_mm: float | None = None,
         acr_mm: float | None = None,
         cmin_mm: float | None = None,
@@ -2308,7 +2308,10 @@ def check_crack_width(
 - `CrackWidthResult`: contains `is_ok`, `remarks`, `exposure_class`, and `inputs/computed/assumptions` payloads.
 ### 5.3 Deflection Check (Curvature-Based) — Level B (v0.9.7+)
 
-**Status:** New in v0.9.7. Full curvature-based deflection calculation per IS 456 Cl 23.2 / Annex C.
+Computes immediate Annex C deflection where the supplied geometry and
+service-load basis are supported. The long-term disposition stays
+`HOLD_UNSUPPORTED` because a single moment and duration do not define
+separate sustained action and shrinkage evidence.
 
 **Units:**
 - Dimensions: **mm**
@@ -2339,11 +2342,12 @@ def check_deflection_level_b(
 - Computes cracking moment $M_{cr}$ per IS 456 Annex C
 - Calculates gross moment of inertia $I_{gross} = bD^3/12$
 - Calculates cracked moment of inertia $I_{cr}$ using transformed section analysis
-- Computes effective moment of inertia $I_{eff}$ using Branson's equation:
-  $$I_{eff} = I_{cr} + (I_{gross} - I_{cr}) \cdot \left(\frac{M_{cr}}{M_a}\right)^3$$
-- Determines short-term deflection using elastic theory
-- Applies long-term factor per IS 456 Cl 23.2.1 for creep/shrinkage
-- Checks against limit $L/250$ (configurable)
+- Uses the bounded Annex C-2.1 effective inertia with the cracked neutral
+  axis and lever arm of a singly reinforced rectangular section.
+- Resolves immediate elastic deflection for simply supported UDL or a
+  cantilever end load. The result records the specified displacement limit.
+- Retains `duration_months` for compatibility. Read the immediate output
+  and `computed["status"]` before using the result.
 
 **Return Type:**
 - `DeflectionLevelBResult`: dataclass containing:
@@ -2352,11 +2356,10 @@ def check_deflection_level_b(
   - `icr_mm4`: Cracked moment of inertia (mm⁴)
   - `ieff_mm4`: Effective moment of inertia (mm⁴)
   - `delta_short_mm`: Short-term deflection (mm)
-  - `delta_long_mm`: Long-term deflection (mm)
-  - `delta_total_mm`: Total deflection (mm)
+  - `delta_long_mm`, `delta_total_mm`: Infinity sentinels for the held terms
   - `delta_limit_mm`: Allowable deflection (mm)
-  - `long_term_factor`: Long-term multiplier
-  - `is_ok`: Whether deflection is within limit
+  - `long_term_factor`: Retained compatibility field
+  - `is_ok`: False because the final deflection is held
   - `remarks`: Status description
 
 ### 5.4 Level B Helper Functions
@@ -2391,6 +2394,8 @@ def calculate_effective_moment_of_inertia(
     ma_knm: float,  # Service moment
     igross_mm4: float,
     icr_mm4: float,
+    d_mm: float | None = None,
+    x_mm: float | None = None,
 ) -> float  # Returns Ieff in mm⁴
 
 def get_long_term_deflection_factor(
@@ -2399,7 +2404,7 @@ def get_long_term_deflection_factor(
     asc_mm2: float = 0.0,
     b_mm: float = 0.0,
     d_mm: float = 0.0,
-) -> float  # Returns multiplier (typically 1.5 to 2.0)
+) -> float  # Legacy empirical multiplier; outside the Annex C method
 
 def calculate_short_term_deflection(
     *,
@@ -2413,12 +2418,11 @@ def calculate_short_term_deflection(
 
 ### 5.5 Deflection Check (Separate Creep/Shrinkage) — Level C (v0.17.6+)
 
-**Status:** New in v0.17.6. Full creep and shrinkage separation per IS 456 Annex C.
-
-Level C provides the most accurate deflection calculation by computing creep and shrinkage components separately, rather than using a combined long-term factor. This is recommended for:
-- Important structures requiring precise deflection estimates
-- Unusual loading durations or environmental conditions
-- Post-tensioned or long-span beams
+Level C estimates ultimate Annex C deflection for a singly reinforced
+rectangular section with same-direction service actions. It supports a
+simply supported UDL and a cantilever end load. Use the
+[finite-age history workflow](../cookbook/python/beam-finite-service-history.md)
+when supplying dated material history and a separate after-finishes check.
 
 **Units:**
 - Dimensions: **mm**
@@ -2435,14 +2439,14 @@ def check_deflection_level_c(
     D_mm: float,
     d_mm: float,
     span_mm: float,
-    ma_total_knm: float,          # Total service moment
-    ma_sustained_knm: float,      # Sustained (DL + sustained LL) portion
+    ma_sustained_knm: float,
+    ma_live_knm: float = 0.0,
     ast_mm2: float,
     fck_nmm2: float,
     support_condition: SupportCondition | str = SupportCondition.SIMPLY_SUPPORTED,
     asc_mm2: float = 0.0,
     age_at_loading_days: int = 28,
-    relative_humidity: float = 50.0,
+    relative_humidity_percent: float = 50.0,
     shrinkage_strain: float = 0.0003,  # εcs, typical 0.0003
     deflection_limit_ratio: float = 250.0,
     es_nmm2: float = 200000.0,
@@ -2450,11 +2454,13 @@ def check_deflection_level_c(
 ```
 
 **Behavior (Level C):**
-- Computes creep coefficient θ per IS 456 Annex C based on age and humidity
+- Selects a source default ultimate creep coefficient at loading ages 7,
+  28 or 365 days. Humidity is recorded as context.
 - Calculates shrinkage curvature φsh from εcs and steel ratios
 - Computes separate deflection components:
   - **Immediate:** From total service moment using Ieff
-  - **Creep:** From sustained moment × creep coefficient
+  - **Creep:** From the difference between permanent-load deflections
+    computed at the effective long-term and initial concrete moduli
   - **Shrinkage:** From curvature × K × L² (K depends on support condition)
 - Total deflection: δtotal = δimmediate + δcreep + δshrinkage
 - Checks against limit L/250 (configurable)
@@ -2484,12 +2490,12 @@ result = serviceability.check_deflection_level_c(
     D_mm=500,
     d_mm=450,
     span_mm=6000,
-    ma_total_knm=80,       # Total service moment
-    ma_sustained_knm=50,   # DL + sustained LL portion
+    ma_sustained_knm=14.0,
+    ma_live_knm=21.0,
     ast_mm2=1200,
     fck_nmm2=25,
-    age_at_loading_days=28,
-    relative_humidity=60,
+    age_at_loading_days=7,
+    relative_humidity_percent=50.0,
     shrinkage_strain=0.0003,
 )
 
@@ -2497,7 +2503,8 @@ print(f"Immediate: {result.delta_immediate_mm:.1f} mm")
 print(f"Creep: {result.delta_creep_mm:.1f} mm")
 print(f"Shrinkage: {result.delta_shrinkage_mm:.1f} mm")
 print(f"Total: {result.delta_total_mm:.1f} mm (limit: {result.delta_limit_mm:.1f} mm)")
-print(f"Status: {'OK' if result.is_ok else 'FAIL'}")
+assert result.is_ok
+assert abs(result.delta_total_mm - 4.991220776835531) < 1e-9
 ```
 
 ### 5.6 Level C Helper Functions
@@ -2506,45 +2513,43 @@ print(f"Status: {'OK' if result.is_ok else 'FAIL'}")
 def get_creep_coefficient(
     *,
     age_at_loading_days: int = 28,
-    relative_humidity: float = 50.0,
-    base_creep: float = 2.2,
-) -> float  # Returns θ (typically 0.8 to 4.0)
+    relative_humidity_percent: float = 50.0,
+    notional_size_mm: float = 150.0,
+) -> float  # Returns the default ultimate θ for 7, 28 or 365 days
 
 def calculate_shrinkage_curvature(
     *,
-    shrinkage_strain: float,      # εcs (typically 0.0003)
-    ast_mm2: float,
-    asc_mm2: float,
-    b_mm: float,
+    eps_cs: float = 0.0003,
     d_mm: float,
+    ast_mm2: float,
+    asc_mm2: float = 0.0,
+    b_mm: float,
     es_nmm2: float = 200000.0,
     fck_nmm2: float = 25.0,
+    D_mm: float | None = None,
 ) -> float  # Returns φsh in 1/mm
 
 def calculate_creep_deflection(
     *,
-    delta_sustained_mm: float,    # Deflection from sustained loads
-    creep_coefficient: float,     # θ from get_creep_coefficient()
+    delta_sustained_mm: float,
+    creep_coefficient: float,
+    delta_long_term_mm: float | None = None,
 ) -> float  # Returns δcreep in mm
 
 def calculate_shrinkage_deflection(
     *,
-    shrinkage_curvature: float,   # φsh from calculate_shrinkage_curvature()
+    phi_sh: float,
     span_mm: float,
     support_condition: SupportCondition | str = SupportCondition.SIMPLY_SUPPORTED,
 ) -> float  # Returns δshrinkage in mm (uses K×L² formula)
 ```
 
-**Comparison of Deflection Levels:**
-
-| Aspect | Level A | Level B | Level C |
-|--------|---------|---------|---------|
-| Method | Span/depth ratio | Curvature + combined factor | Separate creep/shrinkage |
-| Accuracy | Approximate | Good | Best |
-| Inputs needed | Span, depth | + Ast, moment | + Age, humidity, εcs |
-| Long-term handling | Implicit in L/d limits | Combined factor (1.5-2.0) | Separate θ and φsh |
-| Use case | Quick checks | Normal design | Critical structures |
-| IS 456 reference | Cl 23.2 | Cl 23.2 + Annex C | Full Annex C |
+For cracked effective inertia, supply `0 < x_mm < d_mm`. The shrinkage
+curvature helper requires overall `D_mm` and a qualified tension-minus-
+compression steel percentage of at least 0.25. Pass the recomputed
+permanent-load `delta_long_term_mm` to obtain the additional creep
+deflection. The shrinkage deflection helper supports simply supported and
+cantilever restraints.
 
 ---
 ## 6. Compliance Checker (`compliance.py`) (v0.8+)

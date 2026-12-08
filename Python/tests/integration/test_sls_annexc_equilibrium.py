@@ -80,6 +80,15 @@ def test_unqualified_sls_domain_never_returns_a_safe_total(case):
     assert result.computed["reason"]
 
 
+@pytest.mark.parametrize("moment", [True, 10**400], ids=["bool", "large"])
+def test_level_c_holds_invalid_sustained_service_moment(moment):
+    inputs = _REFERENCE["states"][0]["inputs"] | {"ma_sustained_knm": moment}
+    result = check_deflection_level_c(**inputs)
+
+    assert not result.is_ok and result.computed["status"] == "HOLD_UNSUPPORTED"
+    assert "ma_sustained_knm" in result.computed["reason"]
+
+
 @pytest.mark.parametrize(
     "state",
     [_REFERENCE["states"][0], _REFERENCE["states"][1], _REFERENCE["states"][30]],

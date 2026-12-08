@@ -29,6 +29,7 @@ from structural_lib.core.data_types import (
     ExposureClass,
     SupportCondition,
 )
+from structural_lib.core.validation import require_finite_real, validate_finite_real
 
 __all__ = [
     "check_deflection_span_depth",
@@ -185,17 +186,18 @@ def check_deflection_span_depth(
     invalid = [
         name
         for name, value in values.items()
-        if value is not None and (not math.isfinite(value) or value <= 0)
+        if (value is None and name in ("span_mm", "d_mm"))
+        or (value is not None and (validate_finite_real(value, name) or value <= 0))
     ]
     inputs = {
         key: value
         for key, value in (("span_mm", span_mm), ("d_mm", d_mm))
-        if math.isfinite(value)
+        if not validate_finite_real(value, key)
     }
     if invalid:
         return DeflectionResult(
             is_ok=False,
-            remarks=f"Invalid input: {', '.join(invalid)} must be finite and positive.",
+            remarks=f"Invalid input: {', '.join(invalid)} must be finite positive real numbers.",
             support_condition=support,
             assumptions=assumptions,
             inputs={**inputs, "support_condition": support.name},
@@ -352,8 +354,23 @@ def check_crack_width(
             ("es_nmm2", es_nmm2 if epsilon_m is None else None, False),
         )
         if value is not None
-        and (not math.isfinite(value) or value < 0 or (value == 0 and not allow_zero))
+        and (
+            validate_finite_real(value, name)
+            or value < 0
+            or (value == 0 and not allow_zero)
+        )
     ]
+    if epsilon_m is not None:
+        invalid.extend(
+            name
+            for name, value in (
+                ("fs_service_nmm2", fs_service_nmm2),
+                ("es_nmm2", es_nmm2),
+            )
+            if value is not None and validate_finite_real(value, name)
+        )
+    elif es_nmm2 is None:
+        invalid.append("es_nmm2")
     if invalid:
         return CrackWidthResult(
             is_ok=False,
@@ -792,29 +809,33 @@ def _sls_geometry(
     es_nmm2: float,
     limit_ratio: float,
 ) -> None:
-    if (
-        not all(math.isfinite(v) and v > 0 for v in (b_mm, D_mm, d_mm, span_mm))
-        or d_mm >= D_mm
+    for name, value in (
+        ("b_mm", b_mm),
+        ("D_mm", D_mm),
+        ("d_mm", d_mm),
+        ("span_mm", span_mm),
+        ("ast_mm2", ast_mm2),
+        ("asc_mm2", asc_mm2),
+        ("fck_nmm2", fck_nmm2),
+        ("es_nmm2", es_nmm2),
+        ("deflection_limit_ratio", limit_ratio),
     ):
+        require_finite_real(value, name)
+    if min(b_mm, D_mm, d_mm, span_mm) <= 0 or d_mm >= D_mm:
         raise ValueError(
             "Invalid geometry: require positive dimensions and d_mm < D_mm."
         )
-    if (
-        not math.isfinite(ast_mm2)
-        or ast_mm2 <= 0
-        or not math.isfinite(asc_mm2)
-        or asc_mm2 < 0
-    ):
+    if ast_mm2 <= 0 or asc_mm2 < 0:
         raise ValueError("Invalid input: require Ast > 0 and Asc >= 0.")
     if asc_mm2:
         raise ValueError(
             "Compression steel requires its depth/layout for the cracked section; this scalar API lacks it."
         )
-    if not math.isfinite(fck_nmm2) or not 15 <= fck_nmm2 <= 55:
+    if not 15 <= fck_nmm2 <= 55:
         raise ValueError(
             "Default IS456 SLS material parameters require 15 <= fck <= 55; higher grades need additional data."
         )
-    if not all(math.isfinite(v) and v > 0 for v in (es_nmm2, limit_ratio)):
+    if min(es_nmm2, limit_ratio) <= 0:
         raise ValueError("Require positive finite Es and deflection limit ratio.")
 
 
@@ -946,8 +967,7 @@ def check_deflection_level_b(
             deflection_limit_ratio,
         )
         support = _sls_support(support_condition)
-        if not math.isfinite(ma_service_knm):
-            raise ValueError("Service moment must be finite.")
+        require_finite_real(ma_service_knm, "ma_service_knm")
         mcr = calculate_cracking_moment(b_mm=b_mm, D_mm=D_mm, fck_nmm2=fck_nmm2)
         section = _sls_section(
             b_mm,
@@ -1174,8 +1194,10 @@ def check_deflection_level_c(
             deflection_limit_ratio,
         )
         support = _sls_support(support_condition)
-        if not all(math.isfinite(v) for v in (ma_sustained_knm, ma_live_knm)):
-            raise ValueError("Service moments must be finite.")
+        require_finite_real(ma_sustained_knm, "ma_sustained_knm")
+        require_finite_real(ma_live_knm, "ma_live_knm")
+        require_finite_real(shrinkage_strain, "shrinkage_strain")
+        require_finite_real(relative_humidity_percent, "relative_humidity_percent")
         if ma_sustained_knm * ma_live_knm < 0:
             raise ValueError(
                 "Opposing permanent/live moments need a cracking and load-history model."

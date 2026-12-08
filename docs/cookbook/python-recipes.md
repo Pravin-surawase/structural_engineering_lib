@@ -301,7 +301,20 @@ print(f"Ld: {detail.ld_tension:.0f} mm")
 
 ## 6. Serviceability Checks
 
+For calculations using actual service loads and positioned reinforcement, see
+the [instantaneous check](python/beam-instantaneous-service.md) and
+[finite-age history](python/beam-finite-service-history.md).
+
 ### Deflection (Span/Depth)
+
+`check_deflection_span_depth` takes the required `span_mm` and `d_mm`.
+`support_condition` defaults to simply supported and can select cantilever
+or continuous. The compatibility function records its fallback if an
+unrecognized support is supplied. `base_allowable_ld` defaults to the code
+ratio for the support. `mf_tension_steel`, `mf_compression_steel` and
+`mf_flanged` default to 1.0 when omitted. Give the justified factors for the
+member. The result reports allowable and actual ratios and the assumptions.
+
 ```python
 import structural_lib as sl
 
@@ -317,6 +330,18 @@ print(f"Status: {'OK' if result.is_ok else 'FAIL'}")
 ```
 
 ### Crack Width
+
+`check_crack_width` defaults `exposure_class` to moderate. Supply an optional
+`limit_mm` or use the exposure default. Give `acr_mm`, `cmin_mm`, `h_mm`
+and `x_mm` in mm with `epsilon_m`, the supplied dimensionless mean strain.
+The compatibility estimate uses `fs_service_nmm2 / es_nmm2` when
+`epsilon_m` is absent. `fs_service_nmm2` defaults to null and `es_nmm2` to
+200,000 N/mm². The direct actual-bar check takes a declared strain.
+The instantaneous member workflow computes strain from the recorded service
+load and physical section.
+Both compatibility checks return `is_ok=False` with a reason for invalid
+numeric input.
+
 ```python
 import structural_lib as sl
 
@@ -335,6 +360,46 @@ print(f"Status: {'OK' if result.is_ok else 'FAIL'}")
 ```
 
 Note: `acr_mm` is the distance from the point considered to the nearest bar surface (mm).
+
+### Calculated Rectangular Deflection
+
+Both retained Annex C functions require `b_mm`, `D_mm`, `d_mm`, `span_mm`,
+`ast_mm2` and `fck_nmm2`. They default `support_condition` to simply
+supported, `asc_mm2` to 0, `deflection_limit_ratio` to 250 and `es_nmm2`
+to 200,000 N/mm². The bounded simply supported case represents a UDL.
+The cantilever case represents an end point load.
+
+- `check_deflection_level_b` takes the total unfactored `ma_service_knm`.
+  `duration_months=60` is retained for compatibility. The calculation can
+  give immediate movement. The long-term assessment stays `HOLD_UNSUPPORTED`
+  because this request lacks separate sustained loads and shrinkage evidence.
+- `check_deflection_level_c` takes the unfactored `ma_sustained_knm` and
+  optional `ma_live_knm=0.0`. It also accepts `age_at_loading_days=28`,
+  `relative_humidity_percent=50.0` and `shrinkage_strain=0.0003`. The bounded
+  model estimates ultimate deflection from same-direction service actions.
+  It holds continuous supports, missing compression bar depth and
+  histories outside the prescribed creep and shrinkage basis.
+
+```python
+from math import isclose
+from structural_lib.codes.is456.beam.serviceability import (
+    check_deflection_level_b,
+    check_deflection_level_c,
+)
+
+section = dict(
+    b_mm=300, D_mm=500, d_mm=450, span_mm=6000, ast_mm2=1200, fck_nmm2=25,
+)
+immediate = check_deflection_level_b(**section, ma_service_knm=35.0)
+assert immediate.computed["status"] == "HOLD_UNSUPPORTED"
+assert isclose(immediate.delta_short_mm, 1.68, abs_tol=1e-9)
+
+ultimate = check_deflection_level_c(
+    **section, ma_sustained_knm=14.0, ma_live_knm=21.0, age_at_loading_days=7,
+)
+assert ultimate.is_ok
+assert isclose(ultimate.delta_total_mm, 4.991220776835531, abs_tol=1e-9)
+```
 
 ---
 

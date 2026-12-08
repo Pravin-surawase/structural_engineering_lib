@@ -117,6 +117,14 @@ coordinates, marks, ends and revision; the four-bar torsion case remains valid.
 
 ## Actions, strength and serviceability
 
+The standalone `check_t_serviceability(request)` takes a
+`TServiceabilityRequest(flange, concrete_grade_nmm2, steel_yield_strength_nmm2, steel_modulus_nmm2, crack_limit)`.
+Pass the same current flange and action basis used for the member. The bounded
+material inputs are M25 concrete, Fe415 steel and a steel modulus of 200,000
+N/mm². Supply a `CrackWidthLimitRequest` for the same profile. An explicit
+`crack_limit=None` holds evaluation. Non-finite material, limit or flange
+evidence rejects the input before the service response is computed.
+
 The independent reference includes these values:
 
 | Quantity | Main | Width-limited |
