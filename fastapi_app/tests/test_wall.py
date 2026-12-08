@@ -92,6 +92,26 @@ def test_wall_rejects_unknown_nonfinite_and_unsupported_scope() -> None:
         assert response.status_code == 422
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("factored_axial_load_kn", True),
+        ("factored_axial_load_kn", "1.0"),
+        ("diaphragm_transfer_confirmed", 1),
+    ],
+)
+def test_wall_rejects_coerced_quantities_and_evidence(
+    field: str, value: object
+) -> None:
+    payload = _payload()
+    payload[field] = value
+
+    response = TestClient(_app()).post("/api/v1/design/wall/braced-axial", json=payload)
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", field]
+
+
 def test_wall_service_validation_uses_safe_error_envelope() -> None:
     invalid = deepcopy(_payload())
     invalid["unsupported_height_mm"] = 6100.0

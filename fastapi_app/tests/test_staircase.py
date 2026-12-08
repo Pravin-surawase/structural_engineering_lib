@@ -83,6 +83,29 @@ def test_staircase_rejects_unknown_nonfinite_and_unsupported_scope() -> None:
         assert response.status_code == 422
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("ultimate_load_factor", True),
+        ("ultimate_load_factor", "1.0"),
+        ("has_stringer_beams", 0),
+        ("landings_collinear", 1),
+    ],
+)
+def test_staircase_rejects_coerced_quantities_and_topology(
+    field: str, value: object
+) -> None:
+    payload = _payload()
+    payload[field] = value
+
+    response = TestClient(_app()).post(
+        "/api/v1/design/staircase/straight-flight", json=payload
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", field]
+
+
 def test_staircase_service_validation_uses_safe_error_envelope() -> None:
     invalid = deepcopy(_payload())
     invalid["effective_depth_mm"] = 250.0
