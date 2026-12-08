@@ -234,6 +234,35 @@ def test_paths_hooks_and_all_exports_match_frozen_layout(workflow, tmp_path):
     assert workflow.results["bbs"].result_id in report
 
 
+def test_hook_request_rejects_malformed_closure_and_scope(workflow):
+    request = request_for(workflow, "hooks", b.ClosedLinkDetailRequest)
+    for invalid, field in (
+        (replace(request, link=replace(request.link, closed="false")), "link.closed"),
+        (replace(request, link=replace(request.link, legs_v2=2.0)), "link.legs_v2"),
+        (replace(request, required_start_mm=float("nan")), "required_start_mm"),
+    ):
+        result = b.check_closed_link_detail(invalid)
+        assert result.execution == "rejected_input"
+        assert result.diagnostics[0].field_or_location == field
+
+
+def test_durability_and_transfer_reject_invalid_numeric_evidence(workflow):
+    durability = request_for(workflow, "durability", b.MildDurabilityRequest)
+    invalid_durability = b.check_mild_durability(
+        replace(durability, nominal_cover_mm=float("nan"))
+    )
+    assert invalid_durability.execution == "rejected_input"
+    assert invalid_durability.diagnostics[0].field_or_location == "nominal_cover_mm"
+    transfer = request_for(
+        workflow, "support_transfer", b.TorsionSupportTransferRequest
+    )
+    invalid_transfer = b.check_torsion_support_transfer(
+        replace(transfer, applied_torque_knm=True)
+    )
+    assert invalid_transfer.execution == "rejected_input"
+    assert invalid_transfer.diagnostics[0].field_or_location == "applied_torque_knm"
+
+
 @pytest.mark.parametrize(
     ("controls", "failed"),
     (

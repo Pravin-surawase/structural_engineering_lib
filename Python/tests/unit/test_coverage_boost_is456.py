@@ -969,6 +969,14 @@ class TestFlexureEdgeCases:
         with pytest.raises(ValueError, match="Effective depth must be positive"):
             calculate_effective_depth_multilayer(D_mm=100, layers=[(16, 3, 110)])
 
+    def test_calculate_d_effective_rejects_centroid_outside_bottom(self):
+        from structural_lib.codes.is456.beam.flexure import (
+            calculate_effective_depth_multilayer,
+        )
+
+        with pytest.raises(ValueError, match="layer centre"):
+            calculate_effective_depth_multilayer(D_mm=500, layers=[(20, 4, -5)])
+
 
 # ============================================================================
 # 8. column/long_column.py (84% → targeting 92%+)

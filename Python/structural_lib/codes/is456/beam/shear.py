@@ -23,7 +23,11 @@ from structural_lib.core.errors import (
     DimensionError,
     Severity,
 )
-from structural_lib.core.validation import validate_finite_reals, validate_materials
+from structural_lib.core.validation import (
+    require_finite_real,
+    validate_finite_reals,
+    validate_materials,
+)
 
 from .. import tables
 from ..traceability import clause
@@ -243,6 +247,7 @@ def calculate_tv(vu_kn: float, b: float, d: float) -> float:
         Nominal shear stress tv (N/mm²).
 
     Raises:
+        ValueError: If an input is not a finite real number.
         DimensionError: If b or d <= 0.
 
     Limitations:
@@ -251,6 +256,9 @@ def calculate_tv(vu_kn: float, b: float, d: float) -> float:
         - Does not account for variable-depth beams where the inclined
           compression chord affects shear (Cl. 40.1.1).
     """
+    vu_kn = require_finite_real(vu_kn, "vu_kn")
+    b = require_finite_real(b, "b")
+    d = require_finite_real(d, "d")
     if b <= 0:
         raise DimensionError(
             positive_value_required("beam width b", b, unit="mm"),
@@ -267,21 +275,21 @@ def calculate_tv(vu_kn: float, b: float, d: float) -> float:
     return (abs(vu_kn) * 1000.0) / (b * d)  # kN → N / (mm × mm) = N/mm²
 
 
-@clause("40.3")
+@clause("40.5.1")
 def enhanced_shear_strength(
     fck: float,
     pt: float,
     d_mm: float,
     av_mm: float,
 ) -> float:
-    """Enhanced design shear strength for sections close to supports (IS 456 Cl 40.3).
+    """Enhanced design shear strength for sections close to supports (IS 456 Cl 40.5.1).
 
     When a concentrated load is applied within 2d of the face of a support,
     the design shear strength τc may be enhanced to τc' = (2d/av) × τc,
     subject to τc' ≤ τc,max.
 
-    NOTE: This enhancement applies ONLY to concentrated loads, NOT distributed loads.
-    The caller is responsible for determining load type.
+    The caller must establish concentrated-load applicability, check shear
+    stress at the support face, and verify the anchorage provisions of Cl 40.5.
 
     Args:
         fck: Characteristic concrete strength (N/mm²).
@@ -295,6 +303,7 @@ def enhanced_shear_strength(
 
     Raises:
         DimensionError: If d_mm ≤ 0 or av_mm ≤ 0.
+        ValueError: If an input is not finite or the Table 19 domain is exceeded.
 
     Limitations:
         - Concentrated loads only; enhancement does NOT apply to
@@ -303,35 +312,36 @@ def enhanced_shear_strength(
           shear behaviour.
         - Base τc from Table 19 is valid for fck = 15–40 N/mm² only.
     """
-    # Validate inputs
+    d_mm = require_finite_real(d_mm, "d_mm")
+    av_mm = require_finite_real(av_mm, "av_mm")
     if d_mm <= 0:
         raise DimensionError(
             positive_value_required("effective depth d", d_mm, unit="mm"),
             details={"d_mm": d_mm, "minimum_exclusive": 0},
-            clause_ref="Cl. 40.3",
+            clause_ref="Cl. 40.5.1",
         )
     if av_mm <= 0:
         raise DimensionError(
             E_SHEAR_005.message,
             details={"av_mm": av_mm, "minimum": 0},
-            clause_ref="Cl. 40.3",
+            clause_ref="Cl. 40.5.1",
         )
 
-    # IS 456 Cl 40.3 Table 19: base design shear strength τc
+    # IS 456 Table 19 base concrete shear strength.
     tc = tables.get_tc_value(fck, pt)
 
-    # IS 456 Cl 40.3 Table 20: maximum shear stress τc,max
+    # IS 456 Table 20 maximum shear stress.
     tc_max = tables.get_tc_max_value(fck)
 
     # If av >= 2d, no enhancement applies — return base τc
     if av_mm >= 2.0 * d_mm:
         return tc
 
-    # IS 456 Cl 40.3: τc' = (2d / av) × τc
+    # IS 456 Cl 40.5.1: τc' = (2d / av) × τc
     enhancement_factor = (2.0 * d_mm) / av_mm
     tc_prime = enhancement_factor * tc
 
-    # IS 456 Cl 40.3: τc' shall not exceed τc,max (Table 20)
+    # Cap the returned strength at the Table 20 stress limit.
     return min(tc_prime, tc_max)
 
 
@@ -358,7 +368,7 @@ def _require_consistent_shear_steel_basis(
             )
 
 
-@clause("40.1", "40.2", "40.4", "26.5.1.5", "26.5.1.6")
+@clause("40.1", "40.2", "40.4", "40.5.1", "26.5.1.5", "26.5.1.6")
 def design_shear(
     vu_kn: float,
     b: float,
@@ -391,7 +401,7 @@ def design_shear(
         - Uses IS 456 Table 19/20 values for tc and tc_max via lookup helpers.
         - Returns structured errors instead of raising for validation failures.
         - Applies max spacing limits per Cl. 26.5.1.5.
-        - When av_mm is provided, enhanced shear strength Cl. 40.3 is applied.
+        - See Cl. 40.5 for the applicability of the optional near-support check.
 
     Limitations:
         - Does not handle deep beams (span/depth < 2.0); deep beam shear
@@ -526,12 +536,14 @@ def design_shear(
             errors=(E_SHEAR_001,),
         )
 
-    # 3. Get Tc (with optional Cl. 40.3 enhancement)
+    # 3. Get Tc (with optional Cl. 40.5.1 enhancement)
     tc = tables.get_tc_value(fck, pt)
+    concrete_shear_clause = "IS 456 Table 19"
 
     if av_mm is not None and av_mm < 2 * d:
-        # IS 456 Cl 40.3: Enhanced shear strength near supports
+        # IS 456 Cl 40.5.1: Enhanced shear strength near supports
         tc = enhanced_shear_strength(fck, pt, d, av_mm)
+        concrete_shear_clause += " and Cl 40.5.1"
 
     # Cl. 40.4 and 26.5.1.6 limit the strength used for stirrup design.
     # Validate the supplied grade above; do not clamp invalid material inputs.
@@ -582,7 +594,7 @@ def design_shear(
         errors=tuple(design_errors),
         clause_refs={
             "tau_v": "IS 456 Cl 40.1",
-            "tau_c": "IS 456 Table 19",
+            "tau_c": concrete_shear_clause,
             "tau_c_max": "IS 456 Table 20",
             "Asv": "IS 456 Cl 40.4",
             "sv_max": "IS 456 Cl 26.5.1.5",

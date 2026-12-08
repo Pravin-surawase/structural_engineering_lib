@@ -682,10 +682,17 @@ def render_instantaneous_service_html(
         or result.workflow_id != WORKFLOW
     ):
         raise TypeError("result must be an instantaneous beam service result")
-    identity = result.envelope.result_identity
+    envelope = result.envelope
+    identity = envelope.result_identity
+    review = envelope.review_status.value.replace("_", " ").capitalize()
     data = result.calculation["instantaneous"]
     body = "<p>Instantaneous calculation held.</p>"
     if data is not None:
+        request = result.request
+        assert (
+            isinstance(request, _BeamServiceInput) and request.service_load is not None
+        )
+        load = request.service_load
         rows = []
         for section in data["sections"]:
             crack = section["crack"]
@@ -696,7 +703,10 @@ def render_instantaneous_service_html(
                 f"<td>{section['moment_knm']:.3f}</td><td>{section['tension_face']}</td>"
                 f"<td>{section['neutral_axis_mm']:.3f}</td><td>{width_text}</td></tr>"
             )
-        body = f"""<p>Instantaneous deflection {data['deflection_mm']:.4f} mm
+        body = f"""<p>Service case {html.escape(load.combination_id)} · {load.uniform_load_kn_per_m:g} kN/m and {load.midpoint_load_kn:g} kN at midspan per span.
+Analysis revision {html.escape(load.analysis_revision)} · Reinforcement revision {html.escape(load.reinforcement_revision)}.
+Source {html.escape(load.source_reference)}.</p>
+<p>Instantaneous deflection {data['deflection_mm']:.4f} mm
 at {data['deflection_x_mm']:.1f} mm. Limit {data['deflection_limit_mm']:.4f} mm.</p>
 <table><thead><tr><th>Station</th><th>M (kN·m)</th><th>Tension face</th>
 <th>Cracked neutral axis (mm)</th><th>Flexural crack width (mm)</th></tr></thead>
@@ -708,6 +718,7 @@ at {data['deflection_x_mm']:.1f} mm. Limit {data['deflection_limit_mm']:.4f} mm.
     return f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Beam instantaneous service</title>
 <h1>Beam instantaneous service · {html.escape(result.identity.case_id)}</h1>
-<p>{result.engineering_status.value} · Long-term HOLD · Qualified review required</p>
+<p>{envelope.overall_status.value} · Long-term {result.calculation["long_term_status"]} · {review}</p>
+<p>Engineering {envelope.engineering_status.value} · Calculation {envelope.calculation_status.value} · Freshness {envelope.freshness_status.value}</p>
 <p>Input identity <code>{identity.input_hash if identity else ''}</code></p>
 {body}<ul>{issues}{limits}</ul></html>"""

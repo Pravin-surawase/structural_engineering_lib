@@ -21,6 +21,7 @@ from structural_lib.core.result_contract import (
     StructuralIssueV1,
     StructuralResultEnvelopeV1,
 )
+from structural_lib.core.validation import require_finite_real, validate_finite_real
 
 __all__ = [
     "PROJECT_BEAM_RESULT_SCHEMA_VERSION",
@@ -146,11 +147,7 @@ def resolve_effective_depth_v1(
 ) -> EffectiveDepthResolutionV1:
     """Resolve effective depth from exactly one complete, finite basis."""
 
-    if isinstance(D_mm, bool) or not isinstance(D_mm, Real):
-        raise ValueError("D_mm must be a finite real number.")
-    overall_depth = float(D_mm)
-    if not math.isfinite(overall_depth):
-        raise ValueError("D_mm must be a finite real number.")
+    overall_depth = require_finite_real(D_mm, "D_mm")
     if overall_depth <= 0:
         raise ValueError("D_mm must be a finite positive value.")
     if d_mm is not None and effective_depth_basis is not None:
@@ -159,17 +156,19 @@ def resolve_effective_depth_v1(
         raise ValueError("Supply d_mm or a complete effective_depth_basis.")
 
     if d_mm is not None:
-        if isinstance(d_mm, bool) or not isinstance(d_mm, Real):
-            raise ValueError("d_mm must be a finite real number.")
-        resolved = float(d_mm)
+        resolved = require_finite_real(d_mm, "d_mm")
         source: Literal["EXPLICIT", "DERIVED"] = "EXPLICIT"
         basis = None
     else:
-        assert effective_depth_basis is not None
+        if not isinstance(
+            effective_depth_basis, (EffectiveDepthBasisV1, CentroidCoverDepthBasisV1)
+        ):
+            raise ValueError(
+                "effective_depth_basis must be EffectiveDepthBasisV1 or "
+                "CentroidCoverDepthBasisV1."
+            )
         for name, value in effective_depth_basis.to_dict().items():
-            if isinstance(value, bool) or not isinstance(value, Real):
-                raise ValueError(f"{name} must be a finite real number.")
-            if not math.isfinite(float(value)) or float(value) <= 0:
+            if require_finite_real(value, name) <= 0:
                 raise ValueError(f"{name} must be a finite positive value.")
         resolved = effective_depth_basis.derive_d_mm(overall_depth)
         source = "DERIVED"
@@ -230,7 +229,7 @@ class ProjectBeamDesignInputV1:
         }
         if self.d_mm is not None:
             data["d_mm"] = self.d_mm
-        elif self.effective_depth_basis is not None:
+        if self.effective_depth_basis is not None:
             data["effective_depth_basis"] = self.effective_depth_basis.to_dict()
         if self.source_metadata is not None:
             data["source_metadata"] = deepcopy(dict(self.source_metadata))
@@ -469,8 +468,7 @@ def _finite_number(
             )
         )
         return None
-    number = float(value)
-    if not math.isfinite(number):
+    if validate_finite_real(value, field):
         issues.append(
             _issue(
                 "PROJECT_BEAM_NON_FINITE",
@@ -479,7 +477,7 @@ def _finite_number(
             )
         )
         return None
-    return number
+    return float(value)
 
 
 def _range_issue(

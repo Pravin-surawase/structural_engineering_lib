@@ -18,11 +18,50 @@ The check consumes exact longitudinal layers, stirrup diameter/legs/spacing,
 effective depth, materials, factored actions, selection constraints, support
 basis, source references, identity, tension face, and correlation identity.
 
+## Python calls and request fields
+
+| Function | Argument | Returns |
+| --- | --- | --- |
+| `beam.load_supplied_check(value)` | `value` is a decoded mapping or a `BeamSuppliedCheckRequestV2`. | Validated request. |
+| `beam.load_supplied_check_json(value)` | `value` is JSON text or UTF-8 bytes. | The same validated request, with duplicate keys rejected. |
+| `beam.check_supplied(request)` | `request` is the validated V2 request. | `BeamSuppliedCheckResultV2`, including the matching correlation ID, submitted inputs, depth, longitudinal and shear results, and overall envelope. |
+
+| Request field | Required inputs and defaults |
+| --- | --- |
+| `schema_version`, `correlation_id` | The schema defaults to `beam-supplied-check/v2`. Supply a correlation ID of 1–120 characters. |
+| `identity` | Supply `member_id`, `story` and `case_id`, each 1–80 characters. |
+| `section` | Supply `b_mm` and `D_mm` and exactly one of `d_mm` or `effective_depth_basis`. The alternative depth fields each default to null. Width is at most 2000 mm, overall depth at most 3000 mm and `D_mm / b_mm` at most 6. |
+| `section.effective_depth_basis` | For a single tension layer, supply `clear_cover_mm`, `stirrup_diameter_mm` and `tension_bar_diameter_mm` matching the bars. For a centroid basis, supply `centroid_cover_mm` measured from the tension face. The result checks effective depth against the submitted bar centroid within the selected tolerance. |
+| `materials` | Supply `fck_nmm2` (20–40), `fy_nmm2` (250–500) and `fy_transverse_nmm2` (250–500). Stresses are in N/mm². |
+| `actions` | Supply nonnegative factored magnitudes `mu_knm` and `vu_kn` and declare `primary_tension_face` as `BOTTOM` or `TOP`. Assign `reinforcement.tension` to that face and the other group to the opposite face. Top-tension anchorage remains on `HOLD` and requires signed support evidence. |
+| `reinforcement` | Supply `clear_cover_mm`, `tension`, `compression_or_hanger`, `stirrup_diameter_mm` (6–16), `stirrup_legs` (2–6), `stirrup_spacing_mm` (positive, at most 300), `bar_type` (`deformed` or `plain`), both Boolean standard-bend flags `has_standard_bend_at_start` and `has_standard_bend_at_end`, and `source_reference`. |
+| `reinforcement.tension`, `reinforcement.compression_or_hanger` | For each group, give `diameter_mm` (positive, at most 40), and `bars_per_layer` ordered inward from its face with at least two bars per layer. `vertical_center_spacings_mm` defaults to an empty sequence. Supply one positive spacing for each adjacent pair of layers. |
+| `selection` | Supply strictly increasing `permitted_diameters_mm`, `maximum_layers` (1–4), `maximum_bars_per_layer` (2–20), positive `nominal_max_aggregate_size_mm`, nonnegative `effective_depth_tolerance_mm`, `objective` (`min_area`, `min_bar_count`, or `max_spacing`), and `source_reference`. The supplied bars must satisfy these selection limits. |
+| `support` | Defaults to null, which gives `HOLD` for missing anchorage evidence. A supplied basis has positive `start_width_mm` and `end_width_mm` with a `source_reference`. |
+| `source_provenance` | Optional overall source note, up to 240 characters. Defaults to null. |
+
+The supplied-check HTTP route is `POST /api/v1/design/beam/check`. The
+WebSocket message type is `check_beam` with the same request under `params`.
+Invalid requests raise `InputContractError` in Python or return the transport
+error. An engineering `FAIL` or `HOLD` is a returned calculation outcome.
+
 Each longitudinal group must meet the calculated required area and stay within
 `0.04 * b_mm * D_mm`. Inspect `longitudinal.checks.tension_area` and
 `compression_area` for `required_mm2`, `provided_mm2`, `maximum_mm2`,
 `is_within_maximum` and `is_adequate`. Extra bars can therefore cause `FAIL` even
-when they exceed the required strength area.
+when they exceed the required strength area. If the section cannot develop
+a valid flexural demand for the submitted compression depth, the result
+contains the flexure issue and sets `flexural_demand_evaluated` to false.
+Read the supplied areas from the reinforcement groups in this branch. The
+legacy numeric demand fields carry zero placeholders for the unevaluated areas.
+
+`shear.provided_stirrup_capacity_kn` is the raw contribution from the
+submitted vertical links. `shear.total_capacity_kn` caps the sum of the
+concrete and link contributions at the Table 20 concrete section limit.
+If the section shear exceeds that limit or the tension percentage lies
+outside Table 19, concrete and total capacities, required link force,
+spacing limit, link verdicts and utilization are null. The result still
+reports the supplied links and the decisive issue.
 
 Support acceptance uses unrounded development length. The M40-and-above bond
 value is used by the shared anchorage helpers for M40 and higher grades. The
@@ -43,13 +82,14 @@ for source checks, numerical examples and the remaining physical-member scope.
 
 ```python
 import json
+from math import isclose
 
 from structural_lib.design.is456 import beam
 
 payload = json.loads(
     r"""{
     "actions": {
-        "mu_knm": 100.0,
+        "mu_knm": 150.0,
         "primary_tension_face": "BOTTOM",
         "vu_kn": 60.0
     },
@@ -112,9 +152,9 @@ payload = json.loads(
     },
     "source_provenance": "reviewed supplied reinforcement schedule",
     "support": {
-        "end_width_mm": 5000.0,
+        "end_width_mm": 2000.0,
         "source_reference": "reviewed supports C1 and C2",
-        "start_width_mm": 5000.0
+        "start_width_mm": 2000.0
     }
 }"""
 )
@@ -122,6 +162,12 @@ request = beam.load_supplied_check(payload)
 result = beam.check_supplied(request)
 assert result.status == "PASS"
 assert result.effective_depth_resolution["d_mm"] == 442.0
+assert isclose(
+    result.longitudinal.checks["tension_area"]["required_mm2"],
+    905.7458469878034,
+    abs_tol=1e-6,
+)
+assert isclose(result.shear.total_capacity_kn, 189.87612810734998, abs_tol=1e-6)
 ```
 
 ## Rejected input
@@ -151,6 +197,32 @@ failed_payload["reinforcement"]["stirrup_spacing_mm"] = 300.0
 failed = beam.check_supplied(beam.load_supplied_check(failed_payload))
 assert failed.status == "FAIL"
 assert failed.shear.spacing_is_adequate is False
+
+overloaded = copy.deepcopy(payload)
+overloaded["actions"]["vu_kn"] = 450.0
+section_failure = beam.check_supplied(beam.load_supplied_check(overloaded))
+assert section_failure.status == "FAIL"
+assert section_failure.shear.total_capacity_kn is None
+assert section_failure.shear.spacing_is_adequate is None
+
+few_bars = copy.deepcopy(payload)
+few_bars["reinforcement"]["tension"]["bars_per_layer"] = [2]
+insufficient = beam.check_supplied(beam.load_supplied_check(few_bars))
+assert insufficient.status == "FAIL"
+assert any(
+    issue.code == "BEAM_TENSION_REINFORCEMENT_AREA_INSUFFICIENT"
+    for issue in insufficient.result_envelope.issues
+)
+
+deep_bars = copy.deepcopy(payload)
+deep_bars["actions"]["mu_knm"] = 220.0
+deep_bars["reinforcement"]["compression_or_hanger"].update(
+    bars_per_layer=[2, 2], vertical_center_spacings_mm=[334.0]
+)
+infeasible = beam.check_supplied(beam.load_supplied_check(deep_bars))
+assert infeasible.status == "FAIL"
+assert infeasible.longitudinal.checks["flexural_demand_evaluated"] is False
+assert any(issue.code == "E_FLEXURE_004" for issue in infeasible.result_envelope.issues)
 ```
 
 ## Engineering `HOLD`
@@ -161,6 +233,16 @@ held_payload["support"] = None
 held = beam.check_supplied(beam.load_supplied_check(held_payload))
 assert held.status == "HOLD"
 assert held.result_envelope.overall_status.value == "HOLD"
+
+top_payload = copy.deepcopy(payload)
+top_payload["actions"]["primary_tension_face"] = "TOP"
+top = beam.check_supplied(beam.load_supplied_check(top_payload))
+assert top.status == "HOLD"
+assert top.longitudinal.checks["start_anchorage"] is None
+assert any(
+    issue.code == "BEAM_TOP_TENSION_ANCHORAGE_NOT_EVALUATED"
+    for issue in top.result_envelope.issues
+)
 ```
 
 `HOLD` is never an adequate Boolean. REST and WebSocket project the same result

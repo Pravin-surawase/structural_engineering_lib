@@ -122,6 +122,68 @@ def test_support_omission_returns_typed_hold_without_mapping_to_pass() -> None:
     )
 
 
+@pytest.mark.parametrize(("bar_count", "status"), [(4, "PASS"), (2, "FAIL")])
+def test_rectangular_supplied_tension_against_independent_demand(
+    bar_count: int, status: str
+) -> None:
+    payload = _payload()
+    actions, reinforcement = payload["actions"], payload["reinforcement"]
+    assert isinstance(actions, dict) and isinstance(reinforcement, dict)
+    actions["mu_knm"] = 150.0
+    reinforcement["tension"]["bars_per_layer"] = [bar_count]
+    result = _check(payload)
+
+    assert result.status == status
+    tension = result.longitudinal.checks["tension_area"]
+    assert isinstance(tension, dict)
+    assert tension["required_mm2"] == pytest.approx(905.7458469878034, abs=1e-6)
+    assert tension["provided_mm2"] == pytest.approx(bar_count * pi * 20**2 / 4)
+    if bar_count == 4:
+        assert result.shear.total_capacity_kn == pytest.approx(189.87612810734998)
+    else:
+        assert any(
+            issue.code == "BEAM_TENSION_REINFORCEMENT_AREA_INSUFFICIENT"
+            for issue in result.result_envelope.issues
+        )
+
+
+def test_top_tension_holds_support_anchorage_and_retains_section_evidence() -> None:
+    payload = _payload()
+    actions = payload["actions"]
+    assert isinstance(actions, dict)
+    actions["primary_tension_face"] = "TOP"
+    result = _check(payload)
+
+    assert result.status == "HOLD"
+    tension = result.longitudinal.checks["tension_area"]
+    assert isinstance(tension, dict) and tension["is_adequate"] is True
+    assert result.longitudinal.checks["start_anchorage"] is None
+    assert result.longitudinal.checks["end_anchorage"] is None
+    assert [(issue.code, issue.path) for issue in result.result_envelope.issues] == [
+        ("BEAM_TOP_TENSION_ANCHORAGE_NOT_EVALUATED", "actions.primary_tension_face")
+    ]
+
+
+def test_unavailable_steel_demand_reports_known_flexural_failure() -> None:
+    payload = _payload()
+    actions, reinforcement = payload["actions"], payload["reinforcement"]
+    assert isinstance(actions, dict) and isinstance(reinforcement, dict)
+    actions["mu_knm"] = 220.0
+    reinforcement["compression_or_hanger"].update(
+        bars_per_layer=[2, 2], vertical_center_spacings_mm=[334.0]
+    )
+    result = _check(payload)
+
+    assert result.status == "FAIL"
+    assert result.d_dash_used_mm == 221.0
+    assert result.longitudinal.checks["flexural_demand_evaluated"] is False
+    assert result.longitudinal.recommended_tension is None
+    assert result.shear.status == "PASS"
+    assert [(issue.code, issue.path) for issue in result.result_envelope.issues] == [
+        ("E_FLEXURE_004", "reinforcement.compression_or_hanger")
+    ]
+
+
 def test_supplied_stirrup_spacing_changes_the_shear_result() -> None:
     close = _payload()
     close_actions = close["actions"]
@@ -148,6 +210,57 @@ def test_supplied_stirrup_spacing_changes_the_shear_result() -> None:
         issue["code"] == "BEAM_STIRRUP_SPACING_INADEQUATE"
         for issue in wide_result.shear.issues
     )
+
+
+def test_supplied_link_capacity_is_capped_by_the_concrete_section() -> None:
+    payload = _payload()
+    reinforcement, section = payload["reinforcement"], payload["section"]
+    assert isinstance(reinforcement, dict) and isinstance(section, dict)
+    reinforcement.update(
+        stirrup_legs=4, stirrup_diameter_mm=16.0, stirrup_spacing_mm=75.0
+    )
+    section["effective_depth_basis"]["stirrup_diameter_mm"] = 16.0
+    result = _check(payload)
+
+    assert result.status == "PASS"
+    cap_kn = 3.1 * 300.0 * 434.0 / 1000.0
+    assert result.shear.provided_stirrup_capacity_kn > cap_kn
+    assert result.shear.total_capacity_kn == pytest.approx(cap_kn)
+    assert result.shear.utilization == pytest.approx(60.0 / cap_kn)
+
+
+@pytest.mark.parametrize(
+    ("outside_table", "issue_code", "path"),
+    [
+        (False, "BEAM_SECTION_SHEAR_CAPACITY_EXCEEDED", "actions.vu_kn"),
+        (True, "E_SHEAR_006", "reinforcement.tension"),
+    ],
+)
+def test_unavailable_shear_does_not_report_a_link_verdict(
+    outside_table: bool, issue_code: str, path: str
+) -> None:
+    payload = _payload()
+    reinforcement, actions = payload["reinforcement"], payload["actions"]
+    assert isinstance(reinforcement, dict) and isinstance(actions, dict)
+    if outside_table:
+        reinforcement["tension"]["bars_per_layer"] = [8]
+        reinforcement["tension"]["diameter_mm"] = 32.0
+        section = payload["section"]
+        assert isinstance(section, dict)
+        section["effective_depth_basis"]["tension_bar_diameter_mm"] = 32.0
+        payload["selection"]["permitted_diameters_mm"] = [12.0, 20.0, 25.0, 32.0]
+    else:
+        actions["vu_kn"] = 450.0
+    result = _check(payload)
+
+    assert result.shear.status == "FAIL"
+    assert result.shear.total_capacity_kn is None
+    assert result.shear.required_vus_kn is None
+    assert result.shear.spacing_is_adequate is None
+    assert result.shear.capacity_is_adequate is None
+    assert [(issue["code"], issue["path"]) for issue in result.shear.issues] == [
+        (issue_code, path)
+    ]
 
 
 def test_excessive_supplied_compression_area_changes_canonical_verdict() -> None:

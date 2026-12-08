@@ -59,6 +59,139 @@ visible HTML tables and embedded package to the JSON and checks the
 CSV identities, lengths, and scheduled mass.
 [Replay receipt](../../verification/library-027-member-replay.json)
 
+## Resolve reinforcement paths
+
+`beam.resolve_bar_paths(request)` takes a `BarPathRequest` and returns an
+`OperationResult` with a `reinforcement_schedule` when geometry resolves.
+Each physical bar gets a unique ID. Several bars can share a mark when
+their geometry and material agree. The schedule retains path and detail
+revisions for reuse in the BBS and member report.
+
+| Request group | Fields |
+| --- | --- |
+| `BarPathRequest` | Supply `profile_id`, `project_basis_id`, `criteria_revision_id`, `member_id`, `physical_span_id`, `topology_revision_id`, `detail_revision_id`, `coordinate_system`, `member_start_x_mm`, `member_end_x_mm`, `section_width_mm`, `section_depth_mm`, `paths` and `stock_lengths_mm`. `geometry_tolerance_mm` defaults to `1e-6`. |
+| `MemberLocalCoordinateSystem` | Give a `datum_id` and declare `station_axis="member_station_x"`, `section_horizontal_axis="section_x_from_left"` and `section_vertical_axis="section_y_from_top"`. |
+| `BarPathSeed` | Give `bar_id`, `bar_mark`, a typed `BarPathRole`, integer `layer`, `diameter_mm`, `steel_grade_n_per_mm2` and ordered `nodes`. `closed` defaults to `False`, `bundle_size` to 1, and `anchorage_requirement_ids` and `splice_ids` to empty tuples. |
+| `PathNode` and `PathPoint` | Each node takes `node_id` and a point with `station_x_mm`, `section_x_from_left_mm` and `section_y_from_top_mm`. `bend_radius_mm` and `bend_kind` default to null. At a direction change, give a positive centreline radius and a typed `BendKind`. |
+
+Use the matching 0.32.1 source-built wheel for this example.
+
+```python
+from dataclasses import replace
+from structural_lib import beam
+
+axes = beam.MemberLocalCoordinateSystem(
+    "B1-axes", "member_station_x", "section_x_from_left", "section_y_from_top"
+)
+bar = beam.BarPathSeed(
+    "B1-L1", "B20", beam.BarPathRole.BOTTOM_LONGITUDINAL, 1, 20, 415,
+    (
+        beam.PathNode("start", beam.PathPoint(100, 50, 450)),
+        beam.PathNode("end", beam.PathPoint(1100, 50, 450)),
+    ),
+)
+request = beam.BarPathRequest(
+    "member-path-demo", "project-basis", "criteria-r1",
+    "B1", "span-1", "topology-r1", "detail-r1",
+    axes, 0, 5000, 300, 500, (bar,), (3000, 6000),
+)
+checked = beam.resolve_bar_paths(request)
+assert checked.engineering.value == "pass"
+assert checked.outputs["reinforcement_schedule"]["paths"][0][
+    "developed_centreline_length_mm"
+] == 1000
+
+invalid = replace(request, paths=(replace(bar, diameter_mm=True),))
+rejected = beam.resolve_bar_paths(invalid)
+assert rejected.execution.value == "rejected_input"
+assert rejected.diagnostics[0].field_or_location == "paths[0].diameter_mm"
+```
+
+### Check development length
+
+`beam.development_length(request)` takes a `DevelopmentLengthRequest`.
+Supply `profile_id`, `bar_diameter_mm`, `bar_stress_n_per_mm2`,
+`steel_yield_strength_n_per_mm2`, `concrete_grade_n_per_mm2`,
+`bar_surface` and `stress_state`. Use `BarSurface` and `StressState` enum
+members. `bundle_size` defaults to 1, and `code_data_revision_id` defaults
+to `is456-amd6-wp05-v1`. The result gives
+`required_development_length_mm` for the supplied material and stress.
+`beam.check_anchorage` compares this requirement with the actual path.
+
+```python
+from math import isclose
+from structural_lib import beam
+
+request = beam.DevelopmentLengthRequest(
+    "member-path-demo", 20, 0.87 * 415, 415, 20,
+    beam.BarSurface.DEFORMED, beam.StressState.TENSION,
+)
+result = beam.development_length(request)
+assert result.engineering.value == "pass"
+assert isclose(result.outputs["required_development_length_mm"], 940.234375)
+```
+
+`beam.check_anchorage(AnchorageCheckRequest)` takes `profile_id`,
+`member_id`, `reinforcement_revision_id` and `paths`. Its
+`code_data_revision_id` has the same default as the development request.
+Each `AnchoragePath` takes the following evidence.
+
+| Check basis | Fields |
+| --- | --- |
+| Bar and section | `bar_id`, `critical_section_id`, typed `location` and `direction`, `path_start_x_mm`, `path_end_x_mm` and `critical_section_x_mm` |
+| Support geometry | `support_id`, `support_near_face_x_mm` and `support_centre_x_mm`. Give the actual near face and the direction into the support for support anchorage. |
+| Development and bends | `development`, `bends` and `bend_schedule_reference`. An `AnchorageBend` takes `bend_id` and `angle_degrees`. Supply an empty bend tuple and null reference for a straight detail. |
+| Simple support | `simple_support_evidence` defaults to null. Where required, give `moment_resistance_nmm`, `support_shear_n` and the concurrent `action_row_ids`. |
+
+[Run the straight anchorage and cutoff example](beam-continuous-detailing.md#run-a-direct-cutoff-with-bound-checks).
+
+### Check the cage at a section
+
+`beam.check_reinforcement_arrangement(request)` takes a
+`ReinforcementArrangementCheckRequest` and returns an `OperationResult`.
+Supply the bar sections and cages that are present at the named station.
+The result includes checks for cover, rounded cage enclosure, steel
+spacing, obstacles, and the declared placement opening.
+
+| Request fields | Meaning |
+| --- | --- |
+| `profile_id`, `member_id`, `station_id`, `reinforcement_revision_id` | Identify the check, section and current bar revision. |
+| `section_width_mm`, `section_depth_mm`, `nominal_cover_mm`, `maximum_aggregate_size_mm` | Give the section geometry and construction dimensions in mm. |
+| `bars` | Give the `LongitudinalBarPath` records active at the station. Each has an ID, mark, role, diameter, layer, X/Y centre, start/end station and design stress. Coordinates use mm and stress uses N/mm². `bundle_size` defaults to 1. The enclosure model uses each supplied bar's diameter and centre. |
+| `links` | Give `LinkCage` records with ID, diameter, four centreline coordinates, internal bend radius and Boolean closure. |
+| `required_roles`, `vertical_alignment_tolerance_mm` | Include the top and bottom roles and give the coordinate tolerance used for clearance checks. |
+| `obstacles` | Defaults to `()`. Each `CircularObstacle` has an ID, X/Y centre, diameter and required clearance in mm. |
+| `placement_opening`, `require_placement_plan` | Default to `None` and `False`. A provided `PlacementOpening` has an ID, clear width and height in mm, and a sequence reference. Set the flag when those details are required to qualify the check. |
+| `code_data_revision_id` | Defaults to `"is456-amd6-wp05-v1"`. |
+
+```python
+from dataclasses import replace
+from structural_lib import beam
+
+top = beam.ReinforcementRole.TOP_LONGITUDINAL
+bottom = beam.ReinforcementRole.BOTTOM_LONGITUDINAL
+bars = tuple(
+    beam.LongitudinalBarPath(name, name, role, 16, 1, x, y, 0, 6000, 360)
+    for name, role, x, y in (
+        ("T1", top, 60, 60), ("T2", top, 240, 60),
+        ("B1", bottom, 60, 440), ("B2", bottom, 240, 440),
+    )
+)
+cage = beam.LinkCage("L1", 8, 29, 271, 29, 471, 16, closed=True)
+request = beam.ReinforcementArrangementCheckRequest(
+    "arrangement-example", "beam-1", "midspan", "bars-r1", 300, 500, 25, 20,
+    bars, (cage,), (top, bottom), 1,
+    placement_opening=beam.PlacementOpening("opening-1", 260, 460, "sequence-r1"),
+    require_placement_plan=True,
+)
+result = beam.check_reinforcement_arrangement(request)
+assert result.engineering == "pass"
+assert result.outputs["link_checks"][0]["surface_covers_mm"]["left"] == 25
+
+missing_sequence = replace(request, placement_opening=None)
+assert beam.check_reinforcement_arrangement(missing_sequence).engineering == "not_evaluated"
+```
+
 ## Reproduce the admission and failure controls
 
 Run the replay verifier with an installed package and an unused output

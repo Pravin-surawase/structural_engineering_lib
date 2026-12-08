@@ -13,6 +13,7 @@ from structural_lib.codes.is456.section_materials import (
     section_concrete_stress,
     section_steel_stress,
 )
+from structural_lib.core.validation import validate_finite_real
 
 from .reinforcement import BarPosition, Face
 from .semantics import (
@@ -53,6 +54,13 @@ class SectionKind(StrEnum):
 
 @dataclass(frozen=True)
 class FlexuralCapacityRequest:
+    """Physical bar positions and material basis for one tension face.
+
+    Dimensions are in mm and strengths in N/mm². Flanged sections require the
+    effective flange width and thickness. The profile covers flexure at zero
+    axial force.
+    """
+
     profile_id: str
     section_kind: SectionKind
     web_width_mm: float
@@ -69,6 +77,8 @@ class FlexuralCapacityRequest:
 
 @dataclass(frozen=True)
 class FlexureCheckRequest:
+    """Apply one or both signed factored moments in kN·m to the supplied section."""
+
     capacity: FlexuralCapacityRequest
     positive_design_moment_knm: float | None = None
     negative_design_moment_knm: float | None = None
@@ -117,6 +127,60 @@ def _inputs(request: FlexuralCapacityRequest) -> dict[str, dict[str, object]]:
         axial_force_kn=request.axial_force_kn,
         code_data_revision_id=request.code_data_revision_id,
     )
+
+
+def _numeric_issues(operation: str, values: dict[str, object]) -> list[Diagnostic]:
+    issues: list[Diagnostic] = []
+    for field, value in values.items():
+        if not isinstance(value, (int, float)) or validate_finite_real(value, field):
+            issues.append(
+                _diagnostic(
+                    operation,
+                    "INPUT.RANGE",
+                    "A finite real number is required.",
+                    field,
+                    "Supply a number in the declared unit.",
+                )
+            )
+    return issues
+
+
+def _capacity_input_issues(
+    request: FlexuralCapacityRequest, operation: str
+) -> list[Diagnostic]:
+    values: dict[str, object] = {
+        "web_width_mm": request.web_width_mm,
+        "depth_mm": request.depth_mm,
+        "concrete_strength_n_per_mm2": request.concrete_strength_n_per_mm2,
+        "steel_yield_strength_n_per_mm2": request.steel_yield_strength_n_per_mm2,
+        "axial_force_kn": request.axial_force_kn,
+    }
+    if request.flange_width_mm is not None:
+        values["flange_width_mm"] = request.flange_width_mm
+    if request.flange_thickness_mm is not None:
+        values["flange_thickness_mm"] = request.flange_thickness_mm
+    enum_fields = {
+        "section_kind": (request.section_kind, SectionKind),
+        "tension_face": (request.tension_face, Face),
+    }
+    for index, bar in enumerate(request.bars or ()):
+        values[f"bars[{index}].diameter_mm"] = bar.diameter_mm
+        values[f"bars[{index}].x_from_left_mm"] = bar.x_from_left_mm
+        values[f"bars[{index}].y_from_top_mm"] = bar.y_from_top_mm
+        enum_fields[f"bars[{index}].face"] = (bar.face, Face)
+    issues = _numeric_issues(operation, values)
+    issues.extend(
+        _diagnostic(
+            operation,
+            "INPUT.TYPE",
+            f"An explicit {expected.__name__} value is required.",
+            field,
+            f"Use a member of {expected.__name__}.",
+        )
+        for field, (value, expected) in enum_fields.items()
+        if not isinstance(value, expected)
+    )
+    return issues
 
 
 def _bar_area(bar: BarPosition) -> float:
@@ -195,24 +259,30 @@ def _bar_responses(
 
 
 def flexural_capacity(request: FlexuralCapacityRequest) -> OperationResult:
-    inputs = _inputs(request)
+    """Return resistance, equilibrium and per-bar outputs for the selected face.
+
+    Invalid numeric inputs and physical face values return a rejected-input
+    result with field-specific diagnostics and empty outputs.
+    """
     provenance = _provenance(
         request.code_data_revision_id, "is456-flexural-capacity-wp01-v3"
     )
+    invalid = _capacity_input_issues(request, FLEXURAL_CAPACITY_OPERATION)
+    if invalid:
+        return rejected_result(
+            FLEXURAL_CAPACITY_OPERATION,
+            effective_inputs(profile_id=request.profile_id),
+            invalid,
+            provenance=provenance,
+        )
+    inputs = _inputs(request)
     numeric = {
         "web_width_mm": request.web_width_mm,
         "depth_mm": request.depth_mm,
         "concrete_strength_n_per_mm2": request.concrete_strength_n_per_mm2,
         "steel_yield_strength_n_per_mm2": request.steel_yield_strength_n_per_mm2,
     }
-    bad = next(
-        (
-            field
-            for field, value in numeric.items()
-            if not math.isfinite(value) or value <= 0
-        ),
-        None,
-    )
+    bad = next((field for field, value in numeric.items() if value <= 0), None)
     if bad or not request.bars:
         field = bad or "bars"
         return rejected_result(
@@ -225,21 +295,6 @@ def flexural_capacity(request: FlexuralCapacityRequest) -> OperationResult:
                     "Section, materials, and actual reinforcement must be finite and positive.",
                     field,
                     "Supply the complete supported capacity request.",
-                ),
-            ),
-            provenance=provenance,
-        )
-    if not math.isfinite(request.axial_force_kn):
-        return rejected_result(
-            FLEXURAL_CAPACITY_OPERATION,
-            inputs,
-            (
-                _diagnostic(
-                    FLEXURAL_CAPACITY_OPERATION,
-                    "INPUT.NON_FINITE",
-                    "Axial force must be finite.",
-                    "axial_force_kn",
-                    "Supply a finite axial force.",
                 ),
             ),
             provenance=provenance,
@@ -264,8 +319,6 @@ def flexural_capacity(request: FlexuralCapacityRequest) -> OperationResult:
         if (
             bf is None
             or df is None
-            or not math.isfinite(bf)
-            or not math.isfinite(df)
             or bf < request.web_width_mm
             or not 0 < df < request.depth_mm
         ):
@@ -303,9 +356,7 @@ def flexural_capacity(request: FlexuralCapacityRequest) -> OperationResult:
             bar
             for bar in request.bars
             if not bar.bar_id.strip()
-            or not math.isfinite(bar.diameter_mm)
             or bar.diameter_mm <= 0
-            or not math.isfinite(bar.y_from_top_mm)
             or not 0 < bar.y_from_top_mm < request.depth_mm
         ),
         None,
@@ -507,17 +558,37 @@ def flexural_capacity(request: FlexuralCapacityRequest) -> OperationResult:
 
 
 def check_flexure(request: FlexureCheckRequest) -> OperationResult:
+    """Evaluate supplied steel and resistance against one or both signed moments.
+
+    The positive moment uses bottom tension and the negative moment uses top
+    tension. Explicit zero is a supplied moment. Omit a direction with None.
+    """
     base = request.capacity
+    provenance = _provenance(base.code_data_revision_id, "is456-flexure-check-wp01-v3")
+    moments = {
+        "positive_design_moment_knm": request.positive_design_moment_knm,
+        "negative_design_moment_knm": request.negative_design_moment_knm,
+    }
+    invalid = _numeric_issues(
+        FLEXURE_CHECK_OPERATION,
+        {field: value for field, value in moments.items() if value is not None},
+    )
+    invalid.extend(_capacity_input_issues(base, FLEXURE_CHECK_OPERATION))
+    if invalid:
+        return rejected_result(
+            FLEXURE_CHECK_OPERATION,
+            effective_inputs(profile_id=base.profile_id),
+            invalid,
+            provenance=provenance,
+        )
     operation_inputs = effective_inputs(
         capacity_request=base,
-        positive_design_moment_knm=request.positive_design_moment_knm,
-        negative_design_moment_knm=request.negative_design_moment_knm,
+        **moments,
     )
-    provenance = _provenance(base.code_data_revision_id, "is456-flexure-check-wp01-v3")
     demands: list[tuple[str, Face, float]] = []
     if request.positive_design_moment_knm is not None:
         value = request.positive_design_moment_knm
-        if not math.isfinite(value) or value < 0:
+        if value < 0:
             return rejected_result(
                 FLEXURE_CHECK_OPERATION,
                 operation_inputs,
@@ -535,7 +606,7 @@ def check_flexure(request: FlexureCheckRequest) -> OperationResult:
         demands.append(("positive", Face.BOTTOM, value))
     if request.negative_design_moment_knm is not None:
         value = request.negative_design_moment_knm
-        if not math.isfinite(value) or value > 0:
+        if value > 0:
             return rejected_result(
                 FLEXURE_CHECK_OPERATION,
                 operation_inputs,

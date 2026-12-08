@@ -18,7 +18,9 @@ from structural_lib.services.batch import (
 )
 from structural_lib.services.project_beam import (
     PROJECT_BEAM_SCHEMA_VERSION,
+    EffectiveDepthBasisV1,
     ProjectBeamCalculationStatus,
+    ProjectBeamDesignInputV1,
     ProjectBeamEngineeringStatus,
     ProjectBeamIntakeStatus,
     ProjectBeamOverallStatus,
@@ -274,6 +276,34 @@ def test_explicit_and_derived_effective_depth_produce_same_numeric_result() -> N
     derived_calculation = result["members"][1]["calculation"]
     for key in ("flexure", "shear", "utilization_ratio", "utilizations"):
         assert explicit_calculation[key] == derived_calculation[key]
+
+
+def test_batch_preserves_a_typed_depth_conflict_and_rejects_unrepresentable_demand():
+    basis = EffectiveDepthBasisV1(32.0, 8.0, 16.0)
+    typed = ProjectBeamDesignInputV1(
+        **_canonical_beam(member_id="B-TYPED"), effective_depth_basis=basis
+    )
+    mapping = _canonical_beam(
+        member_id="B-MAPPING", effective_depth_basis=basis.to_dict()
+    )
+    overflow = _canonical_beam(member_id="B-OVERFLOW", mu_knm=10**400)
+    valid = _canonical_beam(member_id="B-VALID")
+
+    result = design_project_beams_v1([typed, mapping, overflow, valid]).to_dict()
+
+    for row in result["members"][:2]:
+        assert row["overall_status"] == "BLOCKED"
+        assert row["calculation"] is None
+        assert [(item["code"], item["path"]) for item in row["issues"]] == [
+            ("PROJECT_BEAM_DEPTH_CONFLICT", "effective_depth_basis")
+        ]
+    unrepresentable, evaluated = result["members"][2:]
+    assert unrepresentable["calculation"] is None
+    assert unrepresentable["overall_status"] == "BLOCKED"
+    assert [(item["code"], item["path"]) for item in unrepresentable["issues"]] == [
+        ("PROJECT_BEAM_NON_FINITE", "mu_knm")
+    ]
+    assert evaluated["overall_status"] == "PASS"
 
 
 def test_derived_depth_basis_reaches_the_canonical_calculation_unchanged() -> None:

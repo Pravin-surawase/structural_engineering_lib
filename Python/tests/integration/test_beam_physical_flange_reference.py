@@ -46,6 +46,10 @@ def test_physical_flange_reference_and_outputs(name: str) -> None:
     assert result.engineering_status.value == expected["status"]
     stamp = result.envelope.result_identity
     assert stamp is not None and stamp.input_hash in report
+    assert (
+        f"{result.envelope.overall_status.value} · Qualified review required" in report
+    )
+    assert f"Freshness {result.envelope.freshness_status.value}" in report
     if name in ISSUES:
         assert ISSUES[name] in {issue.code for issue in result.issues}
         assert ISSUES[name] in report
@@ -55,6 +59,17 @@ def test_physical_flange_reference_and_outputs(name: str) -> None:
 
     assert drawing is not None and schedule is not None
     assert drawing in report and stamp.input_hash in drawing
+    other_request = beam.load_continuous_detailing(
+        convert(CASES["link_clash"]["request"])
+    )
+    stale_report = beam.render_continuous_detailing_html(result, current=other_request)
+    assert "STALE · Qualified review required" in stale_report
+    assert "Freshness STALE" in stale_report
+    assert stamp.input_hash in stale_report
+    assert "<table" not in stale_report and "<svg" not in stale_report
+    assert (
+        beam.render_continuous_detailing_bbs_csv(result, current=other_request) is None
+    )
     strength = result.calculation["strength"]
     assembly = result.calculation["physical_flange"]
     checks = assembly["engineering"]

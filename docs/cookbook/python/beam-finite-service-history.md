@@ -24,10 +24,50 @@ python beam_finite_service_history.py --reference library-029-serv02-beam-histor
 
 Use the [example script](../../../Python/examples/beam_finite_service_history.py)
 and the [frozen cases](../../verification/library-029-serv02-beam-history.json)
-with the matching 0.29 candidate. For application code, pass a complete
+with the wheel built from the matching 0.32.1 source candidate. For application code, pass a complete
 request to the loader and send the checked result to
 `beam.render_finite_service_history_html`. The HTML and JSON carry the same
 input hash and retain qualified review status.
+
+## Request and output reference
+
+| Operation | Arguments and return |
+| --- | --- |
+| `beam.load_finite_service_history(value)` | Accepts a mapping, JSON text, UTF-8 bytes or `BeamServiceHistoryInputV1`. Returns the validated input or raises `InputContractError`. |
+| `beam.check_finite_service_history(request)` | Takes the typed input and returns bound instantaneous and history evidence. Check the result envelope before using numerical outputs. |
+| `beam.render_finite_service_history_html(result)` | Returns the report for the checked finite history, including engineering, calculation, freshness and qualified-review states. |
+
+The input uses the [instantaneous member and load fields](beam-instantaneous-service.md#request-and-output-reference)
+with `schema_version` defaulting to `is456-beam-finite-service-history-input/v1`.
+The `service_load` is the total at assessment and must be a separate case
+from the sustained load.
+
+| Additional field | Contract |
+| --- | --- |
+| `history` | Defaults to null and holds history evaluation. Give `sustained_load` with the service-load fields. It also defaults to null. Supply `loading_age_days`, `at_finishes`, `at_assessment`, `relative_humidity_percent` (greater than 0 to 100), `notional_size_mm` (greater than 0 to 3,000), `finish_added_load_kn_per_m` (zero for the supported profile), `source_reference` and `bending_basis` of `downward_gravity`. Both load cases need zero midpoint load for the bounded history. |
+| Age stages | Each stage supplies `age_days` (greater than 0 to 36,500), `creep_coefficient` (0–10) and `shrinkage_strain` (0–0.003, dimensionless). Loading, finishes and assessment must be ordered. Enter nondecreasing cumulative material values. |
+| `unequal_span_basis` | Defaults to null for simply supported or equal-span cases. For the unequal-span case supply `axial_restraint="free"`, `shrinkage_profile="uniform_through_section"` and `source_reference`. Restraint or nonuniform shrinkage holds this profile. |
+
+The example accepts `--input` for a complete JSON request or `--reference`
+and `--case` for a frozen fixture. Its defaults use the reference path and
+`multilayer_history`. Supply a fresh `--output-dir` for JSON and HTML.
+
+```python
+import json
+from pathlib import Path
+from structural_lib.design.is456 import beam
+
+cases = json.loads(Path("library-029-serv02-beam-history.json").read_text())["cases"]
+complete = beam.load_finite_service_history(cases["multilayer_history"]["request"])
+result = beam.check_finite_service_history(complete)
+assert result.engineering_status.value == "PASS"
+assert "Qualified review required" in beam.render_finite_service_history_html(result)
+
+incomplete = beam.load_finite_service_history(cases["missing_sustained"]["request"])
+held = beam.check_finite_service_history(incomplete)
+assert held.engineering_status.value == "HOLD"
+assert held.calculation["history"] is None
+```
 
 The 3 m example applies 64 kN/m on day 28. The finish measurement is day 90,
 with zero added finish load. At day 365 the total load is 106.667 kN/m,

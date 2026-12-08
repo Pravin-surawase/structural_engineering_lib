@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Any, Literal, Self
 
@@ -166,7 +167,7 @@ class BeamCalculationBasisV1(StrictPublicModel):
 
     d_dash_mm: float = Field(gt=0)
     asv_mm2: float = Field(gt=0)
-    pt_percent: float | None = Field(default=None, gt=0)
+    pt_percent: float | None = Field(default=None, ge=0.15, le=3.0)
     ast_mm2_for_shear: float | None = Field(default=None, gt=0)
 
 
@@ -235,6 +236,19 @@ class BeamDesignInputV1(StrictPublicModel):
     detailing: BeamDetailingOptionsV1 | None = None
     serviceability: BeamServiceabilityV1 | BeamServiceabilityChecksV1 | None = None
     source_provenance: str | None = Field(default=None, max_length=240)
+
+    @field_validator("materials", mode="before")
+    @classmethod
+    def validate_materials_variant(cls, value: Any) -> Any:
+        """Validate the requested material group and retain its wire paths."""
+        if isinstance(value, Mapping):
+            model = (
+                IS456ReinforcementMaterialsV1
+                if "fy_transverse_nmm2" in value
+                else IS456MaterialsV1
+            )
+            return model.model_validate(value)
+        return value
 
     @field_validator("serviceability")
     @classmethod

@@ -45,6 +45,7 @@ from structural_lib.core.data_types import (
     ComplianceReport,
     LongColumnResult,
 )
+from structural_lib.core.errors import InputIssueV1
 from structural_lib.core.models import (
     BeamBatchInput,
     BeamBatchResult,
@@ -53,6 +54,7 @@ from structural_lib.core.models import (
     BeamGeometry,
     DesignDefaults,
 )
+from structural_lib.core.result_contract import StructuralResultEnvelopeV2
 
 __all__ = [
     "to_transport_value",
@@ -92,18 +94,44 @@ def _column_transport_projection(
 
 
 def to_transport_value(value: Any) -> Any:
-    """Normalize one value to the canonical JSON transport representation."""
+    """Convert one Python value to a finite JSON-compatible value.
+
+    Args:
+        value: A scalar, enum, mapping, sequence, Pydantic model or dataclass.
+            Versioned result envelopes, input issues and dataclass results
+            carrying a structural result envelope use their own `to_dict()`.
+
+    Returns:
+        A JSON-compatible value preserving the supported wire fields.
+
+    Raises:
+        ValueError: If the projected data contains a non-finite number.
+        TypeError: If the projected data contains an unsupported value.
+    """
 
     if isinstance(value, Enum):
         return to_transport_value(value.value)
     if isinstance(value, BaseModel):
         return to_transport_value(value.model_dump())
-    if isinstance(value, (ComplianceCaseResult, ComplianceReport)):
+    if isinstance(
+        value,
+        (
+            ComplianceCaseResult,
+            ComplianceReport,
+            InputIssueV1,
+            StructuralResultEnvelopeV2,
+        ),
+    ):
         return to_transport_value(value.to_dict())
     column_projection = _column_transport_projection(value)
     if column_projection is not None:
         return to_transport_value(column_projection)
     if is_dataclass(value) and not isinstance(value, type):
+        to_dict = getattr(value, "to_dict", None)
+        if callable(to_dict) and isinstance(
+            getattr(value, "envelope", None), StructuralResultEnvelopeV2
+        ):
+            return to_transport_value(to_dict())
         return {
             field.name: to_transport_value(getattr(value, field.name))
             for field in fields(value)

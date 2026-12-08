@@ -89,6 +89,16 @@ come from the bound WP07 outputs. Carbon and congestion need their own value and
 basis identity. Tie breakers are ordered explicitly; candidate ID is always
 appended as the final deterministic tie.
 
+For cost ranking, price every rankable candidate in the same currency
+using a common dated rate profile, revision, geography, cost scope, and
+unit rates. Use one overhead and tax policy in that rate revision. The
+ranker orders the original decimal totals. Mixed currencies produce
+`OBJECTIVE.COST_CURRENCY_MISMATCH`, and conflicting declared pricing
+bases produce `OBJECTIVE.COST_BASIS_MISMATCH`. The affected cost ranking
+returns `evidence_incomplete` with no selected candidate. The original
+estimate values, currency units, and result identities remain in the
+evaluation ledger. Steel-mass ranking uses the quantity results alone.
+
 `evaluation_budget` counts candidate evaluations rather than elapsed time.
 Supplied evaluations must be the canonical prefix of unique physical,
 resolved-coupling candidates. The caller records whether the prefix ended by
@@ -112,6 +122,66 @@ The exact wire records and cross-language fixtures are in
 `contracts/structural-engineering/schemas/wp08.schema.json` and
 `contracts/structural-engineering/conformance/wp08-vectors.json`.
 
+## Project candidate search projections
+
+`search_beam_candidates_v1(request, *, criteria, catalogue)` in
+`structural_lib.services.beam_candidate_search` evaluates the bounded
+project candidate domain. The `BeamCandidateSearchRequestV1` contains
+`search_id`, a checked `domain`, and positive
+`maximum_generated_candidates` and `maximum_evaluated_candidates`.
+Its `schema_version` defaults to `"beam-candidate-search-request/v1"`.
+The criteria limits can reduce either request bound.
+
+Inspect `budget.terminal_state` before using `cost_ranked` or
+`pareto_front`. The `direct` ledger includes failed and held checks with
+their evaluation IDs. When a section shear failure prevents a utilization
+calculation, its `maximum_utilization` is `None` (`null` in JSON).
+The direct ledger retains the failure even when the ranked sets are empty.
+The same field is unavailable if the flexural demand was unevaluated or
+positive required reinforcement has zero provided area.
+
+### Bind supplemental evidence to an exact candidate
+
+`evaluate_beam_candidate_v2(candidate, /, *, criteria, catalogue,
+source_results=(), service_action_rows=())` uses the sealed candidate,
+project criteria and exact catalogue. The two optional tuples carry
+the original `OperationResult` objects and sealed `BeamActionRowV1`
+service rows. Pass the same keyword arguments to
+`search_beam_candidates_v1` for a domain. The evidence's
+`source_references` hold the original result IDs.
+
+Call `beam_candidate_check_profile_id(candidate, /, *, check,
+scenario_id=None, service_action_rows=())` before running a source
+check and use its return value as that check's `profile_id`. The
+profile binds the exact candidate basis without the supplemental
+references that will be added after calculation.
+
+| Check | Profile arguments and original source |
+| --- | --- |
+| `TORSION` | Use the candidate's `strength_scenario_id` and omit service rows. Declare its `strength_action_basis` as `static_concurrent` or `staged_step`; the optional candidate field defaults to `None` and torsion evidence then remains on HOLD. Supply `check_torsion` for the same basis and signed strength row. Set `source_identity` to the row SHA-256. Its actual single-layer bar positions and closed-link dimensions must match the candidate's uniform row layout, active link zone and section. |
+| `SERVICEABILITY` | Use each declared service scenario ID and its sealed service rows. Supply `check_deflection` with calculated components for those rows and use the schedule SHA-256 as its reinforcement revision. If the project scope dispositions mark `crack_width` as `MANDATORY`, also supply a current `check_crack_width` result for each service row. |
+| `LAP` | Omit the scenario and service rows. The current candidate scope accepts the checked full-span continuity case from `check_laps_and_curtailment`. Use the signed row SHA-256 as the demand revision, the schedule SHA-256 as the reinforcement revision, and the same nominal straight-bar layout. |
+
+Each `BeamCandidateCheckEvidenceV2` entry declares its check, status,
+scenario IDs, source references and basis. Scenario IDs default to `()`
+for the full-span source. An entry with missing or mismatched results
+returns `HOLD`. A checked project designation and a passing result
+from another candidate are insufficient to qualify the case.
+
+Run the current source build or matching installed wheel against the
+[recorded synthetic example](../../verification/library-032-beam-candidate-source-evidence.json).
+The 100 kN·m candidate has its original torsion, deflection, crack width
+and continuity outputs. The 101 kN·m alternative reuses those references
+and stays on HOLD. Only the original candidate appears in the provisional
+cost ranking.
+
+```bash
+./scripts/python_runtime.sh Python/examples/beam_candidate_evidence_workflow.py
+```
+
+Use `--fixture path/to/beam-candidate-source-evidence.json` to run a
+copied example outside the repository.
+
 ## Run a real Python caller
 
 Install the current source build and run the maintained example:
@@ -134,6 +204,12 @@ using less steel. The passing 20 mm alternative is lighter than the passing
 25 mm alternative, so it is selected. Two-result budget and stale-member
 journeys remain partial and claim no optimum. Both AO05 and AO21 produce the
 same ranking from the complete evidence.
+
+The example also prices the passing alternatives with the same INR rate
+profile. The cost ranking selects the 20 mm option. Repricing one passing
+option in a separately declared USD quotation produces
+`mixed_currency: evidence_incomplete` and no optimum. These rates are
+synthetic teaching inputs.
 
 This is a fixed-action teaching profile containing geometry, positive flexure
 and ordinary-frame seismic applicability. It does not qualify shear,

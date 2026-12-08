@@ -1103,7 +1103,8 @@ def render_station_beam_html(
         for check, row_id in result.governing_rows.items()
     )
     limits = "".join(f"<li>{html.escape(limit)}</li>" for limit in result._limitations)
-    identity = result.result_envelope.result_identity
+    envelope = result.result_envelope
+    identity = envelope.result_identity
     request = result.request
     label = f"{result._profile.title()} beam {html.escape(request.member_id)}"
     geometry_detail = ""
@@ -1135,6 +1136,9 @@ th,td{{border:1px solid #aaa;padding:.35rem;text-align:left}}</style>
 <h1>{label}</h1>
 <p>Supplied ultimate checks <strong>{result.ultimate_status}</strong> · Serviceability
 <strong>{result.serviceability_status}</strong> · Qualified review required</p>
+<p>Overall <strong>{envelope.overall_status.value}</strong> · Evidence freshness
+<strong>{envelope.freshness_status.value}</strong> · Calculation
+<strong>{envelope.calculation_status.value}</strong></p>
 <p>Analysis revision {html.escape(request.analysis_revision)} · Current revision
 {html.escape(request.current_analysis_revision)} · Reinforcement revision
 {html.escape(request.reinforcement_revision)}</p>
@@ -1146,7 +1150,7 @@ th,td{{border:1px solid #aaa;padding:.35rem;text-align:left}}</style>
 <table><thead><tr><th>Row</th><th>Combination</th><th>Kind</th><th>Station</th><th>x (mm)</th>
 <th>Side</th><th>Role</th><th>M (kN·m)</th><th>V (kN)</th><th>T (kN·m)</th>
 <th>Tension face</th><th>Shear face</th><th>Flexure ratio</th><th>Shear ratio</th>
-<th>Section</th><th>Anchorage required / available (mm)</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
+<th>Section</th><th>Anchorage required / available (mm)</th></tr></thead><tbody>{"".join(rows)}</tbody></table>
 <h2>Issues and held checks</h2><ul>{issues}</ul>
 <h2>Scope</h2><ul>{limits}</ul></html>"""
 

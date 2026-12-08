@@ -597,8 +597,8 @@ E_SHEAR_005 = DesignError(
     message="av_mm must be > 0",
     field="av_mm",
     hint="Provide distance from face of support to nearest edge of concentrated load.",
-    clause="Cl. 40.3",
-    recovery="Provide distance from face of support to load point. For enhanced shear near supports per Cl 40.3.",
+    clause="Cl. 40.5.1",
+    recovery="Measure from the support face to the nearest load edge for the Cl. 40.5.1 enhancement.",
 )
 
 E_SHEAR_006 = DesignError(

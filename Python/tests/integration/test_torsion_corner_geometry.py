@@ -66,6 +66,54 @@ def request(case):
     )
 
 
+@pytest.mark.parametrize(
+    "torque",
+    [True, None, "5", float("nan"), 10**400],
+    ids=["bool", "null", "text", "nan", "large"],
+)
+def test_station_rejects_malformed_torque_before_calculation(torque):
+    valid = request(REFERENCE["cases"][0])
+    result = beam.check_torsion(
+        replace(valid, action=replace(valid.action, torsion_knm=torque))
+    )
+
+    assert result.execution == "rejected_input"
+    assert not result.outputs
+    assert result.diagnostics[0].code == "INPUT.RANGE"
+    assert result.diagnostics[0].field_or_location == "action.torsion_knm"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("closed", "false"), ("spacing_mm", float("inf")), ("legs_v2", 2.5)],
+)
+def test_station_rejects_malformed_transverse_link(field, value):
+    valid = request(REFERENCE["cases"][0])
+    result = beam.check_torsion(
+        replace(valid, link=replace(valid.link, **{field: value}))
+    )
+
+    assert result.execution == "rejected_input"
+    assert not result.outputs
+    assert result.diagnostics[0].field_or_location == f"link.{field}"
+
+
+def test_station_rejects_zero_tension_bar_area():
+    valid = request(REFERENCE["cases"][0])
+    section = valid.flexural_capacity
+    bars = tuple(
+        replace(bar, diameter_mm=0) if bar.face is beam.Face.BOTTOM else bar
+        for bar in section.bars
+    )
+
+    result = beam.check_torsion(
+        replace(valid, flexural_capacity=replace(section, bars=bars))
+    )
+    assert result.execution == "rejected_input"
+    assert not result.outputs
+    assert result.diagnostics[0].field_or_location == "flexural_capacity.bars"
+
+
 @pytest.mark.parametrize("case", REFERENCE["cases"], ids=lambda case: case["id"])
 def test_station_uses_longitudinal_corner_centres(case):
     result = beam.check_torsion(request(case))

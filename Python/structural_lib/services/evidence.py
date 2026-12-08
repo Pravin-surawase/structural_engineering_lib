@@ -25,6 +25,7 @@ from structural_lib.core.result_contract import (
     StructuralIssueV1,
     StructuralResultEnvelopeV2,
 )
+from structural_lib.core.validation import validate_units
 from structural_lib.services.capabilities import (
     IS456_CODE_EDITION,
     get_supported_is456_capabilities,
@@ -94,6 +95,7 @@ def normalize_beam_design_inputs(inputs: Mapping[str, Any]) -> dict[str, Any]:
     Presentation-only keys are ignored, while every value passed to the
     supported beam design entrypoint is retained.  Numeric values are coerced
     to ``float`` so equivalent JSON number spellings hash identically.
+    Accepted unit aliases all identify the same IS 456 quantity system.
     """
     missing = [name for name in _REQUIRED_CONSUMED_INPUTS if name not in inputs]
     if missing:
@@ -101,7 +103,7 @@ def normalize_beam_design_inputs(inputs: Mapping[str, Any]) -> dict[str, Any]:
 
     normalized: dict[str, Any] = {
         "workflow": BEAM_CAPABILITY_ID,
-        "units": str(inputs.get("units", _CONSUMED_INPUT_DEFAULTS["units"])),
+        "units": validate_units(inputs.get("units", _CONSUMED_INPUT_DEFAULTS["units"])),
         "case_id": str(inputs.get("case_id", _CONSUMED_INPUT_DEFAULTS["case_id"])),
     }
     for name in _REQUIRED_CONSUMED_INPUTS + ("d_dash_mm", "asv_mm2"):

@@ -4801,7 +4801,8 @@
           "pt_percent": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
+                "maximum": 3.0,
+                "minimum": 0.15,
                 "type": "number"
               },
               {
@@ -5276,7 +5277,7 @@
               30.0,
               40.0
             ],
-            "maximum": 80.0,
+            "maximum": 40.0,
             "minimum": 15.0,
             "title": "Fck",
             "type": "number"
@@ -7198,8 +7199,15 @@
         "description": "Exact supplied stirrup area/spacing result.",
         "properties": {
           "capacity_is_adequate": {
-            "title": "Capacity Is Adequate",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Is Adequate"
           },
           "clause_refs": {
             "additionalProperties": {
@@ -7209,8 +7217,15 @@
             "type": "object"
           },
           "concrete_capacity_kn": {
-            "title": "Concrete Capacity Kn",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concrete Capacity Kn"
           },
           "issues": {
             "items": {
@@ -7223,8 +7238,15 @@
             "type": "array"
           },
           "maximum_permitted_spacing_mm": {
-            "title": "Maximum Permitted Spacing Mm",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum Permitted Spacing Mm"
           },
           "provided_asv_mm2": {
             "title": "Provided Asv Mm2",
@@ -7239,8 +7261,15 @@
             "type": "number"
           },
           "required_Vus_kn": {
-            "title": "Required Vus Kn",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Vus Kn"
           },
           "schema_version": {
             "const": "beam-supplied-shear-check/v2",
@@ -7252,8 +7281,15 @@
             "type": "boolean"
           },
           "spacing_is_adequate": {
-            "title": "Spacing Is Adequate",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spacing Is Adequate"
           },
           "status": {
             "enum": [
@@ -7264,12 +7300,26 @@
             "type": "string"
           },
           "total_capacity_kn": {
-            "title": "Total Capacity Kn",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Capacity Kn"
           },
           "utilization": {
-            "title": "Utilization",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utilization"
           }
         },
         "required": [
@@ -27113,7 +27163,7 @@
         "description": "Shear design result.",
         "properties": {
           "asv_required": {
-            "description": "Required stirrup area (mm\u00b2/mm)",
+            "description": "Demand-based stirrup area per spacing (mm\u00b2/mm). The calculated spacing also accounts for minimum reinforcement.",
             "title": "Asv Required",
             "type": "number"
           },
@@ -27125,9 +27175,16 @@
             "type": "string"
           },
           "shear_capacity": {
-            "description": "Shear capacity Vu,cap (kN)",
-            "title": "Shear Capacity",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calculated section shear resistance with the proposed vertical stirrup area and spacing (kN). Null for unsafe shear or combined torsion.",
+            "title": "Shear Capacity"
           },
           "stirrup_spacing": {
             "description": "Calculated stirrup spacing (mm)",
@@ -27135,7 +27192,7 @@
             "type": "number"
           },
           "sv_max": {
-            "description": "Maximum allowed spacing (mm)",
+            "description": "Geometric spacing limit for vertical stirrups (mm)",
             "title": "Sv Max",
             "type": "number"
           },

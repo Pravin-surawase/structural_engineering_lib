@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-13
+last_updated: 2026-12-08
 doc_type: guide
 complexity: advanced
 tags: [beam, continuous, concurrent-actions, is456]
@@ -16,15 +16,15 @@ result retains each supplied combination and its analysis revision.
 
 ## Run the worked example
 
-Use a clean virtual environment and install the verified public release
-**StructLib 0.32.1**. Copy the
+Use a clean virtual environment with the **StructLib 0.32.1** wheel built from
+the same source revision as this guide. Copy the
 [Python script](../../../Python/examples/continuous_beam_check.py) and the
 [frozen reference](../../verification/library-029-beam01-flow01.json) to a
 working directory. The reference retains the original qualification filename.
 Check the installed version and package location before running the cases.
 
 ```bash
-python -m pip install "structural-lib-is456==0.32.1"
+python -m pip install /path/to/structural_lib_is456-0.32.1-py3-none-any.whl
 python -m structural_lib install-preflight
 ```
 
@@ -40,11 +40,33 @@ python continuous_beam_check.py --reference library-029-beam01-flow01.json \
 Each run writes `result.json` and `report.html`. The report and JSON share
 the input hash and analysis and reinforcement revisions. Use a fresh output
 directory for each run. Supply your own complete request with `--input`.
+Omit `--output-dir` for JSON on stdout alone. The source checkout supplies
+the default `--reference` fixture. The default `--case` is `two_span`.
+Invalid requests exit 2. Evaluated results exit 0 and include the disposition.
 The three cases return ultimate PASS, strength FAIL and missing-anchorage
 HOLD respectively. Serviceability stays HOLD in all three.
 
 For a separate supplied-cage example with a drawing and bar bending schedule,
 see the [worked-beam review bundle](../../guides/worked-beam-review.md).
+
+## Request fields and Python calls
+
+Start with the [shared station fields](signed-beam-section-check.md#request-fields-shared-by-station-checks).
+The continuous schema defaults to `is456-continuous-beam-check/v1`. Supply
+exactly three ordered `supports`, each with `support_id`, `centre_mm` from 0
+to 30,000, and positive `width_mm` up to 3000. Each clear span must be at
+least 2.5 section depths. Use one layer of bars per face.
+
+`straight_bars` defaults to null. For the support check provide
+`start_mm`, `end_mm` and `source_reference` for the shared uninterrupted
+paths. The extents must pass both spans and fit inside the end support faces
+and cover. Missing paths give an anchorage HOLD.
+
+| Function | Argument and return |
+| --- | --- |
+| `beam.load_continuous(value)` | Mapping, JSON text, UTF-8 bytes or `BeamContinuousCheckRequestV1` in, validated request out. Invalid intake raises `InputContractError`. |
+| `beam.check_continuous(request)` | Validated request in, `BeamContinuousCheckResultV1` out with independent ultimate and serviceability states. An invalid request type raises `TypeError`. |
+| `beam.render_continuous_html(result)` | The checked result in, HTML out with the same status, freshness, revisions and input identity. An invalid result type raises `TypeError`. |
 
 ## Read the example
 
@@ -89,6 +111,13 @@ assert result.governing_rows["hogging"] == "U1:B-RIGHT-FACE"
 assert result.governing_rows["shear"] == "U2:B-RIGHT-FACE"
 assert result.serviceability_status == "HOLD"
 Path("two-span.html").write_text(beam.render_continuous_html(result), encoding="utf-8")
+
+missing = beam.check_continuous(
+    beam.load_continuous(fixture["cases"]["missing_anchorage"]["request"])
+)
+assert missing.ultimate_status == "HOLD"
+assert missing.result_envelope.calculation_status.value == "COMPLETED"
+assert "Overall <strong>HOLD</strong>" in beam.render_continuous_html(missing)
 ```
 
 Use mm, kN and kN·m. Longitudinal coordinates increase from the first

@@ -1,5 +1,5 @@
 from dataclasses import replace
-from math import sqrt
+from math import pi, sqrt
 
 import pytest
 
@@ -12,8 +12,10 @@ from structural_lib.beam import (
     BeamEnd,
     CircularObstacle,
     CurtailmentDetail,
+    CutoffShearScope,
     DependentJointCheck,
     DevelopmentLengthRequest,
+    LapBarRun,
     LapCurtailmentCheckRequest,
     LinkCage,
     LongitudinalBarPath,
@@ -26,16 +28,22 @@ from structural_lib.beam import (
     SeismicBeamContext,
     SeismicDetailingCheckRequest,
     SeismicLinkZone,
+    ShearAxis,
+    ShearCapacityRequest,
+    ShearCheckRequest,
+    ShearDemand,
     SimpleSupportAnchorageEvidence,
     SpliceDetail,
     SpliceKind,
     StationSteelDemand,
     StationZone,
     StressState,
+    TransverseLink,
     check_anchorage,
     check_laps_and_curtailment,
     check_reinforcement_arrangement,
     check_seismic_detailing,
+    check_shear,
     development_length,
 )
 from structural_lib.beam.semantics import (
@@ -44,6 +52,7 @@ from structural_lib.beam.semantics import (
     EngineeringState,
     ExecutionState,
     FreshnessState,
+    OperationResult,
 )
 
 
@@ -75,6 +84,22 @@ def _qualified(operation: str = "qualified.operation/v1") -> QualifiedCheckRefer
         CompletenessState.COMPLETE_FOR_SCOPE,
         FreshnessState.CURRENT,
     )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("bar_diameter_mm", True),
+        ("bar_stress_n_per_mm2", True),
+        ("bar_diameter_mm", float("nan")),
+    ],
+)
+def test_development_length_rejects_malformed_dimensions_and_stress(field, value):
+    result = development_length(replace(_development(), **{field: value}))
+    assert result.execution == "rejected_input"
+    assert result.diagnostics[0].code == "INPUT.INVALID"
+    assert result.diagnostics[0].field_or_location == field
+    assert not result.outputs
 
 
 def _bar(
@@ -319,8 +344,16 @@ def _lap_curtailment_request(
     splice_end_mm: float = 3500,
 ) -> LapCurtailmentCheckRequest:
     bars = (
-        _bar("B1", ReinforcementRole.BOTTOM_LONGITUDINAL, 60, 440),
-        _bar("B2", ReinforcementRole.BOTTOM_LONGITUDINAL, 150, 440),
+        _bar(
+            "B1", ReinforcementRole.BOTTOM_LONGITUDINAL, 60, 440, end_mm=splice_end_mm
+        ),
+        _bar(
+            "B2",
+            ReinforcementRole.BOTTOM_LONGITUDINAL,
+            100,
+            440,
+            start_mm=splice_start_mm,
+        ),
         _bar(
             "B3",
             ReinforcementRole.BOTTOM_LONGITUDINAL,
@@ -328,6 +361,7 @@ def _lap_curtailment_request(
             440,
             end_mm=5000,
         ),
+        _bar("B4", ReinforcementRole.BOTTOM_LONGITUDINAL, 175, 440),
     )
     return LapCurtailmentCheckRequest(
         "IS456-WP05",
@@ -344,13 +378,13 @@ def _lap_curtailment_request(
         bars,
         (
             StationSteelDemand(
-                "D-4000",
-                4000,
+                "D-5000",
+                5000,
                 ReinforcementRole.BOTTOM_LONGITUDINAL,
                 600,
-                80_000,
+                60_000,
                 120_000,
-                "action:ULS-4000",
+                "action:ULS-5000",
             ),
         ),
         (
@@ -373,30 +407,151 @@ def _lap_curtailment_request(
                 4000,
                 5000,
                 AnchorageDirection.INCREASING_X,
-                "D-4000",
+                "D-5000",
                 600,
-                ("B1", "B2"),
+                ("B2", "B4"),
                 _qualified("is456.beam.anchorage.check/v1"),
                 _qualified("is456.beam.shear.check/v1"),
-                True,
-                _qualified("is456.beam.shear.check/v1"),
+                False,
             ),
         ),
         (StationZone("NO-LAP-END", 0, 1000),),
+        lap_bar_runs=(
+            LapBarRun("run-1", ("B1", "B2")),
+            LapBarRun("run-2", ("B3",)),
+            LapBarRun("run-3", ("B4",)),
+        ),
+    )
+
+
+def _cutoff_with_sources(
+    request: LapCurtailmentCheckRequest,
+    *,
+    continuing_area_mm2: float = 200 * pi,
+    anchor_member_id: str | None = None,
+    shear_demand_revision_id: str | None = None,
+    shear_station_id: str | None = None,
+) -> tuple[LapCurtailmentCheckRequest, tuple[OperationResult, ...]]:
+    (cutoff,) = request.curtailments
+    (demand,) = request.demands
+    shear_station = shear_station_id or demand.station_id
+    bar = next(bar for bar in request.bars if bar.bar_id == cutoff.bar_id)
+    anchorage = check_anchorage(
+        AnchorageCheckRequest(
+            request.profile_id,
+            anchor_member_id or request.member_id,
+            request.reinforcement_revision_id,
+            (
+                AnchoragePath(
+                    bar.bar_id,
+                    cutoff.cutoff_id,
+                    AnchorageLocation.DISCONTINUITY,
+                    cutoff.direction,
+                    bar.start_station_mm,
+                    bar.end_station_mm,
+                    cutoff.theoretical_cutoff_x_mm,
+                    None,
+                    None,
+                    None,
+                    (),
+                    None,
+                    _development(),
+                ),
+            ),
+        )
+    )
+    shear = check_shear(
+        ShearCheckRequest(
+            (
+                ShearCapacityRequest(
+                    request.profile_id,
+                    ShearAxis.V2,
+                    300,
+                    request.effective_depth_mm,
+                    request.concrete_grade_n_per_mm2,
+                    continuing_area_mm2,
+                    TransverseLink("L8", 8, 2, 2, 200, 415, True, 240, 390),
+                ),
+            ),
+            (ShearDemand(shear_station, ShearAxis.V2, demand.shear_demand_n / 1000),),
+            CutoffShearScope(
+                request.member_id,
+                request.physical_span_id,
+                shear_demand_revision_id or request.demand_revision_id,
+                request.reinforcement_revision_id,
+                cutoff.cutoff_id,
+                cutoff.bar_id,
+                shear_station,
+                demand.station_x_mm,
+                demand.action_row_id,
+            ),
+        )
+    )
+    return (
+        replace(
+            request,
+            demands=(
+                replace(
+                    demand,
+                    shear_capacity_n=shear.outputs["checks"][0]["capacity_kn"] * 1000,
+                ),
+            ),
+            curtailments=(
+                replace(
+                    cutoff,
+                    anchorage_check=QualifiedCheckReference.from_result(anchorage),
+                    shear_cutoff_check=QualifiedCheckReference.from_result(shear),
+                ),
+            ),
+        ),
+        (anchorage, shear),
     )
 
 
 def test_lap_and_curtailment_checks_actual_schedule_and_demand() -> None:
-    result = check_laps_and_curtailment(_lap_curtailment_request())
+    request, sources = _cutoff_with_sources(_lap_curtailment_request())
+    result = check_laps_and_curtailment(request, source_results=sources)
 
     assert result.engineering == "pass"
     splice = result.outputs["splice_checks"][0]
     cutoff = result.outputs["curtailment_checks"][0]
     assert splice["required_length_mm"] == pytest.approx(940.234375)
     assert splice["actual_length_mm"] == 1000
+    assert splice["original_run_id"] == "run-1"
+    assert splice["simultaneous_splicing"] == {
+        "station_mm": 2500,
+        "spliced_run_count": 1,
+        "active_run_count": 3,
+        "percentage": pytest.approx(100 / 3),
+    }
     assert cutoff["actual_extension_mm"] == 1000
     assert cutoff["continuing_area_mm2"] == pytest.approx(628.3185307179587)
-    assert cutoff["action_row_id"] == "action:ULS-4000"
+    assert cutoff["action_row_id"] == "action:ULS-5000"
+    assert cutoff["anchorage_ok"] is True
+    assert cutoff["shear_cutoff_ok"] is True
+
+
+def test_lap_length_is_limited_by_the_actual_participating_bars() -> None:
+    request = _lap_curtailment_request()
+    bars = (
+        request.bars[0],
+        replace(request.bars[1], start_station_mm=3000),
+        *request.bars[2:],
+    )
+    result = check_laps_and_curtailment(replace(request, bars=bars))
+    splice = result.outputs["splice_checks"][0]
+    assert result.engineering == "fail"
+    assert splice["actual_length_mm"] == 500
+    assert splice["required_length_mm"] == pytest.approx(940.234375)
+
+
+@pytest.mark.parametrize("percentage", [True, float("nan")])
+def test_invalid_lap_percentage_cannot_qualify(percentage) -> None:
+    request = _lap_curtailment_request()
+    splice = replace(request.splices[0], percentage_spliced_at_section=percentage)
+    result = check_laps_and_curtailment(replace(request, splices=(splice,)))
+    assert result.execution == "rejected_input"
+    assert not result.outputs
 
 
 def test_lap_in_prohibited_zone_is_completed_failure() -> None:
@@ -409,47 +564,232 @@ def test_lap_in_prohibited_zone_is_completed_failure() -> None:
     assert result.outputs["splice_checks"][0]["zone_allowed"] is False
 
 
-def test_curtailment_rejects_unrelated_passing_result_as_evidence() -> None:
+@pytest.mark.parametrize(
+    ("second_start", "second_path_start", "expected"),
+    [
+        (2500, 2500, "fail"),
+        (3550, 3550, "fail"),
+        (4000, 3400, "fail"),
+        (4000, 4000, "pass"),
+    ],
+)
+def test_laps_check_run_counts_and_actual_stagger_distance(
+    second_start: float, second_path_start: float, expected: str
+) -> None:
     request = _lap_curtailment_request()
-    cutoff = request.curtailments[0]
+    second_end = second_start + 1000
+    bars = (
+        *request.bars[:2],
+        replace(request.bars[2], end_station_mm=second_end),
+        replace(request.bars[3], start_station_mm=second_path_start),
+        _bar("B5", ReinforcementRole.BOTTOM_LONGITUDINAL, 280, 440),
+    )
+    second = replace(
+        request.splices[0],
+        splice_id="SP-2",
+        bar_ids=("B3", "B4"),
+        start_x_mm=second_start,
+        end_x_mm=second_end,
+        stagger_group="STAGGER-B",
+    )
     result = check_laps_and_curtailment(
-        LapCurtailmentCheckRequest(
-            request.profile_id,
-            request.member_id,
-            request.physical_span_id,
-            request.demand_revision_id,
-            request.reinforcement_revision_id,
-            request.member_start_x_mm,
-            request.member_end_x_mm,
-            request.effective_depth_mm,
-            request.concrete_grade_n_per_mm2,
-            request.steel_yield_strength_n_per_mm2,
-            request.bar_surface,
-            request.bars,
-            request.demands,
-            request.splices,
-            (
-                CurtailmentDetail(
-                    cutoff.cutoff_id,
-                    cutoff.bar_id,
-                    cutoff.theoretical_cutoff_x_mm,
-                    cutoff.actual_end_x_mm,
-                    cutoff.direction,
-                    cutoff.demand_station_id,
-                    cutoff.required_extension_mm,
-                    cutoff.continuing_bar_ids,
-                    _qualified("is456.beam.flexure.check/v1"),
-                    cutoff.shear_cutoff_check,
-                    cutoff.extra_links_required,
-                    cutoff.extra_links_check,
-                ),
+        replace(
+            request,
+            bars=bars,
+            splices=(*request.splices, second),
+            curtailments=(),
+            lap_bar_runs=(
+                request.lap_bar_runs[0],
+                LapBarRun("run-2", second.bar_ids),
+                LapBarRun("run-3", ("B5",)),
             ),
-            request.prohibited_splice_zones,
         )
     )
 
+    assert result.engineering == expected
+    for splice in result.outputs["splice_checks"]:
+        count = splice["simultaneous_splicing"]
+        spliced_runs = 2 if expected == "fail" else 1
+        assert count["spliced_run_count"] == spliced_runs
+        assert count["active_run_count"] == 3
+        assert count["percentage"] == pytest.approx(100 * spliced_runs / 3)
+
+
+@pytest.mark.parametrize("keep_incomplete_inventory", [False, True])
+def test_lap_percentage_declaration_alone_cannot_qualify(
+    keep_incomplete_inventory: bool,
+) -> None:
+    request = _lap_curtailment_request()
+    inventory = request.lap_bar_runs[:-1] if keep_incomplete_inventory else ()
+    result = check_laps_and_curtailment(replace(request, lap_bar_runs=inventory))
+
+    assert result.execution == "completed"
+    assert result.engineering == "not_evaluated"
+    assert result.completeness == "partial"
+    assert result.diagnostics[0].field_or_location == "lap_bar_runs"
+    assert not result.outputs
+
+
+@pytest.mark.parametrize(
+    "source_mismatch", ["member", "demand_revision", "station", "missing"]
+)
+def test_curtailment_holds_without_matching_original_results(
+    source_mismatch: str,
+) -> None:
+    request, sources = _cutoff_with_sources(
+        _lap_curtailment_request(),
+        anchor_member_id="wrong-member" if source_mismatch == "member" else None,
+        shear_demand_revision_id=(
+            "old-actions" if source_mismatch == "demand_revision" else None
+        ),
+        shear_station_id="wrong-station" if source_mismatch == "station" else None,
+    )
+    assert all(source.engineering is EngineeringState.PASS for source in sources)
+    result = check_laps_and_curtailment(
+        request, source_results=() if source_mismatch == "missing" else sources
+    )
+
+    assert result.engineering == "not_evaluated"
+    assert result.completeness == "partial"
+    assert result.diagnostics[0].code == "CURTAILMENT.SOURCE_UNBOUND"
+    (check,) = result.outputs["curtailment_checks"]
+    assert check["anchorage_ok"] is (
+        True if source_mismatch in ("demand_revision", "station") else None
+    )
+    assert check["shear_cutoff_ok"] is (True if source_mismatch == "member" else None)
+
+
+def test_curtailment_uses_two_thirds_of_the_bound_shear_capacity() -> None:
+    request, _ = _cutoff_with_sources(_lap_curtailment_request())
+    (demand,) = request.demands
+    request, sources = _cutoff_with_sources(
+        replace(
+            request,
+            demands=(replace(demand, shear_demand_n=0.7 * demand.shear_capacity_n),),
+        )
+    )
+    assert sources[1].engineering is EngineeringState.PASS
+    result = check_laps_and_curtailment(request, source_results=sources)
+
     assert result.engineering == "fail"
-    assert result.outputs["curtailment_checks"][0]["anchorage_ok"] is False
+    assert result.outputs["curtailment_checks"][0]["shear_cutoff_ok"] is False
+
+
+def test_curtailment_rejects_source_context_changed_after_calculation() -> None:
+    request, (anchor, shear) = _cutoff_with_sources(
+        _lap_curtailment_request(), shear_demand_revision_id="previous-actions"
+    )
+    modified_inputs = shear.to_dict()["effective_inputs"]
+    modified_inputs["cutoff_scope"]["value"][
+        "demand_revision_id"
+    ] = request.demand_revision_id
+    edited_shear = replace(shear, effective_inputs=modified_inputs)
+    result = check_laps_and_curtailment(request, source_results=(anchor, edited_shear))
+
+    assert result.engineering == "not_evaluated"
+    assert result.outputs["curtailment_checks"][0]["shear_cutoff_ok"] is None
+
+
+def test_generic_shear_pass_cannot_qualify_extra_links() -> None:
+    request, _ = _cutoff_with_sources(_lap_curtailment_request())
+    (demand,) = request.demands
+    request, sources = _cutoff_with_sources(
+        replace(
+            request,
+            demands=(replace(demand, shear_demand_n=0.7 * demand.shear_capacity_n),),
+        )
+    )
+    (cutoff,) = request.curtailments
+    result = check_laps_and_curtailment(
+        replace(
+            request,
+            curtailments=(
+                replace(
+                    cutoff,
+                    extra_links_required=True,
+                    extra_links_check=cutoff.shear_cutoff_check,
+                ),
+            ),
+        ),
+        source_results=sources,
+    )
+
+    assert result.engineering == "not_evaluated"
+    assert result.diagnostics[0].code == "CURTAILMENT.EXTRA_LINK_DETAIL_REQUIRED"
+
+
+@pytest.mark.parametrize("extra_declared_length_mm", [0, 500])
+def test_curtailment_binds_the_bar_endpoint_in_the_termination_direction(
+    extra_declared_length_mm: float,
+) -> None:
+    request = _lap_curtailment_request()
+    cutoff = replace(
+        request.curtailments[0],
+        theoretical_cutoff_x_mm=4000,
+        actual_end_x_mm=3000 - extra_declared_length_mm,
+        direction=AnchorageDirection.DECREASING_X,
+    )
+    forward_cutoff = replace(
+        request.curtailments[0], actual_end_x_mm=5000 + extra_declared_length_mm
+    )
+    for candidate in (cutoff, forward_cutoff):
+        (demand,) = request.demands
+        actual_end = 3000 if candidate is cutoff else 5000
+        candidate_request, sources = _cutoff_with_sources(
+            replace(
+                request,
+                bars=(
+                    *request.bars[:2],
+                    replace(request.bars[2], start_station_mm=3000),
+                    request.bars[3],
+                ),
+                demands=(replace(demand, station_x_mm=actual_end),),
+                curtailments=(candidate,),
+            )
+        )
+        result = check_laps_and_curtailment(candidate_request, source_results=sources)
+        if extra_declared_length_mm:
+            assert result.execution == "rejected_input"
+            assert result.diagnostics[0].code == "CURTAILMENT.PATH_MISMATCH"
+        else:
+            assert result.engineering == "pass"
+            assert (
+                result.outputs["curtailment_checks"][0]["actual_extension_mm"] == 1000
+            )
+
+
+def test_curtailment_applies_the_minimum_extension_to_the_actual_path() -> None:
+    request = _lap_curtailment_request()
+    bars = (
+        *request.bars[:2],
+        replace(request.bars[2], end_station_mm=4400),
+        request.bars[3],
+    )
+    cutoff = replace(
+        request.curtailments[0], actual_end_x_mm=4400, required_extension_mm=1
+    )
+    result = check_laps_and_curtailment(
+        replace(request, bars=bars, curtailments=(cutoff,))
+    )
+
+    assert result.engineering == "fail"
+    (check,) = result.outputs["curtailment_checks"]
+    assert check["actual_extension_mm"] == 400
+    assert check["required_extension_mm"] == 450
+
+
+def test_curtailment_counts_the_two_lapped_pieces_as_one_continuing_bar() -> None:
+    request = _lap_curtailment_request()
+    cutoff = replace(request.curtailments[0], continuing_bar_ids=("B1", "B2"))
+    demand = replace(request.demands[0], station_x_mm=3000)
+    result = check_laps_and_curtailment(
+        replace(request, demands=(demand,), curtailments=(cutoff,))
+    )
+
+    assert result.engineering == "fail"
+    (check,) = result.outputs["curtailment_checks"]
+    assert check["continuing_area_mm2"] == pytest.approx(314.1592653589793)
+    assert check["remaining_steel_ok"] is False
 
 
 def test_qualified_coupler_allows_large_bar_and_extra_links_are_conditional() -> None:
@@ -469,14 +809,16 @@ def test_qualified_coupler_allows_large_bar_and_extra_links_are_conditional() ->
         extra_links_required=False,
         extra_links_check=None,
     )
-    result = check_laps_and_curtailment(
+    request, sources = _cutoff_with_sources(
         replace(
             request,
             bars=large_bars,
             splices=(coupler,),
             curtailments=(cutoff,),
-        )
+        ),
+        continuing_area_mm2=500 * pi,
     )
+    result = check_laps_and_curtailment(request, source_results=sources)
 
     assert result.engineering == "pass"
     assert result.outputs["splice_checks"][0]["required_length_mm"] is None
@@ -776,6 +1118,29 @@ def test_arrangement_obstacle_clash_is_completed_failure() -> None:
     assert result.execution == "completed"
     assert result.engineering == "fail"
     assert result.outputs["obstacle_checks"][0]["passed"] is False
+
+
+def test_arrangement_distinguishes_open_links_from_malformed_closure() -> None:
+    request = _arrangement_request()
+    (link,) = request.links
+    for closure, execution in [(False, "completed"), ("false", "rejected_input")]:
+        result = check_reinforcement_arrangement(
+            replace(request, links=(replace(link, closed=closure),))
+        )
+        assert result.execution == execution
+        assert result.diagnostics[0].code == (
+            "LINK.NONCOMPLIANT" if closure is False else "LINK.INVALID"
+        )
+        assert result.engineering != "pass"
+
+
+def test_arrangement_rejects_non_finite_section_before_result_hashing() -> None:
+    request = replace(_arrangement_request(), nominal_cover_mm=float("nan"))
+    result = check_reinforcement_arrangement(request)
+
+    assert result.execution == "rejected_input"
+    assert result.diagnostics[0].code == "INPUT.INVALID"
+    assert not result.outputs
 
 
 def test_arrangement_orders_face_relative_layers_by_physical_y() -> None:

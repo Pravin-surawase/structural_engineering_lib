@@ -325,9 +325,18 @@ def test_default_long_span_slenderness_limits_are_scaled():
     assert not cantilever.is_ok and "calculated deflection" in cantilever.remarks
 
 
-@pytest.mark.parametrize("field", ["d_mm", "base_allowable_ld", "mf_tension_steel"])
-def test_nonfinite_deflection_inputs_cannot_pass(field):
-    inputs = {"span_mm": 4000, "d_mm": 100} | {field: float("inf")}
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("d_mm", float("inf")),
+        ("base_allowable_ld", float("inf")),
+        ("mf_tension_steel", float("inf")),
+        ("span_mm", True),
+        ("span_mm", 10**400),
+    ],
+)
+def test_invalid_deflection_inputs_cannot_pass(field, value):
+    inputs = {"span_mm": 4000, "d_mm": 100} | {field: value}
     result = check_deflection_span_depth(**inputs)
     assert not result.is_ok and field in result.remarks and not result.computed
 
@@ -336,6 +345,7 @@ def test_nonfinite_deflection_inputs_cannot_pass(field):
     ("overrides", "field"),
     [
         ({"epsilon_m": -0.002}, "epsilon_m"),
+        ({"epsilon_m": False}, "epsilon_m"),
         ({"epsilon_m": None, "fs_service_nmm2": -400}, "fs_service_nmm2"),
         ({"acr_mm": 0}, "acr_mm"),
         ({"epsilon_m": None, "fs_service_nmm2": 200, "es_nmm2": 0}, "es_nmm2"),

@@ -88,5 +88,11 @@ def test_catalogue_withholds_selection_when_mandatory_check_is_unresolved(
     assert result.calculation["terminal_state"] == expected
     assert result.calculation["selected_id"] is None
     assert result.calculation["selected"] is None
+    report = beam.render_section_catalogue_html(result)
+    assert f"Terminal state <code>{expected}</code>" in report
+    assert (
+        f"Evidence freshness <code>{result.envelope.freshness_status.value}</code>"
+        in (report)
+    )
     if control == "stale":
         assert result.envelope.freshness_status.value == "STALE"

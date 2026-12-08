@@ -50,8 +50,9 @@ per-field validation decisions live under `family_facade_workflows` in
 `api-classification.json`.
 
 The completed beam vertical slice has a focused generated
-[facade reference](beam-facade.md), a required-design
-[recipe](../cookbook/python/beam-design.md), a supplied-reinforcement
+[facade reference](beam-facade.md),
+[`beam.input()` arguments and worked examples](../cookbook/python/beam-design.md#python-api),
+a supplied-reinforcement
 [V2 recipe](../cookbook/python/beam-supplied-check.md), and an explicit
 [flat-V1 migration](../migration/beam-supplied-check-v2.md). Prefer those pages
 to hand-copied signatures elsewhere in this historical compatibility index.
@@ -453,6 +454,8 @@ def design_beam_is456(
     d_mm: float | None,
     fck_nmm2: float,
     fy_nmm2: float,
+    fy_transverse_nmm2: float | None = None,
+    torsion_corner_bar_centres_mm: tuple[float, float] | None = None,
     d_dash_mm: float | None = None,
     asv_mm2: float = 100.0,
     pt_percent: float | None = None,
@@ -462,9 +465,29 @@ def design_beam_is456(
     tu_knm: float = 0.0,
     cover_mm: float | None = None,
     stirrup_dia_mm: float = 8.0,
-    effective_depth_basis: EffectiveDepthBasisV1 | None = None,
+    effective_depth_basis: (
+        EffectiveDepthBasisV1 | CentroidCoverDepthBasisV1 | None
+    ) = None,
 ) -> ComplianceCaseResult
 ```
+
+Required inputs are `units`, the section dimensions `b_mm`, `D_mm` and
+`d_mm`, factored actions `mu_knm` and `vu_kn`, and grades `fck_nmm2` and
+`fy_nmm2`. Use IS 456 units of mm, N/mm², kN and kN·m. The optional inputs
+in the retained signature have the following meanings.
+
+| Input | Meaning and default |
+|---|---|
+| `case_id` | Identifier of the supplied action case. Defaults to `"CASE-1"`. |
+| `effective_depth_basis` | Defaults to `None` with an explicit depth. With `d_mm=None`, use a cover and bar-size basis or a centroid-cover basis. |
+| `fy_transverse_nmm2` | Stirrup grade in N/mm². The default `None` uses the longitudinal grade. |
+| `d_dash_mm` | Depth in mm to the compression steel centroid. With no torsion, the default uses 50 mm for explicit depth, or `D_mm - d_mm` after resolving a supplied depth basis. Torsion requires an explicit value. |
+| `asv_mm2` | Total area of stirrup legs in mm². Defaults to 100 mm² in this retained route. |
+| `pt_percent`, `ast_mm2_for_shear` | Percentage or area in mm² of continuing longitudinal tension steel. Both default to `None`, which uses the flexure-required tension steel. When both are supplied, they must agree. |
+| `deflection_params`, `crack_width_params` | Legacy dictionaries for the corresponding serviceability checks. Each defaults to `None`. |
+| `tu_knm` | Factored torsion in kN·m. Defaults to zero. |
+| `cover_mm`, `stirrup_dia_mm` | Clear cover and closed-stirrup diameter in mm for torsion. They default to `None` and 8 mm respectively. Positive torsion requires clear cover. |
+| `torsion_corner_bar_centres_mm` | Optional horizontal and vertical distances in mm between corner bar centres for torsion. See the [torsion guide](../cookbook/python/torsion-design.md). |
 
 `ComplianceCaseResult.result_envelope` is the canonical PASS/FAIL/HOLD carrier;
 `is_ok` remains a compatibility boolean.
@@ -1817,6 +1840,23 @@ and select compatible spacing; caller choices are not silently changed.
 
 ## 2. Flexure Module (`M06_Flexure` / `flexure.py`)
 
+### Rectangular strength inputs
+
+For the rectangular helpers in sections 2.1–2.4, `b` is the section width,
+`d` the effective depth, `d_total` the overall depth, and `d_dash` the
+compression steel depth. These dimensions use mm. `fck` and `fy` use N/mm².
+`mu_knm` is the factored bending moment in kN·m. The rectangular calculations
+use its magnitude. The sign and the tension face belong to the caller's
+section model.
+
+Use `calculate_mu_lim` for the singly reinforced limit and
+`calculate_ast_required` for raw tension steel below that limit. The latter
+leaves minimum and maximum steel checks to the caller. The design helpers
+apply the steel limits and return `FlexureResult.is_safe` and structured
+`errors`. In a doubly reinforced design, the compression steel has to lie
+inside the limiting compression zone. See the
+[runnable strength benchmarks](../cookbook/python/beam-design.md#rectangular-strength-benchmarks).
+
 ### 2.1 Calculate Limiting Moment (`Mu_Lim`)
 Calculates the maximum moment a singly reinforced section can resist.
 
@@ -1878,15 +1918,15 @@ def design_doubly_reinforced(
 **Return Type (`FlexureResult`):**
 | Field | Type | Description |
 |-------|------|-------------|
-| `mu_lim` | float | Limiting moment capacity (kN·m) |
-| `ast_required` | float | Required tension steel area (mm²) |
-| `asc_required` | float | Required compression steel area (mm²) |
-| `pt_provided` | float | Percentage of tension steel provided |
-| `section_type` | Enum | `UNDER_REINFORCED`, `BALANCED`, `OVER_REINFORCED` |
+| `Mu_lim` | float | Limiting moment for singly reinforced design (kN·m) |
+| `Ast_required` | float | Required tension steel area (mm²) |
+| `Asc_required` | float | Required compression steel area (mm²) |
+| `pt_provided` | float | Percentage corresponding to the calculated tension steel area |
+| `section_type` | Enum | Classification. The doubly reinforced result retains the legacy `OVER_REINFORCED` label. Read `is_safe` for the design outcome. |
 | `xu` | float | Actual neutral axis depth (mm) |
 | `xu_max` | float | Max neutral axis depth (mm) |
 | `is_safe` | bool | True if design is valid |
-| `error_message` | str | Details if unsafe |
+| `errors` | list | Structured validation and design issues |
 
 ---
 
@@ -1944,7 +1984,9 @@ def calculate_effective_flange_width(
 ## 3. Shear Module (`M07_Shear` / `shear.py`)
 
 ### 3.1 Calculate Nominal Shear Stress (`Tv`)
-Calculates $\tau_v = \frac{V_u}{bd}$.
+Returns `1000 * abs(vu_kn) / (b * d)` in N/mm². The factored shear is in kN
+and both dimensions are in mm. The dimensions must be positive. An input
+that is a boolean, non-finite or non-numeric raises `ValueError`.
 
 **Python:**
 ```python
@@ -1956,9 +1998,21 @@ def calculate_tv(
 ```
 
 ### 3.2 Design Shear Reinforcement
-Performs shear design: checks $\tau_v$ vs $\tau_{c,max}$, gets $\tau_c$ (Table 19), computes $V_{us}$ and stirrup spacing with code limits.
-- Table 19 policy: clamp pt to 0.15–3.0%; use nearest lower concrete grade column (no fck interpolation).
-- Table 20: if $\tau_v > \tau_{c,max}$, section is inadequate.
+The rectangular vertical-stirrup check evaluates the concrete stress limit,
+required stirrup contribution, and practical spacing. `vu_kn` is the
+factored shear in kN. `b` and `d` are the width and effective depth in mm.
+`fck` is the concrete strength and `fy` is the stirrup yield strength in
+N/mm². `asv` is the total area of active stirrup legs in mm². `pt` is the
+continuing longitudinal tension steel percentage for Table 19.
+
+- The supported Table 19 domain is 15–40 N/mm² and 0.15–3.0% steel. The
+  public check rejects values outside that domain and interpolates steel
+  percentages in the nearest lower concrete grade column.
+- The link strength used in the calculation is capped at 415 N/mm².
+  A nominal stress above the Table 20 limit returns an unsafe result.
+- `av_mm` defaults to `None`. Supply a positive distance in mm from the
+  support face to the nearest edge of a concentrated load when the
+  near-support enhancement applies.
 
 **Python:**
 ```python
@@ -1969,20 +2023,21 @@ def design_shear(
     fck: float,
     fy: float,
     asv: float,
-    pt: float
+    pt: float,
+    av_mm: float | None = None
 ) -> ShearResult
 ```
 
 **Return Type (`ShearResult`):**
 | Field | Type | Description |
 |-------|------|-------------|
-| `tv` | float | Nominal shear stress (N/mm²) |
-| `tc` | float | Design shear strength of concrete (N/mm²) |
-| `tc_max` | float | Max shear stress limit (N/mm²) |
-| `vus` | float | Shear to be resisted by stirrups (kN) |
+| `tau_v` | float | Nominal shear stress (N/mm²) |
+| `tau_c` | float | Design shear strength of concrete (N/mm²) |
+| `tau_c_max` | float | Maximum shear stress limit (N/mm²) |
+| `Vus` | float | Required shear contribution from stirrups (kN) |
 | `spacing` | float | Governing stirrup spacing (mm) |
-| `is_safe` | bool | True if $\tau_v \le \tau_{c,max}$ |
-| `remarks` | str | Design status (e.g., "Shear reinforcement required") |
+| `is_safe` | bool | Outcome of the evaluated shear and spacing checks |
+| `errors` | tuple | Structured issues. Inspect the severity and code. |
 
 ---
 
@@ -1999,7 +2054,9 @@ Enhanced design shear strength for sections close to supports.
 
 **Returns:** `float` — Enhanced shear strength τc' (N/mm²)
 
-**Reference:** IS 456 Cl 40.3 — `τc' = (2d/av) × τc`, subject to `τc' ≤ τc,max`
+The helper uses IS 456 Cl 40.5.1 and caps the enhanced stress at the Table 20
+limit. The caller checks the support-face stress and anchorage conditions
+before applying the enhancement. [IS 456 near-support provisions](https://wriddodoti.gov.np/uploads/blog/20230331071217_IS-456-with-all-ammendments.pdf#page=75)
 
 **Usage:**
 ```python
@@ -2013,7 +2070,8 @@ tc_enhanced = api.enhanced_shear_strength_is456(fck_nmm2=25, pt_percent=1.0, d_m
 Design for combined torsion, shear, and flexure per IS 456:2000 Clause 41.
 
 ### 3A.1 Calculate Equivalent Shear (Cl. 41.3.1)
-Computes equivalent shear force accounting for torsion: $V_e = V_u + 1.6 \times \frac{T_u}{b}$
+Uses nonnegative factored action magnitudes. For the units in the signature,
+$V_e = V_u + 1.6 \times 1000 T_u / b$ gives kN.
 
 **Python:**
 ```python
@@ -2033,12 +2091,16 @@ def calculate_equivalent_moment(
     mu_knm: float, # Applied moment (kN·m)
     tu_knm: float, # Applied torsion (kN·m)
     d: float,      # Effective depth (mm)
-    b: float       # Beam width (mm)
+    b: float,      # Beam width (mm)
+    D_mm: float | None = None,
 ) -> float        # Equivalent moment Me (kN·m)
 ```
 
+Supply the actual overall depth `D_mm` for the equivalent moment.
+Omitting it uses the deprecated assumption `d + 50` mm.
+
 ### 3A.3 Calculate Torsion Shear Stress (Cl. 41.3)
-Computes equivalent shear stress: $\tau_{ve} = \frac{V_e}{b \times d}$
+Converts equivalent shear from kN to N before dividing by `b * d` in mm².
 
 **Python:**
 ```python
@@ -2050,8 +2112,10 @@ def calculate_torsion_shear_stress(
 ```
 
 ### 3A.4 Calculate Torsion Stirrup Area (Cl. 41.4.3)
-Computes stirrup area per unit length for combined torsion and shear:
-$\frac{A_{sv}}{s_v} = \frac{T_u}{b_1 d_1 (0.87 f_y)} + \frac{V_u - \tau_c b d}{0.87 f_y \times d}$
+Returns the torsion component, shear component and governing total in
+mm²/mm. The sum uses $10^6T_u/[b_1d_1(0.87f_y)]$ and
+$1000V_u/[2.5d_1(0.87f_y)]$. The total also meets the equivalent-shear
+minimum $\max(0, (\tau_{ve}-\tau_c)b/(0.87f_y))$.
 
 **Python:**
 ```python
@@ -2060,24 +2124,25 @@ def calculate_torsion_stirrup_area(
     vu_kn: float,  # Applied shear (kN)
     b: float,      # Beam width (mm)
     d: float,      # Effective depth (mm)
-    b1: float,     # Core width (c/c stirrups) (mm)
-    d1: float,     # Core depth (c/c stirrups) (mm)
+    b1: float,     # Width between longitudinal corner-bar centres (mm)
+    d1: float,     # Depth between longitudinal corner-bar centres (mm)
     fy: float,     # Stirrup yield strength (N/mm²)
     tc: float      # Design shear strength of concrete (N/mm²)
-) -> float        # Total Asv/sv (mm²/mm)
+) -> tuple[float, float, float]  # Torsion, shear and governing total (mm²/mm)
 ```
 
 ### 3A.5 Calculate Longitudinal Torsion Steel (Cl. 41.4.2.1)
-Computes additional longitudinal steel for torsion:
-$A_l = \frac{T_u (b_1 + d_1)}{1.7 \times b_1 d_1 \times 0.87 f_y}$ (simplified for combined action)
+The retained scalar helper returns zero at zero torsion. Nonzero torsion
+raises `TORSION_LONGITUDINAL_BASIS_REQUIRED`. Use `design_torsion` with
+the actual equivalent-moment section inputs to evaluate longitudinal steel.
 
 **Python:**
 ```python
 def calculate_longitudinal_torsion_steel(
     tu_knm: float, # Applied torsion (kN·m)
     vu_kn: float,  # Applied shear (kN)
-    b1: float,     # Core width (c/c stirrups) (mm)
-    d1: float,     # Core depth (c/c stirrups) (mm)
+    b1: float,     # Width between longitudinal corner-bar centres (mm)
+    d1: float,     # Depth between longitudinal corner-bar centres (mm)
     fy: float,     # Steel yield strength (N/mm²)
     sv: float      # Stirrup spacing (mm)
 ) -> float        # Longitudinal steel Al (mm²)
@@ -2085,9 +2150,12 @@ def calculate_longitudinal_torsion_steel(
 
 ### 3A.6 Bounded Torsion Utility
 
-Combines the implemented torsion calculations for the explicit inputs below.
-It is separate from `design_beam_is456`; callers must not assume the primary
-combined beam route applies torsion automatically.
+Uses explicit factored magnitudes, solid rectangular section dimensions and
+reinforcement geometry. Supply the longitudinal
+`corner_bar_centres_mm=(b1, d1)` and `d_opposite_mm`. Their null signature
+defaults report a missing geometry basis when omitted. The transverse
+grade defaults to `fy` when omitted. Use the [physical member check](../cookbook/python/physical-torsion-member.md)
+to qualify actual links, bar placement and signed load transfer.
 
 **Python:**
 ```python
@@ -2100,51 +2168,46 @@ def design_torsion(
     d: float,            # Effective depth (mm)
     fck: float,          # Concrete strength (N/mm²)
     fy: float,           # Steel yield strength (N/mm²)
-    cover: float = 40.0, # Clear cover (mm)
-    stirrup_dia: float = 8.0, # Stirrup diameter (mm)
-    pt: float = 0.5      # Tension steel percentage
+    cover: float,        # Clear cover (mm)
+    stirrup_dia: float = 8, # Stirrup diameter (mm)
+    pt: float = 1.0,     # Tension steel percentage
+    *,
+    fy_transverse_nmm2: float | None = None,
+    corner_bar_centres_mm: tuple[float, float] | None = None,
+    d_opposite_mm: float | None = None,
 ) -> TorsionResult
 ```
 
 **Return Type (`TorsionResult`):**
 | Field | Type | Description |
 |-------|------|-------------|
-| `tu_knm` | float | Applied torsional moment (kN·m) |
-| `vu_kn` | float | Applied shear force (kN) |
-| `mu_knm` | float | Applied bending moment (kN·m) |
-| `ve_kn` | float | Equivalent shear force (kN) |
-| `me_knm` | float | Equivalent bending moment (kN·m) |
-| `tv_equiv` | float | Equivalent shear stress τve (N/mm²) |
-| `tc` | float | Design shear strength of concrete (N/mm²) |
-| `tc_max` | float | Maximum shear stress limit (N/mm²) |
-| `asv_torsion` | float | Stirrup area for torsion (mm²/mm) |
-| `asv_shear` | float | Stirrup area for shear (mm²/mm) |
-| `asv_total` | float | Total stirrup area (mm²/mm) |
+| `Tu_knm`, `Vu_kn`, `Mu_knm` | float | Applied torsion and bending (kN·m) and shear (kN) |
+| `Ve_kn` | float | Equivalent shear force (kN) |
+| `Me_knm`, `Me_opposite_knm` | float | Primary and opposite-face equivalent bending magnitudes (kN·m) |
+| `tau_ve`, `tau_c`, `tau_c_max` | float | Equivalent shear stress, concrete shear resistance and maximum shear limit (N/mm²) |
+| `Asv_torsion`, `Asv_shear`, `Asv_total` | float | Torsion, shear and governing link area per spacing (mm²/mm) |
 | `stirrup_spacing` | float | Designed stirrup spacing (mm) |
-| `al_torsion` | float | Longitudinal steel for torsion (mm²) |
-| `is_safe` | bool | True if section is safe |
-| `requires_closed_stirrups` | bool | Always True for torsion |
+| `Al_torsion`, `Ast_opposite_mm2` | float | Longitudinal demand including torsion and the opposite-face steel requirement (mm²) |
+| `is_safe` | bool | True when the bounded required-reinforcement calculation passes |
+| `requires_closed_stirrups` | bool | Closed-link requirement reported by this calculation |
+| `fy_transverse_nmm2`, `corner_bar_centres_mm` | optional | Actual transverse steel grade and longitudinal corner-centre dimensions |
+| `clause_refs` | mapping | Source clause references for the reported calculation |
 | `errors` | list | List of structured errors/warnings |
 
 **Example:**
 ```python
-from structural_lib.api import design_torsion
+from math import isclose
+from structural_lib.codes.is456.beam.torsion import design_torsion
 
 result = design_torsion(
-    tu_knm=20.0,   # Torsion
-    vu_kn=80.0,    # Shear
-    mu_knm=120.0,  # Moment
-    b=300,         # 300mm wide
-    D=500,         # 500mm deep
-    d=450,         # 450mm effective
-    fck=25.0,      # M25 concrete
-    fy=500.0       # Fe500 steel
+    tu_knm=10, vu_kn=75, mu_knm=150,
+    b=300, D=500, d=457, fck=25, fy=500, cover=25,
+    corner_bar_centres_mm=(214, 414), d_opposite_mm=457,
 )
 
-print(f"Equivalent shear: {result.ve_kn:.1f} kN")
-print(f"Stirrup spacing: {result.stirrup_spacing:.0f} mm")
-print(f"Longitudinal steel for torsion: {result.al_torsion:.0f} mm²")
-print(f"Safe: {result.is_safe}")
+assert result.is_safe
+assert isclose(result.Ve_kn, 128.33333333333334, abs_tol=1e-9)
+assert result.stirrup_spacing == 150
 ```
 
 The result type is also available as `api.TorsionResult`.
@@ -2199,7 +2262,7 @@ def check_deflection_span_depth(
         *,
         span_mm: float,
         d_mm: float,
-        support_condition: SupportCondition | str = "simply_supported",
+        support_condition: SupportCondition | str = SupportCondition.SIMPLY_SUPPORTED,
         base_allowable_ld: float | None = None,
         mf_tension_steel: float | None = None,
         mf_compression_steel: float | None = None,
@@ -2228,7 +2291,7 @@ def check_deflection_span_depth(
 ```python
 def check_crack_width(
         *,
-        exposure_class: ExposureClass | str = "moderate",
+        exposure_class: ExposureClass | str = ExposureClass.MODERATE,
         limit_mm: float | None = None,
         acr_mm: float | None = None,
         cmin_mm: float | None = None,
@@ -2251,7 +2314,10 @@ def check_crack_width(
 - `CrackWidthResult`: contains `is_ok`, `remarks`, `exposure_class`, and `inputs/computed/assumptions` payloads.
 ### 5.3 Deflection Check (Curvature-Based) — Level B (v0.9.7+)
 
-**Status:** New in v0.9.7. Full curvature-based deflection calculation per IS 456 Cl 23.2 / Annex C.
+Computes immediate Annex C deflection where the supplied geometry and
+service-load basis are supported. The long-term disposition stays
+`HOLD_UNSUPPORTED` because a single moment and duration do not define
+separate sustained action and shrinkage evidence.
 
 **Units:**
 - Dimensions: **mm**
@@ -2282,11 +2348,12 @@ def check_deflection_level_b(
 - Computes cracking moment $M_{cr}$ per IS 456 Annex C
 - Calculates gross moment of inertia $I_{gross} = bD^3/12$
 - Calculates cracked moment of inertia $I_{cr}$ using transformed section analysis
-- Computes effective moment of inertia $I_{eff}$ using Branson's equation:
-  $$I_{eff} = I_{cr} + (I_{gross} - I_{cr}) \cdot \left(\frac{M_{cr}}{M_a}\right)^3$$
-- Determines short-term deflection using elastic theory
-- Applies long-term factor per IS 456 Cl 23.2.1 for creep/shrinkage
-- Checks against limit $L/250$ (configurable)
+- Uses the bounded Annex C-2.1 effective inertia with the cracked neutral
+  axis and lever arm of a singly reinforced rectangular section.
+- Resolves immediate elastic deflection for simply supported UDL or a
+  cantilever end load. The result records the specified displacement limit.
+- Retains `duration_months` for compatibility. Read the immediate output
+  and `computed["status"]` before using the result.
 
 **Return Type:**
 - `DeflectionLevelBResult`: dataclass containing:
@@ -2295,11 +2362,10 @@ def check_deflection_level_b(
   - `icr_mm4`: Cracked moment of inertia (mm⁴)
   - `ieff_mm4`: Effective moment of inertia (mm⁴)
   - `delta_short_mm`: Short-term deflection (mm)
-  - `delta_long_mm`: Long-term deflection (mm)
-  - `delta_total_mm`: Total deflection (mm)
+  - `delta_long_mm`, `delta_total_mm`: Infinity sentinels for the held terms
   - `delta_limit_mm`: Allowable deflection (mm)
-  - `long_term_factor`: Long-term multiplier
-  - `is_ok`: Whether deflection is within limit
+  - `long_term_factor`: Retained compatibility field
+  - `is_ok`: False because the final deflection is held
   - `remarks`: Status description
 
 ### 5.4 Level B Helper Functions
@@ -2334,6 +2400,8 @@ def calculate_effective_moment_of_inertia(
     ma_knm: float,  # Service moment
     igross_mm4: float,
     icr_mm4: float,
+    d_mm: float | None = None,
+    x_mm: float | None = None,
 ) -> float  # Returns Ieff in mm⁴
 
 def get_long_term_deflection_factor(
@@ -2342,7 +2410,7 @@ def get_long_term_deflection_factor(
     asc_mm2: float = 0.0,
     b_mm: float = 0.0,
     d_mm: float = 0.0,
-) -> float  # Returns multiplier (typically 1.5 to 2.0)
+) -> float  # Legacy empirical multiplier; outside the Annex C method
 
 def calculate_short_term_deflection(
     *,
@@ -2356,12 +2424,11 @@ def calculate_short_term_deflection(
 
 ### 5.5 Deflection Check (Separate Creep/Shrinkage) — Level C (v0.17.6+)
 
-**Status:** New in v0.17.6. Full creep and shrinkage separation per IS 456 Annex C.
-
-Level C provides the most accurate deflection calculation by computing creep and shrinkage components separately, rather than using a combined long-term factor. This is recommended for:
-- Important structures requiring precise deflection estimates
-- Unusual loading durations or environmental conditions
-- Post-tensioned or long-span beams
+Level C estimates ultimate Annex C deflection for a singly reinforced
+rectangular section with same-direction service actions. It supports a
+simply supported UDL and a cantilever end load. Use the
+[finite-age history workflow](../cookbook/python/beam-finite-service-history.md)
+when supplying dated material history and a separate after-finishes check.
 
 **Units:**
 - Dimensions: **mm**
@@ -2378,14 +2445,14 @@ def check_deflection_level_c(
     D_mm: float,
     d_mm: float,
     span_mm: float,
-    ma_total_knm: float,          # Total service moment
-    ma_sustained_knm: float,      # Sustained (DL + sustained LL) portion
+    ma_sustained_knm: float,
+    ma_live_knm: float = 0.0,
     ast_mm2: float,
     fck_nmm2: float,
     support_condition: SupportCondition | str = SupportCondition.SIMPLY_SUPPORTED,
     asc_mm2: float = 0.0,
     age_at_loading_days: int = 28,
-    relative_humidity: float = 50.0,
+    relative_humidity_percent: float = 50.0,
     shrinkage_strain: float = 0.0003,  # εcs, typical 0.0003
     deflection_limit_ratio: float = 250.0,
     es_nmm2: float = 200000.0,
@@ -2393,11 +2460,13 @@ def check_deflection_level_c(
 ```
 
 **Behavior (Level C):**
-- Computes creep coefficient θ per IS 456 Annex C based on age and humidity
+- Selects a source default ultimate creep coefficient at loading ages 7,
+  28 or 365 days. Humidity is recorded as context.
 - Calculates shrinkage curvature φsh from εcs and steel ratios
 - Computes separate deflection components:
   - **Immediate:** From total service moment using Ieff
-  - **Creep:** From sustained moment × creep coefficient
+  - **Creep:** From the difference between permanent-load deflections
+    computed at the effective long-term and initial concrete moduli
   - **Shrinkage:** From curvature × K × L² (K depends on support condition)
 - Total deflection: δtotal = δimmediate + δcreep + δshrinkage
 - Checks against limit L/250 (configurable)
@@ -2427,12 +2496,12 @@ result = serviceability.check_deflection_level_c(
     D_mm=500,
     d_mm=450,
     span_mm=6000,
-    ma_total_knm=80,       # Total service moment
-    ma_sustained_knm=50,   # DL + sustained LL portion
+    ma_sustained_knm=14.0,
+    ma_live_knm=21.0,
     ast_mm2=1200,
     fck_nmm2=25,
-    age_at_loading_days=28,
-    relative_humidity=60,
+    age_at_loading_days=7,
+    relative_humidity_percent=50.0,
     shrinkage_strain=0.0003,
 )
 
@@ -2440,7 +2509,8 @@ print(f"Immediate: {result.delta_immediate_mm:.1f} mm")
 print(f"Creep: {result.delta_creep_mm:.1f} mm")
 print(f"Shrinkage: {result.delta_shrinkage_mm:.1f} mm")
 print(f"Total: {result.delta_total_mm:.1f} mm (limit: {result.delta_limit_mm:.1f} mm)")
-print(f"Status: {'OK' if result.is_ok else 'FAIL'}")
+assert result.is_ok
+assert abs(result.delta_total_mm - 4.991220776835531) < 1e-9
 ```
 
 ### 5.6 Level C Helper Functions
@@ -2449,45 +2519,43 @@ print(f"Status: {'OK' if result.is_ok else 'FAIL'}")
 def get_creep_coefficient(
     *,
     age_at_loading_days: int = 28,
-    relative_humidity: float = 50.0,
-    base_creep: float = 2.2,
-) -> float  # Returns θ (typically 0.8 to 4.0)
+    relative_humidity_percent: float = 50.0,
+    notional_size_mm: float = 150.0,
+) -> float  # Returns the default ultimate θ for 7, 28 or 365 days
 
 def calculate_shrinkage_curvature(
     *,
-    shrinkage_strain: float,      # εcs (typically 0.0003)
-    ast_mm2: float,
-    asc_mm2: float,
-    b_mm: float,
+    eps_cs: float = 0.0003,
     d_mm: float,
+    ast_mm2: float,
+    asc_mm2: float = 0.0,
+    b_mm: float,
     es_nmm2: float = 200000.0,
     fck_nmm2: float = 25.0,
+    D_mm: float | None = None,
 ) -> float  # Returns φsh in 1/mm
 
 def calculate_creep_deflection(
     *,
-    delta_sustained_mm: float,    # Deflection from sustained loads
-    creep_coefficient: float,     # θ from get_creep_coefficient()
+    delta_sustained_mm: float,
+    creep_coefficient: float,
+    delta_long_term_mm: float | None = None,
 ) -> float  # Returns δcreep in mm
 
 def calculate_shrinkage_deflection(
     *,
-    shrinkage_curvature: float,   # φsh from calculate_shrinkage_curvature()
+    phi_sh: float,
     span_mm: float,
     support_condition: SupportCondition | str = SupportCondition.SIMPLY_SUPPORTED,
 ) -> float  # Returns δshrinkage in mm (uses K×L² formula)
 ```
 
-**Comparison of Deflection Levels:**
-
-| Aspect | Level A | Level B | Level C |
-|--------|---------|---------|---------|
-| Method | Span/depth ratio | Curvature + combined factor | Separate creep/shrinkage |
-| Accuracy | Approximate | Good | Best |
-| Inputs needed | Span, depth | + Ast, moment | + Age, humidity, εcs |
-| Long-term handling | Implicit in L/d limits | Combined factor (1.5-2.0) | Separate θ and φsh |
-| Use case | Quick checks | Normal design | Critical structures |
-| IS 456 reference | Cl 23.2 | Cl 23.2 + Annex C | Full Annex C |
+For cracked effective inertia, supply `0 < x_mm < d_mm`. The shrinkage
+curvature helper requires overall `D_mm` and a qualified tension-minus-
+compression steel percentage of at least 0.25. Pass the recomputed
+permanent-load `delta_long_term_mm` to obtain the additional creep
+deflection. The shrinkage deflection helper supports simply supported and
+cantilever restraints.
 
 ---
 ## 6. Compliance Checker (`compliance.py`) (v0.8+)
@@ -2644,21 +2712,18 @@ Based on moment sign:
 ```python
 from structural_lib.flexure import design_singly_reinforced
 
-# Design a beam for 150 kNm moment
+# Evaluate required steel at a factored moment of 100 kN·m
 result = design_singly_reinforced(
     b=230,
     d=450,
     d_total=500,
-    mu_knm=150.0,
+    mu_knm=100.0,
     fck=25,
     fy=500
 )
 
-if result.is_safe:
-    print(f"Ast Required: {result.ast_required:.2f} mm²")
-    print(f"Pt Provided: {result.pt_provided:.2f}%")
-else:
-    print(f"Design Failed: {result.error_message}")
+assert result.is_safe
+print(f"Required tension steel {result.Ast_required:.2f} mm²")
 ```
 
 ---
@@ -4904,10 +4969,10 @@ from structural_lib.codes.is456.beam.flexure import design_singly_reinforced
 from structural_lib.codes.is456.beam.shear import design_shear
 
 # Just flexure design
-flexure = design_singly_reinforced(b_mm=300, d_mm=450, mu_knm=150, fck=25, fy=500)
+flexure = design_singly_reinforced(b=300, d=450, d_total=500, mu_knm=120, fck=25, fy=500)
 
 # Just shear check
-shear = design_shear(b_mm=300, d_mm=450, vu_kn=100, fck=25, fy=500)
+shear = design_shear(vu_kn=100, b=300, d=450, fck=25, fy=415, asv=100, pt=1.0)
 ```
 
 **Use when:** You need a specific IS 456 calculation without the full pipeline.

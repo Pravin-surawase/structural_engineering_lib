@@ -108,6 +108,9 @@ def test_missing_and_stale_rows_hold_without_dropping_evidence():
     assert stale.geometry is None and all(
         row.section_status is None for row in stale.rows
     )
+    report = beam.render_cantilever_html(stale)
+    assert "Overall <strong>STALE</strong>" in report
+    assert "Calculation\n<strong>NOT_EVALUATED</strong>" in report
     short = check("short_anchorage")
     fixed = next(row for row in short.rows if row.action.row_id == "POINT:FIXED")
     assert fixed.section_status == "PASS" and fixed.anchorage is not None

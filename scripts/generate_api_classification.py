@@ -422,6 +422,14 @@ def _kind(value: object) -> str:
     return "value"
 
 
+def _definition_module(value: object, export_module: str) -> str:
+    """Identify the module that supplies the function body."""
+    if inspect.isfunction(value):
+        # A lazy facade may retain its public pickle path in __module__.
+        return inspect.unwrap(value).__globals__["__name__"]
+    return getattr(value, "__module__", export_module)
+
+
 def _normalize_signature_text(text: str) -> str:
     """Normalize typing alias spellings without rewriting literal values."""
 
@@ -1094,7 +1102,7 @@ def _build_surface(
 
     for name in sorted(declared_set):
         value = getattr(module, name)
-        defined_in = getattr(value, "__module__", module_name)
+        defined_in = _definition_module(value, module_name)
         kind = _kind(value)
         qualified_name = f"{module_name}.{name}"
         claim_disposition = _claim_disposition(
@@ -1133,7 +1141,7 @@ def _build_surface(
             or inspect.isbuiltin(value)
         ):
             continue
-        defined_in = getattr(value, "__module__", module_name)
+        defined_in = _definition_module(value, module_name)
         kind = _kind(value)
         qualified_name = f"{module_name}.{name}"
         records.append(

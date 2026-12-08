@@ -588,7 +588,9 @@ def render_finite_service_history_html(
         and result.request.unequal_span_basis is not None
     ):
         return render_unequal_service_history_html(result)
-    identity = result.envelope.result_identity
+    envelope = result.envelope
+    identity = envelope.result_identity
+    review = envelope.review_status.value.replace("_", " ").capitalize()
     state = result.calculation["history"]
     content = "<p>History held.</p>"
     if state is not None:
@@ -633,6 +635,7 @@ def render_finite_service_history_html(
     return f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Beam finite service history</title>
 <h1>Beam finite service history · {html.escape(result.identity.case_id)}</h1>
-<p>{result.engineering_status.value} · Qualified review required</p>
+<p>{envelope.overall_status.value} · {review}</p>
+<p>Engineering {envelope.engineering_status.value} · Calculation {envelope.calculation_status.value} · Freshness {envelope.freshness_status.value}</p>
 <p>Input identity <code>{identity.input_hash if identity else ''}</code></p>
 {content}<ul>{issues}{limitations}</ul></html>"""

@@ -813,7 +813,7 @@
       "description": "Shear design result.",
       "properties": {
         "asv_required": {
-          "description": "Required stirrup area (mm\u00b2/mm)",
+          "description": "Demand-based stirrup area per spacing (mm\u00b2/mm). The calculated spacing also accounts for minimum reinforcement.",
           "title": "Asv Required",
           "type": "number"
         },
@@ -825,9 +825,16 @@
           "type": "string"
         },
         "shear_capacity": {
-          "description": "Shear capacity Vu,cap (kN)",
-          "title": "Shear Capacity",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Calculated section shear resistance with the proposed vertical stirrup area and spacing (kN). Null for unsafe shear or combined torsion.",
+          "title": "Shear Capacity"
         },
         "stirrup_spacing": {
           "description": "Calculated stirrup spacing (mm)",
@@ -835,7 +842,7 @@
           "type": "number"
         },
         "sv_max": {
-          "description": "Maximum allowed spacing (mm)",
+          "description": "Geometric spacing limit for vertical stirrups (mm)",
           "title": "Sv Max",
           "type": "number"
         },
@@ -1107,7 +1114,7 @@
               "type": "string"
             }
           ],
-          "description": "Concrete strength fck in N/mm\u00b2",
+          "description": "Concrete strength fck in N/mm\u00b2 (M15 to M40)",
           "title": "Fck"
         },
         "fy": {

@@ -6,6 +6,8 @@ import math
 from dataclasses import dataclass
 from enum import StrEnum
 
+from structural_lib.core.validation import validate_finite_reals
+
 from .reinforcement import BarPosition, Face
 from .semantics import (
     Diagnostic,
@@ -183,6 +185,41 @@ def _nonnegative(value: float | None) -> bool:
     return isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
 
 
+def _numeric_rejection(
+    operation: str, provenance: Provenance, values: dict[str, object]
+) -> OperationResult | None:
+    errors = validate_finite_reals(
+        **{field: value for field, value in values.items() if value is not None}
+    )
+    if not errors:
+        return None
+    return rejected_result(
+        operation,
+        {},
+        tuple(
+            _diagnostic(
+                operation,
+                "INPUT.NUMERIC",
+                error.message,
+                error.field or "request",
+                "Supply a finite real number for the declared field.",
+            )
+            for error in errors
+        ),
+        provenance=provenance,
+    )
+
+
+def _deflection_limit_values(
+    limit: DeflectionLimitRequest, prefix: str = ""
+) -> dict[str, object]:
+    return {
+        f"{prefix}span_mm": limit.span_mm,
+        f"{prefix}project_limit_mm": limit.project_limit_mm,
+        f"{prefix}supplied_limit_mm": limit.supplied_limit_mm,
+    }
+
+
 def _select_limit(
     operation: str,
     source: LimitSource,
@@ -233,10 +270,15 @@ def _select_limit(
 
 
 def deflection_limit(request: DeflectionLimitRequest) -> OperationResult:
-    inputs = effective_inputs(request=request)
     provenance = _provenance(
         "is456-deflection-limit-wp04-v1", request.code_data_revision_id
     )
+    invalid = _numeric_rejection(
+        DEFLECTION_LIMIT_OPERATION, provenance, _deflection_limit_values(request)
+    )
+    if invalid is not None:
+        return invalid
+    inputs = effective_inputs(request=request)
     if (
         not request.profile_id
         or request.code_data_revision_id != CODE_DATA_REVISION
@@ -300,10 +342,20 @@ def _crack_ceiling(request: CrackWidthLimitRequest) -> float:
 
 
 def crack_width_limit(request: CrackWidthLimitRequest) -> OperationResult:
-    inputs = effective_inputs(request=request)
     provenance = _provenance(
         "is456-crack-width-limit-wp04-v1", request.code_data_revision_id
     )
+    invalid = _numeric_rejection(
+        CRACK_WIDTH_LIMIT_OPERATION,
+        provenance,
+        {
+            "project_limit_mm": request.project_limit_mm,
+            "supplied_limit_mm": request.supplied_limit_mm,
+        },
+    )
+    if invalid is not None:
+        return invalid
+    inputs = effective_inputs(request=request)
     if (
         not request.profile_id
         or request.code_data_revision_id != CODE_DATA_REVISION
@@ -377,10 +429,47 @@ def _not_evaluated(
 
 
 def check_deflection(request: DeflectionCheckRequest) -> OperationResult:
-    inputs = effective_inputs(request=request)
     provenance = _provenance(
         "is456-deflection-check-wp04-v1", request.code_data_revision_id
     )
+    values: dict[str, object] = {}
+    if (screening := request.screening) is not None:
+        values.update(
+            {
+                "screening.effective_span_mm": screening.effective_span_mm,
+                "screening.effective_depth_mm": screening.effective_depth_mm,
+                "screening.tension_steel_modification_factor": screening.tension_steel_modification_factor,
+                "screening.compression_steel_modification_factor": screening.compression_steel_modification_factor,
+                "screening.flanged_section_modification_factor": screening.flanged_section_modification_factor,
+            }
+        )
+    if (calculated := request.calculated) is not None:
+        values.update(
+            {
+                "calculated.effective_span_mm": calculated.effective_span_mm,
+                "calculated.instantaneous_total_deflection_mm": calculated.instantaneous_total_deflection_mm,
+                "calculated.instantaneous_sustained_deflection_mm": calculated.instantaneous_sustained_deflection_mm,
+                "calculated.creep_multiplier": calculated.creep_multiplier,
+                "calculated.shrinkage_deflection_mm": calculated.shrinkage_deflection_mm,
+                "calculated.finish_installation_age_days": calculated.finish_installation_age_days,
+                "calculated.deflection_at_finish_installation_mm": calculated.deflection_at_finish_installation_mm,
+                "calculated.age_at_loading_days": calculated.age_at_loading_days,
+                "calculated.assessment_age_days": calculated.assessment_age_days,
+                "calculated.sustained_duration_days": calculated.sustained_duration_days,
+                "calculated.relative_humidity_percent": calculated.relative_humidity_percent,
+                "calculated.notional_size_mm": calculated.notional_size_mm,
+            }
+        )
+    for field, limit in (
+        ("total_limit", request.total_limit),
+        ("after_finishes_limit", request.after_finishes_limit),
+    ):
+        if limit is not None:
+            values.update(_deflection_limit_values(limit, prefix=f"{field}."))
+    invalid = _numeric_rejection(DEFLECTION_CHECK_OPERATION, provenance, values)
+    if invalid is not None:
+        return invalid
+    inputs = effective_inputs(request=request)
     if (
         not request.profile_id
         or request.code_data_revision_id != CODE_DATA_REVISION
@@ -690,10 +779,34 @@ def check_deflection(request: DeflectionCheckRequest) -> OperationResult:
 
 
 def check_crack_width(request: CrackWidthCheckRequest) -> OperationResult:
-    inputs = effective_inputs(request=request)
     provenance = _provenance(
         "is456-annex-f-crack-width-wp04-v1", request.code_data_revision_id
     )
+    values: dict[str, object] = {
+        "section_width_mm": request.section_width_mm,
+        "section_depth_mm": request.section_depth_mm,
+        "neutral_axis_depth_from_compression_face_mm": request.neutral_axis_depth_from_compression_face_mm,
+        "surface_point_x_from_left_mm": request.surface_point_x_from_left_mm,
+        "service_steel_stress_n_per_mm2": request.service_steel_stress_n_per_mm2,
+        "steel_yield_strength_n_per_mm2": request.steel_yield_strength_n_per_mm2,
+        "steel_modulus_n_per_mm2": request.steel_modulus_n_per_mm2,
+        "mean_strain_at_tension_surface": request.mean_strain_at_tension_surface,
+        "limit.project_limit_mm": request.limit.project_limit_mm,
+        "limit.supplied_limit_mm": request.limit.supplied_limit_mm,
+    }
+    for index, bar in enumerate(request.bars):
+        values.update(
+            {
+                f"bars[{index}].diameter_mm": bar.diameter_mm,
+                f"bars[{index}].x_from_left_mm": bar.x_from_left_mm,
+                f"bars[{index}].y_from_top_mm": bar.y_from_top_mm,
+                f"bars[{index}].layer": bar.layer,
+            }
+        )
+    invalid = _numeric_rejection(CRACK_WIDTH_CHECK_OPERATION, provenance, values)
+    if invalid is not None:
+        return invalid
+    inputs = effective_inputs(request=request)
     identity = (
         request.profile_id,
         request.member_id,

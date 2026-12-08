@@ -64,6 +64,8 @@ from .shear_torsion import (
     ShearCheckRequest,
     ShearDemand,
     TransverseLink,
+    _finite_input_issues,
+    _link_input_issues,
     check_shear,
 )
 
@@ -228,7 +230,21 @@ def _crossing_clearance_mm(
 def check_mild_durability(request: MildDurabilityRequest) -> OperationResult:
     """Check supplied mix/cover against the named mild, 20 mm aggregate profile."""
     op = DURABILITY_OPERATION
-    inputs, provenance = effective_inputs(request=request), _provenance(op)
+    provenance = _provenance(op)
+    issues = _finite_input_issues(
+        op,
+        {
+            "concrete_grade_nmm2": request.concrete_grade_nmm2,
+            "nominal_cover_mm": request.nominal_cover_mm,
+            "largest_bar_diameter_mm": request.largest_bar_diameter_mm,
+            "cement_content_kg_per_m3": request.cement_content_kg_per_m3,
+            "water_cement_ratio": request.water_cement_ratio,
+            "maximum_aggregate_size_mm": request.maximum_aggregate_size_mm,
+        },
+    )
+    if issues:
+        return rejected_result(op, {}, issues, provenance=provenance)
+    inputs = effective_inputs(request=request)
     if (
         request.exposure != "mild"
         or request.maximum_aggregate_size_mm != 20
@@ -311,7 +327,46 @@ def check_closed_link_detail(request: ClosedLinkDetailRequest) -> OperationResul
     hook planes. Other shapes need their own geometry qualification.
     """
     op = LINK_DETAIL_OPERATION
-    inputs, provenance = effective_inputs(request=request), _provenance(op)
+    provenance = _provenance(op)
+    link, cage = request.link, request.cage
+    issues = _link_input_issues(op, link)
+    issues.extend(
+        _finite_input_issues(
+            op,
+            {
+                "required_start_mm": request.required_start_mm,
+                "required_end_mm": request.required_end_mm,
+                "cage.diameter_mm": cage.diameter_mm,
+                "cage.left_centre_x_mm": cage.left_centre_x_mm,
+                "cage.right_centre_x_mm": cage.right_centre_x_mm,
+                "cage.top_centre_y_mm": cage.top_centre_y_mm,
+                "cage.bottom_centre_y_mm": cage.bottom_centre_y_mm,
+                "cage.internal_bend_radius_mm": cage.internal_bend_radius_mm,
+            },
+        )
+    )
+    if not isinstance(cage.closed, bool):
+        issues.append(
+            _diag(op, "INPUT.TYPE", "cage.closed", "Cage closure must be a Boolean.")
+        )
+    if issues:
+        return rejected_result(op, {}, issues, provenance=provenance)
+    try:
+        inputs = effective_inputs(request=request)
+    except ValueError:
+        return rejected_result(
+            op,
+            {},
+            (
+                _diag(
+                    op,
+                    "INPUT.RANGE",
+                    "paths,arrangement",
+                    "Physical evidence must contain finite values.",
+                ),
+            ),
+            provenance=provenance,
+        )
     result = resolve_bar_paths(request.paths)
     if not _passed(result):
         return not_evaluated_result(
@@ -325,7 +380,6 @@ def check_closed_link_detail(request: ClosedLinkDetailRequest) -> OperationResul
             ),
             provenance=provenance,
         )
-    link, cage = request.link, request.cage
     if (
         not all(_positive(v) for v in (link.diameter_mm, link.spacing_mm))
         or not request.required_start_mm < request.required_end_mm
@@ -567,7 +621,52 @@ def check_torsion_support_transfer(
     section depths share the same physical top datum in this profile.
     """
     op = TRANSFER_OPERATION
-    inputs, provenance = effective_inputs(request=request), _provenance(op)
+    provenance = _provenance(op)
+    values: dict[str, object] = {
+        "applied_vertical_load_kn": request.applied_vertical_load_kn,
+        "applied_torque_knm": request.applied_torque_knm,
+    }
+    issues: list[Diagnostic] = []
+    for index, support in enumerate(request.supports):
+        prefix = f"supports[{index}]"
+        values.update(
+            {
+                f"{prefix}.source_station_mm": support.source_station_mm,
+                f"{prefix}.vertical_reaction_kn": support.vertical_reaction_kn,
+                f"{prefix}.external_torque_reaction_knm": support.external_torque_reaction_knm,
+                f"{prefix}.receiver_nominal_cover_mm": support.receiver_nominal_cover_mm,
+                f"{prefix}.receiver_unit_weight_kn_per_m3": support.receiver_unit_weight_kn_per_m3,
+                f"{prefix}.receiver_self_weight_factor": support.receiver_self_weight_factor,
+                f"{prefix}.receiver_maximum_aggregate_size_mm": support.receiver_maximum_aggregate_size_mm,
+                f"{prefix}.torque_reference_station_mm": support.torque_reference_station_mm,
+            }
+        )
+        issues.extend(
+            _link_input_issues(op, support.receiver_links, f"{prefix}.receiver_links")
+        )
+        for line_index, line in enumerate(support.bearing_lines):
+            line_path = f"{prefix}.bearing_lines[{line_index}]"
+            values[f"{line_path}.receiver_station_mm"] = line.receiver_station_mm
+            values[f"{line_path}.upward_reaction_kn"] = line.upward_reaction_kn
+    issues.extend(_finite_input_issues(op, values))
+    if issues:
+        return rejected_result(op, {}, issues, provenance=provenance)
+    try:
+        inputs = effective_inputs(request=request)
+    except ValueError:
+        return rejected_result(
+            op,
+            {},
+            (
+                _diag(
+                    op,
+                    "INPUT.RANGE",
+                    "supports,actions,primary_paths",
+                    "Transfer evidence must contain finite values.",
+                ),
+            ),
+            provenance=provenance,
+        )
     snapshot = request.action_snapshot
     if (
         not _passed(snapshot)

@@ -13,15 +13,25 @@ import json
 import math
 from typing import Any, Literal, NoReturn, Self, TypeVar
 
-from pydantic import Field, model_validator
+from pydantic import (
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
+from structural_lib.beam.semantics import OperationResult
 from structural_lib.core.analysis_contracts import BeamActionRowV1
 from structural_lib.services.beam_audit import canonical_beam_action_row_sha256_v1
+from structural_lib.services.beam_candidate_sources import (
+    _zone_at,
+    beam_candidate_check_profile_id,
+    supplemental_verdict,
+)
 from structural_lib.services.beam_project_contracts import (
     BeamExistingPropertyV1,
     BeamLongitudinalLayerV1,
     BeamMemberReinforcementScheduleV1,
-    BeamTransverseZoneV1,
     ProjectBeamCandidateCatalogueV1,
     ProjectBeamCriteriaV1,
 )
@@ -49,6 +59,7 @@ __all__ = [
     "BeamCandidateDefinitionDraftV2",
     "BeamCandidateDefinitionV2",
     "BeamCandidateEvaluationResultV2",
+    "beam_candidate_check_profile_id",
     "build_beam_candidate_definition_v2",
     "check_beam_candidate_composition_v2",
     "evaluate_beam_candidate_v2",
@@ -143,6 +154,17 @@ class BeamCandidateDefinitionDraftV2(StrictPublicModel):
     side_face_disposition: Literal["NOT_APPLICABLE", "HELD_UNTYPED"]
     source_references: tuple[str, ...] = Field(min_length=1)
     limitations: tuple[str, ...] = Field(min_length=1)
+    strength_action_basis: Literal["static_concurrent", "staged_step"] | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_candidate(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = handler(self)
+        if self.strength_action_basis is None:
+            # Older sealed candidates did not contain this optional field.
+            payload.pop("strength_action_basis", None)
+        return payload
 
     @model_validator(mode="after")
     def validate_candidate_shape(self) -> Self:
@@ -345,19 +367,6 @@ def _face_layer(
     schedule: BeamMemberReinforcementScheduleV1, face: Literal["TOP", "BOTTOM"]
 ) -> BeamLongitudinalLayerV1:
     return next(item for item in schedule.longitudinal_layers if item.face == face)
-
-
-def _zone_at(
-    schedule: BeamMemberReinforcementScheduleV1, station_mm: float
-) -> BeamTransverseZoneV1:
-    if not 0 <= station_mm <= schedule.span_mm:
-        raise ValueError("action-row station is outside the schedule span")
-    for index, zone in enumerate(schedule.transverse_zones):
-        if zone.start_mm <= station_mm < zone.end_mm or (
-            index == len(schedule.transverse_zones) - 1 and station_mm == zone.end_mm
-        ):
-            return zone
-    raise ValueError("action-row station is not covered by a transverse zone")
 
 
 def _bar_area(layer: BeamLongitudinalLayerV1) -> float:
@@ -681,8 +690,15 @@ def evaluate_beam_candidate_v2(
     *,
     criteria: ProjectBeamCriteriaV1,
     catalogue: ProjectBeamCandidateCatalogueV1,
+    source_results: tuple[OperationResult, ...] = (),
+    service_action_rows: tuple[BeamActionRowV1, ...] = (),
 ) -> BeamCandidateEvaluationResultV2:
-    """Return the single B1B feasibility verdict for an exact candidate."""
+    """Return the B1B verdict from the exact candidate and original checks.
+
+    Supplemental references must resolve to complete current source results
+    calculated using `beam_candidate_check_profile_id`. Supply the sealed
+    service action rows used in any serviceability source calculation.
+    """
 
     candidate = _validated(BeamCandidateDefinitionV2, candidate)
     criteria = _validated(ProjectBeamCriteriaV1, criteria)
@@ -708,7 +724,8 @@ def evaluate_beam_candidate_v2(
     supplied = supplied_result.to_dict()
     supplied_sha = _digest(supplied)
     supplemental = {item.check: item for item in candidate.supplemental_checks}
-    required_service = tuple(item.scenario_id for item in criteria.service_scenarios)
+    sources_by_id = {source.result_id: source for source in source_results}
+    zone = _zone_at(candidate.schedule, candidate.action_row.object_station_mm)
     results: list[BeamCandidateCheckResultV2] = []
     for name in criteria.mandatory_checks:
         native = _native_check(name, supplied=supplied, candidate=candidate)
@@ -726,21 +743,28 @@ def evaluate_beam_candidate_v2(
                 )
             )
             continue
-        status = evidence.status
-        if name == "SERVICEABILITY" and evidence.scenario_ids != required_service:
-            status = "HOLD"
-        if name == "TORSION" and candidate.strength_scenario_id not in (
-            evidence.scenario_ids
-        ):
-            status = "HOLD"
+        status, source_ids = supplemental_verdict(
+            evidence,
+            candidate,
+            criteria,
+            property_value,
+            zone,
+            supplied,
+            sources_by_id,
+            service_action_rows,
+        )
         results.append(
             BeamCandidateCheckResultV2(
                 check=name,
                 status=status,
-                owner="SUPPLEMENTAL_EVIDENCE",
+                owner="SUPPLEMENTAL_EVIDENCE" if source_ids else "B1B_BINDING",
                 scenario_ids=evidence.scenario_ids,
-                source_references=evidence.source_references,
-                basis=evidence.basis,
+                source_references=source_ids or evidence.source_references,
+                basis=(
+                    evidence.basis
+                    if source_ids
+                    else "No complete current source result matches this candidate, check, and scenario."
+                ),
             )
         )
     applicability_held = (
@@ -804,7 +828,7 @@ def evaluate_beam_candidate_v2(
         "fixture_evidence_held": fixture_held,
         "limitations": (
             "Only full-span single-layer TOP/BOTTOM reinforcement and exact transverse zones are supported.",
-            "Supplemental evidence is identity-bound input; B1B does not duplicate torsion, serviceability, or lap calculations.",
+            "Supplemental verdicts use original source results for the current candidate and declared scenarios.",
             "A software PASS is not professional approval; qualified project review remains required.",
         ),
     }

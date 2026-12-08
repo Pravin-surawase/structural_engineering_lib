@@ -8,7 +8,14 @@ All dimensions in mm, forces in kN, moments in kN·m, stresses in N/mm².
 import math
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from structural_lib.services.contracts.beam_supplied_check import (
     BeamSuppliedCheckRequestV2,
 )
@@ -118,7 +125,7 @@ class BeamDesignRequest(BaseModel):
     # Material properties
     fck: float = Field(
         ge=15.0,
-        le=80.0,
+        le=40.0,
         description="Characteristic compressive strength of concrete (N/mm²)",
         examples=[20.0, 25.0, 30.0, 40.0],
     )
@@ -182,6 +189,20 @@ class BeamDesignRequest(BaseModel):
         description="Multi-layer rebar configuration",
     )
 
+    @field_validator("fck", mode="before")
+    @classmethod
+    def retain_torsion_material_hold(cls, value: Any, info: ValidationInfo) -> Any:
+        """Preserve the torsion-specific reason at the shared concrete limit."""
+        if (
+            isinstance(value, (int, float))
+            and value > 40
+            and info.data.get("torsion", 0) > 0
+        ):
+            raise ValueError(
+                "TORSION_SCOPE_HOLD: primary-route torsion is limited to fck <= 40 N/mm²."
+            )
+        return value
+
     @model_validator(mode="after")
     def validate_depth_relationships(self) -> "BeamDesignRequest":
         """Validate practical depth-to-width ratio and cross-field depth constraints."""
@@ -206,11 +227,6 @@ class BeamDesignRequest(BaseModel):
                 f"depth ({self.depth}mm)"
             )
         if self.torsion > 0:
-            if self.fck > 40:
-                raise ValueError(
-                    "TORSION_SCOPE_HOLD: primary-route torsion is limited to "
-                    "fck <= 40 N/mm²."
-                )
             if self.fy > 500:
                 raise ValueError(
                     "TORSION_SCOPE_HOLD: primary-route torsion is limited to "
@@ -472,14 +488,22 @@ class ShearResult(BaseModel):
     tau_v: float = Field(description="Nominal shear stress (N/mm²)")
     tau_c: float = Field(description="Concrete shear strength (N/mm²)")
     tau_c_max: float = Field(description="Maximum shear stress limit (N/mm²)")
-    asv_required: float = Field(description="Required stirrup area (mm²/mm)")
+    asv_required: float = Field(
+        description="Demand-based stirrup area per spacing (mm²/mm). "
+        "The calculated spacing also accounts for minimum reinforcement."
+    )
     asv_required_unit: Literal["mm²/mm"] = Field(
         default="mm²/mm",
         description="Unit of asv_required (stirrup area per unit spacing)",
     )
     stirrup_spacing: float = Field(description="Calculated stirrup spacing (mm)")
-    sv_max: float = Field(description="Maximum allowed spacing (mm)")
-    shear_capacity: float = Field(description="Shear capacity Vu,cap (kN)")
+    sv_max: float = Field(
+        description="Geometric spacing limit for vertical stirrups (mm)"
+    )
+    shear_capacity: float | None = Field(
+        description="Calculated section shear resistance with the proposed vertical "
+        "stirrup area and spacing (kN). Null for unsafe shear or combined torsion."
+    )
 
 
 class DeflectionCheckResult(BaseModel):
@@ -657,17 +681,17 @@ class BeamSuppliedShearResponseV2(BaseModel):
 
     schema_version: Literal["beam-supplied-shear-check/v2"]
     status: Literal["PASS", "FAIL"]
-    required_vus_kn: float = Field(alias="required_Vus_kn")
-    concrete_capacity_kn: float
+    required_vus_kn: float | None = Field(alias="required_Vus_kn")
+    concrete_capacity_kn: float | None
     provided_stirrup_capacity_kn: float
-    total_capacity_kn: float
+    total_capacity_kn: float | None
     provided_asv_mm2: float
     provided_spacing_mm: float
-    maximum_permitted_spacing_mm: float
-    spacing_is_adequate: bool
-    capacity_is_adequate: bool
+    maximum_permitted_spacing_mm: float | None
+    spacing_is_adequate: bool | None
+    capacity_is_adequate: bool | None
     section_shear_is_adequate: bool
-    utilization: float
+    utilization: float | None
     issues: list[dict[str, str]]
     clause_refs: dict[str, str]
 

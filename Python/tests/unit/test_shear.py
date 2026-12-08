@@ -4,7 +4,7 @@ Dedicated unit tests for shear module.
 Tests cover:
 - calculate_tv: nominal shear stress calculation
 - design_shear: full shear design per IS 456
-- enhanced_shear_strength: IS 456 Cl 40.3 near supports
+- enhanced_shear_strength: IS 456 Cl 40.5.1 near supports
 
 Reference: IS 456:2000 Clause 40
 """
@@ -57,6 +57,15 @@ class TestCalculateTv:
     def test_zero_shear_returns_zero(self):
         """Zero shear force gives zero stress."""
         assert shear.calculate_tv(vu_kn=0.0, b=250.0, d=450.0) == 0.0
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [("vu_kn", True), ("vu_kn", float("nan")), ("b", float("inf")), ("d", "450")],
+    )
+    def test_rejects_inputs_that_are_not_finite_reals(self, field, value):
+        dimensions = {"vu_kn": 100.0, "b": 300.0, "d": 450.0}
+        with pytest.raises(ValueError, match=f"{field} must be a finite real"):
+            shear.calculate_tv(**{**dimensions, field: value})
 
 
 class TestDesignShear:
@@ -621,7 +630,7 @@ class TestDesignShearExtremeBeamSizes:
 
 
 class TestEnhancedShearStrength:
-    """Tests for enhanced_shear_strength (IS 456 Cl 40.3).
+    """Tests for enhanced_shear_strength (IS 456 Cl 40.5.1).
 
     When a concentrated load acts within 2d of a support face,
     τc may be enhanced: τc' = (2d/av) × τc, capped at τc,max.
@@ -630,35 +639,35 @@ class TestEnhancedShearStrength:
     # ── Benchmark cases (hand-verified) ──────────────────────────
 
     def test_case1_m25(self):
-        """IS 456 Cl 40.3: M25, pt=0.50%, d=450mm, av=300mm.
+        """IS 456 Cl 40.5.1: M25, pt=0.50%, d=450mm, av=300mm.
         τc(M25, 0.50%) = 0.49, factor=2×450/300=3.0, τc'=1.47.
         """
         tc_prime = enhanced_shear_strength(fck=25, pt=0.50, d_mm=450, av_mm=300)
         assert tc_prime == pytest.approx(1.47, abs=0.02)
 
     def test_case2_m30(self):
-        """IS 456 Cl 40.3: M30, pt=1.00%, d=500mm, av=400mm.
+        """IS 456 Cl 40.5.1: M30, pt=1.00%, d=500mm, av=400mm.
         τc(M30, 1.00%) = 0.66, factor=2×500/400=2.5, τc'=1.65.
         """
         tc_prime = enhanced_shear_strength(fck=30, pt=1.00, d_mm=500, av_mm=400)
         assert tc_prime == pytest.approx(1.65, abs=0.02)
 
     def test_case3_m20(self):
-        """IS 456 Cl 40.3: M20, pt=0.25%, d=400mm, av=200mm.
+        """IS 456 Cl 40.5.1: M20, pt=0.25%, d=400mm, av=200mm.
         τc(M20, 0.25%) = 0.36, factor=2×400/200=4.0, τc'=1.44.
         """
         tc_prime = enhanced_shear_strength(fck=20, pt=0.25, d_mm=400, av_mm=200)
         assert tc_prime == pytest.approx(1.44, abs=0.02)
 
     def test_case4_m15(self):
-        """IS 456 Cl 40.3: M15, pt=0.15%, d=300mm, av=100mm.
+        """IS 456 Cl 40.5.1: M15, pt=0.15%, d=300mm, av=100mm.
         τc(M15, 0.15%) = 0.28, factor=2×300/100=6.0, τc'=1.68.
         """
         tc_prime = enhanced_shear_strength(fck=15, pt=0.15, d_mm=300, av_mm=100)
         assert tc_prime == pytest.approx(1.68, abs=0.02)
 
     def test_case5_capped(self):
-        """IS 456 Cl 40.3: M15, pt=2.00%, d=300mm, av=80mm — capped at τc,max.
+        """IS 456 Cl 40.5.1: M15, pt=2.00%, d=300mm, av=80mm — capped at τc,max.
         τc(M15, 2.00%) = 0.71, factor=2×300/80=7.5, τc'=5.325 → capped at 2.5.
         """
         tc_prime = enhanced_shear_strength(fck=15, pt=2.00, d_mm=300, av_mm=80)
@@ -687,8 +696,12 @@ class TestEnhancedShearStrength:
 
     def test_av_zero_raises(self):
         """av_mm = 0 should raise DimensionError."""
-        with pytest.raises(DimensionError):
+        with pytest.raises(DimensionError, match="40.5.1"):
             enhanced_shear_strength(fck=25, pt=0.50, d_mm=450, av_mm=0)
+
+    def test_av_nan_raises(self):
+        with pytest.raises(ValueError, match="av_mm must be a finite real"):
+            enhanced_shear_strength(fck=25, pt=0.50, d_mm=450, av_mm=float("nan"))
 
     def test_av_negative_raises(self):
         """av_mm < 0 should raise DimensionError."""

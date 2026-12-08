@@ -7,7 +7,7 @@
     "new_or_changed_deviations": "FAIL_UNLESS_EXPLICITLY_REVIEWED"
   },
   "claim_surface_matrix_schema_version": "claim-surface-matrix/v1",
-  "generated": "2026-12-02",
+  "generated": "2026-12-08",
   "package_version": "0.32.1",
   "release_channel": "normal",
   "classifications": {
@@ -198,7 +198,8 @@
               "pt_percent": {
                 "anyOf": [
                   {
-                    "exclusiveMinimum": 0,
+                    "maximum": 3.0,
+                    "minimum": 0.15,
                     "type": "number"
                   },
                   {
@@ -798,7 +799,7 @@
         "title": "BeamDesignInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "a93ff5c4422faff58e01c6b6484d8c35645051e0b77a962b888391b8e7bd49ad",
+      "request_schema_sha256": "c7400d39dd46e106f5e969f3b763183fd812bc00faf250d58d74c6a86a9b829d",
       "request_field_contracts": [
         {
           "path": "$",
@@ -1214,7 +1215,8 @@
           "field_validators": [
             "hold_unfrozen_serviceability",
             "validate_calculation_depth_relation",
-            "validate_detailing_relations"
+            "validate_detailing_relations",
+            "validate_materials_variant"
           ],
           "model_validators": [
             "reject_literal_boolean_coercion",
@@ -15246,7 +15248,7 @@
               "GENERATED_REFERENCE",
               "REGISTERED_EXECUTABLE_EXAMPLE"
             ],
-            "signature": "(*, member_id: 'str', story: 'str', case_id: 'str', span_mm: 'float', b_mm: 'float', D_mm: 'float', fck_nmm2: 'float', fy_nmm2: 'float', fy_transverse_nmm2: 'float | None' = None, mu_knm: 'float', vu_kn: 'float', d_dash_mm: 'float', asv_mm2: 'float', d_mm: 'float | None' = None, effective_depth_basis: 'EffectiveDepthBasisRequestV1 | CentroidCoverDepthRequestV1 | None' = None, tu_knm: 'float' = 0.0, primary_tension_face: \"Literal['TOP', 'BOTTOM'] | None\" = None, pt_percent: 'float | None' = None, ast_mm2_for_shear: 'float | None' = None, detailing: 'BeamDetailingOptionsV1 | None' = None, serviceability: 'BeamServiceabilityV1 | BeamServiceabilityChecksV1 | None' = None, source_provenance: 'str | None' = None) -> 'BeamDesignInputV1'",
+            "signature": "(*, member_id: 'str', story: 'str', case_id: 'str', span_mm: 'float | None', b_mm: 'float', D_mm: 'float', fck_nmm2: 'float', fy_nmm2: 'float', fy_transverse_nmm2: 'float | None' = None, mu_knm: 'float', vu_kn: 'float', d_dash_mm: 'float', asv_mm2: 'float', d_mm: 'float | None' = None, effective_depth_basis: 'EffectiveDepthBasisRequestV1 | CentroidCoverDepthRequestV1 | None' = None, tu_knm: 'float' = 0.0, primary_tension_face: \"Literal['TOP', 'BOTTOM'] | None\" = None, pt_percent: 'float | None' = None, ast_mm2_for_shear: 'float | None' = None, detailing: 'BeamDetailingOptionsV1 | None' = None, serviceability: 'BeamServiceabilityV1 | BeamServiceabilityChecksV1 | None' = None, source_provenance: 'str | None' = None) -> 'BeamDesignInputV1'",
             "docstring_sections": [
               "examples",
               "limitations",
@@ -15361,7 +15363,7 @@
           "kind": "function",
           "classification": "preview",
           "declared_export": true,
-          "defined_in": "structural_lib.design.is456.beam",
+          "defined_in": "structural_lib.design.is456._beam_detailing",
           "claim_disposition": "canonical",
           "documentation": {
             "role": "CANONICAL_WORKFLOW_OPERATION",
@@ -32019,7 +32021,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(candidate: 'BeamCandidateDefinitionV2', /, *, criteria: 'ProjectBeamCriteriaV1', catalogue: 'ProjectBeamCandidateCatalogueV1') -> 'BeamCandidateEvaluationResultV2'",
+            "signature": "(candidate: 'BeamCandidateDefinitionV2', /, *, criteria: 'ProjectBeamCriteriaV1', catalogue: 'ProjectBeamCandidateCatalogueV1', source_results: 'tuple[OperationResult, ...]' = (), service_action_rows: 'tuple[BeamActionRowV1, ...]' = ()) -> 'BeamCandidateEvaluationResultV2'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -32923,7 +32925,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(request: 'BeamCandidateSearchRequestV1', /, *, criteria: 'ProjectBeamCriteriaV1', catalogue: 'ProjectBeamCandidateCatalogueV1') -> 'BeamCandidateSearchResultV1'",
+            "signature": "(request: 'BeamCandidateSearchRequestV1', /, *, criteria: 'ProjectBeamCriteriaV1', catalogue: 'ProjectBeamCandidateCatalogueV1', source_results: 'tuple[OperationResult, ...]' = (), service_action_rows: 'tuple[BeamActionRowV1, ...]' = ()) -> 'BeamCandidateSearchResultV1'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -33096,7 +33098,7 @@
           "kind": "function",
           "classification": "preview",
           "declared_export": true,
-          "defined_in": "structural_lib.services.beam_api",
+          "defined_in": "structural_lib.insights.design_suggestions",
           "claim_disposition": "compatibility",
           "documentation": {
             "role": "COMPATIBILITY_OPERATION",
@@ -38095,7 +38097,7 @@
           "kind": "function",
           "classification": "preview",
           "declared_export": true,
-          "defined_in": "structural_lib.services.beam_api",
+          "defined_in": "structural_lib.insights.design_suggestions",
           "claim_disposition": "compatibility",
           "documentation": {
             "role": "COMPATIBILITY_OPERATION",
@@ -42961,7 +42963,7 @@
           "kind": "function",
           "classification": "compatibility",
           "declared_export": true,
-          "defined_in": "structural_lib.services.beam_api",
+          "defined_in": "structural_lib.insights.design_suggestions",
           "claim_disposition": "compatibility",
           "documentation": {
             "role": "COMPATIBILITY_OPERATION",

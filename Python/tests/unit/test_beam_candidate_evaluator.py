@@ -4,15 +4,18 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import pytest
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
+from structural_lib import beam
 from structural_lib.core.analysis_contracts import BeamActionRowV1
 from structural_lib.services.beam_audit import canonical_beam_action_row_sha256_v1
 from structural_lib.services.beam_candidate_evaluator import (
     BeamCandidateCheckEvidenceV2,
     BeamCandidateDefinitionDraftV2,
+    beam_candidate_check_profile_id,
     build_beam_candidate_definition_v2,
     check_beam_candidate_composition_v2,
     evaluate_beam_candidate_v2,
@@ -34,7 +37,12 @@ from tests.unit.test_beam_project_contracts import (
 )
 
 
-def _owners(*, reviewed: bool, allow_incomplete_shortlist: bool = False):
+def _owners(
+    *,
+    reviewed: bool,
+    allow_incomplete_shortlist: bool = False,
+    crack_width_mandatory: bool = False,
+):
     criteria_draft = _criteria_draft()
     criteria_draft = criteria_draft.model_copy(
         update={
@@ -48,6 +56,15 @@ def _owners(*, reviewed: bool, allow_incomplete_shortlist: bool = False):
             update={
                 "criteria_status": "PROJECT_REVIEWED",
                 "reviewed_by": "fixture:qualified-reviewer",
+            }
+        )
+    if crack_width_mandatory:
+        criteria_draft = criteria_draft.model_copy(
+            update={
+                "scope_dispositions": (
+                    *criteria_draft.scope_dispositions,
+                    ("crack_width", "MANDATORY"),
+                )
             }
         )
     criteria = build_project_beam_criteria_v1(criteria_draft)
@@ -96,11 +113,11 @@ def _action_row(*, m3_knm: float = 100.0) -> BeamActionRowV1:
         step_type="Max",
         step_number=0.0,
         source_row_index=0,
-        p_kn=1.0,
+        p_kn=0.0,
         v2_kn=20.0,
-        v3_kn=1.0,
-        t_knm=1.0,
-        m2_knm=1.0,
+        v3_kn=0.0,
+        t_knm=0.0,
+        m2_knm=0.0,
         m3_knm=m3_knm,
         local_axis_basis="fixture retained ETABS local axes",
         row_sha256="0" * 64,
@@ -140,10 +157,12 @@ def _candidate(
     reviewed: bool = True,
     m3_knm: float = 100.0,
     allow_incomplete_shortlist: bool = False,
+    crack_width_mandatory: bool = False,
 ):
     criteria, catalogue, schedule = _owners(
         reviewed=reviewed,
         allow_incomplete_shortlist=allow_incomplete_shortlist,
+        crack_width_mandatory=crack_width_mandatory,
     )
     row = _action_row(m3_knm=m3_knm)
     draft = BeamCandidateDefinitionDraftV2(
@@ -175,6 +194,7 @@ def _candidate(
         side_face_disposition=schedule.side_face_disposition,
         source_references=("fixture:candidate",),
         limitations=("Software acceptance fixture only.",),
+        strength_action_basis="static_concurrent",
     )
     candidate = build_beam_candidate_definition_v2(
         draft, criteria=criteria, catalogue=catalogue
@@ -182,11 +202,258 @@ def _candidate(
     return criteria, catalogue, candidate
 
 
+def _bound_candidate(criteria, catalogue, candidate, *, include_crack_width=False):
+    """Run the real supplemental producers for an explicit software fixture."""
+    row = candidate.action_row
+    schedule = candidate.schedule
+    property_value = catalogue.existing_beam_properties[0]
+    zone = next(
+        zone
+        for zone in schedule.transverse_zones
+        if zone.start_mm <= row.object_station_mm < zone.end_mm
+    )
+    width, depth = property_value.width_t2_mm, property_value.depth_t3_mm
+    inset = candidate.clear_cover_mm + zone.stirrup_diameter_mm / 2
+    bars = []
+    for layer in schedule.longitudinal_layers:
+        face = beam.Face(layer.face.lower())
+        diameter = layer.bar_diameter_mm
+        cover = candidate.clear_cover_mm + zone.stirrup_diameter_mm + diameter / 2
+        spacing = (width - 2 * cover) / (layer.bar_count - 1)
+        bars.extend(
+            beam.BarPosition(
+                f"{face.value}-{index}",
+                diameter,
+                cover + index * spacing,
+                cover if face is beam.Face.TOP else depth - cover,
+                face,
+            )
+            for index in range(layer.bar_count)
+        )
+    service_row = row.model_copy(
+        update={
+            "selection_id": "selection:sls-1",
+            "row_id": "row:sls-1",
+            "selection_name": "SLS-1",
+            "m3_knm": row.m3_knm / 2,
+        }
+    )
+    service_row = service_row.model_copy(
+        update={"row_sha256": canonical_beam_action_row_sha256_v1(service_row)}
+    )
+    service_rows = (service_row,)
+    scenario = candidate.strength_scenario_id
+    torsion_profile = beam_candidate_check_profile_id(
+        candidate,
+        check="TORSION",
+        scenario_id=scenario,
+    )
+    capacity = beam.FlexuralCapacityRequest(
+        torsion_profile,
+        beam.SectionKind.RECTANGULAR,
+        width,
+        depth,
+        property_value.fck_nmm2,
+        property_value.fy_longitudinal_nmm2,
+        tuple(bars),
+        beam.Face(candidate.primary_tension_face.lower()),
+    )
+    action = beam.ConcurrentActionRow(
+        row.row_id,
+        row.station_id,
+        beam.ActionBasis(candidate.strength_action_basis),
+        row.v2_kn,
+        row.v3_kn,
+        row.t_knm,
+        row.m2_knm,
+        row.m3_knm,
+        row.row_sha256,
+    )
+    link = beam.TransverseLink(
+        zone.zone_id,
+        zone.stirrup_diameter_mm,
+        zone.legs,
+        zone.legs,
+        zone.spacing_mm,
+        zone.grade_nmm2,
+        True,
+        width - 2 * inset,
+        depth - 2 * inset,
+    )
+    corner_ids = tuple(
+        item.bar_id
+        for item in bars
+        if any(
+            item.face == beam.Face(layer.face.lower())
+            and item.bar_id.rsplit("-", 1)[1] in ("0", str(layer.bar_count - 1))
+            for layer in schedule.longitudinal_layers
+        )
+    )
+    torsion = beam.check_torsion(
+        beam.TorsionCheckRequest(torsion_profile, action, capacity, link, corner_ids)
+    )
+
+    service_profile = beam_candidate_check_profile_id(
+        candidate,
+        check="SERVICEABILITY",
+        scenario_id="SLS-1",
+        service_action_rows=service_rows,
+    )
+    service = beam.check_deflection(
+        beam.DeflectionCheckRequest(
+            service_profile,
+            beam.DeflectionMethod.CALCULATED_COMPONENTS,
+            calculated=beam.CalculatedDeflectionBasis(
+                "fixture:service-snapshot",
+                (service_row.row_id,),
+                (service_row.row_id,),
+                "fixture:service-analysis",
+                schedule.schedule_sha256,
+                schedule.span_mm,
+                8,
+                5,
+                1.2,
+                1,
+                90,
+                4,
+                28,
+                1853,
+                1825,
+                60,
+                150,
+                "supplied-stiffness",
+                "supplied-cracking",
+                "supplied-creep",
+                "supplied-shrinkage",
+            ),
+            total_limit=beam.DeflectionLimitRequest(
+                service_profile, schedule.span_mm, beam.DeflectionCriterion.TOTAL_FINAL
+            ),
+            after_finishes_limit=beam.DeflectionLimitRequest(
+                service_profile,
+                schedule.span_mm,
+                beam.DeflectionCriterion.AFTER_FINISHES,
+            ),
+        )
+    )
+    service_results = (service,)
+    if include_crack_width:
+        crack = beam.check_crack_width(
+            beam.CrackWidthCheckRequest(
+                service_profile,
+                row.member_id,
+                service_row.station_id,
+                service_row.row_id,
+                schedule.schedule_sha256,
+                width,
+                depth,
+                150.0,
+                beam.Face(candidate.primary_tension_face.lower()),
+                tuple(bars),
+                width / 2,
+                200.0,
+                property_value.fy_longitudinal_nmm2,
+                200_000.0,
+                0.0003,
+                beam.CrackWidthLimitRequest(
+                    service_profile, beam.ExposureClass.MODERATE, False
+                ),
+            )
+        )
+        service_results = (*service_results, crack)
+
+    supplied = evaluate_beam_candidate_v2(
+        candidate, criteria=criteria, catalogue=catalogue
+    ).supplied_check
+    lap_profile = beam_candidate_check_profile_id(candidate, check="LAP")
+    paths = tuple(
+        beam.LongitudinalBarPath(
+            bar.bar_id,
+            bar.bar_id,
+            beam.ReinforcementRole(f"{bar.face.value}_longitudinal"),
+            bar.diameter_mm,
+            bar.layer,
+            bar.x_from_left_mm,
+            bar.y_from_top_mm,
+            0,
+            schedule.span_mm,
+            0.87 * property_value.fy_longitudinal_nmm2,
+        )
+        for bar in bars
+    )
+    continuity = beam.check_laps_and_curtailment(
+        beam.LapCurtailmentCheckRequest(
+            lap_profile,
+            row.member_id,
+            "fixture:span",
+            row.row_sha256,
+            schedule.schedule_sha256,
+            0,
+            schedule.span_mm,
+            supplied["effective_depth_resolution"]["d_mm"],
+            property_value.fck_nmm2,
+            property_value.fy_longitudinal_nmm2,
+            beam.BarSurface(candidate.bar_type),
+            paths,
+            (
+                beam.StationSteelDemand(
+                    row.station_id,
+                    row.object_station_mm,
+                    beam.ReinforcementRole(
+                        f"{candidate.primary_tension_face.lower()}_longitudinal"
+                    ),
+                    supplied["longitudinal"]["ast_required_mm2"],
+                    abs(row.v2_kn) * 1000,
+                    (supplied["shear"]["total_capacity_kn"] or 0) * 1000,
+                    row.row_id,
+                ),
+            ),
+            (),
+            (),
+        )
+    )
+    mapping = {
+        "TORSION": (torsion,),
+        "SERVICEABILITY": service_results,
+        "LAP": (continuity,),
+    }
+    draft = BeamCandidateDefinitionDraftV2.model_validate(
+        candidate.model_dump(
+            mode="python", exclude={"schema_version", "candidate_sha256"}
+        )
+    ).model_copy(
+        update={
+            "supplemental_checks": tuple(
+                evidence.model_copy(
+                    update={
+                        "source_references": tuple(
+                            source.result_id for source in mapping[evidence.check]
+                        )
+                    }
+                )
+                for evidence in candidate.supplemental_checks
+            ),
+        }
+    )
+    return (
+        build_beam_candidate_definition_v2(
+            draft, criteria=criteria, catalogue=catalogue
+        ),
+        tuple(source for group in mapping.values() for source in group),
+        service_rows,
+    )
+
+
 def test_candidate_recomputes_442_mm_depth_and_composes_maintained_check() -> None:
     criteria, catalogue, candidate = _candidate()
+    candidate, sources, rows = _bound_candidate(criteria, catalogue, candidate)
 
     result = evaluate_beam_candidate_v2(
-        candidate, criteria=criteria, catalogue=catalogue
+        candidate,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=sources,
+        service_action_rows=rows,
     )
 
     assert result.verdict == "PASS"
@@ -200,7 +467,11 @@ def test_candidate_recomputes_442_mm_depth_and_composes_maintained_check() -> No
     assert (
         result.evaluation_sha256
         == evaluate_beam_candidate_v2(
-            candidate, criteria=criteria, catalogue=catalogue
+            candidate,
+            criteria=criteria,
+            catalogue=catalogue,
+            source_results=sources,
+            service_action_rows=rows,
         ).evaluation_sha256
     )
 
@@ -238,6 +509,223 @@ def test_authored_fixture_and_missing_mandatory_evidence_can_never_pass() -> Non
         next(item for item in held.checks if item.check == "SERVICEABILITY").owner
         == "B1B_BINDING"
     )
+
+
+def test_reused_supplemental_source_results_hold_a_different_signed_candidate() -> None:
+    criteria, catalogue, original = _candidate(m3_knm=100.0)
+    original, sources, service_rows = _bound_candidate(criteria, catalogue, original)
+    _, _, changed = _candidate(m3_knm=101.0)
+    draft = BeamCandidateDefinitionDraftV2.model_validate(
+        changed.model_dump(
+            mode="python", exclude={"schema_version", "candidate_sha256"}
+        )
+    ).model_copy(update={"supplemental_checks": original.supplemental_checks})
+    changed = build_beam_candidate_definition_v2(
+        draft, criteria=criteria, catalogue=catalogue
+    )
+
+    held = evaluate_beam_candidate_v2(
+        changed,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=sources,
+        service_action_rows=service_rows,
+    )
+    assert original.action_row.row_sha256 != changed.action_row.row_sha256
+    assert held.verdict == "HOLD"
+    outcomes = {item.check: item.status for item in held.checks}
+    assert (
+        outcomes["TORSION"] == outcomes["SERVICEABILITY"] == outcomes["LAP"] == "HOLD"
+    )
+
+    rebound, changed_sources, changed_rows = _bound_candidate(
+        criteria, catalogue, changed
+    )
+    current = evaluate_beam_candidate_v2(
+        rebound,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=changed_sources,
+        service_action_rows=changed_rows,
+    )
+    assert current.verdict == "PASS"
+    assert {item.result_id for item in sources}.isdisjoint(
+        item.result_id for item in changed_sources
+    )
+
+
+def test_service_result_requires_the_sealed_scenario_rows() -> None:
+    criteria, catalogue, original = _candidate()
+    candidate, sources, _ = _bound_candidate(criteria, catalogue, original)
+    result = evaluate_beam_candidate_v2(
+        candidate, criteria=criteria, catalogue=catalogue, source_results=sources
+    )
+
+    checks = {item.check: item for item in result.checks}
+    assert checks["TORSION"].status == checks["LAP"].status == "PASS"
+    assert checks["SERVICEABILITY"].status == "HOLD"
+
+
+def test_mandatory_crack_width_requires_a_matching_service_source() -> None:
+    criteria, catalogue, original = _candidate(crack_width_mandatory=True)
+    unchecked, sources, rows = _bound_candidate(criteria, catalogue, original)
+    held = evaluate_beam_candidate_v2(
+        unchecked,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=sources,
+        service_action_rows=rows,
+    )
+    assert held.verdict == "HOLD"
+    assert (
+        next(item.status for item in held.checks if item.check == "SERVICEABILITY")
+        == "HOLD"
+    )
+
+    checked, sources, rows = _bound_candidate(
+        criteria,
+        catalogue,
+        original,
+        include_crack_width=True,
+    )
+    result = evaluate_beam_candidate_v2(
+        checked,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=sources,
+        service_action_rows=rows,
+    )
+    assert result.verdict == "PASS"
+    service = next(item for item in result.checks if item.check == "SERVICEABILITY")
+    assert len(service.source_references) == 2
+
+
+def test_supplemental_envelope_cannot_be_relabelled_after_calculation() -> None:
+    criteria, catalogue, original = _candidate()
+    candidate, (torsion, service, lap), service_rows = _bound_candidate(
+        criteria, catalogue, original
+    )
+    inputs = torsion.to_dict()["effective_inputs"]
+    inputs["action"]["value"]["v2_kn"] = 1.0
+    relabelled = replace(torsion, effective_inputs=inputs)
+    result = evaluate_beam_candidate_v2(
+        candidate,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=(relabelled, service, lap),
+        service_action_rows=service_rows,
+    )
+
+    assert result.verdict == "HOLD"
+    assert (
+        next(item.status for item in result.checks if item.check == "TORSION") == "HOLD"
+    )
+
+
+@pytest.mark.parametrize(
+    "action_update",
+    [{"v2_kn": 1.0}, {"action_basis": beam.ActionBasis.STAGED_STEP}],
+)
+def test_passing_torsion_result_with_the_same_profile_needs_the_exact_actions(
+    action_update: dict[str, object],
+) -> None:
+    criteria, catalogue, original = _candidate()
+    candidate, (torsion, service, lap), rows = _bound_candidate(
+        criteria, catalogue, original
+    )
+    request = TypeAdapter(beam.TorsionCheckRequest).validate_python(
+        {key: item["value"] for key, item in torsion.effective_inputs.items()}
+    )
+    changed = beam.check_torsion(
+        replace(request, action=replace(request.action, **action_update))
+    )
+    assert changed.engineering == "pass"
+    draft = BeamCandidateDefinitionDraftV2.model_validate(
+        candidate.model_dump(
+            mode="python", exclude={"schema_version", "candidate_sha256"}
+        )
+    ).model_copy(
+        update={
+            "supplemental_checks": tuple(
+                (
+                    evidence.model_copy(
+                        update={"source_references": (changed.result_id,)}
+                    )
+                    if evidence.check == "TORSION"
+                    else evidence
+                )
+                for evidence in candidate.supplemental_checks
+            )
+        }
+    )
+    final = build_beam_candidate_definition_v2(
+        draft, criteria=criteria, catalogue=catalogue
+    )
+    result = evaluate_beam_candidate_v2(
+        final,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=(changed, service, lap),
+        service_action_rows=rows,
+    )
+
+    assert result.verdict == "HOLD"
+    assert (
+        next(item.status for item in result.checks if item.check == "TORSION") == "HOLD"
+    )
+
+
+@pytest.mark.parametrize("action_basis", ["static_concurrent", "staged_step"])
+def test_nonzero_torsion_accepts_a_checked_aligned_corner_cage(
+    action_basis: str,
+) -> None:
+    criteria, catalogue, original = _candidate()
+    row = original.action_row.model_copy(update={"t_knm": 1.0})
+    row = row.model_copy(
+        update={"row_sha256": canonical_beam_action_row_sha256_v1(row)}
+    )
+    schedule_draft = BeamMemberReinforcementScheduleDraftV1.model_validate(
+        original.schedule.model_dump(
+            mode="python", exclude={"schema_version", "schedule_sha256"}
+        )
+    ).model_copy(
+        update={
+            "longitudinal_layers": tuple(
+                item.model_copy(update={"bar_diameter_mm": 20.0})
+                for item in original.schedule.longitudinal_layers
+            )
+        }
+    )
+    schedule = build_beam_member_reinforcement_schedule_v1(
+        schedule_draft, criteria=criteria, catalogue=catalogue
+    )
+    draft = BeamCandidateDefinitionDraftV2.model_validate(
+        original.model_dump(
+            mode="python", exclude={"schema_version", "candidate_sha256"}
+        )
+    ).model_copy(
+        update={
+            "action_row": row,
+            "schedule": schedule,
+            "strength_action_basis": action_basis,
+        }
+    )
+    aligned = build_beam_candidate_definition_v2(
+        draft, criteria=criteria, catalogue=catalogue
+    )
+    candidate, sources, rows = _bound_candidate(criteria, catalogue, aligned)
+    result = evaluate_beam_candidate_v2(
+        candidate,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=sources,
+        service_action_rows=rows,
+    )
+
+    assert result.verdict == "PASS"
+    torsion = next(item for item in result.checks if item.check == "TORSION")
+    assert torsion.source_references == (sources[0].result_id,)
+    assert sources[0].effective_inputs["action"]["value"]["torsion_knm"] == 1
 
 
 def test_signed_face_and_every_sealed_identity_fail_closed() -> None:
@@ -320,10 +808,17 @@ def test_untyped_multi_leg_link_geometry_holds_quantity_and_feasibility() -> Non
     assert "multi-leg link geometry" in result.composition.issues[0]
 
 
-def test_top_bottom_mirror_preserves_logical_capacity_and_quantity() -> None:
+def test_top_bottom_mirror_preserves_quantities_and_holds_top_anchorage() -> None:
     criteria, catalogue, positive = _candidate(m3_knm=100.0)
+    positive, positive_sources, positive_rows = _bound_candidate(
+        criteria, catalogue, positive
+    )
     positive_result = evaluate_beam_candidate_v2(
-        positive, criteria=criteria, catalogue=catalogue
+        positive,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=positive_sources,
+        service_action_rows=positive_rows,
     )
     schedule = positive.schedule
     mirrored_schedule_draft = BeamMemberReinforcementScheduleDraftV1.model_validate(
@@ -364,11 +859,29 @@ def test_top_bottom_mirror_preserves_logical_capacity_and_quantity() -> None:
     mirrored = build_beam_candidate_definition_v2(
         mirrored_draft, criteria=criteria, catalogue=catalogue
     )
+    mirrored, mirrored_sources, mirrored_rows = _bound_candidate(
+        criteria, catalogue, mirrored
+    )
     mirrored_result = evaluate_beam_candidate_v2(
-        mirrored, criteria=criteria, catalogue=catalogue
+        mirrored,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=mirrored_sources,
+        service_action_rows=mirrored_rows,
     )
 
-    assert mirrored_result.verdict == positive_result.verdict == "PASS"
+    assert positive_result.verdict == "PASS"
+    assert mirrored_result.verdict == "HOLD"
+    mirrored_checks = {item.check: item.status for item in mirrored_result.checks}
+    assert mirrored_checks["FLEXURE"] == mirrored_checks["SHEAR"] == "PASS"
+    assert mirrored_checks["ANCHORAGE"] == mirrored_checks["SUPPORT"] == "HOLD"
+    longitudinal = mirrored_result.supplied_check["longitudinal"]
+    assert longitudinal["checks"]["start_anchorage"] is None
+    assert longitudinal["checks"]["end_anchorage"] is None
+    assert any(
+        issue["code"] == "BEAM_TOP_TENSION_ANCHORAGE_NOT_EVALUATED"
+        for issue in longitudinal["issues"]
+    )
     assert mirrored_result.composition.effective_depth_mm == pytest.approx(
         positive_result.composition.effective_depth_mm
     )

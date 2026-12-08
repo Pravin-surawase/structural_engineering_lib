@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-28
+last_updated: 2026-12-08
 doc_type: guide
 complexity: intermediate
 tags: [canonical-api, family-facades, lib-pro-012-r0]
@@ -108,6 +108,19 @@ and group imports require its matching build rather than an older published whee
         - load
         - load_json
         - design
+
+`torsion.input(*, identity, geometry, actions, materials, reinforcement)`
+takes all five groups. The request defaults to
+`schema_version="torsion-design-input/v1"`. Use the same groups in
+`torsion.load` or serialize them for `torsion.load_json`.
+
+| Group | Fields |
+| --- | --- |
+| `identity` | Supply `family_id` and `case_id`. The `member_id`, `story` and `source_reference` fields default to null. |
+| `geometry` | Supply `b_mm`, `D_mm`, `d_mm`, `clear_cover_mm`, `corner_bar_centres_b1_mm`, `corner_bar_centres_d1_mm` and `d_opposite_mm`. The effective depths must fit the concrete section, and the corner centres must fit within the closed stirrup core. |
+| `actions` | Supply nonnegative factored `mu_knm`, `tu_knm` and `vu_kn`. Use the [signed station check](physical-torsion-member.md#check-one-concurrent-station) to check a concurrent row against actual bars and links. |
+| `materials` | Supply `fck_nmm2` from 15 to 40 and `fy_nmm2` from 250 to 500. `fy_transverse_nmm2` is optional and defaults to null. Omission uses the longitudinal grade for the transverse steel. |
+| `reinforcement` | Supply positive `stirrup_diameter_mm` and `tension_steel_percent` from 0.15 to 3.0 for the required-reinforcement calculation. |
 
 ## Compatibility and evidence
 

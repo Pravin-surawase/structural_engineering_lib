@@ -25,9 +25,14 @@ python -I Python/examples/physical_torsion_member.py --output-dir torsion-d2
 
 From an installed wheel outside the checkout, copy only
 [physical_torsion_member.py](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/physical_torsion_member.py)
-and run it with the installed interpreter. The example needs the current
-development build; the published 0.26.0 package predates these operations.
-No optional report dependency is needed.
+and run it with the interpreter that installed the matching 0.32.1 source-built wheel.
+
+| Command option | Effect |
+| --- | --- |
+| `--output-dir` | Defaults to omitted. An explicit path receives the JSON, HTML and BBS. The command always prints the status summary. |
+| `--with-serviceability` | Runs the bounded D3 service check. The default run keeps D3 held. |
+| `--eccentricity-mm`, `--link-pitch-mm`, `--load-n-per-mm` | Default to 50 mm, 100 mm and 12 N/mm. The eccentricity is signed. The load is the primary factored line load in the worked model. |
+| `--omit-transfer` | Removes the declared support-transfer evidence. The default includes it. Use this switch to exercise the HOLD control. |
 
 ## Physical inputs and independent targets
 
@@ -134,14 +139,96 @@ lengths and detail revision.
 
 ## APIs, held obligations and verification
 
-The new reusable Python operations are `beam.check_closed_link_detail`,
-`beam.check_mild_durability` and `beam.check_torsion_support_transfer`,
-with public frozen request dataclasses. Their semantic results retain
-effective inputs, source/method revisions, diagnostics and result identity.
-Inspect `dataclasses.fields` or `inspect.signature` for their exact request
-fields; `pydantic.TypeAdapter(RequestType).json_schema()` exposes the JSON
-schema. The workflow example shows complete request construction.
-No new HTTP or native-host route is claimed by this Python packet.
+### Check one concurrent station
+
+`beam.check_torsion(request)` checks supplied reinforcement at one station.
+`TorsionCheckRequest` takes the `profile_id`, one `action`, one
+`flexural_capacity`, a `link` and the `perimeter_bar_ids`. Set `link=None`
+to record missing closed-link evidence. `code_data_revision_id` defaults to
+`is456-wp02-v1`.
+
+| Request group | Required inputs |
+| --- | --- |
+| `ConcurrentActionRow` | Give `row_id`, `station_id`, `action_basis`, `v2_kn`, `v3_kn`, `torsion_knm`, `m2_knm`, `m3_knm` and `source_identity`. Use one static concurrent or staged-step row. V2 and M3 retain their signs. The strength equations use the magnitude of torsion. The selected profile holds biaxial interaction outside its scope. |
+| `FlexuralCapacityRequest` | Give `profile_id`, rectangular `section_kind`, `web_width_mm`, `depth_mm`, actual `bars`, `tension_face`, `concrete_strength_n_per_mm2` and `steel_yield_strength_n_per_mm2`. Leave `flange_width_mm` and `flange_thickness_mm` at their null defaults and `axial_force_kn` at its zero default for this profile. Its `code_data_revision_id` defaults to `is456-wp01-v1`. |
+| `TransverseLink` | Give `link_id`, `diameter_mm`, integer counts for active `legs_v2` and `legs_v3`, `spacing_mm`, `steel_yield_strength_n_per_mm2`, Boolean `closed`, `centre_width_mm` and `centre_depth_mm`. |
+| `perimeter_bar_ids` | Identify the longitudinal corner bars. Their centre spacing governs the torsion demand for links. The separate transverse-link centre dimensions govern link enclosure and spacing. |
+
+Copy the [station example](../../../Python/examples/torsion_station_reference.py)
+and use the matching source-built wheel. The 100 mm and 125 mm link cases
+use the same signed action. The first passes and the second fails for
+insufficient transverse reinforcement.
+
+```python
+from dataclasses import replace
+from math import isclose
+
+from structural_lib import beam
+from torsion_station_reference import station_request
+
+request = station_request(100)
+checked = beam.check_torsion(request)
+assert checked.engineering.value == "pass"
+assert isclose(checked.outputs["equivalent_shear_kn"], 140.0, abs_tol=1e-9)
+
+invalid = replace(request, action=replace(request.action, torsion_knm=float("nan")))
+rejected = beam.check_torsion(invalid)
+assert rejected.execution.value == "rejected_input"
+assert rejected.diagnostics[0].field_or_location == "action.torsion_knm"
+```
+
+The station result retains the checked action and bending faces. Member-level
+acceptance also requires current load transfer, anchorage, serviceability and
+physical detail evidence. [Independent station replay](../../verification/check_library_027_torsion_reference.py)
+
+### Check the physical evidence
+
+These operations take one typed request. Read `execution`, `applicability`,
+`engineering` and `freshness` before consuming the outputs. The result
+retains effective inputs, method revisions, diagnostics and result identity.
+Use `pydantic.TypeAdapter(RequestType).json_schema()` for the nested schemas.
+
+| Operation and request | Fields |
+| --- | --- |
+| `beam.check_mild_durability(MildDurabilityRequest)` | Give `profile_id`, `reinforcement_revision_id`, `concrete_grade_nmm2`, `nominal_cover_mm`, `largest_bar_diameter_mm`, `cement_content_kg_per_m3`, `water_cement_ratio` and `cement_type`. Use `ordinary_portland` or `portland_calcined_clay_limestone`. The supported defaults are `maximum_aggregate_size_mm=20` and `exposure="mild"`. |
+| `beam.check_closed_link_detail(ClosedLinkDetailRequest)` | Give `paths`, `cage`, a supplied `link`, the checked `arrangement` and the `required_start_mm` and `required_end_mm` stations. These fields are required. Use Boolean closure and integer leg counts. The paths must match the longitudinal bars and revision in the arrangement. |
+| `beam.check_torsion_support_transfer(TorsionSupportTransferRequest)` | Give `profile_id`, `member_id`, `reinforcement_revision_id`, a current normalized `action_snapshot`, `primary_topology`, `primary_section`, `primary_paths`, `applied_vertical_load_kn`, signed `applied_torque_knm` and two `supports`. Each support needs one bound row and two distinct bearing reaction lines. |
+| `beam.check_edge_beam_torsion(EdgeBeamTorsionRequest)` | Give `transfer`, `link_detail`, `required_source_row_ids` and `load_path_reference`. Supply the full concurrent row inventory. An explicitly unavailable `load_path_reference=None` holds transfer qualification. |
+
+`TorqueSupportDetail` has required `support_id`, `source_row_id`,
+`source_station_mm`, `vertical_reaction_kn`, `external_torque_reaction_knm`,
+`receiver_topology`, `receiver_analysis`, `receiver_section`, `receiver_links`,
+`receiver_nominal_cover_mm`, `receiver_unit_weight_kn_per_m3`,
+`receiver_self_weight_factor`, `receiver_maximum_aggregate_size_mm`,
+`bearing_lines`, `torque_reference_station_mm` and `load_path_reference`.
+Each `BearingReactionLine` takes `line_id`, `receiver_station_mm` and
+positive `upward_reaction_kn`.
+
+Run the physical example beside your script to replay the bound checks.
+The valid D2 request passes its transfer check. Removing the declared
+transfer evidence keeps the edge operation unevaluated.
+
+```python
+from dataclasses import replace
+from pydantic import TypeAdapter
+
+from physical_torsion_member import run_workflow
+from structural_lib import beam
+
+workflow = run_workflow()
+hooks = workflow.results["hooks"]
+hook_request = TypeAdapter(beam.ClosedLinkDetailRequest).validate_python(
+    hooks.effective_inputs["request"]["value"]
+)
+assert beam.check_closed_link_detail(hook_request).result_id == hooks.result_id
+
+open_link = replace(hook_request, link=replace(hook_request.link, closed=False))
+assert beam.check_closed_link_detail(open_link).engineering.value == "fail"
+assert workflow.results["support_transfer"].engineering.value == "pass"
+
+held = run_workflow(declared_transfer=False, omit_checks=("support_transfer",))
+assert held.results["edge_torsion"].engineering.value == "not_evaluated"
+```
 
 The profile freezes 31 expected leaves before execution. Twenty-eight D2
 leaves qualify; flexural deflection, flexural cracking and torsional
@@ -287,14 +374,44 @@ substituted for surface strain.
 
 ## API, controls and outputs
 
-`beam.TorsionalServiceabilityRequest` binds the current D2 support/path
-and actual hook requests, distinct normalized total/permanent snapshots,
-the explicit `TorsionServiceHistory`, and a physical edge offset.
-`beam.check_torsional_serviceability` returns its source/method revisions,
+`beam.check_torsional_serviceability(TorsionalServiceabilityRequest)` takes
+`profile_id`, `member_id`, `reinforcement_revision_id`, `support_transfer`,
+`closed_links`, distinct normalized `service_actions` and
+`permanent_actions`, `history` and the signed
+`edge_offset_from_section_centre_mm`. The request has no omitted fields.
+Pass `history=None` to record a missing history. A supplied
+`TorsionServiceHistory` takes the following fields.
+
+| Group | Fields |
+| --- | --- |
+| Load decomposition | `permanent_load_n_per_mm`, `permanent_eccentricity_mm`, `imposed_load_n_per_mm`, `imposed_eccentricity_mm` and `ultimate_load_factor` |
+| Time and environment | `age_at_permanent_loading_days`, `finish_installation_age_days`, `assessment_age_days`, `imposed_application_age_days`, `imposed_assessment_age_days` and `relative_humidity_percent`. Either imposed age can explicitly be `None` and holds evaluation. |
+| Declared conditions | Boolean `imposed_load_is_transient`, `shrinkage_is_uniform` and `temperature_effects_applicable`, plus `receiver_end_boundary` and `reference` |
+
+The operation returns its source/method revisions,
 service-state values, indirect WSM rows, and bound `deflection` and
 `flexural_crack` OperationResults for the existing member leaves.
 Use `TypeAdapter(TorsionalServiceabilityRequest).json_schema()` for the
 complete machine-readable contract and strict JSON round trips.
+
+```python
+from dataclasses import replace
+from pydantic import TypeAdapter
+
+from physical_torsion_member import run_workflow
+from structural_lib import beam
+
+workflow = run_workflow(include_serviceability=True)
+checked = workflow.results["torsional_sls"]
+request = TypeAdapter(beam.TorsionalServiceabilityRequest).validate_python(
+    checked.effective_inputs["request"]["value"]
+)
+assert beam.check_torsional_serviceability(request).result_id == checked.result_id
+assert checked.engineering.value == "pass"
+assert beam.check_torsional_serviceability(
+    replace(request, history=None)
+).engineering.value == "not_evaluated"
+```
 
 `run_workflow(include_serviceability=True, load_n_per_mm=21)` is an
 important negative control: D2 strength still passes, but Annex-B service

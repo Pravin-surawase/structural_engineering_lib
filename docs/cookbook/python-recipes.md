@@ -145,23 +145,79 @@ print(f"Asc: {result.asc_required:.1f} mm²")
 ```
 
 ### Flanged Beam (T-Beam)
+
+Use `calculate_effective_flange_width` with the web width `bw_mm`,
+zero-moment-point distance `span_mm`, flange thickness `df_mm` and each
+physical overhang in mm. For `beam_type`, use `BeamType.FLANGED_T` or
+`BeamType.FLANGED_L`, or the aliases `"T"` and `"L"`. The rectangular
+option requires zero overhangs. All six arguments are required.
+
+`calculate_mu_lim_flanged(bw, bf, d, Df, fck, fy)` takes the effective
+width `bf` and the other section dimensions in mm, with strengths in N/mm².
+It returns the limiting sagging moment in kN·m. Supply a positive flange
+thickness and a width at least as large as the web.
+
+`calculate_effective_depth_multilayer(D_mm, layers)` takes the overall depth
+and a list of `(diameter_mm, count, centre_from_bottom_mm)` tuples. Each
+layer has a positive diameter and integer bar count, and its centre must
+lie within the section depth. The return is the distance from the top to the
+area-weighted centroid in mm. Check bar fit and cover in the detailed workflow.
+
 ```python
+from math import isclose
+from structural_lib.codes.is456.beam import flexure
+
+bf = flexure.calculate_effective_flange_width(
+    bw_mm=300, span_mm=6000, df_mm=150,
+    flange_overhang_left_mm=300, flange_overhang_right_mm=300,
+    beam_type="T",
+)
+assert bf == 900
+limiting_moment = flexure.calculate_mu_lim_flanged(300, bf, 500, 150, 25, 500)
+assert isclose(limiting_moment, 637.2054, abs_tol=1e-9)
+
+depth = flexure.calculate_effective_depth_multilayer(
+    500, [(20, 4, 60), (20, 2, 110)]
+)
+assert isclose(depth, 423.3333333333333, abs_tol=1e-9)
+```
+
+Use `flexure.design_flanged_beam(bw, bf, d, Df, d_total, mu_knm, fck, fy, d_dash=50.0)`
+for flange compression in sagging. Give the web width `bw`, effective flange
+width `bf`, effective depth `d`, flange thickness `Df`, overall depth
+`d_total`, and optional compression steel depth `d_dash` in mm. Supply a
+nonnegative factored moment `mu_knm` in kN·m, `fck` from 15–80 N/mm² and
+`fy` from 250–550 N/mm². The default `d_dash` is 50 mm.
+
+Read `is_safe` and `errors` before using the returned `Ast_required` and
+`Asc_required` in mm², neutral axis `xu` in mm, or `Mu_lim` in kN·m.
+For hogging, use the [signed section check](python/signed-beam-section-check.md)
+with the flange in tension and web in compression.
+
+```python
+from math import isclose
 from structural_lib.codes.is456.beam import flexure
 
 Df = 150
-result = flexure.design_flanged_beam(
+section = dict(
     bw=300,
     bf=1000,
     d=500,
     Df=Df,
     d_total=550,
-    mu_knm=200,
     fck=25,
     fy=500,
 )
 
-print(f"Ast: {result.ast_required:.1f} mm²")
+result = flexure.design_flanged_beam(**section, mu_knm=200)
+assert result.is_safe
+assert isclose(result.Ast_required, 956.7004233029479, abs_tol=1e-7)
+print(f"Ast: {result.Ast_required:.1f} mm²")
 print(f"NA location: {'in flange' if result.xu <= Df else 'in web'}")
+
+hogging = flexure.design_flanged_beam(**section, mu_knm=-200)
+assert not hogging.is_safe
+assert hogging.errors[0].code == "FLANGED_MOMENT_SCOPE_HOLD"
 ```
 
 ---
@@ -245,7 +301,20 @@ print(f"Ld: {detail.ld_tension:.0f} mm")
 
 ## 6. Serviceability Checks
 
+For calculations using actual service loads and positioned reinforcement, see
+the [instantaneous check](python/beam-instantaneous-service.md) and
+[finite-age history](python/beam-finite-service-history.md).
+
 ### Deflection (Span/Depth)
+
+`check_deflection_span_depth` takes the required `span_mm` and `d_mm`.
+`support_condition` defaults to simply supported and can select cantilever
+or continuous. The compatibility function records its fallback if an
+unrecognized support is supplied. `base_allowable_ld` defaults to the code
+ratio for the support. `mf_tension_steel`, `mf_compression_steel` and
+`mf_flanged` default to 1.0 when omitted. Give the justified factors for the
+member. The result reports allowable and actual ratios and the assumptions.
+
 ```python
 import structural_lib as sl
 
@@ -261,6 +330,18 @@ print(f"Status: {'OK' if result.is_ok else 'FAIL'}")
 ```
 
 ### Crack Width
+
+`check_crack_width` defaults `exposure_class` to moderate. Supply an optional
+`limit_mm` or use the exposure default. Give `acr_mm`, `cmin_mm`, `h_mm`
+and `x_mm` in mm with `epsilon_m`, the supplied dimensionless mean strain.
+The compatibility estimate uses `fs_service_nmm2 / es_nmm2` when
+`epsilon_m` is absent. `fs_service_nmm2` defaults to null and `es_nmm2` to
+200,000 N/mm². The direct actual-bar check takes a declared strain.
+The instantaneous member workflow computes strain from the recorded service
+load and physical section.
+Both compatibility checks return `is_ok=False` with a reason for invalid
+numeric input.
+
 ```python
 import structural_lib as sl
 
@@ -279,6 +360,46 @@ print(f"Status: {'OK' if result.is_ok else 'FAIL'}")
 ```
 
 Note: `acr_mm` is the distance from the point considered to the nearest bar surface (mm).
+
+### Calculated Rectangular Deflection
+
+Both retained Annex C functions require `b_mm`, `D_mm`, `d_mm`, `span_mm`,
+`ast_mm2` and `fck_nmm2`. They default `support_condition` to simply
+supported, `asc_mm2` to 0, `deflection_limit_ratio` to 250 and `es_nmm2`
+to 200,000 N/mm². The bounded simply supported case represents a UDL.
+The cantilever case represents an end point load.
+
+- `check_deflection_level_b` takes the total unfactored `ma_service_knm`.
+  `duration_months=60` is retained for compatibility. The calculation can
+  give immediate movement. The long-term assessment stays `HOLD_UNSUPPORTED`
+  because this request lacks separate sustained loads and shrinkage evidence.
+- `check_deflection_level_c` takes the unfactored `ma_sustained_knm` and
+  optional `ma_live_knm=0.0`. It also accepts `age_at_loading_days=28`,
+  `relative_humidity_percent=50.0` and `shrinkage_strain=0.0003`. The bounded
+  model estimates ultimate deflection from same-direction service actions.
+  It holds continuous supports, missing compression bar depth and
+  histories outside the prescribed creep and shrinkage basis.
+
+```python
+from math import isclose
+from structural_lib.codes.is456.beam.serviceability import (
+    check_deflection_level_b,
+    check_deflection_level_c,
+)
+
+section = dict(
+    b_mm=300, D_mm=500, d_mm=450, span_mm=6000, ast_mm2=1200, fck_nmm2=25,
+)
+immediate = check_deflection_level_b(**section, ma_service_knm=35.0)
+assert immediate.computed["status"] == "HOLD_UNSUPPORTED"
+assert isclose(immediate.delta_short_mm, 1.68, abs_tol=1e-9)
+
+ultimate = check_deflection_level_c(
+    **section, ma_sustained_knm=14.0, ma_live_knm=21.0, age_at_loading_days=7,
+)
+assert ultimate.is_ok
+assert isclose(ultimate.delta_total_mm, 4.991220776835531, abs_tol=1e-9)
+```
 
 ---
 

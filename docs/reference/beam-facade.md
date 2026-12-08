@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-09-01
+last_updated: 2026-12-08
 doc_type: reference
 complexity: advanced
 tags: [beam, canonical-api, exact-signatures, lib-pro-015-d1]
@@ -19,7 +19,7 @@ Source package version: `0.32.1`
 
 | Operation | Exact live signature | Purpose |
 |---|---|---|
-| `input` | `structural_lib.design.is456.beam.input(*, member_id: 'str', story: 'str', case_id: 'str', span_mm: 'float', b_mm: 'float', D_mm: 'float', fck_nmm2: 'float', fy_nmm2: 'float', fy_transverse_nmm2: 'float \| None' = None, mu_knm: 'float', vu_kn: 'float', d_dash_mm: 'float', asv_mm2: 'float', d_mm: 'float \| None' = None, effective_depth_basis: 'EffectiveDepthBasisRequestV1 \| CentroidCoverDepthRequestV1 \| None' = None, tu_knm: 'float' = 0.0, primary_tension_face: "Literal['TOP', 'BOTTOM'] \| None" = None, pt_percent: 'float \| None' = None, ast_mm2_for_shear: 'float \| None' = None, detailing: 'BeamDetailingOptionsV1 \| None' = None, serviceability: 'BeamServiceabilityV1 \| BeamServiceabilityChecksV1 \| None' = None, source_provenance: 'str \| None' = None) -> 'BeamDesignInputV1'` | Build one strict rectangular-beam design request. |
+| `input` | `structural_lib.design.is456.beam.input(*, member_id: 'str', story: 'str', case_id: 'str', span_mm: 'float \| None', b_mm: 'float', D_mm: 'float', fck_nmm2: 'float', fy_nmm2: 'float', fy_transverse_nmm2: 'float \| None' = None, mu_knm: 'float', vu_kn: 'float', d_dash_mm: 'float', asv_mm2: 'float', d_mm: 'float \| None' = None, effective_depth_basis: 'EffectiveDepthBasisRequestV1 \| CentroidCoverDepthRequestV1 \| None' = None, tu_knm: 'float' = 0.0, primary_tension_face: "Literal['TOP', 'BOTTOM'] \| None" = None, pt_percent: 'float \| None' = None, ast_mm2_for_shear: 'float \| None' = None, detailing: 'BeamDetailingOptionsV1 \| None' = None, serviceability: 'BeamServiceabilityV1 \| BeamServiceabilityChecksV1 \| None' = None, source_provenance: 'str \| None' = None) -> 'BeamDesignInputV1'` | Build one strict rectangular-beam design request. |
 | `load` | `structural_lib.design.is456.beam.load(value: 'Mapping[str, object] \| BeamDesignInputV1') -> 'BeamDesignInputV1'` | Parse nested Python or decoded JSON into a canonical beam request. |
 | `design` | `structural_lib.design.is456.beam.design(request: 'BeamDesignInputV1') -> 'BeamDesignResultV1'` | Run the canonical rectangular-beam design journey. |
 | `check` | `structural_lib.design.is456.beam.check(request: 'BeamDesignInputV1') -> 'BeamDesignResultV1'` | Evaluate a canonical request without converting failure into an exception. |
@@ -31,6 +31,18 @@ Source package version: `0.32.1`
 | `load_continuous` | `structural_lib.design.is456.beam.load_continuous(value: 'Mapping[str, object] \| str \| bytes \| BeamContinuousCheckRequestV1') -> 'BeamContinuousCheckRequestV1'` | Parse a strict supplied two-span beam request. |
 | `check_continuous` | `structural_lib.design.is456.beam.check_continuous(request: 'BeamContinuousCheckRequestV1') -> 'BeamContinuousCheckResultV1'` | Check signed flexure, shear and straight anchorage on a two-span beam. |
 | `render_continuous_html` | `structural_lib.design.is456.beam.render_continuous_html(result: 'BeamContinuousCheckResultV1') -> 'str'` | Render the checked rows, governing cases and limits in a review report. |
+| `load_continuous_detailing` | `structural_lib.design.is456.beam.load_continuous_detailing(value: 'Mapping[str, object] \| str \| bytes \| BeamContinuousDetailingInputV1') -> 'BeamContinuousDetailingInputV1'` | Load a two-span rectangular, T or L web cage and its ordinary link detail. |
+| `check_continuous_detailing` | `structural_lib.design.is456.beam.check_continuous_detailing(request: 'BeamContinuousDetailingInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'` | Check and schedule continuous straight bars and ordinary closed links. |
+| `recheck_continuous_bar_edit` | `structural_lib.design.is456.beam.recheck_continuous_bar_edit(current: 'BeamContinuousDetailingInputV1', previous: 'CanonicalFamilyResultV1[dict[str, Any]]', edit: 'BeamBarEditV1', *, analysis_basis: "Literal['fixed_supplied_actions', 'reinforcement_dependent_stiffness']") -> 'CanonicalFamilyResultV1[dict[str, Any]]'` | Apply and check one physical bar edit against the current result. |
+| `render_continuous_detailing_html` | `structural_lib.design.is456.beam.render_continuous_detailing_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 \| None' = None) -> 'str'` | Render the checked continuous detail and schedule. |
+| `render_continuous_detailing_svg` | `structural_lib.design.is456.beam.render_continuous_detailing_svg(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 \| None' = None) -> 'str \| None'` | Project checked bars and link levels onto a review drawing. |
+| `render_continuous_detailing_bbs_csv` | `structural_lib.design.is456.beam.render_continuous_detailing_bbs_csv(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 \| None' = None) -> 'str \| None'` | Serialize the checked BBS and preserve its input and path identities. |
+| `load_instantaneous_service` | `structural_lib.design.is456.beam.load_instantaneous_service(value: 'Mapping[str, object] \| str \| bytes \| BeamInstantaneousServiceInputV1') -> 'BeamInstantaneousServiceInputV1'` | Validate the supplied member, load case and instantaneous limits. |
+| `check_instantaneous_service` | `structural_lib.design.is456.beam.check_instantaneous_service(request: 'BeamInstantaneousServiceInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'` | Check elastic instantaneous deflection and flexural crack width. |
+| `render_instantaneous_service_html` | `structural_lib.design.is456.beam.render_instantaneous_service_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]') -> 'str'` | Render the checked beam service result. |
+| `load_finite_service_history` | `structural_lib.design.is456.beam.load_finite_service_history(value: 'Mapping[str, object] \| str \| bytes \| BeamServiceHistoryInputV1') -> 'BeamServiceHistoryInputV1'` | Load the physical member and explicit finite-age service history. |
+| `check_finite_service_history` | `structural_lib.design.is456.beam.check_finite_service_history(request: 'BeamServiceHistoryInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'` | Check final and after-finishes deflection for one prescribed history. |
+| `render_finite_service_history_html` | `structural_lib.design.is456.beam.render_finite_service_history_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]') -> 'str'` | Render the checked age stages and service limits. |
 | `load_cantilever` | `structural_lib.design.is456.beam.load_cantilever(value: 'Mapping[str, object] \| str \| bytes \| BeamCantileverCheckRequestV1') -> 'BeamCantileverCheckRequestV1'` | Parse a strict supplied-action cantilever request. |
 | `check_cantilever` | `structural_lib.design.is456.beam.check_cantilever(request: 'BeamCantileverCheckRequestV1') -> 'BeamCantileverCheckResultV1'` | Check signed flexure, shear and straight fixed-face anchorage. |
 | `render_cantilever_html` | `structural_lib.design.is456.beam.render_cantilever_html(result: 'BeamCantileverCheckResultV1') -> 'str'` | Render the checked cantilever result and its input identity. |
@@ -44,6 +56,7 @@ Source package version: `0.32.1`
 |---|---|---|---|
 | Required design/detailing | `BeamDesignInputV1` | `BeamDesignResultV1`, `BeamDetailingResultV1`, `BeamDesignAndDetailResultV1`, `BeamBBSResultV1` | `InputContractError` / `input-issue/v1`; calculation errors remain distinct |
 | Two-span supplied actions | `BeamContinuousCheckRequestV1` | `BeamContinuousCheckResultV1` and a bound HTML report | `InputContractError` / `input-issue/v1` |
+| Two-span detailed cage | `BeamContinuousDetailingInputV1` with optional physical geometry | Revision-bound calculation, HTML and eligible SVG and BBS | `InputContractError` / `input-issue/v1`; geometry and action evidence can hold checked outputs |
 | Cantilever supplied actions | `BeamCantileverCheckRequestV1` | `BeamCantileverCheckResultV1` and a bound HTML report | `InputContractError` / `input-issue/v1` |
 | Signed section and multilayer steel | `BeamSectionCheckRequestV1` | `BeamSectionCheckResultV1` and a bound HTML report | `InputContractError` / `input-issue/v1` |
 | Supplied reinforcement | `BeamSuppliedCheckRequestV2` | `BeamSuppliedCheckResultV2` with `PASS`/`FAIL`/`HOLD` | Same Python issue boundary; REST 422 problem; WebSocket terminal `ERROR` |
@@ -57,9 +70,15 @@ are also in `/openapi.json`; WebSocket uses the checked-in
 
 ## Examples and migration
 
-- [Design valid, invalid, and engineering `FAIL`](../cookbook/python/beam-design.md)
+- [Beam input parameters and design examples](../cookbook/python/beam-design.md#python-api)
 - [Supplied check valid, invalid, `FAIL`, and `HOLD`](../cookbook/python/beam-supplied-check.md)
 - [Two-span continuous beam, concurrent rows and review report](../cookbook/python/continuous-beam-check.md)
+- [Two-span layer, flange, haunch and checked detailing outputs](../cookbook/python/beam-continuous-detailing.md)
+- [Instantaneous deflection and actual-bar crack checks](../cookbook/python/beam-instantaneous-service.md)
+- [Finite-age deflection and crack history](../cookbook/python/beam-finite-service-history.md)
+- [Cantilever fixed-face checks and support evidence](../cookbook/python/cantilever-beam-check.md)
+- [Signed beam-section request and checked faces](../cookbook/python/signed-beam-section-check.md)
+- [Direct supplied-section flexure and shear operations](../cookbook/python/beam-section-closure.md)
 - [Flat V1 supplied-check migration](../migration/beam-supplied-check-v2.md)
 - REST: `POST /api/v2/design/beam` and retained path
   `POST /api/v1/design/beam/check`
@@ -77,73 +96,10 @@ result; facade functions contain no independent formula.
 ### `input`
 
 ```python
-input(*, member_id: 'str', story: 'str', case_id: 'str', span_mm: 'float', b_mm: 'float', D_mm: 'float', fck_nmm2: 'float', fy_nmm2: 'float', fy_transverse_nmm2: 'float | None' = None, mu_knm: 'float', vu_kn: 'float', d_dash_mm: 'float', asv_mm2: 'float', d_mm: 'float | None' = None, effective_depth_basis: 'EffectiveDepthBasisRequestV1 | CentroidCoverDepthRequestV1 | None' = None, tu_knm: 'float' = 0.0, primary_tension_face: "Literal['TOP', 'BOTTOM'] | None" = None, pt_percent: 'float | None' = None, ast_mm2_for_shear: 'float | None' = None, detailing: 'BeamDetailingOptionsV1 | None' = None, serviceability: 'BeamServiceabilityV1 | BeamServiceabilityChecksV1 | None' = None, source_provenance: 'str | None' = None) -> 'BeamDesignInputV1'
+input(*, member_id: 'str', story: 'str', case_id: 'str', span_mm: 'float | None', b_mm: 'float', D_mm: 'float', fck_nmm2: 'float', fy_nmm2: 'float', fy_transverse_nmm2: 'float | None' = None, mu_knm: 'float', vu_kn: 'float', d_dash_mm: 'float', asv_mm2: 'float', d_mm: 'float | None' = None, effective_depth_basis: 'EffectiveDepthBasisRequestV1 | CentroidCoverDepthRequestV1 | None' = None, tu_knm: 'float' = 0.0, primary_tension_face: "Literal['TOP', 'BOTTOM'] | None" = None, pt_percent: 'float | None' = None, ast_mm2_for_shear: 'float | None' = None, detailing: 'BeamDetailingOptionsV1 | None' = None, serviceability: 'BeamServiceabilityV1 | BeamServiceabilityChecksV1 | None' = None, source_provenance: 'str | None' = None) -> 'BeamDesignInputV1'
 ```
 
-Build one strict rectangular-beam design request.
-
-Parameters
-----------
-member_id, story, case_id : str
-    Caller-owned member and action-case identity.
-span_mm, b_mm, D_mm : float
-    Span, section width, and overall depth in millimetres.
-fck_nmm2, fy_nmm2, fy_transverse_nmm2 : float
-    Concrete, longitudinal-steel, and optional transverse-steel strengths.
-mu_knm, vu_kn, tu_knm : float
-    Caller-supplied factored bending, shear, and torsion actions.
-d_dash_mm, asv_mm2 : float
-    Compression-steel depth and transverse-reinforcement area basis.
-d_mm : float, optional
-    Explicit effective depth; mutually exclusive with ``effective_depth_basis``.
-effective_depth_basis : EffectiveDepthBasisRequestV1 or CentroidCoverDepthRequestV1, optional
-    Complete typed basis used by the shared effective-depth owner.
-primary_tension_face : {"TOP", "BOTTOM"}, optional
-    Physical tension face required for signed/torsional workflows.
-pt_percent, ast_mm2_for_shear : float, optional
-    Longitudinal steel for the concrete shear-strength lookup: supply its
-    percentage or area in mm². With neither, use flexure-required steel.
-    If both are supplied, they must agree with ``pt = 100 * Ast / (b * d)``
-    (relative tolerance 1e-9, absolute area tolerance 1e-6 mm²). Generated
-    detailing must supply at least this area; these inputs do not select bars.
-detailing : BeamDetailingOptionsV1, optional
-    Complete caller-selected detailing choices.
-serviceability : BeamServiceabilityV1 or BeamServiceabilityChecksV1, optional
-    Versioned bounded serviceability evidence.
-source_provenance : str, optional
-    Caller-owned source reference for the request.
-
-Returns
--------
-BeamDesignInputV1
-    Immutable, strictly validated canonical request.
-
-Raises
-------
-InputContractError
-    If a field or cross-field relationship violates the public contract.
-
-Examples
---------
->>> from structural_lib.design.is456 import beam
->>> request = beam.input(
-...     member_id="B1", story="L1", case_id="ULS-1", span_mm=5000,
-...     b_mm=300, D_mm=500, d_mm=442, fck_nmm2=25, fy_nmm2=500,
-...     mu_knm=100, vu_kn=60, d_dash_mm=58, asv_mm2=100.53,
-...     source_provenance="reviewed schedule B1",
-... )
->>> request.schema_version
-'beam-design-input/v1'
-
-Limitations
------------
-This builder does not generate loads, infer project criteria, or approve a
-section. Complex evidence remains in the named typed groups.
-
-Provenance
-----------
-Field validation is owned by ``BeamDesignInputV1`` and is shared with the
-canonical CLI and REST V2 journey.
+[Read the argument reference and run the examples](../cookbook/python/beam-design.md#structural_lib.design.is456.beam.input).
 ### `load`
 
 ```python
@@ -205,8 +161,9 @@ request : BeamDesignInputV1
 Returns
 -------
 BeamDesignResultV1
-    Typed calculation and orthogonal result envelope. Engineering
-    inadequacy is returned as ``FAIL`` rather than raised as intake error.
+    Required reinforcement, intermediate check values, and the separate
+    intake, calculation, engineering and qualified-review statuses.
+    An inadequate evaluated section returns engineering ``FAIL``.
 
 Raises
 ------
@@ -230,9 +187,10 @@ Examples
 
 Limitations
 -----------
-The request supplies factored actions. This operation does not generate
-loads or professional acceptance and supports only its declared rectangular
-strength and bounded serviceability scope.
+The caller supplies factored actions and geometry. The calculation returns
+required reinforcement within the rectangular-beam profile and evaluates
+the bounded serviceability checks when supplied. Use ``check_supplied`` to
+evaluate a specific reinforcement layout. Results require qualified review.
 
 Provenance
 ----------
@@ -266,9 +224,16 @@ CalculationError
 Examples
 --------
 >>> from structural_lib.design.is456 import beam
->>> inspectable = beam.check
->>> inspectable is beam.design
-False
+>>> request = beam.input(
+...     member_id="B1", story="L1", case_id="ULS", span_mm=None,
+...     b_mm=300, D_mm=500, d_mm=450, d_dash_mm=43, fck_nmm2=25,
+...     fy_nmm2=500, mu_knm=120, vu_kn=450, asv_mm2=100, pt_percent=1.0,
+... )
+>>> result = beam.check(request)
+>>> result.engineering_status.value
+'FAIL'
+>>> result.calculation.shear.errors[0].code
+'E_SHEAR_001'
 
 Limitations
 -----------
@@ -511,8 +476,8 @@ InputContractError
 
 Examples
 --------
->>> callable(load_continuous)
-True
+Use the complete fixture to load a complete request in the
+[two-span Python example](../cookbook/python/continuous-beam-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -549,8 +514,8 @@ TypeError
 
 Examples
 --------
->>> callable(check_continuous)
-True
+Use the complete fixture to check the passing and missing-anchorage cases in the
+[two-span Python example](../cookbook/python/continuous-beam-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -587,8 +552,8 @@ TypeError
 
 Examples
 --------
->>> callable(render_continuous_html)
-True
+Use the complete fixture to write the revision-bound HTML in the
+[two-span Python example](../cookbook/python/continuous-beam-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -597,6 +562,90 @@ The report preserves the bounded disposition and qualified-review status.
 Provenance
 ----------
 Reads the exact result and input identity without recalculating any row.
+### `load_continuous_detailing`
+
+```python
+load_continuous_detailing(value: 'Mapping[str, object] | str | bytes | BeamContinuousDetailingInputV1') -> 'BeamContinuousDetailingInputV1'
+```
+
+[Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
+### `check_continuous_detailing`
+
+```python
+check_continuous_detailing(request: 'BeamContinuousDetailingInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'
+```
+
+[Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
+### `recheck_continuous_bar_edit`
+
+```python
+recheck_continuous_bar_edit(current: 'BeamContinuousDetailingInputV1', previous: 'CanonicalFamilyResultV1[dict[str, Any]]', edit: 'BeamBarEditV1', *, analysis_basis: "Literal['fixed_supplied_actions', 'reinforcement_dependent_stiffness']") -> 'CanonicalFamilyResultV1[dict[str, Any]]'
+```
+
+[Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
+### `render_continuous_detailing_html`
+
+```python
+render_continuous_detailing_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 | None' = None) -> 'str'
+```
+
+[Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
+### `render_continuous_detailing_svg`
+
+```python
+render_continuous_detailing_svg(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 | None' = None) -> 'str | None'
+```
+
+[Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
+### `render_continuous_detailing_bbs_csv`
+
+```python
+render_continuous_detailing_bbs_csv(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 | None' = None) -> 'str | None'
+```
+
+[Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
+### `load_instantaneous_service`
+
+```python
+load_instantaneous_service(value: 'Mapping[str, object] | str | bytes | BeamInstantaneousServiceInputV1') -> 'BeamInstantaneousServiceInputV1'
+```
+
+[Read the argument reference and run the service examples](../cookbook/python/beam-instantaneous-service.md#request-and-output-reference).
+### `check_instantaneous_service`
+
+```python
+check_instantaneous_service(request: 'BeamInstantaneousServiceInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'
+```
+
+[Read the argument reference and run the service examples](../cookbook/python/beam-instantaneous-service.md#request-and-output-reference).
+### `render_instantaneous_service_html`
+
+```python
+render_instantaneous_service_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]') -> 'str'
+```
+
+[Read the argument reference and run the service examples](../cookbook/python/beam-instantaneous-service.md#request-and-output-reference).
+### `load_finite_service_history`
+
+```python
+load_finite_service_history(value: 'Mapping[str, object] | str | bytes | BeamServiceHistoryInputV1') -> 'BeamServiceHistoryInputV1'
+```
+
+[Read the argument reference and run the history examples](../cookbook/python/beam-finite-service-history.md#request-and-output-reference).
+### `check_finite_service_history`
+
+```python
+check_finite_service_history(request: 'BeamServiceHistoryInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'
+```
+
+[Read the argument reference and run the history examples](../cookbook/python/beam-finite-service-history.md#request-and-output-reference).
+### `render_finite_service_history_html`
+
+```python
+render_finite_service_history_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]') -> 'str'
+```
+
+[Read the argument reference and run the history examples](../cookbook/python/beam-finite-service-history.md#request-and-output-reference).
 ### `load_cantilever`
 
 ```python
@@ -622,8 +671,8 @@ InputContractError
 
 Examples
 --------
->>> callable(load_cantilever)
-True
+Use the complete fixture to load the complete fixed-support request in the
+[cantilever Python example](../cookbook/python/cantilever-beam-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -658,8 +707,8 @@ TypeError
 
 Examples
 --------
->>> callable(check_cantilever)
-True
+Use the complete fixture to run the fixed-face pass and short-anchorage failure in the
+[cantilever Python example](../cookbook/python/cantilever-beam-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -694,8 +743,8 @@ TypeError
 
 Examples
 --------
->>> callable(render_cantilever_html)
-True
+Use the complete fixture to write the fixed-face report in the
+[cantilever Python example](../cookbook/python/cantilever-beam-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -729,8 +778,8 @@ InputContractError
 
 Examples
 --------
->>> callable(load_section)
-True
+Use the complete fixture to load a versioned physical section in the
+[signed-section Python example](../cookbook/python/signed-beam-section-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -765,8 +814,8 @@ TypeError
 
 Examples
 --------
->>> callable(check_section)
-True
+Use the complete fixture to check sagging, hogging and a stale revision in the
+[signed-section Python example](../cookbook/python/signed-beam-section-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -801,8 +850,8 @@ TypeError
 
 Examples
 --------
->>> callable(render_section_html)
-True
+Use the complete fixture to render the checked section and its stale control in the
+[signed-section Python example](../cookbook/python/signed-beam-section-check.md#use-the-python-api).
 
 Limitations
 -----------

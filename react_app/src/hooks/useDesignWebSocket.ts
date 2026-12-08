@@ -109,7 +109,7 @@ export function normalizeWebSocketDesignResult(data: WebSocketDesignData): BeamD
           asv_required_unit: 'mm²/mm',
           stirrup_spacing: shear.stirrup_spacing ?? shear.spacing ?? 0,
           sv_max: shear.sv_max ?? 0,
-          shear_capacity: shear.shear_capacity ?? 0,
+          shear_capacity: shear.shear_capacity ?? null,
         }
       : undefined,
     ast_total: data.ast_total ?? flexure.ast_required ?? 0,

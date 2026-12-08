@@ -5,10 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-from structural_lib.codes.is456.beam.shear import _exact_vertical_stirrup_limit_mm
+from structural_lib.codes.is456.beam.shear import (
+    _exact_vertical_stirrup_limit_mm,
+    shear_reinforcement_component_kn,
+)
+from structural_lib.core.data_types import FlexureResult, ShearResult
 from structural_lib.core.result_contract import (
     CalculationStatus,
     EngineeringStatus,
@@ -22,6 +26,8 @@ from structural_lib.services.beam_api import check_beam_is456
 from structural_lib.services.beam_reinforcement import (
     BeamReinforcementEvaluationV1,
     LongitudinalBarLayersV1,
+    SuppliedBeamReinforcementV1,
+    _arrangement_payload,
     evaluate_supplied_beam_reinforcement_v1,
 )
 from structural_lib.services.contracts.beam_supplied_check import (
@@ -73,17 +79,17 @@ class BeamSuppliedShearEvaluationV2:
     """Check the exact stirrup area and spacing against the calculated demand."""
 
     status: Literal["PASS", "FAIL"]
-    required_vus_kn: float
-    concrete_capacity_kn: float
+    required_vus_kn: float | None
+    concrete_capacity_kn: float | None
     provided_stirrup_capacity_kn: float
-    total_capacity_kn: float
+    total_capacity_kn: float | None
     provided_asv_mm2: float
     provided_spacing_mm: float
-    maximum_permitted_spacing_mm: float
-    spacing_is_adequate: bool
-    capacity_is_adequate: bool
+    maximum_permitted_spacing_mm: float | None
+    spacing_is_adequate: bool | None
+    capacity_is_adequate: bool | None
     section_shear_is_adequate: bool
-    utilization: float
+    utilization: float | None
     issues: tuple[dict[str, str], ...]
 
     def to_dict(self) -> dict[str, Any]:
@@ -151,49 +157,69 @@ def _evaluate_shear(
     request: BeamSuppliedCheckRequestV2,
     *,
     d_mm: float,
-    shear_result: Any,
+    shear_result: ShearResult,
 ) -> BeamSuppliedShearEvaluationV2:
     reinforcement = request.reinforcement
-    fy_design_nmm2 = min(request.materials.fy_transverse_nmm2, 415.0)
-    provided_capacity_kn = (
-        0.87
-        * fy_design_nmm2
-        * reinforcement.asv_mm2
-        * d_mm
-        / (reinforcement.stirrup_spacing_mm * 1000.0)
+    asv_mm2 = reinforcement.asv_mm2
+    spacing_mm = reinforcement.stirrup_spacing_mm
+    fy_nmm2 = request.materials.fy_transverse_nmm2
+    provided_capacity_kn = shear_reinforcement_component_kn(
+        area_mm2=asv_mm2,
+        fy_nmm2=fy_nmm2,
+        d_mm=d_mm,
+        angle_deg=90.0,
+        spacing_mm=spacing_mm,
     )
-    concrete_capacity_kn = shear_result.tau_c * request.section.b_mm * d_mm / 1000.0
-    total_capacity_kn = concrete_capacity_kn + provided_capacity_kn
-    section_ok = bool(shear_result.is_safe) or any(
+    section_ok = shear_result.is_safe or any(
         error.code == "SHEAR_SPACING_NOT_CONSTRUCTIBLE" for error in shear_result.errors
     )
-    required_spacing_mm = (
-        _exact_vertical_stirrup_limit_mm(
-            request.section.b_mm,
-            d_mm,
-            reinforcement.asv_mm2,
-            request.materials.fy_transverse_nmm2,
-            shear_result.Vus,
-        )
-        if section_ok
-        else 0.0
-    )
-    spacing_ok = (
-        required_spacing_mm > 0
-        and reinforcement.stirrup_spacing_mm <= required_spacing_mm + 1e-9
-    )
-    capacity_ok = shear_result.Vus <= provided_capacity_kn + 1e-9
-    issues: list[dict[str, str]] = []
     if not section_ok:
-        issues.append(
+        issues = tuple(
             {
-                "code": "BEAM_SECTION_SHEAR_CAPACITY_EXCEEDED",
-                "path": "actions.vu_kn",
-                "message": "The section exceeds the maintained concrete shear-stress limit.",
+                "code": (
+                    "BEAM_SECTION_SHEAR_CAPACITY_EXCEEDED"
+                    if error.code == "E_SHEAR_001"
+                    else error.code
+                ),
+                "path": (
+                    "reinforcement.tension"
+                    if error.code == "E_SHEAR_006"
+                    else "actions.vu_kn"
+                ),
+                "message": error.message,
             }
+            for error in shear_result.errors
         )
+        return BeamSuppliedShearEvaluationV2(
+            status="FAIL",
+            required_vus_kn=None,
+            concrete_capacity_kn=None,
+            provided_stirrup_capacity_kn=provided_capacity_kn,
+            total_capacity_kn=None,
+            provided_asv_mm2=asv_mm2,
+            provided_spacing_mm=spacing_mm,
+            maximum_permitted_spacing_mm=None,
+            spacing_is_adequate=None,
+            capacity_is_adequate=None,
+            section_shear_is_adequate=False,
+            utilization=None,
+            issues=issues,
+        )
+    width_mm = request.section.b_mm
+    stress_to_force = width_mm * d_mm / 1000.0
+    concrete_capacity_kn = shear_result.tau_c * stress_to_force
+    total_capacity_kn = min(
+        concrete_capacity_kn + provided_capacity_kn,
+        shear_result.tau_c_max * stress_to_force,
+    )
+    required_spacing_mm = _exact_vertical_stirrup_limit_mm(
+        width_mm, d_mm, asv_mm2, fy_nmm2, shear_result.Vus
+    )
+    spacing_ok = spacing_mm <= required_spacing_mm + 1e-9
+    capacity_ok = shear_result.Vus <= provided_capacity_kn + 1e-9
+    link_issues: list[dict[str, str]] = []
     if not spacing_ok:
-        issues.append(
+        link_issues.append(
             {
                 "code": "BEAM_STIRRUP_SPACING_INADEQUATE",
                 "path": "reinforcement.stirrup_spacing_mm",
@@ -201,35 +227,117 @@ def _evaluate_shear(
             }
         )
     if not capacity_ok:
-        issues.append(
+        link_issues.append(
             {
                 "code": "BEAM_STIRRUP_CAPACITY_INADEQUATE",
                 "path": "reinforcement",
                 "message": "The supplied stirrup area and spacing do not provide the required Vus.",
             }
         )
-    status: Literal["PASS", "FAIL"] = (
-        "PASS" if section_ok and spacing_ok and capacity_ok else "FAIL"
-    )
-    utilization = (
-        request.actions.vu_kn / total_capacity_kn
-        if total_capacity_kn > 0
-        else float("inf")
-    )
     return BeamSuppliedShearEvaluationV2(
-        status=status,
-        required_vus_kn=float(shear_result.Vus),
+        status="PASS" if spacing_ok and capacity_ok else "FAIL",
+        required_vus_kn=shear_result.Vus,
         concrete_capacity_kn=concrete_capacity_kn,
         provided_stirrup_capacity_kn=provided_capacity_kn,
         total_capacity_kn=total_capacity_kn,
-        provided_asv_mm2=reinforcement.asv_mm2,
-        provided_spacing_mm=reinforcement.stirrup_spacing_mm,
+        provided_asv_mm2=asv_mm2,
+        provided_spacing_mm=spacing_mm,
         maximum_permitted_spacing_mm=required_spacing_mm,
         spacing_is_adequate=spacing_ok,
         capacity_is_adequate=capacity_ok,
-        section_shear_is_adequate=section_ok,
-        utilization=utilization,
-        issues=tuple(issues),
+        section_shear_is_adequate=True,
+        utilization=request.actions.vu_kn / total_capacity_kn,
+        issues=tuple(link_issues),
+    )
+
+
+def _evaluate_longitudinal(
+    request: BeamSuppliedCheckRequestV2,
+    *,
+    d_mm: float,
+    compression_centroid_mm: float,
+    flexure: FlexureResult,
+    supplied: SuppliedBeamReinforcementV1,
+) -> BeamReinforcementEvaluationV1:
+    reinforcement = request.reinforcement
+    support = request.support
+    if not flexure.is_safe and flexure.Ast_required <= 0:
+        # The design result has no valid steel demand for the bar evaluator.
+        return BeamReinforcementEvaluationV1(
+            status="FAIL",
+            ast_required_mm2=flexure.Ast_required,
+            asc_required_mm2=flexure.Asc_required,
+            recommended_tension=None,
+            supplied_tension=_arrangement_payload(supplied.tension),
+            supplied_compression_or_hanger=_arrangement_payload(
+                supplied.compression_or_hanger
+            ),
+            checks={"supply_complete": True, "flexural_demand_evaluated": False},
+            issues=tuple(
+                {
+                    "code": error.code,
+                    "path": (
+                        "reinforcement.compression_or_hanger"
+                        if error.field == "d_dash"
+                        else "actions.mu_knm"
+                    ),
+                    "message": error.message,
+                }
+                for error in flexure.errors
+            ),
+            clause_refs=flexure.clause_refs,
+            provenance={
+                "selection_constraints": request.selection.source_reference,
+                "supplied_reinforcement": supplied.source_reference,
+                "support_width": support.source_reference if support else None,
+            },
+            limitations=(
+                "No bar adequacy or anchorage result without a valid flexural demand.",
+            ),
+        )
+
+    top_tension = request.actions.primary_tension_face == "TOP"
+    support_for_anchorage = None if top_tension else support
+    result = evaluate_supplied_beam_reinforcement_v1(
+        ast_required_mm2=flexure.Ast_required,
+        asc_required_mm2=flexure.Asc_required,
+        b_mm=request.section.b_mm,
+        D_mm=request.section.D_mm,
+        d_design_mm=d_mm,
+        d_dash_design_mm=compression_centroid_mm,
+        cover_mm=reinforcement.clear_cover_mm,
+        stirrup_dia_mm=reinforcement.stirrup_diameter_mm,
+        fck_nmm2=request.materials.fck_nmm2,
+        fy_nmm2=request.materials.fy_nmm2,
+        vu_kn=request.actions.vu_kn,
+        support_width_start_mm=(
+            support_for_anchorage.start_width_mm if support_for_anchorage else None
+        ),
+        support_width_end_mm=(
+            support_for_anchorage.end_width_mm if support_for_anchorage else None
+        ),
+        support_width_source_reference=(
+            support_for_anchorage.source_reference if support_for_anchorage else None
+        ),
+        selection=request.selection.to_service(),
+        supplied=supplied,
+    )
+    if not top_tension:
+        return result
+    return replace(
+        result,
+        issues=(
+            {
+                "code": "BEAM_TOP_TENSION_ANCHORAGE_NOT_EVALUATED",
+                "path": "actions.primary_tension_face",
+                "message": "Top-tension bars require a signed support and anchorage check.",
+            },
+            *(
+                issue
+                for issue in result.issues
+                if issue["code"] != "BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED"
+            ),
+        ),
     )
 
 
@@ -276,25 +384,11 @@ def check_supplied_beam_v2(
     if len(report.cases) != 1:
         raise RuntimeError("supplied beam check did not return exactly one case")
     calculation = report.cases[0]
-    support = request.support
-    longitudinal = evaluate_supplied_beam_reinforcement_v1(
-        ast_required_mm2=calculation.flexure.Ast_required,
-        asc_required_mm2=calculation.flexure.Asc_required,
-        b_mm=request.section.b_mm,
-        D_mm=request.section.D_mm,
-        d_design_mm=depth_resolution.d_mm,
-        d_dash_design_mm=compression_centroid_mm,
-        cover_mm=reinforcement.clear_cover_mm,
-        stirrup_dia_mm=reinforcement.stirrup_diameter_mm,
-        fck_nmm2=request.materials.fck_nmm2,
-        fy_nmm2=request.materials.fy_nmm2,
-        vu_kn=request.actions.vu_kn,
-        support_width_start_mm=support.start_width_mm if support is not None else None,
-        support_width_end_mm=support.end_width_mm if support is not None else None,
-        support_width_source_reference=(
-            support.source_reference if support is not None else None
-        ),
-        selection=request.selection.to_service(),
+    longitudinal = _evaluate_longitudinal(
+        request,
+        d_mm=depth_resolution.d_mm,
+        compression_centroid_mm=compression_centroid_mm,
+        flexure=calculation.flexure,
         supplied=supplied,
     )
     shear = _evaluate_shear(

@@ -27,7 +27,29 @@ def test_candidate_example_excludes_failed_and_stale_evidence(tmp_path: Path) ->
     assert output["complete"] == "complete_enumeration"
     assert output["budget_limited"] == "budget_exhausted_incomplete"
     assert output["stale"] == "evidence_incomplete"
+    assert output["comparable_cost"] == "complete_enumeration"
+    assert output["mixed_currency"] == "evidence_incomplete"
     assert output["partial_or_stale_optimum_claimed"] is False
+
+
+def test_project_candidate_example_holds_reused_supplemental_sources(
+    tmp_path: Path,
+) -> None:
+    root = Path(__file__).resolve().parents[3]
+    example = root / "Python/examples/beam_candidate_evidence_workflow.py"
+    fixture = root / "docs/verification/library-032-beam-candidate-source-evidence.json"
+    result = subprocess.run(
+        [sys.executable, str(example), "--fixture", str(fixture)],
+        cwd=tmp_path,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+
+    assert json.loads(result.stdout) == {
+        "candidate:+100": "PASS",
+        "candidate:borrowed-evidence": "HOLD",
+    }
 
 
 def test_beam_checks_example_executes_its_declared_checks(tmp_path: Path) -> None:
@@ -45,6 +67,12 @@ def test_beam_checks_example_executes_its_declared_checks(tmp_path: Path) -> Non
     assert output["analysis"]["engineering"] == "not_evaluated"
     assert output["missing_history"]["diagnostics"] == ["EVIDENCE.REQUIRED"]
     assert output["continuity"]["engineering"] == "pass"
+    assert output["continuity"]["simultaneous_splicing"] == {
+        "station_mm": 2000,
+        "spliced_run_count": 1,
+        "active_run_count": 2,
+        "percentage": 50,
+    }
 
 
 def test_snapshot_example_replays_and_rejects_modified_evidence(tmp_path: Path) -> None:

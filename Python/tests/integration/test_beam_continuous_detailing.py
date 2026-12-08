@@ -224,6 +224,10 @@ def test_separated_lap_replays_both_pieces_and_keeps_checked_evidence(case):
             expected["required_lap_mm"]
         )
         assert splice["actual_length_mm"] == expected["overlap_mm"]
+        assert splice["original_run_id"] == lap["bar_id"]
+        assert splice["simultaneous_splicing"]["spliced_run_count"] == 1
+        assert splice["simultaneous_splicing"]["active_run_count"] == 3
+        assert splice["simultaneous_splicing"]["percentage"] == pytest.approx(100 / 3)
         assert "Separated bottom lap" in report and "805.915 mm" in report
         assert len(lap["stress_rows"]) == 12
     if case == "missing_mid_lap_row":

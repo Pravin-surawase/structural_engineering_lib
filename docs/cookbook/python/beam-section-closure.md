@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-07
+last_updated: 2026-12-08
 doc_type: guide
 complexity: beginner
 tags: [beam, shear, flexure, python]
@@ -21,6 +21,66 @@ The script prints JSON under `shear` and `flexure`. Each result includes its
 effective inputs, engineering state, diagnostics and calculation provenance.
 [Example source](../../../Python/examples/beam_section_closure.py)
 
+## Direct rectangular flexure calls
+
+Import these operations from `structural_lib.beam`. The concrete stress
+block calculation uses actual steel positions. A member check must also evaluate
+placement, shear and anchorage at the applicable station.
+
+| Request or function | Arguments |
+| --- | --- |
+| `FlexuralCapacityRequest` | Provide `profile_id`, `section_kind` as a `SectionKind`, `web_width_mm`, `depth_mm`, `concrete_strength_n_per_mm2`, `steel_yield_strength_n_per_mm2`, `bars` and `tension_face` as a `Face`. `flange_width_mm` and `flange_thickness_mm` default to null and are required for T and L. `axial_force_kn` defaults to 0 and nonzero axial force is outside this flexure profile. `code_data_revision_id` defaults to `is456-wp01-v1`. |
+| `BarPosition` | Give `bar_id`, `diameter_mm`, `x_from_left_mm`, `y_from_top_mm` and physical `face` as a `Face`. The optional `layer` defaults to 1. The y coordinate controls effective depth in flexure. |
+| `FlexureCheckRequest` | Give `capacity` and at least one of `positive_design_moment_knm` (zero or positive) and `negative_design_moment_knm` (zero or negative). Both moment fields default to null. The requested moment selects `Face.BOTTOM` or `Face.TOP` for that calculation. |
+| `flexural_capacity(request)` | Returns an `OperationResult` with section resistance, neutral-axis depths, bar forces and strain. Check `execution`, `applicability`, `engineering` and `diagnostics` before using the outputs. |
+| `check_flexure(request)` | Returns an `OperationResult` after comparing the signed demands and applicable steel limits with the physical capacities. Read the checked face and ratio from `outputs["checks"]`. |
+
+The top-tension check below uses the independent rectangular reference from
+the [cantilever example](cantilever-beam-check.md). Change the magnitude
+beyond the resistance for a valid engineering FAIL. A Boolean demand gives a
+rejected-input result with a field path and empty outputs.
+
+```python
+from math import isclose
+from structural_lib import beam
+
+capacity_request = beam.FlexuralCapacityRequest(
+    profile_id="rectangular-top-tension",
+    section_kind=beam.SectionKind.RECTANGULAR,
+    web_width_mm=300,
+    depth_mm=500,
+    concrete_strength_n_per_mm2=25,
+    steel_yield_strength_n_per_mm2=415,
+    bars=(
+        beam.BarPosition("T1", 20, 50, 50, beam.Face.TOP),
+        beam.BarPosition("T2", 20, 150, 50, beam.Face.TOP),
+        beam.BarPosition("T3", 20, 250, 50, beam.Face.TOP),
+        beam.BarPosition("B1", 16, 50, 450, beam.Face.BOTTOM),
+        beam.BarPosition("B2", 16, 250, 450, beam.Face.BOTTOM),
+    ),
+    tension_face=beam.Face.TOP,
+)
+capacity = beam.flexural_capacity(capacity_request)
+assert isclose(capacity.outputs["capacity_knm"], 139.34083455851464, abs_tol=1e-7)
+
+checked = beam.check_flexure(
+    beam.FlexureCheckRequest(capacity_request, negative_design_moment_knm=-50)
+)
+assert checked.engineering == "pass"
+assert checked.outputs["checks"][0]["tension_face"] == "top"
+
+overloaded = beam.check_flexure(
+    beam.FlexureCheckRequest(capacity_request, negative_design_moment_knm=-200)
+)
+assert overloaded.engineering == "fail"
+
+rejected = beam.check_flexure(
+    beam.FlexureCheckRequest(capacity_request, positive_design_moment_knm=True)
+)
+assert rejected.execution == "rejected_input"
+assert rejected.diagnostics[0].field_or_location == "positive_design_moment_knm"
+```
+
 ## Supply the shear section and reinforcement
 
 Call `beam.supplied_section_shear_capacity` with a
@@ -28,6 +88,12 @@ Call `beam.supplied_section_shear_capacity` with a
 concrete strength in N/mm² and continuing longitudinal tension steel area
 eligible for Table 19 in mm². The concrete strength domain is M15 through M40.
 Use the effective depth of the declared tension steel.
+
+`SuppliedSectionShearRequest` requires `profile_id`, `web_width_mm`,
+`effective_depth_mm`, `fck_nmm2`, `longitudinal_tension_area_mm2` and
+`stirrups`. Set `stirrups=None` to declare the absence of links.
+`bent_up_bars` defaults to null. A `SectionShearReinforcement` group supplies
+`group_id`, `area_mm2`, `fy_nmm2`, `inclination_deg` and `spacing_mm`.
 
 Use `beam.SectionShearReinforcement` for one stirrup group and optionally one
 distinct bent-up group effective at the same section. Supply the total area of
@@ -75,8 +141,39 @@ dimensions, Table 20 limits resistance to 418.500 kN.
 - `pass` covers the supplied reinforcement checks at the section. Shear
   demand, physical bar placement, anchorage, member detailing, support
   enhancement, seismic checks and torsion require separate evidence.
-  The existing `beam.shear_capacity` remains the vertical-link operation
-  used by physical-member callers.
+  Physical-member callers can use the vertical-link operations below.
+
+### Check signed shear against the actual links
+
+`beam.shear_capacity(ShearCapacityRequest)` takes `profile_id`, `axis`,
+`resisting_width_mm`, `effective_depth_mm`, `concrete_strength_n_per_mm2`,
+`longitudinal_tension_area_mm2` and `link`. The `code_data_revision_id`
+defaults to `is456-wp02-v1`. Give `ShearAxis.V2` or `ShearAxis.V3` and a
+[typed transverse link](physical-torsion-member.md#check-one-concurrent-station).
+Only the legs aligned with the selected local axis contribute. `link=None`
+keeps the provided capacity unevaluated.
+
+`beam.check_shear(ShearCheckRequest)` takes `capacities`, with one basis
+per local axis, and `demands`. Each `ShearDemand` has a `station_id`,
+`axis` and signed `shear_kn`. The magnitude governs the check. The result
+keeps the original sign, station identity and the distinct axis capacity.
+
+```python
+from dataclasses import replace
+from math import isclose
+from structural_lib import beam
+
+link = beam.TransverseLink("S1", 8, 2, 4, 110, 415, True, 200, 300)
+v2 = beam.ShearCapacityRequest("web", beam.ShearAxis.V2, 300, 350, 25, 600, link)
+v3 = replace(v2, axis=beam.ShearAxis.V3)
+area_v2 = beam.shear_capacity(v2).outputs["link_area_mm2"]
+area_v3 = beam.shear_capacity(v3).outputs["link_area_mm2"]
+assert isclose(area_v3, 2 * area_v2)
+
+demand = beam.ShearDemand("near-support", beam.ShearAxis.V2, -50.0)
+result = beam.check_shear(beam.ShearCheckRequest((v2, v3), (demand,)))
+assert result.outputs["checks"][0]["signed_demand_kn"] == -50.0
+```
 
 ## Read the sagging flexure branch
 

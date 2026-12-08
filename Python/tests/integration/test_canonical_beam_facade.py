@@ -6,6 +6,8 @@ import json
 import math
 import subprocess
 import sys
+from inspect import Parameter, signature
+from typing import get_type_hints
 
 import pytest
 
@@ -52,6 +54,43 @@ def _request(*, with_detailing: bool = False) -> beam.BeamDesignInputV1:
         asv_mm2=detailing.asv_mm2 if detailing is not None else 100,
         detailing=detailing,
     )
+
+
+def test_strength_only_span_keyword_is_required_and_nullable() -> None:
+    span = signature(beam.input).parameters["span_mm"]
+    assert span.kind == Parameter.KEYWORD_ONLY
+    assert span.default is Parameter.empty
+    assert get_type_hints(beam.input)["span_mm"] == (float | None)
+
+    data = _request().model_dump(mode="json")
+    arguments = {
+        **data["identity"],
+        **data["section"],
+        **data["materials"],
+        **data["actions"],
+        **data["calculation_basis"],
+    }
+    arguments.pop("span_mm")
+    with pytest.raises(TypeError, match="span_mm"):
+        beam.input(**arguments)
+
+    request = beam.input(**arguments, span_mm=None)
+    assert request.section.span_mm is None
+    assert beam.design(request).engineering_status.value == "PASS"
+    data["section"].pop("span_mm")
+    assert beam.load(data) == request
+
+    with pytest.raises(InputContractError) as error:
+        beam.input(**arguments, span_mm=0)
+    assert (error.value.issues[0].code, error.value.issues[0].path) == (
+        "INPUT_OUT_OF_RANGE",
+        "section.span_mm",
+    )
+
+    options = _detailing()
+    arguments["asv_mm2"] = options.asv_mm2
+    with pytest.raises(InputContractError, match="section.span_mm is required"):
+        beam.input(**arguments, span_mm=None, detailing=options)
 
 
 def test_typed_beam_does_not_load_project_or_output_adapters() -> None:

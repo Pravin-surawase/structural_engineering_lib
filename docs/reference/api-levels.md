@@ -65,6 +65,41 @@ field path, code and constraint. A valid request may calculate an engineering
 `qualified_review_required` remains separate. Read `limitations`, `assumptions`
 and `provenance` before consuming the result.
 
+### Transfer a result or an input issue
+
+Serialize a typed result with `result.to_dict()`. For a mixed payload,
+`structural_lib.services.serialization.to_transport_value(value)` projects typed
+result envelopes and input issues to their versioned form. The envelope keeps
+engineering outcome, freshness and qualified review separate. Use
+`overall_status` for the current result badge and keep the engineering and
+review statuses visible when displaying evidence.
+
+```python
+import json
+
+from structural_lib.design.is456 import beam
+from structural_lib.services.serialization import to_transport_value
+
+request = beam.input(
+    member_id="B1", story="L1", case_id="ULS", span_mm=None,
+    b_mm=300, D_mm=500, d_mm=457, fck_nmm2=25, fy_nmm2=500,
+    mu_knm=100, vu_kn=75, d_dash_mm=43, asv_mm2=100,
+)
+result = beam.design(request)
+payload = json.loads(json.dumps(to_transport_value(result), allow_nan=False))
+assert payload["identity"]["member_id"] == "B1"
+assert payload["envelope"]["overall_status"] == "PASS"
+assert payload["envelope"]["qualified_review_required"] is True
+```
+
+The example applies to the source build that accompanies this reference.
+Accepted legacy beam unit aliases such as `IS 456` and `mm-kN-kNm-Nmm2`
+represent the same `IS456` calculation identity in that build. The returned
+`design_inputs` retains the supplied unit label. Keep the original version and
+hash with exported evidence from earlier builds.
+
+### Compose beam detailing and BBS
+
 The beam facade additionally supports explicit design → detailing → BBS.
 See its [reference](beam-facade.md) and the runnable typed example for matching
 reinforcement geometry and effective-depth inputs.
@@ -131,3 +166,11 @@ formulas or migrate working callers unnecessarily. The machine-readable
 `/openapi.json` for the exact transport schema. Retained V1 routes may have
 separate field names and response wrappers. A successful HTTP request can
 contain an engineering failure; inspect the result status, not just HTTP 200.
+
+The retained HTTP and WebSocket beam design paths also return evaluated shear
+fields when applied shear is zero. Their `shear_capacity` is the calculated
+section resistance in kN with the proposed vertical stirrup area and spacing.
+The field is `null` when the shear check fails or the response includes combined
+torsion. The worked design supplies required reinforcement and still requires
+qualified review. The rectangular V1 design paths admit M15 through M40
+concrete for the Table 19 shear check.

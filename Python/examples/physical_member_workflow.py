@@ -56,6 +56,7 @@ def build_workflow(
     bar_diameter_mm: float = 20,
     detail_revision: str = "detail-r1",
     include_links: bool = False,
+    quotation_currency: str = "INR",
 ) -> Workflow:
     """Run a supplied arrangement, retaining genuine engineering failures.
 
@@ -353,7 +354,7 @@ def build_workflow(
             rate_profile=construction.MeasuredRateProfile(
                 profile_id="teaching-rates",
                 revision_id="r1",
-                currency="INR",
+                currency=quotation_currency,
                 valuation_date="2026-09-27",
                 time_zone="Asia/Kolkata",
                 geography="Synthetic fixture",

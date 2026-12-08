@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
+from numbers import Integral
 
 from structural_lib.codes.is456 import materials
 from structural_lib.codes.is456.common.stress_blocks import (
@@ -32,8 +33,6 @@ from structural_lib.core.errors import (
     E_FLEXURE_005,
     E_INPUT_002,
     E_INPUT_003,
-    E_INPUT_004,
-    E_INPUT_005,
     E_INPUT_010,
     E_INPUT_012,
     E_INPUT_013,
@@ -41,9 +40,11 @@ from structural_lib.core.errors import (
     E_INPUT_015,
     E_INPUT_016,
     ConfigurationError,
+    DesignError,
     DimensionError,
     E_INPUT_003a,
     MaterialError,
+    Severity,
 )
 from structural_lib.core.validation import (
     require_finite_real,
@@ -160,11 +161,12 @@ def calculate_effective_flange_width(
 
     Args:
         bw_mm: Web width (mm).
-        span_mm: Effective span (mm).
+        span_mm: Distance between zero-moment points (mm).
         df_mm: Flange thickness (mm).
         flange_overhang_left_mm: Flange overhang beyond web on left (mm).
         flange_overhang_right_mm: Flange overhang beyond web on right (mm).
-        beam_type: BeamType.FLANGED_T, BeamType.FLANGED_L, or string alias ("T", "L").
+        beam_type: BeamType.FLANGED_T or BeamType.FLANGED_L, or aliases such
+            as "T" and "L". A rectangular section is allowed with zero overhangs.
 
     Returns:
         Effective flange width (mm).
@@ -176,9 +178,20 @@ def calculate_effective_flange_width(
         - The effective width is min(geometric width, code limit).
 
     Raises:
-        DimensionError: If dimensions are invalid
-        ConfigurationError: If beam_type is not supported
+        ValueError: If an input is not a finite real number.
+        DimensionError: If dimensions are invalid.
+        ConfigurationError: If beam_type is unsupported or a rectangular
+            section has overhangs.
     """
+    for name, value in (
+        ("bw_mm", bw_mm),
+        ("span_mm", span_mm),
+        ("df_mm", df_mm),
+        ("flange_overhang_left_mm", flange_overhang_left_mm),
+        ("flange_overhang_right_mm", flange_overhang_right_mm),
+    ):
+        require_finite_real(value, name)
+
     if bw_mm <= 0 or span_mm <= 0 or df_mm <= 0:
         raise DimensionError(
             "Web width (bw_mm), span (span_mm), and flange thickness (df_mm) must all be > 0. "
@@ -721,6 +734,12 @@ def calculate_mu_lim_flanged(
     Notes:
         Uses web contribution + flange contribution per IS 456 Cl. 23.1.2.
 
+    Raises:
+        ValueError: If inputs are non-finite or the flange thickness is nonpositive.
+        DimensionError: If either width or the effective depth is nonpositive,
+            or the effective flange is narrower than the web.
+        MaterialError: If material strengths are nonpositive.
+
     Limitations:
         - T-beam and L-beam sections only; for rectangular sections use
           ``calculate_mu_lim`` (Cl. 38.1).
@@ -731,6 +750,17 @@ def calculate_mu_lim_flanged(
         - Does not include axial load interaction (Cl. 39.5).
         - Valid for fck ≤ 80 N/mm² (IS 456 scope).
     """
+    for name, value in (("bw", bw), ("bf", bf), ("d", d), ("Df", Df), ("fy", fy)):
+        require_finite_real(value, name)
+    if Df <= 0:
+        raise ValueError("Df must be > 0.")
+    if bw <= 0 or bf < bw:
+        raise DimensionError(
+            "Require positive web width and flange width at least as wide as the web.",
+            details={"bw": bw, "bf": bf},
+            clause_ref="Annex G-2",
+        )
+    mu_web_knm = calculate_mu_lim(bw, d, fck, fy)
     xu_max = materials.get_xu_max_d(fy) * d
 
     if xu_max <= Df:
@@ -745,10 +775,6 @@ def calculate_mu_lim_flanged(
         # yf should not exceed Df
         if yf > Df:
             yf = Df
-
-    # Web contribution (same as rectangular beam of width bw)
-    # Mu_web = 0.36 * fck * bw * xu_max * (d - 0.42 * xu_max)
-    mu_web_knm = calculate_mu_lim(bw, d, fck, fy)
 
     # Flange contribution
     # C_flange = 0.45 * fck * (bf - bw) * yf
@@ -785,10 +811,10 @@ def design_flanged_beam(
         d: Effective depth (mm).
         Df: Flange thickness (mm).
         d_total: Overall depth (mm).
-        mu_knm: Factored bending moment (kN·m).
+        mu_knm: Nonnegative factored sagging moment (kN·m).
         fck: Concrete compressive strength (N/mm²).
         fy: Steel yield strength (N/mm²).
-        d_dash: Compression steel depth d' (mm).
+        d_dash: Compression steel depth d' (mm), default 50 mm.
 
     Returns:
         FlexureResult with flanged beam design outputs and errors.
@@ -808,19 +834,42 @@ def design_flanged_beam(
         - Does not check lateral stability (Cl. 23.3).
         - Assumes monolithic construction with slab; precast composite
           sections with shear connectors are outside scope.
-        - Valid for fck ≤ 80 N/mm² (IS 456 scope).
+        - Material domain is 15–80 N/mm² concrete and 250–550 N/mm² steel.
     """
-    input_errors = []
-    if bw <= 0:
-        input_errors.append(E_INPUT_012)
-    if bf <= 0:
-        input_errors.append(E_INPUT_013)
-    if d <= 0:
-        input_errors.append(E_INPUT_002)
-    if Df <= 0:
-        input_errors.append(E_INPUT_014)
-    if d_total <= 0:
-        input_errors.append(E_INPUT_003a)
+    input_errors = validate_finite_reals(
+        bw=bw, bf=bf, d=d, Df=Df, d_total=d_total, mu_knm=mu_knm, d_dash=d_dash
+    )
+    if not input_errors:
+        if bw <= 0:
+            input_errors.append(E_INPUT_012)
+        if bf <= 0:
+            input_errors.append(E_INPUT_013)
+        if d <= 0:
+            input_errors.append(E_INPUT_002)
+        if Df <= 0:
+            input_errors.append(E_INPUT_014)
+        if d_total <= 0:
+            input_errors.append(E_INPUT_003a)
+        if mu_knm < 0:
+            input_errors.append(
+                DesignError(
+                    code="FLANGED_MOMENT_SCOPE_HOLD",
+                    severity=Severity.ERROR,
+                    message="The flanged design requires nonnegative sagging moment.",
+                    field="mu_knm",
+                    recovery="Use a signed section check with the web in compression for hogging.",
+                )
+            )
+        elif not math.isfinite(mu_knm * 1_000_000.0):
+            input_errors.append(
+                DesignError(
+                    code="E_INPUT_017",
+                    severity=Severity.ERROR,
+                    message="The supplied moment exceeds the supported numeric range.",
+                    field="mu_knm",
+                    recovery="Check the supplied demand and kN·m units.",
+                )
+            )
 
     if input_errors:
         return FlexureResult(
@@ -870,12 +919,7 @@ def design_flanged_beam(
             errors=[E_INPUT_016],
         )
 
-    material_errors = []
-    if fck <= 0:
-        material_errors.append(E_INPUT_004)
-    if fy <= 0:
-        material_errors.append(E_INPUT_005)
-
+    material_errors = validate_materials(fck, fy)
     if material_errors:
         return FlexureResult(
             Mu_lim=0.0,
@@ -888,17 +932,16 @@ def design_flanged_beam(
             errors=material_errors,
         )
 
-    mu_abs = abs(mu_knm)
-    mu_target_nmm = mu_abs * 1000000.0
+    mu_target_nmm = mu_knm * 1000000.0
     tolerance_nmm = max(1e-6, 1e-12 * mu_target_nmm)
     xu_max = materials.get_xu_max_d(fy) * d
     mu_lim_t = calculate_mu_lim_flanged(bw, bf, d, Df, fck, fy)
 
     if xu_max <= Df:
         # G-2.1: the limiting concrete block remains wholly in the flange.
-        if mu_abs <= mu_lim_t:
+        if mu_knm <= mu_lim_t:
             return design_singly_reinforced(bf, d, d_total, mu_knm, fck, fy)
-        rectangular = design_doubly_reinforced(bf, d, d_dash, d_total, mu_abs, fck, fy)
+        rectangular = design_doubly_reinforced(bf, d, d_dash, d_total, mu_knm, fck, fy)
         # Retain the existing flanged doubly-reinforced bw*D cap; changing that
         # convention to gross T-section area is a separate qualification.
         ast_max = 0.04 * bw * d_total
@@ -920,7 +963,7 @@ def design_flanged_beam(
     mu_capacity_at_df_nmm = 0.36 * fck * bf * Df * (d - 0.42 * Df)
     mu_capacity_at_df = mu_capacity_at_df_nmm / 1000000.0
 
-    if mu_abs <= mu_capacity_at_df:
+    if mu_knm <= mu_capacity_at_df:
         # Neutral axis in flange. Design as rectangular beam with width bf
         return design_singly_reinforced(bf, d, d_total, mu_knm, fck, fy)
 
@@ -942,7 +985,7 @@ def design_flanged_beam(
         m_flange_knm = m_flange_nmm / 1000000.0
 
         # Remaining moment to be taken by Web (as Doubly Reinforced Rectangular)
-        mu_web_target = mu_abs - m_flange_knm
+        mu_web_target = mu_knm - m_flange_knm
 
         # Design Web
         web_result = design_doubly_reinforced(
@@ -1097,19 +1140,33 @@ def calculate_effective_depth_multilayer(
     Args:
         D_mm: Overall beam depth (mm).
         layers: List of (bar_dia_mm, count, distance_from_bottom_mm) tuples.
+            Each layer has a positive diameter, a positive integer count,
+            and a centre from the bottom at or above zero and below D_mm.
 
     Returns:
         Effective depth (mm).
 
     Raises:
-        ValueError: If layers is empty or d ≤ 0.
+        ValueError: If the overall depth or a layer is invalid.
     """
+    if require_finite_real(D_mm, "D_mm") <= 0:
+        raise ValueError("D_mm must be > 0.")
     if not layers:
         raise ValueError("At least one rebar layer required")
 
     total_area = 0.0
     weighted_dist = 0.0
     for bar_dia, count, dist in layers:
+        if require_finite_real(bar_dia, "bar_dia_mm") <= 0:
+            raise ValueError("bar_dia_mm must be > 0.")
+        if isinstance(count, bool) or not isinstance(count, Integral) or count <= 0:
+            raise ValueError(
+                "Total reinforcement area must be positive. Each layer needs a positive integer count."
+            )
+        if not 0 <= require_finite_real(dist, "distance_from_bottom_mm") < D_mm:
+            raise ValueError(
+                "Effective depth must be positive. Each layer centre must be within the section depth."
+            )
         # IS 456: area of circular bar = π/4 × d²
         area = count * math.pi / 4 * bar_dia**2
         total_area += area

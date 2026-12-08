@@ -43,6 +43,7 @@ from typing import Any
 
 from structural_lib.codes.is13920 import beam as ductile
 from structural_lib.core.data_types import BeamGeometry, DesignSectionType, LoadCase
+from structural_lib.core.result_contract import OverallStatus
 
 from . import report_svg
 
@@ -1305,6 +1306,7 @@ def _render_cli_beam_evidence(data: ReportData) -> str:
         return ""
     envelope = data.result_envelope or {}
     status = html.escape(str(envelope.get("engineering_status") or "Unavailable"))
+    freshness = html.escape(str(envelope.get("freshness_status") or "Unavailable"))
     review = html.escape(
         str(envelope.get("review_status") or "Unavailable").replace("_", " ")
     )
@@ -1336,6 +1338,7 @@ def _render_cli_beam_evidence(data: ReportData) -> str:
     review_heading = "Factored Actions and Review" if envelope else "Factored Actions"
     review_evidence = (
         f"<p><strong>Engineering status:</strong> {status}</p>"
+        f"<p><strong>Evidence freshness:</strong> {freshness}</p>"
         f"<p><strong>Review status:</strong> {review}</p>"
         if envelope
         else ""
@@ -1366,11 +1369,24 @@ def _render_cli_beam_evidence(data: ReportData) -> str:
 
 
 def _render_report_sections(data: ReportData) -> str:
-    status = "✓ PASS" if data.is_ok else "✗ FAIL"
-    status_class = "status-pass" if data.is_ok else "status-fail"
+    overall = OverallStatus.PASS if data.is_ok else OverallStatus.FAIL
+    if data.result_envelope is not None:
+        supplied_status = data.result_envelope.get("overall_status")
+        try:
+            overall = (
+                OverallStatus(supplied_status)
+                if isinstance(supplied_status, str)
+                else OverallStatus.HOLD
+            )
+        except ValueError:
+            overall = OverallStatus.HOLD
+    status, status_class = {
+        OverallStatus.PASS: ("✓ PASS", "status-pass"),
+        OverallStatus.FAIL: ("✗ FAIL", "status-fail"),
+    }.get(overall, (overall.value.replace("_", " "), "status-warn"))
     limit_note = ""
     if (
-        data.is_ok
+        overall is OverallStatus.PASS
         and data.governing_utilization is not None
         and data.governing_utilization >= 0.9
     ):

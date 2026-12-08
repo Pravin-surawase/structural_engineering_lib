@@ -1,7 +1,7 @@
 """One compatibility projection for HTTP and WebSocket beam results.
 
-This module converts units and transports an already calculated result. It
-does not select engineering inputs, recompute capacities or grant approval.
+This module transports an already calculated result and projects quantities
+from its design inputs and selected design spacing.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from structural_lib.services.api import ComplianceCaseResult
+from structural_lib.services.beam_api import _project_beam_design_shear
 from structural_lib.services.evidence import (
     build_beam_evidence_envelope,
     build_beam_result_envelope,
@@ -42,10 +43,8 @@ def project_beam_design_result(
     """
     payload = to_transport_value(result)
     depth = float(evidence_inputs["d_mm"])
-    width = float(evidence_inputs["b_mm"])
-    fy = float(evidence_inputs["fy_nmm2"])
     flexure = result.flexure
-    shear = result.shear
+    shear = _project_beam_design_shear(result)
     evidence = build_beam_evidence_envelope(
         inputs=dict(evidence_inputs),
         is_ok=result.is_ok,
@@ -56,30 +55,6 @@ def project_beam_design_result(
         result.result_envelope
         or build_beam_result_envelope(is_ok=result.is_ok, evidence=evidence).to_dict()
     )
-
-    shear_output = None
-    if (result.Vu_kn > 0 or result.Tu_knm > 0) and shear:
-        # Vus is kN; the response is Asv/s in mm²/mm, not a bar area in mm².
-        asv_per_spacing = (
-            shear.Vus * 1000 / (0.87 * min(fy, 415.0) * depth) if shear.Vus > 0 else 0.0
-        )
-        spacing = shear.spacing
-        if result.torsion is not None:
-            asv_per_spacing = result.torsion.Asv_total
-            spacing = result.torsion.stirrup_spacing
-        shear_output = ShearResult(
-            tau_v=shear.tau_v,
-            tau_c=shear.tau_c,
-            tau_c_max=shear.tau_c_max,
-            asv_required=asv_per_spacing,
-            stirrup_spacing=spacing,
-            sv_max=300.0,
-            shear_capacity=(
-                shear.tau_c * width * depth / 1000 + shear.Vus
-                if shear.Vus > 0
-                else result.Vu_kn
-            ),
-        )
 
     warnings = []
     if flexure.Asc_required > 0:
@@ -140,7 +115,7 @@ def project_beam_design_result(
             moment_capacity=flexure.Mu_lim,
             asc_required=flexure.Asc_required,
         ),
-        shear=shear_output,
+        shear=ShearResult(**shear) if shear is not None else None,
         ast_total=flexure.Ast_required,
         asc_total=flexure.Asc_required,
         utilization_ratio=min(result.governing_utilization, 2.0),

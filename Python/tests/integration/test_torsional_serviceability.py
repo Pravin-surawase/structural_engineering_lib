@@ -150,6 +150,27 @@ def test_new_public_schema_and_strict_json_round_trip(workflow, service_request)
 
 
 @pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("permanent_load_n_per_mm", float("nan")),
+        ("permanent_load_n_per_mm", None),
+        ("imposed_eccentricity_mm", float("inf")),
+        ("imposed_load_is_transient", "false"),
+        ("shrinkage_is_uniform", "false"),
+    ],
+)
+def test_invalid_service_history_values_reject_before_serialization(
+    service_request, name, value
+):
+    history = replace(service_request.history, **{name: value})
+    result = b.check_torsional_serviceability(replace(service_request, history=history))
+    assert result.execution == "rejected_input"
+    assert result.diagnostics[0].code == "SLS.INPUT"
+    assert result.diagnostics[0].field_or_location == f"history.{name}"
+    assert not result.outputs
+
+
+@pytest.mark.parametrize(
     "change",
     (
         "history",

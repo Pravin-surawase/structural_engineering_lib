@@ -15,6 +15,7 @@ from structural_lib.codes.is456.beam.flanged_serviceability import (
 )
 from structural_lib.codes.is456.beam.flexure import calculate_effective_flange_width
 from structural_lib.core.data_types import BeamType
+from structural_lib.core.validation import validate_finite_reals
 
 from .analysis import BeamLineRequest, solve_beam_line
 from .bar_paths import BarPathOutput, BarPathRequest, BarPathRole, resolve_bar_paths
@@ -108,7 +109,6 @@ def check_t_flange_participation(
     Flange strip bars remain slab-owned and receive no beam strength credit.
     Their eligible parallel bars are retained in a separate actual-y audit.
     """
-    inputs = effective_inputs(request=request)
     provenance = Provenance(
         T_FLANGE_REVISION,
         T_FLANGE_REVISION,
@@ -118,6 +118,52 @@ def check_t_flange_participation(
             "Two-span uniform static strip corroboration; not a whole-floor acceptance",
         ),
     )
+    strip = request.strip
+    numeric_inputs: dict[str, object] = {
+        field: value
+        for field, value in (
+            (
+                "adjacent_clear_distance_left_mm",
+                request.adjacent_clear_distance_left_mm,
+            ),
+            (
+                "adjacent_clear_distance_right_mm",
+                request.adjacent_clear_distance_right_mm,
+            ),
+        )
+        if value is not None
+    }
+    if strip is not None:
+        numeric_inputs.update(
+            {
+                "strip.nominal_cover_mm": strip.nominal_cover_mm,
+                "strip.main_spacing_mm": strip.main_spacing_mm,
+                "strip.distribution_spacing_mm": strip.distribution_spacing_mm,
+                "strip.main_top_depth_mm": strip.main_top_depth_mm,
+                "strip.main_bottom_depth_mm": strip.main_bottom_depth_mm,
+                "strip.distribution_top_depth_mm": strip.distribution_top_depth_mm,
+                "strip.distribution_bottom_depth_mm": strip.distribution_bottom_depth_mm,
+            }
+        )
+    invalid = [
+        _diag("T_FLANGE.INPUT", field, error.message)
+        for error in validate_finite_reals(**numeric_inputs)
+        if (field := error.field) is not None
+    ]
+    if (
+        request.integrally_cast is not None
+        and type(request.integrally_cast) is not bool
+    ):
+        invalid.append(
+            _diag(
+                "T_FLANGE.INPUT",
+                "integrally_cast",
+                "Integral casting must be explicitly declared with a Boolean.",
+            )
+        )
+    if invalid:
+        return rejected_result(T_FLANGE_OPERATION, {}, invalid, provenance=provenance)
+    inputs = effective_inputs(request=request)
 
     def hold(code: str, message: str) -> OperationResult:
         return not_evaluated_result(
@@ -130,7 +176,6 @@ def check_t_flange_participation(
     action = check_t_action_basis(request.action_basis)
     geometry = request.action_basis.geometry
     section = geometry.section
-    strip = request.strip
     distances = (
         request.adjacent_clear_distance_left_mm,
         request.adjacent_clear_distance_right_mm,

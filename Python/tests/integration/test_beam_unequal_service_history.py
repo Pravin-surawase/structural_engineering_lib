@@ -71,7 +71,14 @@ def test_unequal_service_history_replays_public_artifacts(name: str) -> None:
     assert result.engineering_status.value == expected["status"]
     assert result.identity.case_id == case["request"]["identity"]["case_id"]
     assert "Beam finite service history" in report
-    assert expected["status"] in report
+    envelope = result.envelope
+    assert f"Engineering {expected['status']}" in report
+    assert (
+        f"<strong>{envelope.overall_status.value}</strong> · Qualified review required"
+        in report
+    )
+    assert f"Freshness {envelope.freshness_status.value}" in report
+    assert f"Calculation {envelope.calculation_status.value}" in report
 
     if expected["status"] == "HOLD":
         assert {issue.code for issue in result.issues} >= {expected["issue"]}

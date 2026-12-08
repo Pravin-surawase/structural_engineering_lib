@@ -96,15 +96,19 @@ def render_unequal_service_history_html(
     calculation = _mapping(result.calculation)
     history_value = calculation.get("history")
     history = _mapping(history_value)
-    identity = result.envelope.result_identity
+    envelope = result.envelope
+    identity = envelope.result_identity
     request = cast("BeamServiceHistoryInputV1", result.request)
     basis = request.unequal_span_basis
     assert basis is not None
-    status = result.engineering_status.value
+    review = envelope.review_status.value.replace("_", " ").capitalize()
 
     header = (
         f"<h1>Beam finite service history · unequal spans · {_text(result.identity.case_id)}</h1>"
-        f"<p><strong>{_text(status)}</strong> · input hash "
+        f"<p><strong>{_text(envelope.overall_status.value)}</strong> · {_text(review)}</p>"
+        f"<p>Engineering {_text(envelope.engineering_status.value)} · "
+        f"Calculation {_text(envelope.calculation_status.value)} · Freshness {_text(envelope.freshness_status.value)}</p>"
+        "<p>Input hash "
         f"<code>{_text(identity.input_hash if identity else '')}</code></p>"
         "<p>Positive moment is sagging. Shear follows the increasing-station convention. "
         "Positive deflection is downward and negative deflection is upward.</p>"

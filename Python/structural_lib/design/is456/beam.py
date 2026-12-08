@@ -271,7 +271,7 @@ def input(  # noqa: A001 - frozen public facade spelling
     member_id: str,
     story: str,
     case_id: str,
-    span_mm: float,
+    span_mm: float | None,
     b_mm: float,
     D_mm: float,
     fck_nmm2: float,
@@ -295,68 +295,178 @@ def input(  # noqa: A001 - frozen public facade spelling
 ) -> BeamDesignInputV1:
     """Build one strict rectangular-beam design request.
 
-    Parameters
-    ----------
-    member_id, story, case_id : str
-        Caller-owned member and action-case identity.
-    span_mm, b_mm, D_mm : float
-        Span, section width, and overall depth in millimetres.
-    fck_nmm2, fy_nmm2, fy_transverse_nmm2 : float
-        Concrete, longitudinal-steel, and optional transverse-steel strengths.
-    mu_knm, vu_kn, tu_knm : float
-        Caller-supplied factored bending, shear, and torsion actions.
-    d_dash_mm, asv_mm2 : float
-        Compression-steel depth and transverse-reinforcement area basis.
-    d_mm : float, optional
-        Explicit effective depth; mutually exclusive with ``effective_depth_basis``.
-    effective_depth_basis : EffectiveDepthBasisRequestV1 or CentroidCoverDepthRequestV1, optional
-        Complete typed basis used by the shared effective-depth owner.
-    primary_tension_face : {"TOP", "BOTTOM"}, optional
-        Physical tension face required for signed/torsional workflows.
-    pt_percent, ast_mm2_for_shear : float, optional
-        Longitudinal steel for the concrete shear-strength lookup: supply its
-        percentage or area in mm². With neither, use flexure-required steel.
-        If both are supplied, they must agree with ``pt = 100 * Ast / (b * d)``
-        (relative tolerance 1e-9, absolute area tolerance 1e-6 mm²). Generated
-        detailing must supply at least this area; these inputs do not select bars.
-    detailing : BeamDetailingOptionsV1, optional
-        Complete caller-selected detailing choices.
-    serviceability : BeamServiceabilityV1 or BeamServiceabilityChecksV1, optional
-        Versioned bounded serviceability evidence.
-    source_provenance : str, optional
-        Caller-owned source reference for the request.
+    Parameters:
+        member_id: Caller-owned member identifier, such as `B1`. All three identity
+            fields are 1–80 characters after trimming, start with an ASCII
+            letter or digit, and allow ASCII letters, digits, spaces, and
+            `._:/@+()-` thereafter.
+        story: Caller-owned storey identifier, such as `L1` or `GF`.
+        case_id: Identifier of the factored action case represented by this request.
+        span_mm: Positive span in mm. Supply this keyword explicitly. `None` is
+            accepted for strength-only intake. Detailing and serviceability
+            require a length. The nested mapping accepted by `beam.load` can
+            omit `section.span_mm` for strength-only intake.
+        b_mm: Rectangular section width in mm, greater than 0 and at most 2000.
+        D_mm: Overall depth in mm, greater than 0 and at most 3000. The ratio
+            `D_mm / b_mm` must be at most 6.
+        fck_nmm2: Characteristic concrete compressive strength in N/mm², 15 to 40 inclusive.
+        fy_nmm2: Longitudinal reinforcement yield strength in N/mm², 250 to 500 inclusive.
+        fy_transverse_nmm2: Stirrup yield strength in N/mm², 250 to 500 inclusive. The default
+            `None` uses the longitudinal grade as the transverse material basis.
+        mu_knm: Non-negative factored bending magnitude in kN·m.
+        vu_kn: Non-negative factored shear magnitude in kN.
+        d_dash_mm: Compression-steel centroid depth measured from the compression face
+            in mm. Must be positive and less than the effective depth.
+        asv_mm2: Positive total area of stirrup legs at a section in mm². With
+            detailing, use `detailing.asv_mm2` to match the selected legs and diameter.
+        d_mm: Effective depth in mm from the compression face to the tension-steel
+            centroid, greater than 0 and less than `D_mm`. Defaults to `None`.
+            Supply exactly one of `d_mm` and `effective_depth_basis`.
+        effective_depth_basis: Defaults to `None`. Use the
+            [single-layer basis](./#single-layer-depth) with clear cover and bar
+            diameters, or the [centroid-cover basis](./#centroid-cover-depth) when
+            the distance to the longitudinal-steel centroid is known.
+            Detailing choices must match the supplied basis.
+        tu_knm: Non-negative factored torsion magnitude in kN·m. Defaults to `0.0`.
+            Positive torsion requires detailing with two-legged closed stirrups and
+            section depths consistent with the selected single-layer corner bars.
+        primary_tension_face: Physical tension face for the supplied action
+            magnitude. Pass `TOP` or `BOTTOM`. The default `None` leaves the
+            face unstated on the request. Canonical detailing uses `BOTTOM`
+            when the face is unstated.
+        pt_percent: Longitudinal tension-steel percentage for the concrete
+            shear-strength lookup. Supply 0.15 to 3.0 inclusive, or leave the
+            default `None`. When neither shear-steel input is supplied, design
+            uses the flexure-required steel.
+        ast_mm2_for_shear: Positive longitudinal tension-steel area in mm² for the same lookup.
+            Defaults to `None`. If both inputs are supplied, they must agree with
+            `pt = 100 * Ast / (b * d)` (relative tolerance 1e-9, absolute area
+            tolerance 1e-6 mm²). Generated detailing must provide at least this area.
+        detailing: Defaults to `None`. Supply
+            [`BeamDetailingOptionsV1`](./#detailing-options) to request detailing and BBS.
+        serviceability: Defaults to `None`. Supply
+            [`BeamServiceabilityChecksV1`](./#serviceability-evidence) with the
+            section and station basis, span/depth evidence, and Annex F crack-width
+            evidence. The member, section and station must match the request and
+            the service case must be distinct from the factored case.
+            Legacy `BeamServiceabilityV1` is rejected with `SERVICEABILITY_SCOPE_HOLD`.
+        source_provenance: Caller-owned source reference of up to 240 characters.
+            Defaults to `None`. Provide a reference meaningful in the caller's records.
 
-    Returns
-    -------
-    BeamDesignInputV1
-        Immutable, strictly validated canonical request.
+    Returns:
+        Immutable, strictly validated canonical beam request.
 
-    Raises
-    ------
-    InputContractError
-        If a field or cross-field relationship violates the public contract.
+    Raises:
+        InputContractError: If a field or cross-field relationship violates the public contract.
+            Use `error.issues` for structured issue codes, paths, and messages.
+        TypeError: If a required keyword is omitted or an unknown keyword is passed.
 
-    Examples
-    --------
-    >>> from structural_lib.design.is456 import beam
-    >>> request = beam.input(
-    ...     member_id="B1", story="L1", case_id="ULS-1", span_mm=5000,
-    ...     b_mm=300, D_mm=500, d_mm=442, fck_nmm2=25, fy_nmm2=500,
-    ...     mu_knm=100, vu_kn=60, d_dash_mm=58, asv_mm2=100.53,
-    ...     source_provenance="reviewed schedule B1",
-    ... )
-    >>> request.schema_version
-    'beam-design-input/v1'
+    Examples:
+        Run these examples in order in one Python session. Enter the code
+        after each prompt. Lines without a prompt show the expected output.
 
-    Limitations
-    -----------
-    This builder does not generate loads, infer project criteria, or approve a
-    section. Complex evidence remains in the named typed groups.
+        Strength-only input with explicit depth and no span.
 
-    Provenance
-    ----------
-    Field validation is owned by ``BeamDesignInputV1`` and is shared with the
-    canonical CLI and REST V2 journey.
+        >>> from math import pi
+        >>> from structural_lib.core.errors import InputContractError
+        >>> from structural_lib.design.is456 import beam
+        >>> base = dict(
+        ...     member_id="B1", story="L1", case_id="ULS-1", span_mm=None,
+        ...     b_mm=300, D_mm=500, fck_nmm2=25, fy_nmm2=500,
+        ...     mu_knm=150, vu_kn=75, d_dash_mm=43, asv_mm2=32 * pi,
+        ... )
+        >>> request = beam.input(**base, d_mm=457, source_provenance="example:B1")
+        >>> request.schema_version, request.section.span_mm
+        ('beam-design-input/v1', None)
+        >>> payload = request.model_dump(mode="json")
+        >>> _ = payload["section"].pop("span_mm")
+        >>> beam.load(payload).section.span_mm is None
+        True
+
+        Use either typed depth basis in place of `d_mm`.
+
+        >>> single_layer = beam.EffectiveDepthBasisRequestV1(
+        ...     clear_cover_mm=25, stirrup_diameter_mm=8, tension_bar_diameter_mm=20,
+        ... )
+        >>> centroid = beam.CentroidCoverDepthRequestV1(centroid_cover_mm=43)
+        >>> tuple(beam.input(**base, effective_depth_basis=basis).section.resolved_d_mm()
+        ...       for basis in (single_layer, centroid))
+        (457.0, 457.0)
+
+        Use an explicit transverse grade and matching shear-steel inputs.
+
+        >>> area_mm2 = 700
+        >>> with_shear_basis = beam.input(
+        ...     **base, d_mm=457, fy_transverse_nmm2=415, ast_mm2_for_shear=area_mm2,
+        ...     pt_percent=100 * area_mm2 / (300 * 457),
+        ... )
+        >>> with_shear_basis.materials.fy_transverse_nmm2
+        415.0
+
+        Provide explicit detailing choices for a torsion request.
+
+        >>> options = beam.BeamDetailingOptionsV1(
+        ...     standard="IS456", clear_cover_mm=40, tension_bar_diameter_mm=20,
+        ...     compression_bar_diameter_mm=16, side_face_bar_diameter_mm=16,
+        ...     nominal_top_steel_ratio=0.25, stirrup_diameter_mm=8, stirrup_legs=2,
+        ...     stirrup_spacing_support_mm=75, stirrup_spacing_mid_mm=75,
+        ... )
+        >>> torsion_args = dict(base, span_mm=3000, mu_knm=5, vu_kn=25, d_dash_mm=56,
+        ...                     asv_mm2=options.asv_mm2)
+        >>> torsion_request = beam.input(
+        ...     **torsion_args, d_mm=442, tu_knm=30, primary_tension_face="BOTTOM",
+        ...     detailing=options,
+        ... )
+        >>> torsion_request.detailing.stirrup_legs
+        2
+
+        Supply both serviceability checks with a separate service load case.
+        The references and hash below are synthetic.
+
+        >>> evidence = beam.BeamServiceabilityChecksV1(
+        ...     schema_version="beam-serviceability-checks/v1",
+        ...     basis=dict(
+        ...         member_id="B1", service_case_id="SLS-1", station_mm=1500,
+        ...         tension_face="BOTTOM", b_mm=300, h_mm=550, d_mm=500,
+        ...         reinforcement_reference="example:bars-r1",
+        ...         service_load_reference="example:service-actions",
+        ...         source_reference="example:service-basis", source_sha256="a" * 64,
+        ...     ),
+        ...     deflection=dict(
+        ...         method="IS456_SPAN_DEPTH", effective_span_mm=5000,
+        ...         support_condition="SIMPLY_SUPPORTED", mf_tension_steel=1.2,
+        ...         mf_compression_steel=1.1, span_support_reference="example:support",
+        ...         modification_factors_reference="example:factors",
+        ...     ),
+        ...     crack_width=dict(
+        ...         method="IS456_ANNEX_F_TENSION_SURFACE", exposure_class="MODERATE",
+        ...         cracking_harmful=True, limit_mm=0.2, limit_reference="example:exposure",
+        ...         acr_mm=60, cmin_mm=40, x_mm=150, epsilon_m=0.001,
+        ...         fs_service_nmm2=200, es_nmm2=200000,
+        ...         strain_geometry_reference="example:service-section",
+        ...     ),
+        ... )
+        >>> service_args = dict(base, span_mm=5000, D_mm=550)
+        >>> service_request = beam.input(**service_args, d_mm=500, serviceability=evidence)
+        >>> service_request.serviceability.basis.service_case_id
+        'SLS-1'
+
+        An invalid depth combination fails before any engineering calculation.
+
+        >>> try:
+        ...     beam.input(**base, d_mm=457, effective_depth_basis=single_layer)
+        ... except InputContractError as error:
+        ...     print(error.issues[0].code, error.issues[0].path)
+        CROSS_FIELD_CONTRACT_INVALID section
+
+    Limitations:
+        The builder validates one rectangular section and one factored action case.
+        The caller supplies the actions and project criteria. Use `beam.design`
+        for a calculation result and submit it for qualified review.
+
+    Provenance:
+        Field validation is owned by ``BeamDesignInputV1`` and is shared with the
+        canonical CLI and REST V2 journey.
     """
 
     return model_validate_or_error(
@@ -646,8 +756,8 @@ def load_continuous(
 
     Examples
     --------
-    >>> callable(load_continuous)
-    True
+    Use the complete fixture to load a complete request in the
+    [two-span Python example](../cookbook/python/continuous-beam-check.md#use-the-python-api).
 
     Limitations
     -----------
@@ -689,8 +799,8 @@ def check_continuous(
 
     Examples
     --------
-    >>> callable(check_continuous)
-    True
+    Use the complete fixture to check the passing and missing-anchorage cases in the
+    [two-span Python example](../cookbook/python/continuous-beam-check.md#use-the-python-api).
 
     Limitations
     -----------
@@ -726,8 +836,8 @@ def render_continuous_html(result: BeamContinuousCheckResultV1) -> str:
 
     Examples
     --------
-    >>> callable(render_continuous_html)
-    True
+    Use the complete fixture to write the revision-bound HTML in the
+    [two-span Python example](../cookbook/python/continuous-beam-check.md#use-the-python-api).
 
     Limitations
     -----------
@@ -808,8 +918,8 @@ def load_cantilever(
 
     Examples
     --------
-    >>> callable(load_cantilever)
-    True
+    Use the complete fixture to load the complete fixed-support request in the
+    [cantilever Python example](../cookbook/python/cantilever-beam-check.md#use-the-python-api).
 
     Limitations
     -----------
@@ -849,8 +959,8 @@ def check_cantilever(
 
     Examples
     --------
-    >>> callable(check_cantilever)
-    True
+    Use the complete fixture to run the fixed-face pass and short-anchorage failure in the
+    [cantilever Python example](../cookbook/python/cantilever-beam-check.md#use-the-python-api).
 
     Limitations
     -----------
@@ -884,8 +994,8 @@ def render_cantilever_html(result: BeamCantileverCheckResultV1) -> str:
 
     Examples
     --------
-    >>> callable(render_cantilever_html)
-    True
+    Use the complete fixture to write the fixed-face report in the
+    [cantilever Python example](../cookbook/python/cantilever-beam-check.md#use-the-python-api).
 
     Limitations
     -----------
@@ -922,8 +1032,8 @@ def load_section(
 
     Examples
     --------
-    >>> callable(load_section)
-    True
+    Use the complete fixture to load a versioned physical section in the
+    [signed-section Python example](../cookbook/python/signed-beam-section-check.md#use-the-python-api).
 
     Limitations
     -----------
@@ -961,8 +1071,8 @@ def check_section(request: BeamSectionCheckRequestV1) -> BeamSectionCheckResultV
 
     Examples
     --------
-    >>> callable(check_section)
-    True
+    Use the complete fixture to check sagging, hogging and a stale revision in the
+    [signed-section Python example](../cookbook/python/signed-beam-section-check.md#use-the-python-api).
 
     Limitations
     -----------
@@ -996,8 +1106,8 @@ def render_section_html(result: BeamSectionCheckResultV1) -> str:
 
     Examples
     --------
-    >>> callable(render_section_html)
-    True
+    Use the complete fixture to render the checked section and its stale control in the
+    [signed-section Python example](../cookbook/python/signed-beam-section-check.md#use-the-python-api).
 
     Limitations
     -----------

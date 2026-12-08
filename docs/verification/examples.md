@@ -152,8 +152,8 @@ result = flexure.design_flanged_beam(
     bw=300, bf=1000, d=500, Df=Df, d_total=550,
     mu_knm=200, fck=25, fy=500
 )
-print(f"Mu,lim = {result.mu_lim:.2f} kN·m")
-print(f"Ast,req = {result.ast_required:.1f} mm²")
+print(f"Mu,lim = {result.Mu_lim:.2f} kN·m")
+print(f"Ast,req = {result.Ast_required:.1f} mm²")
 print(f"xu = {result.xu:.2f} mm")
 print(f"NA in flange: {result.xu <= Df}")
 ```
@@ -929,9 +929,9 @@ result = flexure.design_flanged_beam(
 )
 
 print('--- LIBRARY RESULTS ---')
-print(f'Mu,lim = {result.mu_lim:.2f} kN·m')
+print(f'Mu,lim = {result.Mu_lim:.2f} kN·m')
 print(f'xu = {result.xu:.2f} mm')
-print(f'Ast = {result.ast_required:.1f} mm²')
+print(f'Ast = {result.Ast_required:.1f} mm²')
 print(f'NA in flange: {result.xu <= 150}')
 print(f'Section type: {result.section_type}')
 "
@@ -1366,9 +1366,9 @@ result = flexure.design_flanged_beam(
 )
 
 print('=== Library Results ===')
-print(f'Mu,lim = {result.mu_lim:.2f} kN·m')
+print(f'Mu,lim = {result.Mu_lim:.2f} kN·m')
 print(f'xu = {result.xu:.1f} mm')
-print(f'Ast = {result.ast_required:.1f} mm²')
+print(f'Ast = {result.Ast_required:.1f} mm²')
 print(f'NA in flange: {result.xu <= 120}')
 print(f'Section: {result.section_type}')
 "

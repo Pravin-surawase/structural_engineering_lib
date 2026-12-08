@@ -1,6 +1,6 @@
 import hashlib
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pytest
 
@@ -236,6 +236,77 @@ def test_flexure_limits_each_longitudinal_group(
             + capacity.outputs["compression_steel_area_mm2"]
             > 10000
         )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("positive_design_moment_knm", True),
+        ("positive_design_moment_knm", "150"),
+        ("positive_design_moment_knm", float("inf")),
+        ("negative_design_moment_knm", float("nan")),
+        ("negative_design_moment_knm", 10**400),
+    ],
+)
+def test_flexure_rejects_unusable_moments_before_serialization(
+    field: str, value: object
+) -> None:
+    request = FlexureCheckRequest(_capacity(), **{field: value})  # type: ignore[arg-type]
+    result = check_flexure(request)
+
+    assert result.execution == "rejected_input"
+    assert result.engineering == "not_evaluated"
+    assert result.outputs == {}
+    assert [(issue.code, issue.field_or_location) for issue in result.diagnostics] == [
+        ("INPUT.RANGE", field)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("web_width_mm", None),
+        ("concrete_strength_n_per_mm2", True),
+        ("axial_force_kn", float("-inf")),
+        ("flange_thickness_mm", float("nan")),
+    ],
+)
+def test_flexure_capacity_rejects_unusable_numeric_section_input(
+    field: str, value: object
+) -> None:
+    request = replace(_capacity(), **{field: value})
+
+    for result in (
+        flexural_capacity(request),
+        check_flexure(FlexureCheckRequest(request, positive_design_moment_knm=0)),
+    ):
+        assert result.execution == "rejected_input"
+        assert result.engineering == "not_evaluated"
+        assert [
+            (issue.code, issue.field_or_location) for issue in result.diagnostics
+        ] == [("INPUT.RANGE", field)]
+
+
+def test_flexure_requires_explicit_physical_faces() -> None:
+    capacity = _capacity()
+    untyped_faces = replace(
+        capacity,
+        tension_face="bottom",  # type: ignore[arg-type]
+        bars=tuple(replace(bar, face=bar.face.value) for bar in capacity.bars),
+    )
+
+    result = flexural_capacity(untyped_faces)
+    assert result.execution == "rejected_input"
+    assert result.engineering == "not_evaluated"
+    assert [(issue.code, issue.field_or_location) for issue in result.diagnostics][
+        :2
+    ] == [
+        ("INPUT.TYPE", "tension_face"),
+        ("INPUT.TYPE", "bars[0].face"),
+    ]
+    zero = check_flexure(FlexureCheckRequest(capacity, positive_design_moment_knm=0))
+    assert zero.outputs["checks"][0]["tension_face"] == "bottom"
+    assert zero.outputs["checks"][0]["demand_knm"] == 0
 
 
 def test_rectangular_singly_and_doubly_reinforced_capacity() -> None:

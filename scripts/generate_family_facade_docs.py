@@ -200,9 +200,18 @@ def _page(workflow: Any, recipe: Any) -> str:
             "For supplied column shear, tie zones, end development and schedules, see the "
             "[column member detailing guide](column-member-detailing.md).\n\n"
         )
-    api_members = "\n".join(f"        - {name}" for name in members)
     engineering_failure = ""
+    beam_input_api = ""
+    beam_strength_example = ""
     if workflow.journey_id == "is456.beam.design/v1":
+        members = tuple(name for name in members if name != "input")
+        beam_strength_example = _beam_strength_example()
+        beam_input_api = """::: structural_lib.design.is456.beam.input
+    options:
+      docstring_style: google
+      show_source: false
+
+"""
         engineering_failure = """## Engineering `FAIL` example
 ```python
 failed_payload = dict(payload)
@@ -216,7 +225,28 @@ This is valid intake and a completed calculation. It must not be represented as
 an exception, HTTP failure, or professional acceptance.
 
 """
+    api_members = "\n".join(f"        - {name}" for name in members)
     last_updated = "2026-08-28"
+    input_groups = ""
+    if workflow.journey_id == "is456.beam.design/v1":
+        last_updated = "2026-12-08"
+        input_groups = _beam_input_groups()
+    elif workflow.journey_id == "is456.torsion.design/v1":
+        last_updated = "2026-12-08"
+        input_groups = """`torsion.input(*, identity, geometry, actions, materials, reinforcement)`
+takes all five groups. The request defaults to
+`schema_version="torsion-design-input/v1"`. Use the same groups in
+`torsion.load` or serialize them for `torsion.load_json`.
+
+| Group | Fields |
+| --- | --- |
+| `identity` | Supply `family_id` and `case_id`. The `member_id`, `story` and `source_reference` fields default to null. |
+| `geometry` | Supply `b_mm`, `D_mm`, `d_mm`, `clear_cover_mm`, `corner_bar_centres_b1_mm`, `corner_bar_centres_d1_mm` and `d_opposite_mm`. The effective depths must fit the concrete section, and the corner centres must fit within the closed stirrup core. |
+| `actions` | Supply nonnegative factored `mu_knm`, `tu_knm` and `vu_kn`. Use the [signed station check](physical-torsion-member.md#check-one-concurrent-station) to check a concurrent row against actual bars and links. |
+| `materials` | Supply `fck_nmm2` from 15 to 40 and `fy_nmm2` from 250 to 500. `fy_transverse_nmm2` is optional and defaults to null. Omission uses the longitudinal grade for the transverse steel. |
+| `reinforcement` | Supply positive `stirrup_diameter_mm` and `tension_steel_percent` from 0.15 to 3.0 for the required-reinforcement calculation. |
+
+"""
     rerun_note = ""
     corrected_example = ""
     replay_guidance = (
@@ -296,14 +326,14 @@ except InputContractError as error:
     print([issue.to_dict() for issue in error.issues])
 ```
 
-{engineering_failure}{related_workflow}## Python API
+{engineering_failure}{beam_strength_example}{related_workflow}## Python API
 
 Typed request groups are exported from `{workflow.module}` alongside the
 operations below. Mapping inputs remain supported for JSON/HTTP callers.
 This reference follows the current source; JSON loaders, newly added builders,
 and group imports require its matching build rather than an older published wheel.
 
-::: {workflow.module}
+{beam_input_api}::: {workflow.module}
     options:
       docstring_style: numpy
       show_root_heading: false
@@ -311,7 +341,7 @@ and group imports require its matching build rather than an older published whee
       members:
 {api_members}
 
-## Compatibility and evidence
+{input_groups}## Compatibility and evidence
 
 - Maintained calculation owner: `{workflow.compatibility_owner}`
 - Result consumer: `{workflow.consumer_contract}`
@@ -530,6 +560,8 @@ def _beam_documentation_namespace() -> dict[str, Any]:
 
 def _beam_supplied_page(namespace: Mapping[str, Any]) -> str:
     payload = namespace["_beam_supplied_documentation_payload"]()
+    payload["actions"]["mu_knm"] = 150.0
+    payload["support"].update(start_width_mm=2000.0, end_width_mm=2000.0)
     serialized = json.dumps(payload, indent=4, sort_keys=True, allow_nan=False)
     return f'''---
 owner: Main Agent
@@ -551,11 +583,50 @@ The check consumes exact longitudinal layers, stirrup diameter/legs/spacing,
 effective depth, materials, factored actions, selection constraints, support
 basis, source references, identity, tension face, and correlation identity.
 
+## Python calls and request fields
+
+| Function | Argument | Returns |
+| --- | --- | --- |
+| `beam.load_supplied_check(value)` | `value` is a decoded mapping or a `BeamSuppliedCheckRequestV2`. | Validated request. |
+| `beam.load_supplied_check_json(value)` | `value` is JSON text or UTF-8 bytes. | The same validated request, with duplicate keys rejected. |
+| `beam.check_supplied(request)` | `request` is the validated V2 request. | `BeamSuppliedCheckResultV2`, including the matching correlation ID, submitted inputs, depth, longitudinal and shear results, and overall envelope. |
+
+| Request field | Required inputs and defaults |
+| --- | --- |
+| `schema_version`, `correlation_id` | The schema defaults to `beam-supplied-check/v2`. Supply a correlation ID of 1–120 characters. |
+| `identity` | Supply `member_id`, `story` and `case_id`, each 1–80 characters. |
+| `section` | Supply `b_mm` and `D_mm` and exactly one of `d_mm` or `effective_depth_basis`. The alternative depth fields each default to null. Width is at most 2000 mm, overall depth at most 3000 mm and `D_mm / b_mm` at most 6. |
+| `section.effective_depth_basis` | For a single tension layer, supply `clear_cover_mm`, `stirrup_diameter_mm` and `tension_bar_diameter_mm` matching the bars. For a centroid basis, supply `centroid_cover_mm` measured from the tension face. The result checks effective depth against the submitted bar centroid within the selected tolerance. |
+| `materials` | Supply `fck_nmm2` (20–40), `fy_nmm2` (250–500) and `fy_transverse_nmm2` (250–500). Stresses are in N/mm². |
+| `actions` | Supply nonnegative factored magnitudes `mu_knm` and `vu_kn` and declare `primary_tension_face` as `BOTTOM` or `TOP`. Assign `reinforcement.tension` to that face and the other group to the opposite face. Top-tension anchorage remains on `HOLD` and requires signed support evidence. |
+| `reinforcement` | Supply `clear_cover_mm`, `tension`, `compression_or_hanger`, `stirrup_diameter_mm` (6–16), `stirrup_legs` (2–6), `stirrup_spacing_mm` (positive, at most 300), `bar_type` (`deformed` or `plain`), both Boolean standard-bend flags `has_standard_bend_at_start` and `has_standard_bend_at_end`, and `source_reference`. |
+| `reinforcement.tension`, `reinforcement.compression_or_hanger` | For each group, give `diameter_mm` (positive, at most 40), and `bars_per_layer` ordered inward from its face with at least two bars per layer. `vertical_center_spacings_mm` defaults to an empty sequence. Supply one positive spacing for each adjacent pair of layers. |
+| `selection` | Supply strictly increasing `permitted_diameters_mm`, `maximum_layers` (1–4), `maximum_bars_per_layer` (2–20), positive `nominal_max_aggregate_size_mm`, nonnegative `effective_depth_tolerance_mm`, `objective` (`min_area`, `min_bar_count`, or `max_spacing`), and `source_reference`. The supplied bars must satisfy these selection limits. |
+| `support` | Defaults to null, which gives `HOLD` for missing anchorage evidence. A supplied basis has positive `start_width_mm` and `end_width_mm` with a `source_reference`. |
+| `source_provenance` | Optional overall source note, up to 240 characters. Defaults to null. |
+
+The supplied-check HTTP route is `POST /api/v1/design/beam/check`. The
+WebSocket message type is `check_beam` with the same request under `params`.
+Invalid requests raise `InputContractError` in Python or return the transport
+error. An engineering `FAIL` or `HOLD` is a returned calculation outcome.
+
 Each longitudinal group must meet the calculated required area and stay within
 `0.04 * b_mm * D_mm`. Inspect `longitudinal.checks.tension_area` and
 `compression_area` for `required_mm2`, `provided_mm2`, `maximum_mm2`,
 `is_within_maximum` and `is_adequate`. Extra bars can therefore cause `FAIL` even
-when they exceed the required strength area.
+when they exceed the required strength area. If the section cannot develop
+a valid flexural demand for the submitted compression depth, the result
+contains the flexure issue and sets `flexural_demand_evaluated` to false.
+Read the supplied areas from the reinforcement groups in this branch. The
+legacy numeric demand fields carry zero placeholders for the unevaluated areas.
+
+`shear.provided_stirrup_capacity_kn` is the raw contribution from the
+submitted vertical links. `shear.total_capacity_kn` caps the sum of the
+concrete and link contributions at the Table 20 concrete section limit.
+If the section shear exceeds that limit or the tension percentage lies
+outside Table 19, concrete and total capacities, required link force,
+spacing limit, link verdicts and utilization are null. The result still
+reports the supplied links and the decisive issue.
 
 Support acceptance uses unrounded development length. The M40-and-above bond
 value is used by the shared anchorage helpers for M40 and higher grades. The
@@ -576,6 +647,7 @@ for source checks, numerical examples and the remaining physical-member scope.
 
 ```python
 import json
+from math import isclose
 
 from structural_lib.design.is456 import beam
 
@@ -586,6 +658,12 @@ request = beam.load_supplied_check(payload)
 result = beam.check_supplied(request)
 assert result.status == "PASS"
 assert result.effective_depth_resolution["d_mm"] == 442.0
+assert isclose(
+    result.longitudinal.checks["tension_area"]["required_mm2"],
+    905.7458469878034,
+    abs_tol=1e-6,
+)
+assert isclose(result.shear.total_capacity_kn, 189.87612810734998, abs_tol=1e-6)
 ```
 
 ## Rejected input
@@ -615,6 +693,32 @@ failed_payload["reinforcement"]["stirrup_spacing_mm"] = 300.0
 failed = beam.check_supplied(beam.load_supplied_check(failed_payload))
 assert failed.status == "FAIL"
 assert failed.shear.spacing_is_adequate is False
+
+overloaded = copy.deepcopy(payload)
+overloaded["actions"]["vu_kn"] = 450.0
+section_failure = beam.check_supplied(beam.load_supplied_check(overloaded))
+assert section_failure.status == "FAIL"
+assert section_failure.shear.total_capacity_kn is None
+assert section_failure.shear.spacing_is_adequate is None
+
+few_bars = copy.deepcopy(payload)
+few_bars["reinforcement"]["tension"]["bars_per_layer"] = [2]
+insufficient = beam.check_supplied(beam.load_supplied_check(few_bars))
+assert insufficient.status == "FAIL"
+assert any(
+    issue.code == "BEAM_TENSION_REINFORCEMENT_AREA_INSUFFICIENT"
+    for issue in insufficient.result_envelope.issues
+)
+
+deep_bars = copy.deepcopy(payload)
+deep_bars["actions"]["mu_knm"] = 220.0
+deep_bars["reinforcement"]["compression_or_hanger"].update(
+    bars_per_layer=[2, 2], vertical_center_spacings_mm=[334.0]
+)
+infeasible = beam.check_supplied(beam.load_supplied_check(deep_bars))
+assert infeasible.status == "FAIL"
+assert infeasible.longitudinal.checks["flexural_demand_evaluated"] is False
+assert any(issue.code == "E_FLEXURE_004" for issue in infeasible.result_envelope.issues)
 ```
 
 ## Engineering `HOLD`
@@ -625,6 +729,16 @@ held_payload["support"] = None
 held = beam.check_supplied(beam.load_supplied_check(held_payload))
 assert held.status == "HOLD"
 assert held.result_envelope.overall_status.value == "HOLD"
+
+top_payload = copy.deepcopy(payload)
+top_payload["actions"]["primary_tension_face"] = "TOP"
+top = beam.check_supplied(beam.load_supplied_check(top_payload))
+assert top.status == "HOLD"
+assert top.longitudinal.checks["start_anchorage"] is None
+assert any(
+    issue.code == "BEAM_TOP_TENSION_ANCHORAGE_NOT_EVALUATED"
+    for issue in top.result_envelope.issues
+)
 ```
 
 `HOLD` is never an adequate Boolean. REST and WebSocket project the same result
@@ -635,6 +749,84 @@ dictionary and preserve `correlation_id`. See the
 Replay these examples with a local build of source package version
 `{PROJECT_VERSION}`. Results require qualified review.
 '''
+
+
+def _beam_strength_example() -> str:
+    example = (PYTHON_ROOT / "examples/rectangular_beam_strength.py").read_text(
+        encoding="utf-8"
+    )
+    return f"""## Rectangular strength benchmarks
+
+Run the following example using this guide's matching source build or wheel.
+It compares the facade with independently calculated values for one singly
+reinforced and one doubly reinforced case. Both are synthetic checks at a
+single section with prescribed factored actions and a stated shear-steel
+basis. The failure controls apply excessive shear, put the compression bar
+centroid at the limiting neutral axis, and supply an area that gives a steel
+percentage outside Table 19. The last case has no evaluated shear utilization.
+
+In the singly reinforced case the required tension steel is about
+683.22 mm² and the shear contribution required from vertical reinforcement is
+13.60 kN. Read `result.calculation.flexure` and `result.calculation.shear`
+for the intermediate values. The reported shear utilization is the nominal
+shear stress divided by the Table 20 stress limit. The shear check status and
+issue codes also account for other limits, including required link spacing.
+The example covers required reinforcement and retains the qualified-review
+requirement.
+
+```python
+{example.rstrip()}
+```
+
+[IIT Kharagpur flexure derivation](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l4.pdf) ·
+[IIT Kharagpur shear equations and concrete tables](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m6l13.pdf) ·
+[Expert flexure and shear reference](../../reference/api.md#rectangular-strength-inputs)
+
+"""
+
+
+def _beam_input_groups() -> str:
+    return """## Beam input groups
+
+### Single-layer depth
+
+`beam.EffectiveDepthBasisRequestV1` takes three positive values in mm:
+`clear_cover_mm` to the outside of the stirrup, `stirrup_diameter_mm`, and
+`tension_bar_diameter_mm`. The depth is the overall depth less the sum of
+clear cover, stirrup diameter and half the tension bar diameter.
+
+### Centroid-cover depth
+
+`beam.CentroidCoverDepthRequestV1` takes positive `centroid_cover_mm` from
+the tension face to the longitudinal-steel centroid. The depth is the overall
+depth less the centroid cover. With detailing, this cover must agree with the
+selected single-layer bar geometry.
+
+### Detailing options
+
+| Field in `beam.BeamDetailingOptionsV1` | Intake rule |
+|---|---|
+| `standard` | `IS456` or `IS13920` |
+| `clear_cover_mm` | Positive and less than overall depth |
+| `tension_bar_diameter_mm`, `compression_bar_diameter_mm` | One of 8, 10, 12, 16, 20, 25, 32 mm |
+| `side_face_bar_diameter_mm` | Same permitted diameters. Defaults to `None`. |
+| `nominal_top_steel_ratio` | Positive ratio at most 1 |
+| `stirrup_diameter_mm` | 6 to 16 mm inclusive |
+| `stirrup_legs` | Integer from 2 to 6. Positive torsion requires 2. |
+| `stirrup_spacing_support_mm`, `stirrup_spacing_mid_mm` | Positive spacing in mm. Design checks determine adequacy. |
+
+### Serviceability evidence
+
+Use the complete `beam.BeamServiceabilityChecksV1` example above. Its
+`basis` binds a service case, station, tension face and source references to
+the section. `deflection` requires the effective span, support condition and
+supported span/depth modification factors. `crack_width` requires the
+exposure limit and the supplied service strain and geometry for Annex F.
+The [field decisions and request schemas](../../reference/api-classification.json)
+give the typed details under `family_facade_workflows`. A strength-only input
+without this group carries no evaluated serviceability result.
+
+"""
 
 
 def _beam_reference() -> str:
@@ -652,6 +844,18 @@ def _beam_reference() -> str:
         "load_continuous",
         "check_continuous",
         "render_continuous_html",
+        "load_continuous_detailing",
+        "check_continuous_detailing",
+        "recheck_continuous_bar_edit",
+        "render_continuous_detailing_html",
+        "render_continuous_detailing_svg",
+        "render_continuous_detailing_bbs_csv",
+        "load_instantaneous_service",
+        "check_instantaneous_service",
+        "render_instantaneous_service_html",
+        "load_finite_service_history",
+        "check_finite_service_history",
+        "render_finite_service_history_html",
         "load_cantilever",
         "check_cantilever",
         "render_cantilever_html",
@@ -670,15 +874,34 @@ def _beam_reference() -> str:
             f"| `{name}` | `structural_lib.design.is456.beam.{name}{table_signature}` | "
             f"{summary} |"
         )
+        description = inspect.getdoc(value)
+        if name == "input":
+            description = (
+                "[Read the argument reference and run the examples]"
+                "(../cookbook/python/beam-design.md#structural_lib.design.is456.beam.input)."
+            )
+        elif "continuous_detailing" in name or name == "recheck_continuous_bar_edit":
+            description = (
+                "[Read the argument reference and run the detailing examples]"
+                "(../cookbook/python/beam-continuous-detailing.md#request-and-output-reference)."
+            )
+        elif "instantaneous_service" in name:
+            description = (
+                "[Read the argument reference and run the service examples]"
+                "(../cookbook/python/beam-instantaneous-service.md#request-and-output-reference)."
+            )
+        elif "finite_service_history" in name:
+            description = (
+                "[Read the argument reference and run the history examples]"
+                "(../cookbook/python/beam-finite-service-history.md#request-and-output-reference)."
+            )
         sections.append(
-            f"### `{name}`\n\n"
-            f"```python\n{name}{signature}\n```\n\n"
-            f"{inspect.getdoc(value)}"
+            f"### `{name}`\n\n```python\n{name}{signature}\n```\n\n{description}"
         )
     return f"""---
 owner: Main Agent
 status: active
-last_updated: 2026-09-01
+last_updated: 2026-12-08
 doc_type: reference
 complexity: advanced
 tags: [beam, canonical-api, exact-signatures, lib-pro-015-d1]
@@ -704,6 +927,7 @@ Source package version: `{PROJECT_VERSION}`
 |---|---|---|---|
 | Required design/detailing | `BeamDesignInputV1` | `BeamDesignResultV1`, `BeamDetailingResultV1`, `BeamDesignAndDetailResultV1`, `BeamBBSResultV1` | `InputContractError` / `input-issue/v1`; calculation errors remain distinct |
 | Two-span supplied actions | `BeamContinuousCheckRequestV1` | `BeamContinuousCheckResultV1` and a bound HTML report | `InputContractError` / `input-issue/v1` |
+| Two-span detailed cage | `BeamContinuousDetailingInputV1` with optional physical geometry | Revision-bound calculation, HTML and eligible SVG and BBS | `InputContractError` / `input-issue/v1`; geometry and action evidence can hold checked outputs |
 | Cantilever supplied actions | `BeamCantileverCheckRequestV1` | `BeamCantileverCheckResultV1` and a bound HTML report | `InputContractError` / `input-issue/v1` |
 | Signed section and multilayer steel | `BeamSectionCheckRequestV1` | `BeamSectionCheckResultV1` and a bound HTML report | `InputContractError` / `input-issue/v1` |
 | Supplied reinforcement | `BeamSuppliedCheckRequestV2` | `BeamSuppliedCheckResultV2` with `PASS`/`FAIL`/`HOLD` | Same Python issue boundary; REST 422 problem; WebSocket terminal `ERROR` |
@@ -717,9 +941,15 @@ are also in `/openapi.json`; WebSocket uses the checked-in
 
 ## Examples and migration
 
-- [Design valid, invalid, and engineering `FAIL`](../cookbook/python/beam-design.md)
+- [Beam input parameters and design examples](../cookbook/python/beam-design.md#python-api)
 - [Supplied check valid, invalid, `FAIL`, and `HOLD`](../cookbook/python/beam-supplied-check.md)
 - [Two-span continuous beam, concurrent rows and review report](../cookbook/python/continuous-beam-check.md)
+- [Two-span layer, flange, haunch and checked detailing outputs](../cookbook/python/beam-continuous-detailing.md)
+- [Instantaneous deflection and actual-bar crack checks](../cookbook/python/beam-instantaneous-service.md)
+- [Finite-age deflection and crack history](../cookbook/python/beam-finite-service-history.md)
+- [Cantilever fixed-face checks and support evidence](../cookbook/python/cantilever-beam-check.md)
+- [Signed beam-section request and checked faces](../cookbook/python/signed-beam-section-check.md)
+- [Direct supplied-section flexure and shear operations](../cookbook/python/beam-section-closure.md)
 - [Flat V1 supplied-check migration](../migration/beam-supplied-check-v2.md)
 - REST: `POST /api/v2/design/beam` and retained path
   `POST /api/v1/design/beam/check`

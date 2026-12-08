@@ -57,6 +57,35 @@ def test_workflow_reuses_flange_and_standalone_checks_current_request(monkeypatc
     assert [item.code for item in held.diagnostics] == ["T_SLS.CURRENT_BASIS"]
 
 
+def test_t_service_rejects_invalid_scalar_and_bound_inputs(main_workflow):
+    request = main_workflow.service_request
+    flange = main_workflow.flange_request
+    assert request.crack_limit is not None
+    for changed, field in (
+        (replace(request, steel_modulus_nmm2=float("inf")), "steel_modulus_nmm2"),
+        (
+            replace(
+                request,
+                flange=replace(flange, adjacent_clear_distance_left_mm=float("nan")),
+            ),
+            "flange",
+        ),
+        (
+            replace(
+                request,
+                crack_limit=replace(
+                    request.crack_limit, supplied_limit_mm=float("nan")
+                ),
+            ),
+            "crack_limit.supplied_limit_mm",
+        ),
+    ):
+        result = b.check_t_serviceability(changed)
+        assert result.execution is b.ExecutionState.REJECTED_INPUT
+        assert result.diagnostics[0].field_or_location == field
+        assert not result.outputs
+
+
 @pytest.mark.parametrize("case", ("main", "width-limited"))
 def test_independent_full_member_and_every_export(case, tmp_path, main_workflow):
     workflow = main_workflow if case == "main" else EXAMPLE["run_workflow"](case=case)
@@ -208,6 +237,33 @@ def test_flange_admission_never_waives_missing_or_unsupported_provision(
             request, strip=replace(request.strip, parent_geometry_revision_id="old")
         )
     assert b.check_t_flange_participation(request).engineering == "not_evaluated"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("integrally_cast", "false"),
+        ("integrally_cast", 1),
+        ("adjacent_clear_distance_left_mm", float("nan")),
+        ("adjacent_clear_distance_right_mm", 10**400),
+        ("strip.main_top_depth_mm", float("inf")),
+    ],
+)
+def test_flange_rejects_unusable_physical_evidence(main_workflow, field, value):
+    request = main_workflow.flange_request
+    if field.startswith("strip."):
+        strip = replace(request.strip, main_top_depth_mm=value)
+        request = replace(request, strip=strip)
+    else:
+        request = replace(request, **{field: value})
+
+    rejected = b.check_t_flange_participation(request)
+
+    assert rejected.execution == "rejected_input"
+    assert rejected.engineering == "not_evaluated"
+    assert [(item.code, item.field_or_location) for item in rejected.diagnostics] == [
+        ("T_FLANGE.INPUT", field)
+    ]
 
 
 def test_actual_insufficient_flange_main_steel_fails_without_software_error(
