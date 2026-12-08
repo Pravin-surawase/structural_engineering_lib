@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -110,6 +111,21 @@ def test_concentric_footing_without_detailing_is_calculation_pass_and_hold():
     assert data["one_way_shear_basis"] == "required_pt_screening"
     assert data["detailing"] is None
     assert data["detailing_hold_reason"]
+
+
+def test_concentric_footing_serializes_transfer_fail_with_depth_hold():
+    payload = _payload()
+    payload.update(effective_depth_offset_B_mm=95.0, dowel_diameter_mm=10.0)
+    response = TestClient(_app()).post(
+        "/api/v1/design/footing/isolated/concentric", json=payload
+    )
+    assert response.status_code == 200
+    result = response.json()["data"]
+    assert result["status"] == result["calculation_status"] == "FAIL"
+    assert result["failed_checks"] == ["load_transfer"]
+    assert result["detailing_status"] == "HOLD"
+    assert result["punching"] is None
+    assert result["depth_candidates"][0]["structural_status"] == "HOLD"
 
 
 def test_concentric_footing_transports_supported_bend_evidence():
@@ -221,6 +237,30 @@ def test_concentric_footing_rejects_unknown_and_nonfinite_values():
         ).status_code
         == 422
     )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("allowable_soil_pressure_kPa", True),
+        ("service_axial_load_kN", True),
+        ("factored_axial_load_kN", "1200"),
+        ("allowable_soil_pressure_is_externally_approved", 1),
+        ("cover_exposure_basis_is_approved", "true"),
+    ],
+)
+def test_concentric_footing_rejects_coerced_quantities_and_approvals(
+    client, field, value
+):
+    response = client.post(
+        "/api/v1/design/footing/isolated/concentric",
+        json={**_payload(), field: value},
+    )
+    assert response.status_code == 422
+    body = response.json()
+    assert body["data"] is None
+    assert body["error"]["code"] == "REQUEST_VALIDATION_ERROR"
+    assert any(error["loc"] == ["body", field] for error in body["error"]["details"])
 
 
 def test_concentric_footing_service_validation_uses_canonical_safe_envelope():

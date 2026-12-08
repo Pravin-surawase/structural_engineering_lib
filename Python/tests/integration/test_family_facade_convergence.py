@@ -67,6 +67,37 @@ def test_isolated_footing_reports_unsupported_grade_at_intake():
     ]
 
 
+def test_isolated_footing_typed_facade_accepts_reviewed_bend_geometry():
+    from structural_lib.design.is456 import isolated_footing
+
+    recipe = next(
+        recipe
+        for recipe in recipes.recipe_specs()
+        if recipe.module == isolated_footing.__name__
+    )
+    payload = deepcopy(recipe.payload)
+    bars = payload["materials_reinforcement"]
+    bars["bottom_bar_end_arrangement"] = "bend_90"
+    without_geometry = isolated_footing.design(isolated_footing.load(payload))
+    assert without_geometry.engineering_status.value == "HOLD"
+
+    bars.update(bend_internal_radius_mm=24.0, extension_after_bend_mm=144.0)
+    payload["evidence_review"].update(
+        bend_geometry_source_reference="example:reviewed-bend-90",
+        bend_geometry_source_is_approved=True,
+    )
+    request = isolated_footing.load_json(json.dumps(payload))
+    result = isolated_footing.design(request)
+    assert result.engineering_status.value == "PASS"
+    detailing = result.calculation.detailing
+    assert detailing is not None
+    for row in (detailing.lower, detailing.upper):
+        assert row is not None
+        assert row.end_anchorage.arrangement == "bend_90"
+        assert row.end_anchorage.anchorage_is_adequate
+        assert row.total_bar_length_mm > row.straight_bar_length_mm
+
+
 @pytest.mark.parametrize(
     "recipe",
     [r for r in recipes.recipe_specs() if r.module.rsplit(".", 1)[-1] != "beam"],

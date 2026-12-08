@@ -10,12 +10,11 @@ import inspect
 import json
 import runpy
 import sys
+import tomllib
 from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
-
-import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _lib.utils import REPO_ROOT
@@ -240,6 +239,25 @@ Saved mappings default `schema_version` to `"regular-interior-flat-slab-input/v1
 | `materials_reinforcement` | Supply `concrete_grade_nmm2` from the listed M20–M60 grades in steps of 5, `steel_grade_nmm2` of 415 or 500, and `uncoated_deformed_bars=True`. Supply both `x` and `y` groups. |
 | Each direction | Supply `column_strip_negative_bars`, `column_strip_positive_bars`, `middle_strip_negative_bars` and `middle_strip_positive_bars`, each with positive `diameter_mm` and `spacing_mm`. Also supply positive `support_top_extension_from_face_mm`. |
 | `evidence_review` | Set `straight_bars_only`, `all_bottom_bars_continuous`, `serviceability_acceptance_acknowledged`, `centred_concentric_reaction`, `full_critical_perimeter_available`, `no_punching_reinforcement_provided` and `qualified_review_required` true. Set `splices_present` false. Supply nonempty `detailing_basis_reference`, `serviceability_acceptance_reference`, `support_reaction_basis_reference` and `punching_basis_reference`. |
+
+"""
+
+
+_ISOLATED_FOOTING_INPUT_GROUPS = """### Request groups and defaults
+
+`isolated_footing.input` takes five keyword-only groups as typed models or
+mappings. A full saved mapping defaults `schema_version` to
+`"concentric-isolated-footing-input/v1"`.
+
+| Group | Fields |
+| --- | --- |
+| `identity_source` identity | Supply `identity.family_id` and `identity.case_id` (1–80 characters). Its optional `member_id`, `story` and `source_reference` default to `None`. Member and storey allow 1–80 characters and source reference allows 1–240. |
+| `identity_source` inputs | Supply `service_load_combination_id`, `factored_load_combination_id` and `allowable_soil_pressure_source_reference`. Set `service_load_basis` to `includes_footing_self_weight_and_overburden`. Set `service_load_origin` and `allowable_soil_pressure_origin` to `provided`, `assumed` or `verified`. An otherwise passing result with an assumed basis retains a HOLD. |
+| `geometry_topology` | Supply `footing_type` as `ISOLATED_SQUARE` or `ISOLATED_RECTANGULAR`. Supply positive `column_length_mm`, `column_width_mm`, `thickness_increment_mm`, `effective_depth_offset_length_mm` and `effective_depth_offset_width_mm`. Supply `minimum_overall_thickness_mm` and `maximum_overall_thickness_mm` at least 150 mm, with maximum at least minimum. Subtract each offset from the overall thickness to get effective depth. Unequal analysis depths are held. |
+| `actions` | Supply positive `service_axial_load_kn` and `factored_axial_load_kn` for the declared combinations, and `allowable_soil_pressure_kpa` for bearing. The service load sizes the plan and the factored load governs structural checks. The caller supplies allowable pressure consistent with its load basis. |
+| `materials_reinforcement` transfer | Supply `footing_concrete_fck_nmm2` from 15 to 40, positive `column_concrete_fck_nmm2` and `steel_fy_nmm2`, positive integer `dowel_count`, and positive `dowel_diameter_mm` and `column_longitudinal_bar_diameter_mm`. Supply the available lengths `available_dowel_development_length_into_footing_mm` and `available_dowel_development_length_into_column_mm`, and `dowel_bar_type` as `deformed` or `plain`. |
+| `materials_reinforcement` bottom steel | Supply positive `nominal_cover_mm` and `nominal_max_aggregate_size_mm`, different `lower_bottom_bar_direction` and `upper_bottom_bar_direction` from `L` and `B`, a nonempty `permitted_bottom_bar_diameters_mm` list of integers, and `footing_bottom_bar_type` as `deformed` or `plain`. Supply `bottom_bar_end_arrangement` from `straight`, `bend_90`, `u_hook_180`, `bend_135` or `mechanical`. The last two retain detailing HOLD. For a supported bend or hook, supply positive `bend_internal_radius_mm` and `extension_after_bend_mm`, which default to `None`. |
+| `evidence_review` | Supply `allowable_soil_pressure_is_externally_approved=True`, positive `effective_supporting_area_mm2`, `effective_supporting_area_basis="largest_frustum_1v_2h"`, and `effective_supporting_area_origin` from `provided`, `assumed` or `verified`. Supply `effective_supporting_area_is_approved=True`, nonempty `cover_exposure_basis`, `cover_exposure_basis_is_approved=True` and `qualified_review_required=True`. For a supported bend or hook, supply `bend_geometry_source_reference` and `bend_geometry_source_is_approved=True`. Their defaults are `None` and `False`. |
 
 """
 
@@ -557,6 +575,96 @@ punching, which may fail independently of reinforcement and reviewed span/depth.
 See the [HAND-01 arithmetic and replay](../../verification/india-2-flat-family-acceptance-evidence.md#independent-benchmark-replay).
 
 """
+    elif workflow.journey_id == "is456.isolated-footing.concentric/v1":
+        last_updated = "2026-12-08"
+        input_groups = _ISOLATED_FOOTING_INPUT_GROUPS
+        engineering_failure = """## Review outcomes and bent bars
+
+Start from the copy-paste recipe above. The first variant demonstrates an
+evaluated transfer failure alongside a HOLD for unequal effective depths.
+The second supplies explicit evidence for a bounded 90-degree bend.
+
+```python
+held_depth = json.loads(request_json)
+held_depth["geometry_topology"]["effective_depth_offset_width_mm"] = 95.0
+held_depth["materials_reinforcement"]["dowel_diameter_mm"] = 10.0
+failed = isolated_footing.design(isolated_footing.load(held_depth))
+assert failed.engineering_status.value == "FAIL"
+assert failed.calculation.failed_checks == ("load_transfer",)
+assert failed.calculation.depth_candidates[0].structural_status == "HOLD"
+
+bent = json.loads(request_json)
+bent["materials_reinforcement"]["bottom_bar_end_arrangement"] = "bend_90"
+held_bend = isolated_footing.design(isolated_footing.load(bent))
+assert held_bend.engineering_status.value == "HOLD"
+
+bent["materials_reinforcement"].update(
+    bend_internal_radius_mm=24.0,
+    extension_after_bend_mm=144.0,
+)
+bent["evidence_review"].update(
+    bend_geometry_source_reference="example-only:reviewed-bend",
+    bend_geometry_source_is_approved=True,
+)
+checked = isolated_footing.design(isolated_footing.load_json(json.dumps(bent)))
+assert checked.engineering_status.value == "PASS"
+lower = checked.calculation.detailing.lower
+assert lower.end_anchorage.arrangement == "bend_90"
+assert lower.total_bar_length_mm > lower.straight_bar_length_mm
+```
+
+The radius and extension apply to the supplied example only. The owner checks
+each direction for anchorage and bounded constructability using the selected
+bars. The result retains qualified review.
+
+"""
+        transport_notes = """The flat request at
+`/api/v1/design/footing/isolated/concentric` uses finite JSON numbers,
+strict integer bar counts and explicit JSON Boolean review fields. It uses
+`service_axial_load_kN`, `factored_axial_load_kN`, `allowable_soil_pressure_kPa`,
+`effective_supporting_area_A1_mm2`, `column_L_mm`, `column_B_mm`,
+`effective_depth_offset_L_mm` and `effective_depth_offset_B_mm` for the
+corresponding grouped fields above. The scalar Python and HTTP interfaces
+allow a strength-only request. With the detailing inputs omitted they can
+return calculation PASS and aggregate HOLD. Both default `dowel_bar_type`
+to `deformed`.
+
+Use the [independent square-footing checks](../../verification/india-1c-isolated-footing-workflow-evidence.md#independent-replay)
+for the bearing, flexure, provided-steel shear, punching and transfer examples.
+
+::: structural_lib.services.footing_api
+    options:
+      show_root_heading: false
+      show_signature_annotations: true
+      members:
+        - ConcentricIsolatedFootingInput
+        - design_concentric_isolated_footing_is456
+
+"""
+    elif workflow.journey_id in (
+        "is456.combined-footing.symmetric/v1",
+        "is456.strap-footing.property-line/v1",
+    ):
+        last_updated = "2026-12-08"
+        input_groups = _footing_system_input_groups(workflow.request_type, alias)
+        engineering_failure = f"""## Gross bearing failure
+
+Starting from the passing example, reduce the allowable gross service bearing
+pressure to 100 kN/m². The supplied geometry, loading and review basis are
+otherwise identical.
+
+```python
+bearing_payload = json.loads(request_json)
+bearing_payload["actions"]["allowable_gross_bearing_pressure_kn_per_m2"] = 100.0
+failed = {alias}.design({alias}.load(bearing_payload))
+assert failed.intake_status.value == "VALID"
+assert failed.calculation_status.value == "COMPLETED"
+assert failed.engineering_status.value == "FAIL"
+assert failed.calculation.qualified_review_required
+```
+
+"""
+        transport_notes = _FOOTING_SYSTEM_TRANSPORT[alias]
     return f'''---
 owner: Main Agent
 status: active
@@ -708,6 +816,129 @@ def _resolve(node: Mapping[str, Any], root: Mapping[str, Any]) -> Mapping[str, A
         if len(non_null) == 1:
             return _resolve(non_null[0], root)
     return current
+
+
+_FOOTING_SYSTEM_TRANSPORT = {
+    "combined_footing": """The nested HTTP request at
+`/api/v1/design/combined-footing/symmetric` takes `case_id`, `footing`,
+and `qualified_review_required=true`. Within `footing`, supply
+`analysis.geometry`, `analysis.actions`, `material`, `reinforcement` and
+`transfer`. Reference strings belong to the group they qualify. Use the
+[complete transport fixture](../../verification/india-2-foundation-combined-acceptance-nonfrozen-replay.json).
+
+The bearing check uses gross service pressure, including the distributed
+carrier. The factored structural actions use net pressure after removing the
+matching factored carrier. Use a common service-to-factored ratio for column
+actions and carrier pressure. Column positions are measured from the left
+edge. The two centered square columns must be identical, with equal end
+projections and room for separate critical perimeters. Negative longitudinal
+moment is top tension and positive moment is bottom tension. This workflow
+checks both column punching perimeters and both bearing and dowel transfers.
+
+""",
+    "strap_footing": """The nested HTTP request at
+`/api/v1/design/strap-footing/property-line` takes `case_id`, `footing`,
+and `qualified_review_required=true`. Within `footing`, supply
+`analysis.geometry`, `analysis.actions`, `analysis.approvals`, `material`
+and `reinforcement`. Use the
+[complete transport fixture](../../verification/india-2-foundation-strap-acceptance-nonfrozen-replay.json).
+
+Measure x from the exterior property line. Supply compatible service and
+factored actions with a common factor. The reviewed equal-uniform-net-pressure
+model requires a positive calculated reaction on each pad. The service gross
+bearing pressure on each pad includes its own carrier pressure. The clear-strap
+actions use net pad reactions, column loads and the clear-span line load. The
+strap is isolated from soil. The returned strength checks cover the clear
+strap. Supply independent verification of both footing slabs, column and
+strap transfers, footing reinforcement and anchorage, supporting areas and
+construction clearances.
+
+""",
+}
+
+
+def _footing_field_rows(
+    node: Mapping[str, Any],
+    root: Mapping[str, Any],
+    units: Mapping[str, str | None],
+    prefix: str = "",
+) -> list[str]:
+    current = _resolve(node, root)
+    required = current.get("required", [])
+    bounds = {
+        "exclusiveMinimum": ">",
+        "minimum": "≥",
+        "exclusiveMaximum": "<",
+        "maximum": "≤",
+        "minLength": "minimum length",
+        "maxLength": "maximum length",
+    }
+    rows = []
+    for name, child in current["properties"].items():
+        path = f"{prefix}.{name}" if prefix else name
+        field = _resolve(child, root)
+        if "properties" in field:
+            rows.extend(_footing_field_rows(child, root, units, path))
+            continue
+        choices = field.get("enum", [field["const"]] if "const" in field else [])
+        accepted = ", ".join(f"`{value!r}`" for value in choices)
+        if not accepted:
+            accepted = field["type"]
+        limits = [
+            f"{label} {field[key]}" for key, label in bounds.items() if key in field
+        ]
+        if limits:
+            accepted += " (" + ", ".join(limits) + ")"
+        unit = units.get(path)
+        if unit:
+            accepted += f", {unit}"
+        if any(item.get("type") == "null" for item in child.get("anyOf", [])):
+            accepted += " or `None`"
+        default = "Required" if name in required else f"`{child['default']!r}`"
+        rows.append(f"| `{path}` | {accepted} | {default} |")
+    return rows
+
+
+def _footing_system_input_groups(request_path: str, alias: str) -> str:
+    request_type = _request_type(request_path)
+    schema = request_type.model_json_schema(mode="validation")
+    units = {contract.path: contract.unit for contract in request_type.field_contracts}
+    rows = "\n".join(_footing_field_rows(schema, schema, units))
+    return f"""### Request fields and defaults
+
+`{alias}.input` takes five required keyword-only groups. Each group accepts
+the typed model or a mapping. Use `load` or `load_json` to read the complete
+request, including the optional `schema_version`. Review flags with a
+single allowed value still require explicit caller input. The current model
+schema supplies the types, unit labels, allowed values and defaults below.
+The calculation owner also checks compatibility among those fields.
+
+| Field | Accepted values | If omitted |
+| --- | --- | --- |
+{rows}
+
+Run this block after the copy-paste recipe to rebuild the same request.
+
+```python
+rebuilt = {alias}.input(
+    identity_source=request.identity_source,
+    geometry_topology=request.geometry_topology,
+    actions=request.actions,
+    materials_reinforcement=request.materials_reinforcement,
+    evidence_review=request.evidence_review,
+)
+assert rebuilt == request
+```
+
+HTTP input uses finite JSON numbers, integer bar counts and explicit
+booleans. A checked bearing failure returns HTTP 200 with `data.status="FAIL"`.
+Invalid types, missing review evidence or an unsupported configuration
+return HTTP 422.
+
+See the [independent worked examples](../../verification/footing-system-reference-replay.md)
+for pressure, equilibrium, strength and scope-refusal replay commands.
+
+"""
 
 
 def _enum_rows(

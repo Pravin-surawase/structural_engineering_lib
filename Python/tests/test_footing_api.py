@@ -485,6 +485,23 @@ def test_unequal_directional_depths_return_hold_without_structural_evaluation():
     )
 
 
+def test_unequal_directional_depths_preserve_known_transfer_failure():
+    result = design_concentric_isolated_footing_is456(
+        _benchmark_input(effective_depth_offset_B_mm=95.0, dowel_diameter_mm=10.0)
+    )
+
+    assert result.status == result.calculation_status == "FAIL"
+    assert result.failed_checks == ("load_transfer",)
+    assert not result.load_transfer.is_safe
+    assert result.flexure is result.one_way_shear is result.punching is None
+    assert all(
+        candidate.structural_status == "HOLD" for candidate in result.depth_candidates
+    )
+    assert "DIRECTIONAL_EFFECTIVE_DEPTH_NOT_SUPPORTED_BY_CURRENT_CORE" in (
+        result.hold_reasons
+    )
+
+
 def test_directional_steel_demand_and_shear_inputs_are_traceable_but_not_detailed():
     result = design_concentric_isolated_footing_is456(_input())
 

@@ -19,7 +19,13 @@ from typing import Any
 import structural_lib
 from structural_lib.core.data_types import FootingType
 
-_CASES = ("baseline", "transfer-fail", "assumption-hold", "gross-minimum-steel")
+_CASES = (
+    "baseline",
+    "transfer-fail",
+    "assumption-hold",
+    "gross-minimum-steel",
+    "rectangle-central-band",
+)
 
 
 def request_for(case: str) -> dict[str, Any]:
@@ -87,6 +93,24 @@ def request_for(case: str) -> dict[str, Any]:
                 "effective_depth_offset_L_mm": 150.0,
                 "effective_depth_offset_B_mm": 150.0,
             }
+        )
+    elif case == "rectangle-central-band":
+        request.update(
+            case_id="FOOT-B1-RECT-001",
+            service_axial_load_kN=1000.0,
+            factored_axial_load_kN=1500.0,
+            footing_type="ISOLATED_RECTANGULAR",
+            column_B_mm=300.0,
+            minimum_overall_thickness_mm=600.0,
+            maximum_overall_thickness_mm=700.0,
+            effective_depth_offset_L_mm=80.0,
+            effective_depth_offset_B_mm=80.0,
+            effective_supporting_area_A1_mm2=480_000.0,
+            dowel_count=8,
+            dowel_diameter_mm=25.0,
+            column_longitudinal_bar_diameter_mm=25.0,
+            available_dowel_development_length_into_footing_mm=1400.0,
+            available_dowel_development_length_into_column_mm=1400.0,
         )
     elif case != "baseline":
         raise ValueError(f"case must be one of {_CASES}, got {case!r}")

@@ -133,6 +133,20 @@ def test_combined_footing_benchmark_returns_typed_pass_with_provenance() -> None
     assert data["complete_engineering_design_approved"] is False
 
 
+@pytest.mark.parametrize("pressure", [True, "150"])
+def test_combined_footing_rejects_coerced_bearing_pressure(client, pressure) -> None:
+    payload = _payload()
+    payload["footing"]["analysis"]["actions"][  # type: ignore[index]
+        "allowable_gross_bearing_pressure_kn_per_m2"
+    ] = pressure
+    response = client.post("/api/v1/design/combined-footing/symmetric", json=payload)
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["error"]["code"] == "REQUEST_VALIDATION_ERROR"
+    assert body["data"] is None
+
+
 def test_combined_footing_rejects_unknown_nonfinite_and_held_scope() -> None:
     invalid_requests: list[dict[str, object]] = []
 

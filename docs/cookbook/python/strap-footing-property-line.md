@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-28
+last_updated: 2026-12-08
 doc_type: guide
 complexity: intermediate
 tags: [canonical-api, family-facades, lib-pro-012-r0]
@@ -179,6 +179,22 @@ except InputContractError as error:
     print([issue.to_dict() for issue in error.issues])
 ```
 
+## Gross bearing failure
+
+Starting from the passing example, reduce the allowable gross service bearing
+pressure to 100 kN/m². The supplied geometry, loading and review basis are
+otherwise identical.
+
+```python
+bearing_payload = json.loads(request_json)
+bearing_payload["actions"]["allowable_gross_bearing_pressure_kn_per_m2"] = 100.0
+failed = strap_footing.design(strap_footing.load(bearing_payload))
+assert failed.intake_status.value == "VALID"
+assert failed.calculation_status.value == "COMPLETED"
+assert failed.engineering_status.value == "FAIL"
+assert failed.calculation.qualified_review_required
+```
+
 ## Python API
 
 Typed request groups are exported from `structural_lib.design.is456.strap_footing` alongside the
@@ -197,7 +213,163 @@ and group imports require its matching build rather than an older published whee
         - load_json
         - design
 
+### Request fields and defaults
+
+`strap_footing.input` takes five required keyword-only groups. Each group accepts
+the typed model or a mapping. Use `load` or `load_json` to read the complete
+request, including the optional `schema_version`. Review flags with a
+single allowed value still require explicit caller input. The current model
+schema supplies the types, unit labels, allowed values and defaults below.
+The calculation owner also checks compatibility among those fields.
+
+| Field | Accepted values | If omitted |
+| --- | --- | --- |
+| `schema_version` | `'property-line-strap-footing-input/v1'` | `'property-line-strap-footing-input/v1'` |
+| `identity_source.identity.family_id` | string (minimum length 1, maximum length 80) | Required |
+| `identity_source.identity.case_id` | string (minimum length 1, maximum length 80) | Required |
+| `identity_source.identity.member_id` | string (minimum length 1, maximum length 80) or `None` | `None` |
+| `identity_source.identity.story` | string (minimum length 1, maximum length 80) or `None` | `None` |
+| `identity_source.identity.source_reference` | string (minimum length 1, maximum length 240) or `None` | `None` |
+| `identity_source.geometry_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.rigidity_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.strap_isolation_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.load_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.bearing_settlement_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.footing_carrier_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.strap_line_load_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.load_pattern_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.material_basis_reference` | string (minimum length 1) | Required |
+| `geometry_topology.exterior_footing_length_mm` | number (> 0), mm | Required |
+| `geometry_topology.exterior_footing_width_mm` | number (> 0), mm | Required |
+| `geometry_topology.exterior_footing_depth_mm` | number (≥ 150), mm | Required |
+| `geometry_topology.interior_footing_length_mm` | number (> 0), mm | Required |
+| `geometry_topology.interior_footing_width_mm` | number (> 0), mm | Required |
+| `geometry_topology.interior_footing_depth_mm` | number (≥ 150), mm | Required |
+| `geometry_topology.exterior_column_side_mm` | number (> 0), mm | Required |
+| `geometry_topology.interior_column_side_mm` | number (> 0), mm | Required |
+| `geometry_topology.exterior_column_center_x_mm` | number (> 0), mm | Required |
+| `geometry_topology.interior_column_center_x_mm` | number (> 0), mm | Required |
+| `geometry_topology.strap_width_mm` | number (> 0), mm | Required |
+| `geometry_topology.strap_overall_depth_mm` | number (> 0), mm | Required |
+| `geometry_topology.strap_effective_depth_mm` | number (> 0), mm | Required |
+| `geometry_topology.footing_count` | `2`, dimensionless | Required |
+| `geometry_topology.column_count` | `2`, dimensionless | Required |
+| `geometry_topology.footings_rectangular` | `True` | Required |
+| `geometry_topology.footings_parallel` | `True` | Required |
+| `geometry_topology.footings_constant_depth` | `True` | Required |
+| `geometry_topology.columns_square` | `True` | Required |
+| `geometry_topology.columns_and_strap_share_centerline` | `True` | Required |
+| `geometry_topology.interior_column_centered_on_footing` | `True` | Required |
+| `geometry_topology.strap_straight_and_prismatic` | `True` | Required |
+| `geometry_topology.strap_centered_across_footings` | `True` | Required |
+| `geometry_topology.foundation_on_soil` | `True` | Required |
+| `geometry_topology.strap_soil_contact` | `False` | Required |
+| `geometry_topology.openings_present` | `False` | Required |
+| `geometry_topology.pedestals_present` | `False` | Required |
+| `geometry_topology.analysis_method` | `'rigid_equal_pressure'` | Required |
+| `geometry_topology.pressure_model` | `'equal_uniform_net'` | Required |
+| `actions.service_exterior_column_load_kn` | number (> 0), kN | Required |
+| `actions.service_interior_column_load_kn` | number (> 0), kN | Required |
+| `actions.factored_exterior_column_load_kn` | number (> 0), kN | Required |
+| `actions.factored_interior_column_load_kn` | number (> 0), kN | Required |
+| `actions.service_clear_strap_line_load_kn_per_m` | number (≥ 0), kN/m | Required |
+| `actions.factored_clear_strap_line_load_kn_per_m` | number (≥ 0), kN/m | Required |
+| `actions.service_exterior_footing_carrier_kn_per_m2` | number (≥ 0), kN/m2 | Required |
+| `actions.service_interior_footing_carrier_kn_per_m2` | number (≥ 0), kN/m2 | Required |
+| `actions.factored_exterior_footing_carrier_kn_per_m2` | number (≥ 0), kN/m2 | Required |
+| `actions.factored_interior_footing_carrier_kn_per_m2` | number (≥ 0), kN/m2 | Required |
+| `actions.allowable_gross_bearing_pressure_kn_per_m2` | number (> 0), kN/m2 | Required |
+| `actions.load_combination_approved` | `True` | Required |
+| `actions.bearing_and_settlement_approved` | `True` | Required |
+| `actions.equal_uniform_pressure_approved` | `True` | Required |
+| `actions.footing_carrier_basis_approved` | `True` | Required |
+| `actions.strap_line_load_basis_approved` | `True` | Required |
+| `actions.load_pattern_compatible` | `True` | Required |
+| `actions.column_moments_present` | `False` | Required |
+| `actions.horizontal_actions_present` | `False` | Required |
+| `actions.uplift_or_load_reversal_present` | `False` | Required |
+| `actions.independently_factored_or_patterned_actions_present` | `False` | Required |
+| `materials_reinforcement.strap_concrete_grade_nmm2` | `20`, `25`, `30`, `35`, `40`, N/mm2 | Required |
+| `materials_reinforcement.steel_grade_nmm2` | `415`, `500`, N/mm2 | Required |
+| `materials_reinforcement.uncoated_deformed_bars` | `True` | Required |
+| `materials_reinforcement.top_bar_count` | integer (≥ 2), dimensionless | Required |
+| `materials_reinforcement.top_bar_diameter_mm` | `8`, `10`, `12`, `16`, `20`, `25`, `32`, `36`, mm | Required |
+| `materials_reinforcement.bottom_bar_count` | integer (≥ 2), dimensionless | Required |
+| `materials_reinforcement.bottom_bar_diameter_mm` | `8`, `10`, `12`, `16`, `20`, `25`, `32`, `36`, mm | Required |
+| `materials_reinforcement.side_face_bar_count_each_face` | integer (≥ 2), dimensionless | Required |
+| `materials_reinforcement.side_face_bar_diameter_mm` | `8`, `10`, `12`, `16`, `20`, `25`, `32`, `36`, mm | Required |
+| `materials_reinforcement.side_face_vertical_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.stirrup_leg_count` | integer (≥ 2), dimensionless | Required |
+| `materials_reinforcement.stirrup_diameter_mm` | `8`, `10`, `12`, `16`, `20`, `25`, `32`, `36`, mm | Required |
+| `materials_reinforcement.stirrup_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.nominal_cover_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.required_nominal_cover_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.maximum_aggregate_size_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.available_top_anchorage_exterior_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.available_top_anchorage_interior_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.available_bottom_anchorage_exterior_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.available_bottom_anchorage_interior_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.vertical_closed_stirrups` | `True` | Required |
+| `materials_reinforcement.straight_anchorage` | `True` | Required |
+| `materials_reinforcement.bars_bundled` | `False` | Required |
+| `materials_reinforcement.bars_spliced` | `False` | Required |
+| `materials_reinforcement.bars_curtailed` | `False` | Required |
+| `materials_reinforcement.reinforcement_schedule_approved` | `True` | Required |
+| `materials_reinforcement.effective_depth_basis_approved` | `True` | Required |
+| `materials_reinforcement.durability_cover_basis_approved` | `True` | Required |
+| `evidence_review.exterior_footing_design_verified` | `True` | Required |
+| `evidence_review.interior_footing_design_verified` | `True` | Required |
+| `evidence_review.column_and_strap_transfer_verified` | `True` | Required |
+| `evidence_review.footing_reinforcement_and_anchorage_verified` | `True` | Required |
+| `evidence_review.supporting_areas_verified` | `True` | Required |
+| `evidence_review.construction_clearances_verified` | `True` | Required |
+| `evidence_review.exterior_footing_verification_reference` | string (minimum length 1) | Required |
+| `evidence_review.interior_footing_verification_reference` | string (minimum length 1) | Required |
+| `evidence_review.transfer_verification_reference` | string (minimum length 1) | Required |
+| `evidence_review.construction_verification_reference` | string (minimum length 1) | Required |
+| `evidence_review.detailing_basis_reference` | string (minimum length 1) | Required |
+| `evidence_review.durability_basis_reference` | string (minimum length 1) | Required |
+| `evidence_review.qualified_review_required` | `True` | Required |
+
+Run this block after the copy-paste recipe to rebuild the same request.
+
+```python
+rebuilt = strap_footing.input(
+    identity_source=request.identity_source,
+    geometry_topology=request.geometry_topology,
+    actions=request.actions,
+    materials_reinforcement=request.materials_reinforcement,
+    evidence_review=request.evidence_review,
+)
+assert rebuilt == request
+```
+
+HTTP input uses finite JSON numbers, integer bar counts and explicit
+booleans. A checked bearing failure returns HTTP 200 with `data.status="FAIL"`.
+Invalid types, missing review evidence or an unsupported configuration
+return HTTP 422.
+
+See the [independent worked examples](../../verification/footing-system-reference-replay.md)
+for pressure, equilibrium, strength and scope-refusal replay commands.
+
 ## Compatibility and evidence
+
+The nested HTTP request at
+`/api/v1/design/strap-footing/property-line` takes `case_id`, `footing`,
+and `qualified_review_required=true`. Within `footing`, supply
+`analysis.geometry`, `analysis.actions`, `analysis.approvals`, `material`
+and `reinforcement`. Use the
+[complete transport fixture](../../verification/india-2-foundation-strap-acceptance-nonfrozen-replay.json).
+
+Measure x from the exterior property line. Supply compatible service and
+factored actions with a common factor. The reviewed equal-uniform-net-pressure
+model requires a positive calculated reaction on each pad. The service gross
+bearing pressure on each pad includes its own carrier pressure. The clear-strap
+actions use net pad reactions, column loads and the clear-span line load. The
+strap is isolated from soil. The returned strength checks cover the clear
+strap. Supply independent verification of both footing slabs, column and
+strap transfers, footing reinforcement and anchorage, supporting areas and
+construction clearances.
 
 - Maintained calculation owner: `structural_lib.services.strap_footing_api.design_property_line_strap_footing_is456`
 - Result consumer: `to_dict() -> finite JSON + structural-result-envelope/v2`

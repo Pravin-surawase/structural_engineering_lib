@@ -10,7 +10,7 @@ tags: [canonical-api, field-contracts, lib-pro-012-r0]
 # Family Facade Contracts
 
 This file is generated from the live 13-journey registry and strict request
-models. It covers 564 advertised request-field leaves. The full JSON
+models. It covers 568 advertised request-field leaves. The full JSON
 schemas and per-field decisions are in `api-classification.json`.
 
 ## Exact signatures and schema identities
@@ -27,7 +27,7 @@ schemas and per-field decisions are in `api-classification.json`.
 | `is456.staircase.straight-flight/v1` | `input(*, identity_source: 'StairIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'StairGeometryTopologyV1 \| Mapping[str, object]', actions: 'StairActionsV1 \| Mapping[str, object]', materials_reinforcement: 'StairMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'StairEvidenceReviewV1 \| Mapping[str, object]') -> 'StaircaseInputV1'`<br>`load(value: 'Mapping[str, object] \| StaircaseInputV1') -> 'StaircaseInputV1'`<br>`load_json(value: 'str \| bytes') -> 'StaircaseInputV1'` | `design(request: 'StaircaseInputV1') -> 'CanonicalFamilyResultV1[StraightFlightStaircaseResult]'` | `35` | `5a619d7bae6f8b518ff8420e20e9501123710cb5967c59c9e0f363ba7b67d46b` |
 | `is456.deep-beam.simply-supported/v1` | `input(*, identity_source: 'DeepIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'DeepGeometryTopologyV1 \| Mapping[str, object]', actions: 'DeepActionsV1 \| Mapping[str, object]', materials_reinforcement: 'DeepMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'DeepEvidenceReviewV1 \| Mapping[str, object]') -> 'DeepBeamInputV1'`<br>`load(value: 'Mapping[str, object] \| DeepBeamInputV1') -> 'DeepBeamInputV1'`<br>`load_json(value: 'str \| bytes') -> 'DeepBeamInputV1'` | `design(request: 'DeepBeamInputV1') -> 'CanonicalFamilyResultV1[SimplySupportedDeepBeamDesignResult]'` | `38` | `a776607cbee9b5ccf1266e637efeeac00d3c329350f2b26cbefe7d46675f1bdb` |
 | `is456.flat-slab.regular-interior/v1` | `input(*, identity_source: 'FlatIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'FlatGeometryTopologyV1 \| Mapping[str, object]', actions: 'FlatActionsV1 \| Mapping[str, object]', materials_reinforcement: 'FlatMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'FlatEvidenceReviewV1 \| Mapping[str, object]') -> 'FlatSlabInputV1'`<br>`load(value: 'Mapping[str, object] \| FlatSlabInputV1') -> 'FlatSlabInputV1'`<br>`load_json(value: 'str \| bytes') -> 'FlatSlabInputV1'` | `design(request: 'FlatSlabInputV1') -> 'CanonicalFamilyResultV1[RegularInteriorFlatSlabDesignResult]'` | `69` | `23320e1815a33144d64d27f7612ddbaac0e0e5e6558685f08f9cde2b36d5e505` |
-| `is456.isolated-footing.concentric/v1` | `input(*, identity_source: 'IsolatedIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'IsolatedGeometryTopologyV1 \| Mapping[str, object]', actions: 'IsolatedActionsV1 \| Mapping[str, object]', materials_reinforcement: 'IsolatedMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'IsolatedEvidenceReviewV1 \| Mapping[str, object]') -> 'IsolatedFootingInputV1'`<br>`load(value: 'Mapping[str, object] \| IsolatedFootingInputV1') -> 'IsolatedFootingInputV1'`<br>`load_json(value: 'str \| bytes') -> 'IsolatedFootingInputV1'` | `design(request: 'IsolatedFootingInputV1') -> 'CanonicalFamilyResultV1[ConcentricIsolatedFootingResult]'` | `47` | `0ce58465ff9a1a450a0228a936244fb67e14536b01b5dac7fad586ef78d57e0f` |
+| `is456.isolated-footing.concentric/v1` | `input(*, identity_source: 'IsolatedIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'IsolatedGeometryTopologyV1 \| Mapping[str, object]', actions: 'IsolatedActionsV1 \| Mapping[str, object]', materials_reinforcement: 'IsolatedMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'IsolatedEvidenceReviewV1 \| Mapping[str, object]') -> 'IsolatedFootingInputV1'`<br>`load(value: 'Mapping[str, object] \| IsolatedFootingInputV1') -> 'IsolatedFootingInputV1'`<br>`load_json(value: 'str \| bytes') -> 'IsolatedFootingInputV1'` | `design(request: 'IsolatedFootingInputV1') -> 'CanonicalFamilyResultV1[ConcentricIsolatedFootingResult]'` | `51` | `ae0635f0908af0384758dc2ee4d8390bf14c4b798c8fe610fa5b4f021f8c1477` |
 | `is456.combined-footing.symmetric/v1` | `input(*, identity_source: 'CombinedIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'CombinedGeometryTopologyV1 \| Mapping[str, object]', actions: 'CombinedActionsV1 \| Mapping[str, object]', materials_reinforcement: 'CombinedMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'CombinedEvidenceReviewV1 \| Mapping[str, object]') -> 'CombinedFootingInputV1'`<br>`load(value: 'Mapping[str, object] \| CombinedFootingInputV1') -> 'CombinedFootingInputV1'`<br>`load_json(value: 'str \| bytes') -> 'CombinedFootingInputV1'` | `design(request: 'CombinedFootingInputV1') -> 'CanonicalFamilyResultV1[SymmetricCombinedFootingDesignResult]'` | `72` | `e1d4a20637acad84ff942f52a38bfff3716e37b1d2030d4a1f30fd728869fe31` |
 | `is456.strap-footing.property-line/v1` | `input(*, identity_source: 'StrapIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'StrapGeometryTopologyV1 \| Mapping[str, object]', actions: 'StrapActionsV1 \| Mapping[str, object]', materials_reinforcement: 'StrapMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'StrapEvidenceReviewV1 \| Mapping[str, object]') -> 'StrapFootingInputV1'`<br>`load(value: 'Mapping[str, object] \| StrapFootingInputV1') -> 'StrapFootingInputV1'`<br>`load_json(value: 'str \| bytes') -> 'StrapFootingInputV1'` | `design(request: 'StrapFootingInputV1') -> 'CanonicalFamilyResultV1[PropertyLineStrapFootingDesignResult]'` | `106` | `810a37b0d9d343f505cf19a7a4d175e9be1ee034a27c424486472e687154e81b` |
 
@@ -65,7 +65,7 @@ decision rather than a hidden conversion.
 | `kN/m` | 2 |
 | `kN/m2` | 18 |
 | `kPa` | 1 |
-| `mm` | 182 |
+| `mm` | 184 |
 | `mm2` | 4 |
 
 ## Enum and topology values
@@ -195,6 +195,7 @@ decision rather than a hidden conversion.
 - `evidence_review.effective_supporting_area_origin`: `provided`, `assumed`, `verified`
 - `evidence_review.effective_supporting_area_is_approved`: `True`
 - `evidence_review.cover_exposure_basis_is_approved`: `True`
+- `evidence_review.bend_geometry_source_is_approved`: `False`, `True`
 - `evidence_review.qualified_review_required`: `True`
 ### `is456.combined-footing.symmetric/v1`
 
