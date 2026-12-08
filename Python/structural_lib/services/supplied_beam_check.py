@@ -5,10 +5,11 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from structural_lib.codes.is456.beam.shear import _exact_vertical_stirrup_limit_mm
+from structural_lib.core.data_types import FlexureResult
 from structural_lib.core.result_contract import (
     CalculationStatus,
     EngineeringStatus,
@@ -22,6 +23,8 @@ from structural_lib.services.beam_api import check_beam_is456
 from structural_lib.services.beam_reinforcement import (
     BeamReinforcementEvaluationV1,
     LongitudinalBarLayersV1,
+    SuppliedBeamReinforcementV1,
+    _arrangement_payload,
     evaluate_supplied_beam_reinforcement_v1,
 )
 from structural_lib.services.contracts.beam_supplied_check import (
@@ -233,6 +236,96 @@ def _evaluate_shear(
     )
 
 
+def _evaluate_longitudinal(
+    request: BeamSuppliedCheckRequestV2,
+    *,
+    d_mm: float,
+    compression_centroid_mm: float,
+    flexure: FlexureResult,
+    supplied: SuppliedBeamReinforcementV1,
+) -> BeamReinforcementEvaluationV1:
+    reinforcement = request.reinforcement
+    support = request.support
+    if not flexure.is_safe and flexure.Ast_required <= 0:
+        # The design result has no valid steel demand for the bar evaluator.
+        return BeamReinforcementEvaluationV1(
+            status="FAIL",
+            ast_required_mm2=flexure.Ast_required,
+            asc_required_mm2=flexure.Asc_required,
+            recommended_tension=None,
+            supplied_tension=_arrangement_payload(supplied.tension),
+            supplied_compression_or_hanger=_arrangement_payload(
+                supplied.compression_or_hanger
+            ),
+            checks={"supply_complete": True, "flexural_demand_evaluated": False},
+            issues=tuple(
+                {
+                    "code": error.code,
+                    "path": (
+                        "reinforcement.compression_or_hanger"
+                        if error.field == "d_dash"
+                        else "actions.mu_knm"
+                    ),
+                    "message": error.message,
+                }
+                for error in flexure.errors
+            ),
+            clause_refs=flexure.clause_refs,
+            provenance={
+                "selection_constraints": request.selection.source_reference,
+                "supplied_reinforcement": supplied.source_reference,
+                "support_width": support.source_reference if support else None,
+            },
+            limitations=(
+                "No bar adequacy or anchorage result without a valid flexural demand.",
+            ),
+        )
+
+    top_tension = request.actions.primary_tension_face == "TOP"
+    support_for_anchorage = None if top_tension else support
+    result = evaluate_supplied_beam_reinforcement_v1(
+        ast_required_mm2=flexure.Ast_required,
+        asc_required_mm2=flexure.Asc_required,
+        b_mm=request.section.b_mm,
+        D_mm=request.section.D_mm,
+        d_design_mm=d_mm,
+        d_dash_design_mm=compression_centroid_mm,
+        cover_mm=reinforcement.clear_cover_mm,
+        stirrup_dia_mm=reinforcement.stirrup_diameter_mm,
+        fck_nmm2=request.materials.fck_nmm2,
+        fy_nmm2=request.materials.fy_nmm2,
+        vu_kn=request.actions.vu_kn,
+        support_width_start_mm=(
+            support_for_anchorage.start_width_mm if support_for_anchorage else None
+        ),
+        support_width_end_mm=(
+            support_for_anchorage.end_width_mm if support_for_anchorage else None
+        ),
+        support_width_source_reference=(
+            support_for_anchorage.source_reference if support_for_anchorage else None
+        ),
+        selection=request.selection.to_service(),
+        supplied=supplied,
+    )
+    if not top_tension:
+        return result
+    return replace(
+        result,
+        issues=(
+            {
+                "code": "BEAM_TOP_TENSION_ANCHORAGE_NOT_EVALUATED",
+                "path": "actions.primary_tension_face",
+                "message": "Top-tension bars require a signed support and anchorage check.",
+            },
+            *(
+                issue
+                for issue in result.issues
+                if issue["code"] != "BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED"
+            ),
+        ),
+    )
+
+
 def check_supplied_beam_v2(
     request: BeamSuppliedCheckRequestV2,
 ) -> BeamSuppliedCheckResultV2:
@@ -276,25 +369,11 @@ def check_supplied_beam_v2(
     if len(report.cases) != 1:
         raise RuntimeError("supplied beam check did not return exactly one case")
     calculation = report.cases[0]
-    support = request.support
-    longitudinal = evaluate_supplied_beam_reinforcement_v1(
-        ast_required_mm2=calculation.flexure.Ast_required,
-        asc_required_mm2=calculation.flexure.Asc_required,
-        b_mm=request.section.b_mm,
-        D_mm=request.section.D_mm,
-        d_design_mm=depth_resolution.d_mm,
-        d_dash_design_mm=compression_centroid_mm,
-        cover_mm=reinforcement.clear_cover_mm,
-        stirrup_dia_mm=reinforcement.stirrup_diameter_mm,
-        fck_nmm2=request.materials.fck_nmm2,
-        fy_nmm2=request.materials.fy_nmm2,
-        vu_kn=request.actions.vu_kn,
-        support_width_start_mm=support.start_width_mm if support is not None else None,
-        support_width_end_mm=support.end_width_mm if support is not None else None,
-        support_width_source_reference=(
-            support.source_reference if support is not None else None
-        ),
-        selection=request.selection.to_service(),
+    longitudinal = _evaluate_longitudinal(
+        request,
+        d_mm=depth_resolution.d_mm,
+        compression_centroid_mm=compression_centroid_mm,
+        flexure=calculation.flexure,
         supplied=supplied,
     )
     shear = _evaluate_shear(

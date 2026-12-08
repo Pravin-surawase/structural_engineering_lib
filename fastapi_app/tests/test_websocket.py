@@ -214,9 +214,9 @@ class TestWebSocketDesign:
             response = websocket.receive_json()
 
             # Should complete in under 100ms (target for V3)
-            assert (
-                response["latency_ms"] < 100
-            ), f"Latency {response['latency_ms']}ms exceeds 100ms target"
+            assert response["latency_ms"] < 100, (
+                f"Latency {response['latency_ms']}ms exceeds 100ms target"
+            )
 
     def test_websocket_design_beam_rejects_empty_params(self):
         """No calculation may run from implicit engineering defaults."""
@@ -259,13 +259,22 @@ class TestWebSocketDesign:
             assert response["data"]["status"] == "PASS"
             assert response["data"]["effective_depth_resolution"]["d_mm"] == 442.0
 
-    def test_websocket_check_beam_matches_rest_result_exactly(self):
+    @pytest.mark.parametrize("status", ["PASS", "HOLD", "FAIL"])
+    def test_websocket_check_beam_matches_rest_result_exactly(self, status):
         """REST and WebSocket project the same V2 service result."""
 
         client = TestClient(app)
         params = _check_params()
+        if status == "HOLD":
+            params["actions"]["primary_tension_face"] = "TOP"
+        elif status == "FAIL":
+            params["actions"]["mu_knm"] = 220.0
+            params["reinforcement"]["compression_or_hanger"].update(
+                bars_per_layer=[2, 2], vertical_center_spacings_mm=[334.0]
+            )
         rest = client.post("/api/v1/design/beam/check", json=params)
         assert rest.status_code == 200
+        assert rest.json()["data"]["status"] == status
 
         with client.websocket_connect(_ws_path("check-parity")) as websocket:
             websocket.send_json({"type": "check_beam", "params": params})
