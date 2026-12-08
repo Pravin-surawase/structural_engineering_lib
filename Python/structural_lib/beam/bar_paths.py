@@ -6,6 +6,8 @@ import math
 from dataclasses import dataclass
 from enum import StrEnum
 
+from structural_lib.core.validation import validate_finite_real
+
 from .semantics import (
     Diagnostic,
     EngineeringState,
@@ -188,7 +190,7 @@ class _PathError(ValueError):
 
 
 def _text(value: str | None) -> bool:
-    return bool(value and value.strip())
+    return isinstance(value, str) and bool(value.strip())
 
 
 def _diagnostic(code: str, message: str, field: str, remediation: str) -> Diagnostic:
@@ -564,11 +566,96 @@ def _vector_triple(
     )
 
 
+def _numeric_input_issue(fields: tuple[tuple[str, object], ...]) -> Diagnostic | None:
+    for field, value in fields:
+        if validate_finite_real(value, field):
+            return _diagnostic(
+                "PATH.INPUT_TYPE",
+                "Physical path dimensions must be finite real numbers.",
+                field,
+                "Provide a finite numerical value in the declared unit.",
+            )
+    return None
+
+
+def _path_input_issue(request: BarPathRequest) -> Diagnostic | None:
+    issue = _numeric_input_issue(
+        (
+            ("member_start_x_mm", request.member_start_x_mm),
+            ("member_end_x_mm", request.member_end_x_mm),
+            ("section_width_mm", request.section_width_mm),
+            ("section_depth_mm", request.section_depth_mm),
+            ("geometry_tolerance_mm", request.geometry_tolerance_mm),
+            *(
+                (f"stock_lengths_mm[{index}]", length)
+                for index, length in enumerate(request.stock_lengths_mm)
+            ),
+        )
+    )
+    if issue is not None:
+        return issue
+    for index, seed in enumerate(request.paths):
+        base = f"paths[{index}]"
+        if not isinstance(seed.closed, bool):
+            return _diagnostic(
+                "PATH.INPUT_TYPE",
+                "Path closure must be a Boolean.",
+                f"{base}.closed",
+                "Declare whether the path closes on its first point.",
+            )
+        for name, count in (("layer", seed.layer), ("bundle_size", seed.bundle_size)):
+            if isinstance(count, bool) or not isinstance(count, int):
+                return _diagnostic(
+                    "PATH.INPUT_TYPE",
+                    "Bar layer and bundle size must be integers.",
+                    f"{base}.{name}",
+                    "Provide the physical layer or bar count.",
+                )
+        issue = _numeric_input_issue(
+            (
+                (f"{base}.diameter_mm", seed.diameter_mm),
+                (f"{base}.steel_grade_n_per_mm2", seed.steel_grade_n_per_mm2),
+            )
+        )
+        if issue is not None:
+            return issue
+        for node_index, node in enumerate(seed.nodes):
+            node_base = f"{base}.nodes[{node_index}]"
+            point = node.point
+            issue = _numeric_input_issue(
+                (
+                    (f"{node_base}.point.station_x_mm", point.station_x_mm),
+                    (
+                        f"{node_base}.point.section_x_from_left_mm",
+                        point.section_x_from_left_mm,
+                    ),
+                    (
+                        f"{node_base}.point.section_y_from_top_mm",
+                        point.section_y_from_top_mm,
+                    ),
+                )
+            )
+            if issue is not None:
+                return issue
+            if node.bend_radius_mm is not None:
+                issue = _numeric_input_issue(
+                    ((f"{node_base}.bend_radius_mm", node.bend_radius_mm),)
+                )
+                if issue is not None:
+                    return issue
+    return None
+
+
 def resolve_bar_paths(request: BarPathRequest) -> OperationResult:
     """Resolve tangent straights and bend arcs for every identified bar path."""
 
-    inputs = effective_inputs(request=request)
     provenance = _provenance()
+    issue = _path_input_issue(request)
+    if issue is not None:
+        return rejected_result(
+            RESOLVE_BAR_PATHS_OPERATION, {}, (issue,), provenance=provenance
+        )
+    inputs = effective_inputs(request=request)
     identities = (
         request.profile_id,
         request.project_basis_id,
@@ -585,16 +672,6 @@ def resolve_bar_paths(request: BarPathRequest) -> OperationResult:
         or coordinate_system.station_axis != "member_station_x"
         or coordinate_system.section_horizontal_axis != "section_x_from_left"
         or coordinate_system.section_vertical_axis != "section_y_from_top"
-        or not all(
-            math.isfinite(value)
-            for value in (
-                request.member_start_x_mm,
-                request.member_end_x_mm,
-                request.section_width_mm,
-                request.section_depth_mm,
-                request.geometry_tolerance_mm,
-            )
-        )
         or request.member_start_x_mm >= request.member_end_x_mm
         or request.section_width_mm <= 0
         or request.section_depth_mm <= 0
@@ -616,9 +693,7 @@ def resolve_bar_paths(request: BarPathRequest) -> OperationResult:
     if (
         not request.paths
         or not request.stock_lengths_mm
-        or any(
-            not math.isfinite(value) or value <= 0 for value in request.stock_lengths_mm
-        )
+        or any(value <= 0 for value in request.stock_lengths_mm)
         or len(request.stock_lengths_mm) != len(set(request.stock_lengths_mm))
     ):
         return rejected_result(
@@ -662,9 +737,7 @@ def resolve_bar_paths(request: BarPathRequest) -> OperationResult:
             or not _text(seed.bar_mark)
             or not isinstance(seed.role, BarPathRole)
             or seed.layer < 1
-            or not math.isfinite(seed.diameter_mm)
             or seed.diameter_mm <= 0
-            or not math.isfinite(seed.steel_grade_n_per_mm2)
             or seed.steel_grade_n_per_mm2 <= 0
             or seed.bundle_size not in (1, 2, 3, 4)
             or len(seed.nodes) < minimum_nodes
@@ -687,8 +760,7 @@ def resolve_bar_paths(request: BarPathRequest) -> OperationResult:
                 provenance=provenance,
             )
         if any(
-            not all(math.isfinite(value) for value in _coords(node.point))
-            or node.point.station_x_mm
+            node.point.station_x_mm
             < request.member_start_x_mm - request.geometry_tolerance_mm
             or node.point.station_x_mm
             > request.member_end_x_mm + request.geometry_tolerance_mm

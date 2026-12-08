@@ -688,6 +688,43 @@ def test_closed_link_is_continuous_and_has_four_bend_arcs() -> None:
         assert segment["end"] == segments[(index + 1) % len(segments)]["start"]
 
 
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"closed": "false"}, "closed"),
+        ({"diameter_mm": True}, "diameter_mm"),
+        ({"bundle_size": 2.0}, "bundle_size"),
+    ],
+)
+def test_path_seed_rejects_malformed_fabrication_fields(changes, field):
+    seed = replace(_straight("BAR-1", "M1", 0, 1000), **changes)
+    result = resolve_bar_paths(_path_request(seed))
+    assert result.execution == "rejected_input"
+    assert result.diagnostics[0].code == "PATH.INPUT_TYPE"
+    assert result.diagnostics[0].field_or_location == f"paths[0].{field}"
+    assert not result.outputs
+
+
+def test_path_rejects_nonfinite_context_and_boolean_coordinates():
+    seed = _straight("BAR-1", "M1", 0, 1000)
+    request = _path_request(seed)
+    invalid_node = replace(
+        seed.nodes[0], point=replace(seed.nodes[0].point, station_x_mm=True)
+    )
+    invalid_seed = replace(seed, nodes=(invalid_node, *seed.nodes[1:]))
+    for invalid, field in (
+        (replace(request, geometry_tolerance_mm=float("nan")), "geometry_tolerance_mm"),
+        (
+            replace(request, paths=(invalid_seed,)),
+            "paths[0].nodes[0].point.station_x_mm",
+        ),
+    ):
+        result = resolve_bar_paths(invalid)
+        assert result.execution == "rejected_input"
+        assert result.diagnostics[0].field_or_location == field
+        assert not result.outputs
+
+
 def test_one_mark_can_count_translated_equal_paths() -> None:
     result = resolve_bar_paths(
         _path_request(

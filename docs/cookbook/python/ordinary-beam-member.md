@@ -59,6 +59,54 @@ visible HTML tables and embedded package to the JSON and checks the
 CSV identities, lengths, and scheduled mass.
 [Replay receipt](../../verification/library-027-member-replay.json)
 
+## Resolve reinforcement paths
+
+`beam.resolve_bar_paths(request)` takes a `BarPathRequest` and returns an
+`OperationResult` with a `reinforcement_schedule` when geometry resolves.
+Each physical bar gets a unique ID. Several bars can share a mark when
+their geometry and material agree. The schedule retains path and detail
+revisions for reuse in the BBS and member report.
+
+| Request group | Fields |
+| --- | --- |
+| `BarPathRequest` | Supply `profile_id`, `project_basis_id`, `criteria_revision_id`, `member_id`, `physical_span_id`, `topology_revision_id`, `detail_revision_id`, `coordinate_system`, `member_start_x_mm`, `member_end_x_mm`, `section_width_mm`, `section_depth_mm`, `paths` and `stock_lengths_mm`. `geometry_tolerance_mm` defaults to `1e-6`. |
+| `MemberLocalCoordinateSystem` | Give a `datum_id` and declare `station_axis="member_station_x"`, `section_horizontal_axis="section_x_from_left"` and `section_vertical_axis="section_y_from_top"`. |
+| `BarPathSeed` | Give `bar_id`, `bar_mark`, a typed `BarPathRole`, integer `layer`, `diameter_mm`, `steel_grade_n_per_mm2` and ordered `nodes`. `closed` defaults to `False`, `bundle_size` to 1, and `anchorage_requirement_ids` and `splice_ids` to empty tuples. |
+| `PathNode` and `PathPoint` | Each node takes `node_id` and a point with `station_x_mm`, `section_x_from_left_mm` and `section_y_from_top_mm`. `bend_radius_mm` and `bend_kind` default to null. At a direction change, give a positive centreline radius and a typed `BendKind`. |
+
+Use the matching 0.32.1 source-built wheel for this example.
+
+```python
+from dataclasses import replace
+from structural_lib import beam
+
+axes = beam.MemberLocalCoordinateSystem(
+    "B1-axes", "member_station_x", "section_x_from_left", "section_y_from_top"
+)
+bar = beam.BarPathSeed(
+    "B1-L1", "B20", beam.BarPathRole.BOTTOM_LONGITUDINAL, 1, 20, 415,
+    (
+        beam.PathNode("start", beam.PathPoint(100, 50, 450)),
+        beam.PathNode("end", beam.PathPoint(1100, 50, 450)),
+    ),
+)
+request = beam.BarPathRequest(
+    "member-path-demo", "project-basis", "criteria-r1",
+    "B1", "span-1", "topology-r1", "detail-r1",
+    axes, 0, 5000, 300, 500, (bar,), (3000, 6000),
+)
+checked = beam.resolve_bar_paths(request)
+assert checked.engineering.value == "pass"
+assert checked.outputs["reinforcement_schedule"]["paths"][0][
+    "developed_centreline_length_mm"
+] == 1000
+
+invalid = replace(request, paths=(replace(bar, diameter_mm=True),))
+rejected = beam.resolve_bar_paths(invalid)
+assert rejected.execution.value == "rejected_input"
+assert rejected.diagnostics[0].field_or_location == "paths[0].diameter_mm"
+```
+
 ## Reproduce the admission and failure controls
 
 Run the replay verifier with an installed package and an unused output
