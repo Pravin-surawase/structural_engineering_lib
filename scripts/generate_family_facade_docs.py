@@ -834,6 +834,12 @@ def _beam_reference() -> str:
         "render_continuous_detailing_html",
         "render_continuous_detailing_svg",
         "render_continuous_detailing_bbs_csv",
+        "load_instantaneous_service",
+        "check_instantaneous_service",
+        "render_instantaneous_service_html",
+        "load_finite_service_history",
+        "check_finite_service_history",
+        "render_finite_service_history_html",
         "load_cantilever",
         "check_cantilever",
         "render_cantilever_html",
@@ -862,6 +868,16 @@ def _beam_reference() -> str:
             description = (
                 "[Read the argument reference and run the detailing examples]"
                 "(../cookbook/python/beam-continuous-detailing.md#request-and-output-reference)."
+            )
+        elif "instantaneous_service" in name:
+            description = (
+                "[Read the argument reference and run the service examples]"
+                "(../cookbook/python/beam-instantaneous-service.md#request-and-output-reference)."
+            )
+        elif "finite_service_history" in name:
+            description = (
+                "[Read the argument reference and run the history examples]"
+                "(../cookbook/python/beam-finite-service-history.md#request-and-output-reference)."
             )
         sections.append(
             f"### `{name}`\n\n```python\n{name}{signature}\n```\n\n{description}"
@@ -913,6 +929,8 @@ are also in `/openapi.json`; WebSocket uses the checked-in
 - [Supplied check valid, invalid, `FAIL`, and `HOLD`](../cookbook/python/beam-supplied-check.md)
 - [Two-span continuous beam, concurrent rows and review report](../cookbook/python/continuous-beam-check.md)
 - [Two-span layer, flange, haunch and checked detailing outputs](../cookbook/python/beam-continuous-detailing.md)
+- [Instantaneous deflection and actual-bar crack checks](../cookbook/python/beam-instantaneous-service.md)
+- [Finite-age deflection and crack history](../cookbook/python/beam-finite-service-history.md)
 - [Cantilever fixed-face checks and support evidence](../cookbook/python/cantilever-beam-check.md)
 - [Signed beam-section request and checked faces](../cookbook/python/signed-beam-section-check.md)
 - [Direct supplied-section flexure and shear operations](../cookbook/python/beam-section-closure.md)

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from structural_lib.beam import (
@@ -31,6 +33,20 @@ def test_deflection_limits_distinguish_total_and_after_finishes() -> None:
 
     assert total.outputs["limit_mm"] == pytest.approx(24)
     assert finishes.outputs["limit_mm"] == pytest.approx(6000 / 350)
+
+
+@pytest.mark.parametrize(
+    "span", [True, float("nan"), 10**400], ids=["bool", "nan", "large"]
+)
+def test_deflection_limit_rejects_invalid_numeric_span(span) -> None:
+    result = deflection_limit(
+        DeflectionLimitRequest("IS456-WP04", span, DeflectionCriterion.TOTAL_FINAL)
+    )
+
+    assert result.execution == "rejected_input"
+    assert not result.outputs
+    assert result.diagnostics[0].code == "INPUT.NUMERIC"
+    assert result.diagnostics[0].field_or_location == "span_mm"
 
 
 def test_limit_override_requires_one_explicit_source() -> None:
@@ -77,6 +93,21 @@ def test_crack_limit_override_cannot_weaken_exposure_ceiling() -> None:
 
     assert result.execution == "rejected_input"
     assert result.diagnostics[0].code == "LIMIT.EXCEEDS_CODE"
+
+
+def test_crack_limit_rejects_nonfinite_override() -> None:
+    result = crack_width_limit(
+        CrackWidthLimitRequest(
+            "IS456-WP04",
+            ExposureClass.MILD,
+            False,
+            LimitSource.PROJECT,
+            project_limit_mm=float("inf"),
+        )
+    )
+
+    assert result.execution == "rejected_input"
+    assert result.diagnostics[0].field_or_location == "project_limit_mm"
 
 
 def test_span_depth_screening_is_labeled_and_uses_explicit_factors() -> None:
@@ -196,6 +227,14 @@ def test_calculated_deflection_missing_duration_is_not_evaluated() -> None:
     assert result.diagnostics[0].code == "EVIDENCE.REQUIRED"
 
 
+def test_calculated_deflection_rejects_nonfinite_nested_component() -> None:
+    basis = replace(_calculated_basis(), creep_multiplier=float("inf"))
+    result = check_deflection(_calculated_request(basis))
+
+    assert result.execution == "rejected_input"
+    assert result.diagnostics[0].field_or_location == "calculated.creep_multiplier"
+
+
 def _bars(left_x: float, right_x: float) -> tuple[BarPosition, ...]:
     return (
         BarPosition("BL", 20, left_x, 450, Face.BOTTOM),
@@ -289,3 +328,13 @@ def test_invalid_bar_face_is_rejected_as_geometry() -> None:
 
     assert result.execution == "rejected_input"
     assert result.diagnostics[0].code == "BAR.GEOMETRY"
+
+
+def test_crack_width_rejects_nonfinite_nested_geometry() -> None:
+    bars = _bars(75, 225)
+    result = check_crack_width(
+        _crack_request((replace(bars[0], x_from_left_mm=float("nan")), bars[1]))
+    )
+
+    assert result.execution == "rejected_input"
+    assert result.diagnostics[0].field_or_location == "bars[0].x_from_left_mm"

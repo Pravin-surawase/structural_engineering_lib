@@ -25,6 +25,9 @@ def test_finite_service_history_matches_independent_calculation(name):
     report = beam.render_finite_service_history_html(result)
     assert wire["envelope"]["result_identity"]["input_hash"] in report
     assert "Qualified review required" in report
+    assert f"{wire['envelope']['overall_status']} · Qualified review required" in report
+    assert f"Freshness {wire['envelope']['freshness_status']}" in report
+    assert f"Calculation {wire['envelope']['calculation_status']}" in report
     state = wire["calculation"]["history"]
     expected = case["expected"]
     if expected is None:

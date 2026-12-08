@@ -2,6 +2,7 @@
 
 import json
 from copy import deepcopy
+from html import escape
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,9 @@ def test_instantaneous_service_agrees_with_independent_response(name):
     report = beam.render_instantaneous_service_html(result)
     assert wire["envelope"]["result_identity"]["input_hash"] in report
     assert "Long-term HOLD" in report and "Qualified review required" in report
+    assert f"{wire['envelope']['overall_status']} · Long-term HOLD" in report
+    assert f"Freshness {wire['envelope']['freshness_status']}" in report
+    assert f"Calculation {wire['envelope']['calculation_status']}" in report
     expected = case["expected"]
     if expected is None:
         assert result.engineering_status.value == "HOLD"
@@ -37,6 +41,15 @@ def test_instantaneous_service_agrees_with_independent_response(name):
         "FAIL" if name.endswith("tight_limit") else "PASS"
     )
     response = wire["calculation"]["instantaneous"]
+    assert request.service_load is not None
+    assert f"Service case {escape(request.service_load.combination_id)}" in report
+    assert (
+        f"Analysis revision {escape(request.service_load.analysis_revision)}" in report
+    )
+    assert (
+        f"Reinforcement revision {escape(request.service_load.reinforcement_revision)}"
+        in report
+    )
     assert response["deflection_mm"] == pytest.approx(
         expected["maximum_deflection_mm"], abs=1e-8
     )

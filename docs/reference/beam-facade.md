@@ -37,6 +37,12 @@ Source package version: `0.32.1`
 | `render_continuous_detailing_html` | `structural_lib.design.is456.beam.render_continuous_detailing_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 \| None' = None) -> 'str'` | Render the checked continuous detail and schedule. |
 | `render_continuous_detailing_svg` | `structural_lib.design.is456.beam.render_continuous_detailing_svg(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 \| None' = None) -> 'str \| None'` | Project checked bars and link levels onto a review drawing. |
 | `render_continuous_detailing_bbs_csv` | `structural_lib.design.is456.beam.render_continuous_detailing_bbs_csv(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 \| None' = None) -> 'str \| None'` | Serialize the checked BBS and preserve its input and path identities. |
+| `load_instantaneous_service` | `structural_lib.design.is456.beam.load_instantaneous_service(value: 'Mapping[str, object] \| str \| bytes \| BeamInstantaneousServiceInputV1') -> 'BeamInstantaneousServiceInputV1'` | Validate the supplied member, load case and instantaneous limits. |
+| `check_instantaneous_service` | `structural_lib.design.is456.beam.check_instantaneous_service(request: 'BeamInstantaneousServiceInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'` | Check elastic instantaneous deflection and flexural crack width. |
+| `render_instantaneous_service_html` | `structural_lib.design.is456.beam.render_instantaneous_service_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]') -> 'str'` | Render the checked beam service result. |
+| `load_finite_service_history` | `structural_lib.design.is456.beam.load_finite_service_history(value: 'Mapping[str, object] \| str \| bytes \| BeamServiceHistoryInputV1') -> 'BeamServiceHistoryInputV1'` | Load the physical member and explicit finite-age service history. |
+| `check_finite_service_history` | `structural_lib.design.is456.beam.check_finite_service_history(request: 'BeamServiceHistoryInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'` | Check final and after-finishes deflection for one prescribed history. |
+| `render_finite_service_history_html` | `structural_lib.design.is456.beam.render_finite_service_history_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]') -> 'str'` | Render the checked age stages and service limits. |
 | `load_cantilever` | `structural_lib.design.is456.beam.load_cantilever(value: 'Mapping[str, object] \| str \| bytes \| BeamCantileverCheckRequestV1') -> 'BeamCantileverCheckRequestV1'` | Parse a strict supplied-action cantilever request. |
 | `check_cantilever` | `structural_lib.design.is456.beam.check_cantilever(request: 'BeamCantileverCheckRequestV1') -> 'BeamCantileverCheckResultV1'` | Check signed flexure, shear and straight fixed-face anchorage. |
 | `render_cantilever_html` | `structural_lib.design.is456.beam.render_cantilever_html(result: 'BeamCantileverCheckResultV1') -> 'str'` | Render the checked cantilever result and its input identity. |
@@ -68,6 +74,8 @@ are also in `/openapi.json`; WebSocket uses the checked-in
 - [Supplied check valid, invalid, `FAIL`, and `HOLD`](../cookbook/python/beam-supplied-check.md)
 - [Two-span continuous beam, concurrent rows and review report](../cookbook/python/continuous-beam-check.md)
 - [Two-span layer, flange, haunch and checked detailing outputs](../cookbook/python/beam-continuous-detailing.md)
+- [Instantaneous deflection and actual-bar crack checks](../cookbook/python/beam-instantaneous-service.md)
+- [Finite-age deflection and crack history](../cookbook/python/beam-finite-service-history.md)
 - [Cantilever fixed-face checks and support evidence](../cookbook/python/cantilever-beam-check.md)
 - [Signed beam-section request and checked faces](../cookbook/python/signed-beam-section-check.md)
 - [Direct supplied-section flexure and shear operations](../cookbook/python/beam-section-closure.md)
@@ -596,6 +604,48 @@ render_continuous_detailing_bbs_csv(result: 'CanonicalFamilyResultV1[dict[str, A
 ```
 
 [Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
+### `load_instantaneous_service`
+
+```python
+load_instantaneous_service(value: 'Mapping[str, object] | str | bytes | BeamInstantaneousServiceInputV1') -> 'BeamInstantaneousServiceInputV1'
+```
+
+[Read the argument reference and run the service examples](../cookbook/python/beam-instantaneous-service.md#request-and-output-reference).
+### `check_instantaneous_service`
+
+```python
+check_instantaneous_service(request: 'BeamInstantaneousServiceInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'
+```
+
+[Read the argument reference and run the service examples](../cookbook/python/beam-instantaneous-service.md#request-and-output-reference).
+### `render_instantaneous_service_html`
+
+```python
+render_instantaneous_service_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]') -> 'str'
+```
+
+[Read the argument reference and run the service examples](../cookbook/python/beam-instantaneous-service.md#request-and-output-reference).
+### `load_finite_service_history`
+
+```python
+load_finite_service_history(value: 'Mapping[str, object] | str | bytes | BeamServiceHistoryInputV1') -> 'BeamServiceHistoryInputV1'
+```
+
+[Read the argument reference and run the history examples](../cookbook/python/beam-finite-service-history.md#request-and-output-reference).
+### `check_finite_service_history`
+
+```python
+check_finite_service_history(request: 'BeamServiceHistoryInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'
+```
+
+[Read the argument reference and run the history examples](../cookbook/python/beam-finite-service-history.md#request-and-output-reference).
+### `render_finite_service_history_html`
+
+```python
+render_finite_service_history_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]') -> 'str'
+```
+
+[Read the argument reference and run the history examples](../cookbook/python/beam-finite-service-history.md#request-and-output-reference).
 ### `load_cantilever`
 
 ```python
