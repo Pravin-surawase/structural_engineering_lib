@@ -21,6 +21,7 @@ StrictFalse = Annotated[Literal[False], BeforeValidator(_require_boolean)]
 class _StrictRequestModel(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
         allow_inf_nan=False,
         str_strip_whitespace=True,
         json_schema_mode_override="validation",
