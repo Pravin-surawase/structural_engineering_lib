@@ -6,6 +6,7 @@ import json
 import math
 import subprocess
 import sys
+from dataclasses import replace
 from inspect import Parameter, signature
 from typing import get_type_hints
 
@@ -13,9 +14,11 @@ import pytest
 
 from structural_lib.__main__ import main as cli_main
 from structural_lib.core.errors import CalculationError, InputContractError
+from structural_lib.core.result_contract import EngineeringStatus, FreshnessStatus
 from structural_lib.design.is456 import beam
 from structural_lib.services.api import (
     compute_bbs,
+    compute_dxf,
     compute_report,
     design_beam_is456,
     export_bbs,
@@ -241,6 +244,59 @@ def test_explicit_detailing_and_combined_result_have_identical_bbs_accounting():
     assert beam.bbs(beam.detail(beam.design(request))) == from_detailing
 
 
+def test_combined_result_rejects_detailing_for_a_different_action():
+    request = _request(with_detailing=True)
+    changed = request.model_dump(mode="python")
+    changed["actions"]["mu_knm"] += 1
+    original = beam.design_and_detail(request)
+    replacement = beam.design_and_detail(beam.load(changed))
+    assert original.is_ok and replacement.is_ok
+    assert original.identity == replacement.identity
+    with pytest.raises(InputContractError) as error:
+        replace(original, detailing=replacement.detailing)
+    assert error.value.issues[0].code == "CONSUMER_RESULT_NOT_ACCEPTED"
+
+
+@pytest.mark.parametrize(
+    "axes",
+    [
+        {"freshness_status": FreshnessStatus.STALE},
+        {"engineering_status": EngineeringStatus.HOLD},
+    ],
+)
+def test_unaccepted_detailing_stays_out_of_artifacts(tmp_path, axes):
+    result = beam.design_and_detail(_request(with_detailing=True))
+    design = replace(result.design, envelope=replace(result.design.envelope, **axes))
+    with pytest.raises(InputContractError) as error:
+        beam.detail(design)
+    assert error.value.issues[0].code == "CONSUMER_RESULT_NOT_ACCEPTED"
+
+    child = replace(
+        result.detailing, envelope=replace(result.detailing.envelope, **axes)
+    )
+    combined = replace(result, envelope=replace(result.envelope, **axes))
+    with pytest.raises(InputContractError) as error:
+        replace(result, detailing=child)
+    assert error.value.issues[0].code == "CONSUMER_RESULT_NOT_ACCEPTED"
+    for source in (child, combined):
+        with pytest.raises(InputContractError) as error:
+            beam.bbs(source)
+        assert error.value.issues[0].code == "CONSUMER_RESULT_NOT_ACCEPTED"
+        with pytest.raises(InputContractError) as error:
+            compute_bbs(source)
+        assert error.value.issues[0].code == "CONSUMER_RESULT_NOT_ACCEPTED"
+        with pytest.raises(InputContractError) as error:
+            compute_dxf(source, tmp_path / "beam.dxf")
+        assert error.value.issues[0].code == "CONSUMER_RESULT_NOT_ACCEPTED"
+    assert not (tmp_path / "beam.dxf").exists()
+    assert (
+        json.loads(compute_report(combined, format="json"))["envelope"][
+            "overall_status"
+        ]
+        == combined.envelope.overall_status.value
+    )
+
+
 def test_shear_percentage_and_area_must_describe_the_same_reinforcement():
     payload = _request().model_dump(mode="python")
     payload["calculation_basis"].update(pt_percent=3.0, ast_mm2_for_shear=600)
@@ -291,6 +347,30 @@ def test_engineering_fail_remains_a_result_and_cannot_generate_bbs():
     with pytest.raises(InputContractError) as exc_info:
         beam.bbs(result)
     assert exc_info.value.issues[0].code == "CONSUMER_RESULT_NOT_ACCEPTED"
+
+
+def test_passing_strength_retains_the_generated_detailing_failure():
+    payload = _request(with_detailing=True).model_dump(mode="python")
+    payload["section"]["b_mm"] = 125
+    payload["actions"].update(mu_knm=10, vu_kn=30)
+    payload["detailing"].update(
+        compression_bar_diameter_mm=20,
+        stirrup_spacing_support_mm=100,
+        stirrup_spacing_mid_mm=100,
+    )
+    payload["calculation_basis"]["d_dash_mm"] = 58
+    result = beam.design_and_detail(beam.load(payload))
+    assert result.design.is_ok
+    assert result.engineering_status is EngineeringStatus.FAIL
+    assert not result.detailing.detailing.is_valid
+    report = json.loads(compute_report(result, format="json"))
+    issue = report["envelope"]["issues"][0]
+    assert issue["code"] == "BEAM_DETAILING_CHECK_FAILED"
+    assert issue["path"] == "detailing"
+    assert "spacing violations" in issue["message"]
+    with pytest.raises(InputContractError) as error:
+        beam.bbs(result)
+    assert error.value.issues[0].code == "CONSUMER_RESULT_NOT_ACCEPTED"
 
 
 def test_unsupported_serviceability_is_a_distinct_hold_issue():

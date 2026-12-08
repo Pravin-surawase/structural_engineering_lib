@@ -24,6 +24,7 @@ from structural_lib.core.result_contract import (
     CalculationStatus,
     EngineeringStatus,
     IntakeStatus,
+    OverallStatus,
     ResultIdentityV1,
     ReviewStatus,
     StructuralIssueV1,
@@ -133,6 +134,7 @@ def _envelope(
     *,
     is_ok: bool,
     failed_checks: list[str] | None = None,
+    detail_issues: tuple[StructuralIssueV1, ...] = (),
 ) -> StructuralResultEnvelopeV2:
     issues = tuple(
         StructuralIssueV1(
@@ -149,7 +151,7 @@ def _envelope(
             EngineeringStatus.PASS if is_ok else EngineeringStatus.FAIL
         ),
         review_status=ReviewStatus.QUALIFIED_REVIEW_REQUIRED,
-        issues=issues,
+        issues=issues + detail_issues,
         result_identity=ResultIdentityV1(
             contract_version=BEAM_DESIGN_SCHEMA_VERSION,
             library_version=get_runtime_version(),
@@ -264,7 +266,15 @@ class BeamDetailingResultV1:
 
     @property
     def is_ok(self) -> bool:
-        return self.envelope.engineering_status is EngineeringStatus.PASS
+        identity = self.envelope.result_identity
+        return (
+            self.envelope.overall_status is OverallStatus.PASS
+            and identity is not None
+            and identity.input_hash == _input_hash(self.request)
+            and self.detailing.is_valid
+            and self.detailing.beam_id == self.request.identity.member_id
+            and self.detailing.story == self.request.identity.story
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return _jsonable_dict(
@@ -286,6 +296,32 @@ class BeamDesignAndDetailResultV1:
     detailing: BeamDetailingResultV1
     envelope: StructuralResultEnvelopeV2
     schema_version: str = BEAM_COMBINED_RESULT_SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        identity = self.envelope.result_identity
+        if (
+            self.design.request != self.request
+            or self.detailing.request != self.request
+            or identity is None
+            or self.design.envelope.result_identity != identity
+            or self.detailing.envelope.result_identity != identity
+            or (
+                self.envelope.overall_status is OverallStatus.PASS
+                and (
+                    self.design.envelope.overall_status is not OverallStatus.PASS
+                    or self.detailing.envelope.overall_status is not OverallStatus.PASS
+                )
+            )
+        ):
+            raise InputContractError(
+                (
+                    InputIssueV1(
+                        code="CONSUMER_RESULT_NOT_ACCEPTED",
+                        path="result",
+                        message="Combined design and detailing must agree with the combined request, result identity and acceptance status",
+                    ),
+                )
+            )
 
     @property
     def identity(self) -> MemberIdentityV1:
@@ -313,7 +349,11 @@ class BeamDesignAndDetailResultV1:
 
     @property
     def is_ok(self) -> bool:
-        return self.design.is_ok and self.detailing.is_ok
+        return (
+            self.envelope.overall_status is OverallStatus.PASS
+            and self.design.is_ok
+            and self.detailing.is_ok
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return _jsonable_dict(
@@ -654,6 +694,23 @@ def detail(
             )
         )
     request = design_result.request
+    identity = design_result.envelope.result_identity
+    if (
+        design_result.envelope.overall_status
+        not in (OverallStatus.PASS, OverallStatus.FAIL)
+        or identity is None
+        or identity.input_hash != _input_hash(request)
+    ):
+        raise InputContractError(
+            (
+                InputIssueV1(
+                    code="CONSUMER_RESULT_NOT_ACCEPTED",
+                    path="design_result.envelope",
+                    message="Detailing requires a current completed design for the same request",
+                    received=design_result.envelope.overall_status.value,
+                ),
+            )
+        )
     if isinstance(request.serviceability, BeamServiceabilityChecksV1):
         raise InputContractError(
             (
@@ -818,6 +875,17 @@ def detail(
             request,
             is_ok=design_result.is_ok and detailing.is_valid,
             failed_checks=design_result.calculation.failed_checks,
+            detail_issues=(
+                ()
+                if detailing.is_valid
+                else (
+                    StructuralIssueV1(
+                        code="BEAM_DETAILING_CHECK_FAILED",
+                        path="detailing",
+                        message=detailing.remarks,
+                    ),
+                )
+            ),
         ),
     )
 
@@ -872,11 +940,7 @@ def design_and_detail(
         request=request,
         design=design_result,
         detailing=detailing_result,
-        envelope=_envelope(
-            request,
-            is_ok=design_result.is_ok and detailing_result.is_ok,
-            failed_checks=design_result.calculation.failed_checks,
-        ),
+        envelope=detailing_result.envelope,
     )
 
 
@@ -888,8 +952,8 @@ def _accepted_detailing(value: object) -> tuple[BeamDetailingResult, str]:
                     InputIssueV1(
                         code="CONSUMER_RESULT_NOT_ACCEPTED",
                         path="result.engineering_status",
-                        message="BBS requires a valid completed detailing result",
-                        received=value.engineering_status.value,
+                        message="BBS requires a current, accepted combined result",
+                        received=value.envelope.overall_status.value,
                     ),
                 )
             )
@@ -901,8 +965,8 @@ def _accepted_detailing(value: object) -> tuple[BeamDetailingResult, str]:
                     InputIssueV1(
                         code="CONSUMER_RESULT_NOT_ACCEPTED",
                         path="result.engineering_status",
-                        message="BBS requires valid detailing",
-                        received=value.engineering_status.value,
+                        message="BBS requires current, accepted detailing",
+                        received=value.envelope.overall_status.value,
                     ),
                 )
             )

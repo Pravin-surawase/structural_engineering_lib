@@ -67,6 +67,47 @@ print(result.engineering_status)
 print(schedule.total_weight_kg)
 ```
 
+`beam.design_and_detail(request)` uses the standard selected in
+`request.detailing`. The optional `detailing_standard` keyword asserts that
+same choice. If you already have a current `beam.design(request)` result,
+`beam.detail(design_result, detailing_standard=None)` uses the request's
+standard and returns the detailing result separately.
+
+`beam.bbs(result)` accepts the combined result, a standalone detailing
+result, or a non-empty list of standalone detailing results. A combined
+result binds both parts to one request and its input identity. BBS and drawing
+consumers require current, accepted detailing. The schedule carries the member
+IDs and source result schema versions. For example, the result above contains
+nine line items and identifies `B1`.
+
+Run this control after the preceding example. The narrower section passes the
+strength check for the specified actions. Its generated layout fails the
+spacing check, and BBS generation rejects the combined result.
+
+```python
+from structural_lib.core.errors import InputContractError
+
+narrow = request.model_dump(mode="python")
+narrow["section"]["b_mm"] = 125
+narrow["actions"].update(mu_knm=10, vu_kn=30)
+narrow["detailing"].update(
+    compression_bar_diameter_mm=20,
+    stirrup_spacing_support_mm=100,
+    stirrup_spacing_mid_mm=100,
+)
+narrow["calculation_basis"]["d_dash_mm"] = 58
+failed = beam.design_and_detail(beam.load(narrow))
+assert failed.design.is_ok
+assert failed.envelope.overall_status.value == "FAIL"
+assert failed.issues[0].code == "BEAM_DETAILING_CHECK_FAILED"
+try:
+    beam.bbs(failed)
+except InputContractError as error:
+    assert error.issues[0].code == "CONSUMER_RESULT_NOT_ACCEPTED"
+else:
+    raise AssertionError("A failed layout generated a schedule")
+```
+
 Before accepting generated detailing, the facade checks its actual bar/link
 diameters and clear cover against the strength depths. Here the tension depth
 is `550 - 40 - 8 - 20/2 = 492 mm`; the opposite-face centroid is
