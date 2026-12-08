@@ -757,9 +757,11 @@ class BeamGeometryInput:
     span_mm: float    # Clear span (mm)
     d_mm: float | None = None  # Effective depth (auto-calculated if None)
     cover_mm: float = 40.0     # Clear cover (mm)
+    stirrup_dia_mm: float = 8.0
+    bar_dia_mm: float = 20.0
 
     # Properties
-    effective_depth: float  # d_mm or D_mm - cover_mm
+    effective_depth: float  # d_mm or D_mm - cover_mm - stirrup_dia_mm - bar_dia_mm / 2
     span_depth_ratio: float  # L/d ratio
 
     # Factory methods
@@ -789,6 +791,8 @@ class MaterialsInput:
     def m30_fe500(cls) -> MaterialsInput
     @classmethod
     def m20_fe415(cls) -> MaterialsInput  # Legacy
+    @classmethod
+    def m35_fe500(cls) -> MaterialsInput
 ```
 
 #### LoadsInput / LoadCaseInput (`api.LoadsInput`, `api.LoadCaseInput`)
@@ -820,7 +824,12 @@ class DetailingConfigInput:
     stirrup_dia_mm: float = 8.0
     stirrup_spacing_start_mm: float = 150.0
     stirrup_spacing_mid_mm: float = 200.0
+    stirrup_spacing_end_mm: float | None = None  # Uses start spacing when omitted
     is_seismic: bool = False
+    preferred_bar_dias: tuple[float, ...] = (12.0, 16.0, 20.0, 25.0)
+    max_bar_layers: int = 2
+    d_dash_mm: float = 50.0
+    asv_mm2: float = 100.0
 
     # Factory methods
     @classmethod
@@ -852,7 +861,7 @@ class BeamInput:
 
     # Serialization
     def to_dict(self) -> dict
-    def to_json(self) -> str
+    def to_json(self, indent: int = 2) -> str
     def to_json_file(self, path: str | Path) -> Path
 
     @classmethod
@@ -863,9 +872,49 @@ class BeamInput:
     def from_json_file(cls, path: str | Path) -> BeamInput
 ```
 
+#### Core section properties
+
+`RectangularSection(b, D, d=None, cover=40.0)` defaults effective depth to
+overall depth less clear cover, an 8 mm link, and half a 20 mm bar diameter.
+`TSection(bf, Df, bw, D, d=None)` and `LSection(bf, Df, bw, D, d=None)`
+default to `D - 50` mm. Here `bf` is total flange width, `Df` is flange
+depth, and `bw` is web width. Supply dimensions in mm. Each section exposes
+gross area, centroid from the bottom, second moment of area about the
+horizontal centroidal axis, and the bottom and top section moduli. A flanged
+section requires `bf >= bw`, `0 < Df <= D`, and `0 < d < D`.
+
+```python
+from structural_lib.core import RectangularSection, TSection
+from structural_lib.core.geometry import effective_flange_width
+
+rect = RectangularSection(b=300, D=500)
+assert rect.area == 150_000
+assert rect.d == 442
+flanged = TSection(bf=1000, Df=120, bw=300, D=600, d=545)
+assert flanged.area == 264_000
+assert abs(flanged.centroid_y - 376.36363636) < 1e-8
+assert effective_flange_width(6000, 300, 1500, beam_type="L") == 800
+```
+
+The legacy `effective_flange_width(span, bw, actual_flange, beam_type="T")`
+uses positive lengths in mm and limits the width to the lesser of
+`actual_flange` and `bw + span/6` for T or `bw + span/12` for L. Use the
+[flanged beam workflow](../cookbook/python/t-beam-member.md) for an
+engineering flange-width check that includes the selected structural basis.
+
 ### 1A.4.2 Design from Structured Input (`design_from_input`)
 
 Design using `BeamInput` dataclass instead of individual parameters.
+
+Supply either `loads` or a nonempty `load_cases` list with distinct case IDs.
+Geometry uses mm, strengths use N/mm², and actions use kN·m and kN. Flat data
+can use `mu_knm` and `vu_kn`, `Mu` and `Vu`, or `mu` and `vu`. An explicit
+zero survives parsing. The detailed result carries the selected case ID and
+its concurrent action pair. The `governing_moment` and `governing_shear`
+properties are separate maxima for display. When requesting detailing, use a
+bar and link basis that matches the resulting reinforcement centroid. If
+detailing is held for a depth mismatch, use `include_detailing=False` to
+inspect the strength check while reconciling the two depth bases.
 
 ```python
 def design_from_input(
@@ -885,7 +934,7 @@ from structural_lib.api import (
 beam = BeamInput(
     beam_id="B1",
     story="GF",
-    geometry=BeamGeometryInput(b_mm=300, D_mm=500, span_mm=5000),
+    geometry=BeamGeometryInput(b_mm=300, D_mm=500, span_mm=5000, bar_dia_mm=16),
     materials=MaterialsInput.m25_fe500(),
     loads=LoadsInput(mu_knm=150, vu_kn=80),
 )
@@ -895,24 +944,44 @@ print(result.summary())
 
 **Example (from JSON file):**
 ```python
-beam = BeamInput.from_json_file("inputs/B1.json")
-result = design_from_input(beam)
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from structural_lib.api import BeamInput
+
+payload = {
+    "beam_id": "B1", "story": "GF", "b": 300, "D": 500, "span": 5000,
+    "fck": 25, "fy": 500, "mu": 0, "vu": 70,
+}
+with TemporaryDirectory() as directory:
+    path = Path(directory) / "B1.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    beam = BeamInput.from_json_file(path)
+    assert beam.loads.mu_knm == 0
+    assert beam.loads.vu_kn == 70
 ```
 
-**Example (multi-case without detailing):**
+**Example (select and detail one governing case):**
 ```python
+from structural_lib.api import (
+    BeamGeometryInput, BeamInput, LoadCaseInput, MaterialsInput, design_from_input,
+)
+
 beam = BeamInput(
     beam_id="B2",
     story="1F",
-    geometry=BeamGeometryInput(b_mm=300, D_mm=600, span_mm=6000),
-    materials=MaterialsInput.m30_fe500(),
+    geometry=BeamGeometryInput(b_mm=300, D_mm=600, span_mm=6000, bar_dia_mm=16),
+    materials=MaterialsInput.m25_fe500(),
     load_cases=[
-        LoadCaseInput("1.5DL+1.5LL", mu_knm=200, vu_kn=100),
-        LoadCaseInput("1.2DL+EQ", mu_knm=220, vu_kn=110),
+        LoadCaseInput("ULS-1", mu_knm=110, vu_kn=70),
+        LoadCaseInput("ULS-2", mu_knm=150, vu_kn=95),
     ],
 )
 report = design_from_input(beam, include_detailing=False)
-print(f"Governing: {report.governing_case_id}")
+detailed = design_from_input(beam)
+assert report.governing_case_id == detailed.design.case_id == "ULS-2"
+assert (detailed.design.Mu_knm, detailed.design.Vu_kn) == (150, 95)
 ```
 
 ### 1A.4.3 Verification & Audit Trail (v0.17.0+)
@@ -946,7 +1015,7 @@ class CalculationHash:
 
 #### AuditTrail (`api.AuditTrail`)
 
-Manages immutable audit trail for design calculations.
+Collects calculation records and supports later comparison of their digests.
 
 ```python
 @dataclass
@@ -957,7 +1026,7 @@ class AuditTrail:
     library_version: str
 
     def log_design(self, beam_id: str, story: str, inputs: dict, outputs: dict, metadata: dict | None = None) -> AuditLogEntry
-    def log_verification(self, beam_id: str, story: str, original_hash: str, verification_result: bool) -> AuditLogEntry
+    def log_verification(self, beam_id: str, story: str, original_hash: str, verification_result: bool, metadata: dict | None = None) -> AuditLogEntry
     def get_entry_by_id(self, entry_id: str) -> AuditLogEntry | None
     def get_entries_for_beam(self, beam_id: str, story: str | None = None) -> list[AuditLogEntry]
     def verify_entry(self, entry_id: str, inputs: dict, outputs: dict) -> tuple[bool, str]
@@ -982,46 +1051,45 @@ def verify_calculation(inputs: dict, outputs: dict, certificate: dict) -> tuple[
 def compute_hash(data: dict) -> str
 ```
 
-**Example (audit trail usage):**
+**Example (save and verify an audit record):**
 ```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 from structural_lib import api
 
-# Create audit trail for project
 trail = api.AuditTrail(project_id="PROJECT-001")
-
-# After each design calculation
-result = api.design_beam_is456(...)
-entry = trail.log_design(
-    beam_id="B1",
-    story="GF",
-    inputs={"b_mm": 300, "D_mm": 500, ...},
-    outputs={"ast_required": 856, "is_ok": True, ...},
-)
-
-# Export for records
-trail.export_log("audit_log.json")
-
-# Later: verify a calculation hasn't been modified
-passed, message = trail.verify_entry(entry.entry_id, inputs, outputs)
+inputs = {"b_mm": 300, "D_mm": 500}
+outputs = {"illustrative_steel_area_mm2": 856}
+entry = trail.log_design("B1", "GF", inputs, outputs)
+with TemporaryDirectory() as directory:
+    path = trail.export_log(Path(directory) / "audit_log.json")
+    reopened = api.AuditTrail.from_json_file(path)
+    passed, message = reopened.verify_entry(entry.entry_id, inputs, outputs)
+    assert passed
 ```
 
-**Example (calculation certificate):**
+**Example (compare a retained certificate):**
 ```python
 from structural_lib import api
 
-# Create certificate for a calculation
+inputs = {"b_mm": 300, "D_mm": 500}
+outputs = {"illustrative_steel_area_mm2": 856}
 cert = api.create_calculation_certificate(
-    inputs={"b_mm": 300, "D_mm": 500},
-    outputs={"ast_required": 856},
+    inputs=inputs,
+    outputs=outputs,
     project_id="PROJECT-001",
     beam_id="B1",
     engineer="J. Smith",
 )
-
-# Later: verify the certificate
 passed, msg = api.verify_calculation(inputs, outputs, cert)
-# Returns: (True, "Verification passed: calculation is authentic")
+assert passed
+assert not api.verify_calculation(inputs, {"illustrative_steel_area_mm2": 900}, cert)[0]
 ```
+
+Verification compares the input, output, and combined SHA-256 digests to a
+retained certificate. Project ID, beam ID, and engineer are descriptive fields.
+Use the separate qualification and approval workflow for engineering sign-off.
 
 ### 1A.4.4 Calculation Report Generation (v0.17.0+) (`api.CalculationReport`)
 

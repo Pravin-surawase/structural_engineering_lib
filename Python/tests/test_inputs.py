@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from structural_lib import design_from_input
 from structural_lib.core.inputs import (
     BeamGeometryInput,
     BeamInput,
@@ -409,6 +410,43 @@ class TestBeamInput:
         assert beam.materials.fck_nmm2 == 25
         assert beam.loads is not None
         assert beam.loads.mu_knm == 150
+
+    def test_flat_lowercase_actions_preserve_explicit_zero(self) -> None:
+        beam = BeamInput.from_dict(
+            {
+                "beam_id": "B1",
+                "story": "GF",
+                "b": 300,
+                "D": 500,
+                "span": 5000,
+                "fck": 25,
+                "fy": 500,
+                "mu": 0,
+                "vu": 70,
+            }
+        )
+
+        assert beam.loads == LoadsInput(mu_knm=0, vu_kn=70)
+
+    def test_detailed_result_retains_governing_case_identity(self) -> None:
+        beam = BeamInput(
+            beam_id="B1",
+            story="L1",
+            geometry=BeamGeometryInput(b_mm=300, D_mm=600, span_mm=6000, bar_dia_mm=16),
+            materials=MaterialsInput.m25_fe500(),
+            load_cases=[
+                LoadCaseInput("ULS-1", mu_knm=110, vu_kn=70),
+                LoadCaseInput("ULS-2", mu_knm=150, vu_kn=95),
+            ],
+        )
+
+        report = design_from_input(beam, include_detailing=False)
+        result = design_from_input(beam)
+
+        assert report.governing_case_id == "ULS-2"
+        assert result.design.case_id == report.governing_case_id
+        assert result.design.design_inputs["case_id"] == "ULS-2"
+        assert (result.design.Mu_knm, result.design.Vu_kn) == (150, 95)
 
 
 class TestConvenienceFunctions:

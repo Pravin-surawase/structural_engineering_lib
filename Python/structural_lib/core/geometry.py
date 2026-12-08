@@ -136,6 +136,7 @@ class RectangularSection(Section):
     cover: float = 40.0
 
     def __post_init__(self) -> None:
+        require_positive_real(self.b, "b")
         if self.d is None:
             self.d = compute_effective_depth(self.D, self.cover)
         else:
@@ -164,6 +165,23 @@ class RectangularSection(Section):
         return self.D
 
 
+def _flanged_effective_depth(
+    bf: float, Df: float, bw: float, D: float, d: float | None
+) -> float:
+    require_positive_real(bf, "bf")
+    require_positive_real(Df, "Df")
+    require_positive_real(bw, "bw")
+    require_positive_real(D, "D")
+    if bf < bw:
+        raise ValueError("bf must be at least bw.")
+    if Df > D:
+        raise ValueError("Df must be at most D.")
+    effective_depth = require_positive_real(D - 50 if d is None else d, "d")
+    if effective_depth >= D:
+        raise ValueError("d must be less than D.")
+    return effective_depth
+
+
 @dataclass
 class TSection(Section):
     """T-beam cross-section.
@@ -173,7 +191,7 @@ class TSection(Section):
         Df: Flange depth (mm)
         bw: Web width (mm)
         D: Overall depth (mm)
-        d: Effective depth (mm)
+        d: Effective depth (mm). Defaults to D minus 50 mm.
     """
 
     bf: float  # Flange width
@@ -183,8 +201,7 @@ class TSection(Section):
     d: float | None = None
 
     def __post_init__(self) -> None:
-        if self.d is None:
-            self.d = self.D - 50  # Default assumption
+        self.d = _flanged_effective_depth(self.bf, self.Df, self.bw, self.D, self.d)
 
     @property
     def area(self) -> float:
@@ -241,8 +258,7 @@ class LSection(Section):
     d: float | None = None
 
     def __post_init__(self) -> None:
-        if self.d is None:
-            self.d = self.D - 50
+        self.d = _flanged_effective_depth(self.bf, self.Df, self.bw, self.D, self.d)
 
     @property
     def area(self) -> float:
@@ -286,7 +302,7 @@ def effective_flange_width(
     actual_flange: float,
     beam_type: Literal["T", "L"] = "T",
 ) -> float:
-    """Calculate effective flange width per IS 456 Cl. 23.1.2.
+    """Compute the legacy simplified effective flange width in mm.
 
     Args:
         span: Effective span (mm)
@@ -295,13 +311,18 @@ def effective_flange_width(
         beam_type: "T" for T-beam, "L" for L-beam
 
     Returns:
-        Effective flange width (mm)
-    """
-    if beam_type == "T":
-        # bf = Lo/6 + bw + 6*Df (simplified, Df not passed)
-        # Using Lo/6 + bw as conservative
-        code_limit = span / 6 + bw
-    else:  # L-beam
-        code_limit = span / 12 + bw
+        The smaller of the actual width and bw + span/6 for a T-beam
+        or bw + span/12 for an L-beam.
 
-    return min(actual_flange, code_limit)
+    Notes:
+        This helper omits the flange-depth term. Use the supported flanged
+        beam workflow when checking an IS 456 design basis.
+    """
+    require_positive_real(span, "span")
+    require_positive_real(bw, "bw")
+    require_positive_real(actual_flange, "actual_flange")
+    if actual_flange < bw:
+        raise ValueError("actual_flange must be at least bw.")
+    if beam_type not in ("T", "L"):
+        raise ValueError("beam_type must be 'T' or 'L'.")
+    return min(actual_flange, bw + span / (6 if beam_type == "T" else 12))
