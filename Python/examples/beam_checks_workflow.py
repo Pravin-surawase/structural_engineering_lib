@@ -394,20 +394,18 @@ def main() -> None:
     assert (
         results["ordinary_seismic"].applicability is b.ApplicabilityState.NOT_APPLICABLE
     )
-    print(
-        json.dumps(
-            {
-                name: {
-                    "execution": result.execution,
-                    "engineering": result.engineering,
-                    "applicability": result.applicability,
-                    "diagnostics": [item.code for item in result.diagnostics],
-                }
-                for name, result in results.items()
-            },
-            indent=2,
-        )
-    )
+    summary = {
+        name: {
+            "execution": result.execution,
+            "engineering": result.engineering,
+            "applicability": result.applicability,
+            "diagnostics": [item.code for item in result.diagnostics],
+        }
+        for name, result in results.items()
+    }
+    (splice,) = results["continuity"].outputs["splice_checks"]
+    summary["continuity"]["simultaneous_splicing"] = splice["simultaneous_splicing"]
+    print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":

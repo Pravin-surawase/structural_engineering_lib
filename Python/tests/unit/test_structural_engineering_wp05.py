@@ -580,6 +580,66 @@ def test_curtailment_rejects_unrelated_passing_result_as_evidence() -> None:
     assert result.outputs["curtailment_checks"][0]["anchorage_ok"] is False
 
 
+@pytest.mark.parametrize("extra_declared_length_mm", [0, 500])
+def test_curtailment_binds_the_bar_endpoint_in_the_termination_direction(
+    extra_declared_length_mm: float,
+) -> None:
+    request = _lap_curtailment_request()
+    cutoff = replace(
+        request.curtailments[0],
+        theoretical_cutoff_x_mm=1000,
+        actual_end_x_mm=-extra_declared_length_mm,
+        direction=AnchorageDirection.DECREASING_X,
+    )
+    forward_cutoff = replace(
+        request.curtailments[0], actual_end_x_mm=5000 + extra_declared_length_mm
+    )
+    for candidate in (cutoff, forward_cutoff):
+        result = check_laps_and_curtailment(replace(request, curtailments=(candidate,)))
+        if extra_declared_length_mm:
+            assert result.execution == "rejected_input"
+            assert result.diagnostics[0].code == "CURTAILMENT.PATH_MISMATCH"
+        else:
+            assert result.engineering == "pass"
+            assert (
+                result.outputs["curtailment_checks"][0]["actual_extension_mm"] == 1000
+            )
+
+
+def test_curtailment_applies_the_minimum_extension_to_the_actual_path() -> None:
+    request = _lap_curtailment_request()
+    bars = (
+        *request.bars[:2],
+        replace(request.bars[2], end_station_mm=4400),
+        request.bars[3],
+    )
+    cutoff = replace(
+        request.curtailments[0], actual_end_x_mm=4400, required_extension_mm=1
+    )
+    result = check_laps_and_curtailment(
+        replace(request, bars=bars, curtailments=(cutoff,))
+    )
+
+    assert result.engineering == "fail"
+    (check,) = result.outputs["curtailment_checks"]
+    assert check["actual_extension_mm"] == 400
+    assert check["required_extension_mm"] == 450
+
+
+def test_curtailment_counts_the_two_lapped_pieces_as_one_continuing_bar() -> None:
+    request = _lap_curtailment_request()
+    cutoff = replace(request.curtailments[0], continuing_bar_ids=("B1", "B2"))
+    demand = replace(request.demands[0], station_x_mm=3000)
+    result = check_laps_and_curtailment(
+        replace(request, demands=(demand,), curtailments=(cutoff,))
+    )
+
+    assert result.engineering == "fail"
+    (check,) = result.outputs["curtailment_checks"]
+    assert check["continuing_area_mm2"] == pytest.approx(314.1592653589793)
+    assert check["remaining_steel_ok"] is False
+
+
 def test_qualified_coupler_allows_large_bar_and_extra_links_are_conditional() -> None:
     request = _lap_curtailment_request()
     large_bars = tuple(

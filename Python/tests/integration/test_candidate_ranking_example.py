@@ -45,6 +45,12 @@ def test_beam_checks_example_executes_its_declared_checks(tmp_path: Path) -> Non
     assert output["analysis"]["engineering"] == "not_evaluated"
     assert output["missing_history"]["diagnostics"] == ["EVIDENCE.REQUIRED"]
     assert output["continuity"]["engineering"] == "pass"
+    assert output["continuity"]["simultaneous_splicing"] == {
+        "station_mm": 2000,
+        "spliced_run_count": 1,
+        "active_run_count": 2,
+        "percentage": 50,
+    }
 
 
 def test_snapshot_example_replays_and_rejects_modified_evidence(tmp_path: Path) -> None:

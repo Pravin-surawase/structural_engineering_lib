@@ -255,8 +255,8 @@ supplies the current run inventory for its single separated lap.
 ./scripts/python_runtime.sh Python/examples/beam_checks_workflow.py
 ```
 
-Read `continuity.outputs.splice_checks[0]` in the JSON. The example
-reports one spliced run out of two active bottom runs, exactly 50%.
+Read `continuity.simultaneous_splicing` in the example's JSON summary.
+It reports one spliced run out of two active bottom runs, exactly 50%.
 
 Set `lap` with the original and partner IDs, the partner's transverse
 centre and the start, interior and end stations of the overlap. Retain
@@ -310,6 +310,16 @@ identities explicitly.
 for axial tension and `False` for flexural tension or compression.
 `coupler_qualification_reference` and `installation_reference` both
 default to `None`. A coupler-only check requires both references.
+
+`CurtailmentDetail` requires the cutoff and bar IDs, the theoretical
+station and actual endpoint in mm, a direction, the demand station ID,
+the required extension in mm, continuing bar IDs, qualifying anchorage
+and shear-cutoff references, and the `extra_links_required` Boolean.
+`extra_links_check` defaults to `None` and is required when extra links
+are required. The chosen bar must end at the declared physical endpoint
+in the specified direction. The checked extension is at least the largest
+of the supplied requirement, effective depth and twelve bar diameters.
+Use current checks for the same termination, actions and reinforcement.
 
 The two spliced pieces, one independent continuing bottom bar and the
 top paths form the inventory in this runnable teaching example.

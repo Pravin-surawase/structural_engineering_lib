@@ -1069,7 +1069,7 @@ def check_laps_and_curtailment(
     provenance = _provenance(
         (
             "is456-lap-curtailment-evidence-check-wp05-v3"
-            if has_laps
+            if has_laps or request.curtailments
             else "is456-lap-curtailment-evidence-check-wp05-v2"
         ),
         request.code_data_revision_id,
@@ -1077,7 +1077,7 @@ def check_laps_and_curtailment(
     try:
         inputs = effective_inputs(request=request)
         if not request.lap_bar_runs:
-            # Keep the canonical input and result IDs of existing no-lap workflows.
+            # Preserve the canonical request when no run inventory was supplied.
             inputs["request"]["value"].pop("lap_bar_runs")
     except ValueError:
         return rejected_result(
@@ -1431,12 +1431,9 @@ def check_laps_and_curtailment(
             or any(bar_id not in bar_by_id for bar_id in cutoff.continuing_bar_ids)
             or cutoff.bar_id in cutoff.continuing_bar_ids
             or not isinstance(cutoff.extra_links_required, bool)
-            or not all(
-                math.isfinite(value)
-                for value in (
-                    cutoff.theoretical_cutoff_x_mm,
-                    cutoff.actual_end_x_mm,
-                )
+            or validate_finite_reals(
+                theoretical_cutoff_x_mm=cutoff.theoretical_cutoff_x_mm,
+                actual_end_x_mm=cutoff.actual_end_x_mm,
             )
         ):
             return rejected_result(
@@ -1453,19 +1450,58 @@ def check_laps_and_curtailment(
                 ),
                 provenance=provenance,
             )
-        if cutoff.direction is AnchorageDirection.INCREASING_X:
-            actual_extension = cutoff.actual_end_x_mm - cutoff.theoretical_cutoff_x_mm
-        else:
-            actual_extension = cutoff.theoretical_cutoff_x_mm - cutoff.actual_end_x_mm
-        demand = demand_by_id[cutoff.demand_station_id]
-        continuing = [bar_by_id[bar_id] for bar_id in cutoff.continuing_bar_ids]
-        continuing_area = math.fsum(
-            bar.area_mm2
-            for bar in continuing
-            if bar.role is demand.role
-            and bar.start_station_mm <= demand.station_x_mm <= bar.end_station_mm
+        terminated_bar = bar_by_id[cutoff.bar_id]
+        increasing = cutoff.direction is AnchorageDirection.INCREASING_X
+        actual_end = (
+            terminated_bar.end_station_mm
+            if increasing
+            else terminated_bar.start_station_mm
         )
-        extension_ok = actual_extension + 1e-9 >= cutoff.required_extension_mm
+        if (
+            not math.isclose(
+                cutoff.actual_end_x_mm, actual_end, rel_tol=0, abs_tol=1e-9
+            )
+            or not (
+                max(request.member_start_x_mm, terminated_bar.start_station_mm)
+                <= cutoff.theoretical_cutoff_x_mm
+                <= min(request.member_end_x_mm, terminated_bar.end_station_mm)
+            )
+            or not request.member_start_x_mm <= actual_end <= request.member_end_x_mm
+        ):
+            return rejected_result(
+                LAP_CURTAILMENT_CHECK_OPERATION,
+                inputs,
+                (
+                    _diagnostic(
+                        LAP_CURTAILMENT_CHECK_OPERATION,
+                        "CURTAILMENT.PATH_MISMATCH",
+                        "The theoretical station and declared physical end must agree with the named bar path and direction.",
+                        f"curtailments[{cutoff.cutoff_id}]",
+                        "Bind the cutoff to the actual termination of the named bar path.",
+                    ),
+                ),
+                provenance=provenance,
+            )
+        actual_extension = abs(actual_end - cutoff.theoretical_cutoff_x_mm)
+        required_extension = max(
+            cutoff.required_extension_mm,
+            request.effective_depth_mm,
+            12 * terminated_bar.diameter_mm,
+        )
+        demand = demand_by_id[cutoff.demand_station_id]
+        terminated_run = run_by_bar[cutoff.bar_id] if run_by_bar else cutoff.bar_id
+        area_by_run = {}
+        for bar_id in cutoff.continuing_bar_ids:
+            bar = bar_by_id[bar_id]
+            run_id = run_by_bar[bar_id] if run_by_bar else bar_id
+            if (
+                run_id != terminated_run
+                and bar.role is demand.role
+                and bar.start_station_mm <= demand.station_x_mm <= bar.end_station_mm
+            ):
+                area_by_run[run_id] = bar.area_mm2
+        continuing_area = math.fsum(area_by_run.values())
+        extension_ok = actual_extension + 1e-9 >= required_extension
         remaining_steel_ok = continuing_area + 1e-9 >= demand.required_area_mm2
         anchorage_ok = _qualifies_as(
             cutoff.anchorage_check,
@@ -1508,7 +1544,7 @@ def check_laps_and_curtailment(
                 "demand_station_id": cutoff.demand_station_id,
                 "action_row_id": demand.action_row_id,
                 "actual_extension_mm": actual_extension,
-                "required_extension_mm": cutoff.required_extension_mm,
+                "required_extension_mm": required_extension,
                 "extension_ok": extension_ok,
                 "continuing_bar_ids": cutoff.continuing_bar_ids,
                 "continuing_area_mm2": continuing_area,
