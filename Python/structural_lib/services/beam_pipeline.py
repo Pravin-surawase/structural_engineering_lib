@@ -34,6 +34,11 @@ from structural_lib.core.data_types import (
     _utilization_transport_fields,
 )
 from structural_lib.core.errors import DesignError
+from structural_lib.core.result_contract import (
+    EngineeringStatus,
+    OverallStatus,
+    StructuralIssueV1,
+)
 from structural_lib.core.validation import UnitsValidationError as UnitsValidationError
 from structural_lib.core.validation import validate_units
 from structural_lib.services.beam_detailing_binding import (
@@ -292,6 +297,13 @@ class BeamDesignOutput:
             restored_payload, geometry
         )
         result_envelope = _current_result_envelope(restored_payload)
+        is_ok = restored_payload["is_ok"]
+        if type(is_ok) is not bool:
+            raise ValueError("Pipeline result field 'is_ok' must be a Boolean.")
+        if result_envelope is not None and is_ok != (
+            result_envelope.get("overall_status") == OverallStatus.PASS
+        ):
+            raise ValueError("Pipeline result 'is_ok' disagrees with its envelope.")
 
         if detailing_payload is not None and not isinstance(detailing_payload, Mapping):
             raise ValueError(
@@ -303,6 +315,15 @@ class BeamDesignOutput:
             detailing_payload = dict(detailing_payload)
             detailing_payload.setdefault("is_valid", None)
             detailing_payload.setdefault("remarks", "")
+            layout_valid = detailing_payload["is_valid"]
+            if layout_valid is not None and type(layout_valid) is not bool:
+                raise ValueError(
+                    "Pipeline detailing 'is_valid' must be a Boolean or null."
+                )
+            if layout_valid is False and is_ok:
+                raise ValueError(
+                    "Pipeline result 'is_ok' contradicts its failed detailing."
+                )
 
         return cls(
             schema_version=SCHEMA_VERSION,
@@ -323,7 +344,7 @@ class BeamDesignOutput:
                 if detailing_payload is not None
                 else None
             ),
-            is_ok=restored_payload["is_ok"],
+            is_ok=is_ok,
             governing_utilization=restored_payload["governing_utilization"],
             governing_check=restored_payload["governing_check"],
             remarks=restored_payload["remarks"],
@@ -683,7 +704,8 @@ def design_single_beam(
     """
     Run complete beam design pipeline for a single beam/case.
 
-    This is the canonical entry point that CLI and job_runner should use.
+    The retained project CLI uses this pipeline. The typed `beam` facade owns
+    the canonical design-and-detail workflow.
 
     Args:
         units: Units specifier (must be 'IS456' or equivalent).
@@ -703,7 +725,8 @@ def design_single_beam(
         d_dash_mm: Compression steel depth (mm).
         asv_mm2: Stirrup area (mm²).
         pt_percent: Tension steel percentage (optional).
-        include_detailing: Generate detailing output.
+        include_detailing: Generate and check the requested detailing. When
+            false, the overall result covers the requested design checks.
         stirrup_dia_mm: Stirrup diameter for detailing.
         stirrup_spacing_*: Stirrup spacing for zones.
         deflection_params: Deflection check parameters.
@@ -722,6 +745,7 @@ def design_single_beam(
         UnitsValidationError: If units parameter is invalid.
         InputContractError: If a passing strength design cannot be bound to
             the requested generated reinforcement geometry.
+        ValueError: If the detailing owner rejects an invalid layout input.
     """
     # Validate units at boundary
     validated_units = validate_units(units)
@@ -881,7 +905,11 @@ def design_single_beam(
                 stirrup_spacing_mid=stirrup_spacing_mid_mm,
                 stirrup_spacing_end=stirrup_spacing_end_mm,
             )
-
+        except ValueError as exc:
+            if case_result.is_ok:
+                raise
+            detailing_output = DetailingOutput(remarks=str(exc))
+        else:
             detailing_output = DetailingOutput(
                 ld_tension_mm=detailing_result.ld_tension,
                 lap_length_mm=detailing_result.lap_length,
@@ -912,12 +940,8 @@ def design_single_beam(
                 is_valid=detailing_result.is_valid,
                 remarks=detailing_result.remarks,
             )
-        except Exception:  # nosec B110
-            # Detailing is optional; don't fail the whole design
-            pass
 
-    # Keep the joint strength/layout gate outside the optional drafting handler.
-    if detailing_result is not None and case_result.is_ok:
+    if detailing_result is not None and detailing_result.is_valid and case_result.is_ok:
         _require_generated_detailing_depth(
             detailing_result,
             d_mm=resolved_d_mm,
@@ -933,7 +957,13 @@ def design_single_beam(
             pt_percent=pt_percent,
         )
 
-    # Determine governing check
+    # The design identity and numeric utilization describe the strength checks.
+    # The pipeline verdict also includes the requested arrangement.
+    result_envelope = case_result.result_envelope
+    is_ok = case_result.is_ok and (
+        result_envelope is not None
+        and result_envelope.get("overall_status") == OverallStatus.PASS
+    )
     governing_check = ""
     if case_result.failed_checks:
         governing_check = case_result.failed_checks[0]
@@ -941,6 +971,27 @@ def design_single_beam(
         governing_check = max(
             case_result.utilizations, key=lambda k: case_result.utilizations[k]
         )
+    if detailing_output is not None and detailing_output.is_valid is False:
+        if is_ok:
+            governing_check = "detailing_invalid"
+        is_ok = False
+        if result_envelope is not None:
+            result_envelope = {
+                **result_envelope,
+                "issues": [
+                    *result_envelope["issues"],
+                    StructuralIssueV1(
+                        code="BEAM_DETAILING_CHECK_FAILED",
+                        path="detailing",
+                        message=detailing_output.remarks,
+                    ).to_dict(),
+                ],
+            }
+            if result_envelope["overall_status"] == OverallStatus.PASS:
+                result_envelope.update(
+                    engineering_status=EngineeringStatus.FAIL.value,
+                    overall_status=OverallStatus.FAIL.value,
+                )
 
     return BeamDesignOutput(
         schema_version=SCHEMA_VERSION,
@@ -955,12 +1006,12 @@ def design_single_beam(
         shear=shear,
         serviceability=serviceability,
         detailing=detailing_output,
-        is_ok=case_result.is_ok,
+        is_ok=is_ok,
         governing_utilization=case_result.governing_utilization,
         governing_check=governing_check,
         remarks=case_result.remarks,
         effective_depth_resolution=case_result.effective_depth_resolution,
-        result_envelope=case_result.result_envelope,
+        result_envelope=result_envelope,
         design_inputs=case_result.design_inputs,
     )
 

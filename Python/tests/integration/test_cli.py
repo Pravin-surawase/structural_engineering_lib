@@ -436,6 +436,14 @@ def test_smart_rejects_governing_marker_without_marked_component(tmp_path):
             lambda beam: beam.update({"schema_version": 99}),
             "Unsupported pipeline result schema_version",
         ),
+        (
+            lambda beam: beam["detailing"].update(is_valid=False),
+            "contradicts its failed detailing",
+        ),
+        (
+            lambda beam: beam.update(is_ok="true"),
+            "'is_ok' must be a Boolean",
+        ),
     ],
 )
 def test_smart_rejects_incomplete_or_unsupported_pipeline_result(
