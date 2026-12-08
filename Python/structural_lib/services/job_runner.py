@@ -23,6 +23,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from structural_lib.beam.semantics import semantic_hash
 from structural_lib.codes.is456 import compliance
 from structural_lib.core.data_types import JobSpec
 
@@ -240,6 +241,7 @@ def run_job_is456(
         "schema_version": schema_version,
         "code": code,
         "units": units,
+        "job_input_id": semantic_hash("job_input_id", job),
     }
     # Keep the existing CSV columns while sharing JSON's ratio projection.
     rows = []

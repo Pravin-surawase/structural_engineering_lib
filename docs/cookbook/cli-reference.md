@@ -61,6 +61,18 @@ python -m structural_lib mark-diff --bbs schedule.csv --dxf drawings.dxf
 
 ## Commands
 
+### `install-preflight` — Check the selected installation
+
+```bash
+python -m structural_lib install-preflight
+python -m structural_lib install-preflight --json
+```
+
+Both forms report the interpreter, package version and origin, detected
+optional dependencies and the repair command. `--json` also exposes runtime
+identity and the review requirement for programmatic checks. The command
+reports local capabilities without importing each optional backend.
+
 ### `capabilities` — Supported/held contract
 
 Show the canonical machine-readable IS 456 capability and semantic contract.
@@ -76,27 +88,129 @@ The JSON form is the same document returned by
 `structural_lib.get_supported_is456_capability_document()` and
 `GET /api/v1/library/capabilities`.
 
+### `beam-v1` — Run one typed beam request
+
+Create `request.json` from the [worked beam facade example](python/beam.md).
+Save its `request` using `Path("request.json").write_text(request.model_dump_json(), encoding="utf-8")`
+after importing `Path` from `pathlib`.
+
+```bash
+python -m structural_lib beam-v1 request.json --mode design
+python -m structural_lib beam-v1 request.json --mode design-and-detail -o detailing-v1.json
+python -m structural_lib beam-v1 request.json --mode bbs -o bbs-v1.json
+```
+
+`input` is a `BeamDesignInputV1` JSON file. `--mode` defaults to `design`.
+`design-and-detail` and `bbs` require the request's detailing group. BBS
+also requires an accepted result. `-o` / `--output` defaults to stdout;
+otherwise it writes JSON to the selected path. A contract rejection returns 2
+with a JSON problem on stderr. Read the returned result envelope for its
+intake, calculation, engineering and freshness dispositions.
+
+### `gravity-v1` — Create or run a gravity workflow request
+
+```bash
+python -m structural_lib gravity-v1 example -o gravity-request.json
+python -m structural_lib gravity-v1 gravity-request.json -o gravity-result.json
+python -m structural_lib gravity-v1 gravity-request.json --format markdown -o gravity-review.md
+```
+
+Use `example` to emit a complete maintained request, or supply a
+`GravityWorkflowRequestV1` JSON file. `--format` defaults to `json`;
+`markdown` renders the calculation book for a run. `-o` / `--output` defaults
+to stdout. In JSON, read `workflow_result.result_envelope.overall_status`
+and its review evidence even when the command exits 0. See the
+[gravity workflow](python/building-gravity-v1.md) for the inputs and limits.
+
+### `excel-v1` — Discover, preview or run a captured Excel table
+
+Choose `definition`, `preview` or `run`. The latter two require a selected-table
+JSON file. Review the returned mapping before passing its `mapping_hash` to
+`run` with `--mapping-hash`. `--format` defaults to `json`. The `run` phase
+also accepts `markdown` for a review bundle. `-o` / `--output` writes to a
+file. Otherwise the command writes to stdout. Inspect the row dispositions
+and calculation passports in the result. See the
+[Excel Workbench specification](../specs/excel-routine-workbench-v1.md).
+
+Save this synthetic captured table as `workbook-table.json`.
+
+```json
+{
+  "selection": {
+    "workbook_instance_id": "CLI-EXAMPLE",
+    "first_data_row_number": 2,
+    "locale": "en-IN",
+    "calculation_mode": "AUTOMATIC"
+  },
+  "headers": [
+    "Row ID", "Beam ID", "Case ID", "Mu (kN·m)", "Vu (kN)", "b (mm)", "D (mm)",
+    "Depth Basis", "Effective d (mm)", "Clear Cover (mm)", "Stirrup Dia (mm)",
+    "Tension Bar Dia (mm)", "d' (mm)", "Asv (mm²)", "fck (N/mm²)", "fy (N/mm²)",
+    "Shear Basis"
+  ],
+  "rows": [
+    ["1", "B1", "ULS-1", 150, 100, 300, 500, "DERIVED_FROM_BARS", null,
+     40, 8, 18, null, 100, 25, 500, "AUTO_FROM_FLEXURE"]
+  ]
+}
+```
+
+```bash
+python -m structural_lib excel-v1 definition -o workbook-definition.json
+python -m structural_lib excel-v1 preview workbook-table.json -o mapping-preview.json
+# After reviewing mapping-preview.json:
+mapping_hash=$(python -c 'import json; print(json.load(open("mapping-preview.json", encoding="utf-8"))["mapping_hash"])')
+python -m structural_lib excel-v1 run workbook-table.json --mapping-hash "$mapping_hash" -o workbook-review.json
+```
+
+The example uses a shell variable on macOS or Linux. In PowerShell, assign
+the hash with `$mapping_hash = (Get-Content mapping-preview.json -Raw | ConvertFrom-Json).mapping_hash`.
+
+### `floor-review` — Preview or review one floor
+
+From a source checkout using the selected installation, run:
+
+```bash
+python -m structural_lib floor-review preview Python/examples/floor_review/prepared.json --profile prepared-json
+python -m structural_lib floor-review review Python/examples/floor_review/prepared.json --profile prepared-json --share-summary -o floor-summary.json
+```
+
+The positional arguments are `preview` or `review` and the input file.
+`--profile` is required and accepts `prepared-csv`, `prepared-xlsx`,
+`prepared-json`, `etabs-snapshot` or `etabs-paired`. The workbook profile
+requires the `xlsx` extra. `--share-summary` emits the aggregate review
+instead of row-level evidence. With `-o` / `--output`, choose a new path;
+the command refuses to overwrite an existing file. Omit it for stdout.
+Exit 0 means intake was accepted. Read the returned engineering statuses and
+review state before using the outputs. See the [one-floor guide](../guides/review-one-floor.md).
+
 ### `design` — Beam Design
 
 Run IS 456 beam design calculations from CSV or JSON input.
 
 ```bash
-python -m structural_lib design <input> [-o <output>] [--deflection] [--summary [path]] [--crack-width-params params.json]
+python -m structural_lib design <input> [-o <output>] [--input-format generic] \
+    [--deflection] [--support-condition simply_supported] [--summary [path]] \
+    [--crack-width-params params.json] [--insights]
 ```
 
 | Argument | Required | Description |
 |----------|----------|-------------|
 | `input` | Yes | Input CSV or JSON file with beam parameters |
+| `--input-format` | No | Adapter for CSV. Accepts `generic` (default), `auto`, `etabs`, `safe`, or `staad` |
 | `-o, --output` | No | Output JSON file (prints to stdout if omitted) |
 | `--deflection` | No | Run Level A deflection check (span/depth) |
-| `--support-condition` | No | Support condition for deflection check (default: `simply_supported`) |
+| `--support-condition` | No | Level A deflection support condition. Accepts `simply_supported` (default), `continuous`, or `cantilever` |
 | `--summary [path]` | No | Write compact CSV summary (optional path) |
 | `--crack-width-params` | No | JSON file with crack width parameters (applies to all beams) |
+| `--insights` | No | With `-o`, write adjacent `<output_stem>_insights.json` advisory output using the output suffix |
 
 **Outputs:**
 - `results.json` (JSON) when `-o/--output` is provided.
 - JSON to stdout when `-o/--output` is omitted.
 - `design_summary.csv` when `--summary` is used.
+- Use separate paths for the inputs, design JSON, CSV summary and advisory
+  insights. Reused paths are rejected before writing.
 
 **Input CSV format:**
 
@@ -241,7 +355,7 @@ Notes:
 python -m structural_lib smart results.json --format json -o smart.json
 ```
 
-In the S0/S1 development candidate, supply the complete current pipeline output
+Supply the complete current pipeline output
 from `design`, either its `beams` envelope or one standalone beam result.
 Smart analysis retains the nested member identity, geometry, materials, actions,
 detailing, original calculation inputs, depth receipt and result envelope.
@@ -256,8 +370,12 @@ Unavailable utilization fields serialize as `null` with per-path
 `unavailable_utilizations` code/reason records. When sensitivity cannot evaluate
 a finite baseline or perturbed ratio, the dashboard records its unavailable
 reason in `metadata.unavailable_analyses.sensitivity` rather than NaN values.
-These changes require the matching development build; the published v0.25.0
-artifact is unchanged.
+The `input` path is required. `--span` sets the span in mm for the dashboard
+analysis; by default it uses the supplied span. `--format` defaults to
+`text` and also accepts `json`. Use `-o` / `--output` to save the result
+to a file or omit it for stdout. The switches `--no-cost`, `--no-suggestions`,
+`--no-sensitivity`, and `--no-constructability` suppress the named analyses.
+`--verbose` includes diagnostic detail on failure.
 
 ---
 
@@ -275,7 +393,7 @@ python -m structural_lib bbs <input> [-o <output>]
 | `-o, --output` | No | Output CSV or JSON file (prints CSV to stdout if omitted) |
 
 **Outputs:**
-- `bbs.csv` (CSV) when `-o` ends with `.csv`.
+- CSV when `-o` uses any suffix other than `.json`.
 - `bbs.json` (JSON) when `-o` ends with `.json`.
 - CSV to stdout when `-o/--output` is omitted.
 
@@ -296,7 +414,7 @@ python -m structural_lib bbs results.json
 
 | Column | Description |
 |--------|-------------|
-| `bar_mark` | Unique bar identifier (e.g., A1, B2) |
+| `bar_mark` | Unique bar identifier (for example, `B1-B-S-D16-01`) |
 | `member_id` | Beam identifier |
 | `location` | Position in member (top, bottom, stirrup) |
 | `zone` | Span zone (start, mid, end) |
@@ -310,6 +428,16 @@ python -m structural_lib bbs results.json
 | `remarks` | Additional notes |
 
 ---
+
+### `detail` — Generate review detailing
+
+```bash
+python -m structural_lib detail results.json -o detailing.json
+```
+
+Pass the retained `design` results JSON. The output contains each member's
+review detailing and units. `-o` / `--output` defaults to stdout.
+The command rejects source results that cannot produce accepted detailing.
 
 ### `dxf` — DXF Drawings
 
@@ -328,7 +456,7 @@ python -m structural_lib dxf <input> -o <output> [--title-block] [--title "Sheet
 | `input` | Yes | Design results JSON |
 | `-o, --output` | **Yes** | Output DXF file path |
 | `--title-block` | No | Draw a deliverable border + title block |
-| `--title` | No | Optional title text for the title block |
+| `--title` | No | Title text. Supplying it also enables the title block |
 | `--sheet-margin` | No | Sheet margin in mm (default: 200) |
 | `--title-block-width` | No | Title block width in mm (default: 900) |
 | `--title-block-height` | No | Title block height in mm (default: 250) |
@@ -380,9 +508,11 @@ qualify a fabrication sheet.
 
 ---
 
-### `job` — Complete Job
+### `job` — Run multiple load cases for one beam
 
-Run a complete job from JSON specification including design, BBS, and optional DXF.
+Run the beam checks for a JSON job specification and retain the input, parsed
+geometry and cases, and the resulting checks in JSON and CSV. Exit 0 confirms
+that the job ran. Use the result's `is_ok` and case dispositions to review it.
 
 ```bash
 python -m structural_lib job <input> -o <output_dir>
@@ -429,14 +559,19 @@ python -m structural_lib job <input> -o <output_dir>
 | Field | Unit | Description |
 |-------|------|-------------|
 | `job_id` | — | Unique job identifier |
+| `schema_version` | — | Required version `1` |
 | `code` | — | Design code (`IS456`) |
+| `units` | — | Required unit system. Use `IS456` for mm, N/mm², kN, and kN·m |
 | `beam.b_mm` | mm | Beam width |
 | `beam.D_mm` | mm | Overall depth |
 | `beam.d_mm` | mm | Effective depth |
-| `beam.d_dash_mm` | mm | Compression cover |
+| `beam.d_dash_mm` | mm | Compression steel depth, defaults to 50 |
 | `beam.fck_nmm2` | N/mm² | Concrete grade |
 | `beam.fy_nmm2` | N/mm² | Steel grade |
-| `beam.asv_mm2` | mm² | Stirrup leg area (2-legged) |
+| `beam.asv_mm2` | mm² | Total shear reinforcement area across legs, defaults to 100 |
+| `beam.pt_percent` | % | Optional tension steel percentage override, defaults to calculation basis |
+| `beam.deflection_defaults` | — | Optional default Level A deflection input for cases in the job |
+| `beam.crack_width_defaults` | — | Optional default crack-width input for cases in the job |
 | `cases[].case_id` | — | Load case name |
 | `cases[].mu_knm` | kN·m | Factored moment |
 | `cases[].vu_kn` | kN | Factored shear |
@@ -445,7 +580,7 @@ python -m structural_lib job <input> -o <output_dir>
 
 ```bash
 # Run job with all outputs
-python -m structural_lib job Python/examples/sample_job_is456.json -o output/
+python -m structural_lib job Python/examples/sample_job_report.json -o output/
 
 # Results in output/:
 #   - inputs/job.json
@@ -461,6 +596,66 @@ python -m structural_lib job Python/examples/sample_job_is456.json -o output/
 |------|-------------|
 | `design/design_results.json` | Complete design results with all cases |
 | `design/compliance_summary.csv` | Tabular summary for spreadsheet import |
+
+The JSON retains a `job.job_input_id` for the saved request. A rejected
+calculation rerun preserves the previous run's input and output.
+
+### `report` — Export a job report or a batch report
+
+```bash
+python -m structural_lib report output/ --format html -o job-report.html
+python -m structural_lib report results.json --format json -o batch-report.json
+python -m structural_lib report results.json --format html --batch-threshold 1 -o reports/
+```
+
+The positional source is a job output directory or retained multi-beam results
+JSON. `--format` defaults to `json` and also accepts `html`. The destination
+`-o` / `--output` defaults to stdout. A batch HTML report with at least
+`--batch-threshold` beams (default 80) requires a destination for the index
+and member pages. For a job directory, `--job` and `--results` accept
+explicit paths. They default to `inputs/job.json` and
+`design/design_results.json` under that directory. The reports reject a
+different input when the saved result carries its input identity. Older
+artifacts without that identity can only be checked using their available
+metadata.
+
+### `critical` — List governing load cases
+
+```bash
+python -m structural_lib critical output/ --top 1
+python -m structural_lib critical output/ --format html -o critical.html
+```
+
+Pass a job output directory. `--top` limits the number of cases when positive;
+omit it for all cases. `--format` defaults to `csv` and also accepts
+`html`. `-o` / `--output` defaults to stdout. `--job` and `--results`
+take the same overrides as `report`. Unavailable ratios retain their review
+reason and are shown before numeric ranks.
+
+### `validate` — Check a file contract
+
+```bash
+python -m structural_lib validate Python/examples/sample_job_report.json --type job
+python -m structural_lib validate results.json --type results --format json -o validation.json
+```
+
+Pass the source file. `--type` accepts `auto` (default), `job` or
+`results`. `--format` defaults to `text` and also accepts `json`.
+`-o` / `--output` defaults to stdout. Exit 0 means the file satisfied
+the checked schema and fields. Engineering dispositions remain in the result
+and carry their own status. A failed file validation returns 2.
+
+### `mark-diff` — Compare BBS and DXF callouts
+
+```bash
+python -m structural_lib mark-diff --bbs schedule.csv --dxf drawings.dxf --format json
+```
+
+`--bbs` and `--dxf` are required paths. Install the `dxf` extra.
+`--format` accepts `text` (default) or `json`. `-o` / `--output` defaults
+to stdout. Matching mark sets return 0, a readable mismatch returns 2, and
+an invalid or ambiguous file returns 1. See the
+[BBS/DXF contract](../reference/bbs-dxf-contract.md).
 
 ---
 
@@ -523,9 +718,9 @@ python -m structural_lib job --help
 
 | Code | Meaning |
 |------|---------|
-| 0 | Success |
-| 1 | Error (file not found, invalid input, calculation failure) |
-| 2 | CLI usage error (argparse: missing args, invalid flags) |
+| 0 | Command completed. Review any engineering dispositions in its output |
+| 1 | Command error, such as an unusable input file or unsupported request |
+| 2 | CLI usage error, or a documented operation rejection such as a `beam-v1` input-contract issue, failed `validate`, mark mismatch, or refused floor intake |
 
 ---
 
