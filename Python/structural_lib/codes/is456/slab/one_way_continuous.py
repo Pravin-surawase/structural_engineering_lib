@@ -158,22 +158,20 @@ def _moment_action(
     fck: float,
     fy: float,
     source_refs: tuple[str, ...],
-) -> ContinuousOneWaySlabActionResult:
+) -> ContinuousOneWaySlabActionResult | SlabCapacityFailureResult:
     # A one-metre strip turns the area load into line load on the result basis.
     moment_knm_per_m = coefficient * factored_area_load_kn_per_m2 * span_m**2
     limit_knm_per_m = rectangular_limiting_moment_knm(
         b_mm=1000.0, d_mm=d_mm, fck_n_per_mm2=fck, fy_n_per_mm2=fy
     )
     if moment_knm_per_m > limit_knm_per_m:
-        raise ContinuousSlabCapacityExceededError(
-            slab_capacity_failure(
-                component="continuous_one_way_slab_flexure",
-                governing_region=action_id,
-                factored_moment_knm=moment_knm_per_m * strip_width_m,
-                limiting_moment_knm=limit_knm_per_m * strip_width_m,
-                clause_refs=("IS 456:2000 Cl. 24.1", "IS 456:2000 Cl. 38.1"),
-                source_refs=source_refs,
-            )
+        return slab_capacity_failure(
+            component="continuous_one_way_slab_flexure",
+            governing_region=action_id,
+            factored_moment_knm=moment_knm_per_m * strip_width_m,
+            limiting_moment_knm=limit_knm_per_m * strip_width_m,
+            clause_refs=("IS 456:2000 Cl. 24.1", "IS 456:2000 Cl. 38.1"),
+            source_refs=source_refs,
         )
     ast, xu = calculate_ast_from_rectangular_stress_block(
         b_mm=1000.0,
@@ -237,6 +235,18 @@ def design_continuous_one_way_slab_flexure(
         fy=design_input.fy_n_per_mm2,
         source_refs=source_refs,
     )
+    if isinstance(positive, SlabCapacityFailureResult) or isinstance(
+        negative, SlabCapacityFailureResult
+    ):
+        failure = max(
+            (
+                region
+                for region in (positive, negative)
+                if isinstance(region, SlabCapacityFailureResult)
+            ),
+            key=lambda region: region.utilization_ratio,
+        )
+        raise ContinuousSlabCapacityExceededError(failure)
     return ContinuousOneWaySlabResult(
         input=design_input,
         line_load_kn_per_m=area_load * strip_width_m,

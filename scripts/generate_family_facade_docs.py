@@ -208,6 +208,42 @@ assert rebuilt == request
 """
 
 
+_TWO_WAY_SLAB_INPUT_GROUPS = """### Request groups and defaults
+
+`slab.input_two_way` takes six keyword-only groups as typed models or mappings.
+Saved mappings default `schema_version` to `"two-way-slab-input/v1"`.
+
+| Group | Fields |
+| --- | --- |
+| `identity` | Supply `family_id` and `case_id` (1–80 characters). The optional `member_id`, `story` and `source_reference` default to `None`. Member and storey allow 1–80 characters and source reference allows 1–240. |
+| `geometry` | Supply positive `x_effective_span_mm`, `y_effective_span_mm`, `thickness_mm`, `d_x_mm` and `d_y_mm`. X is the short axis, Y the long axis, and both effective depths must be less than the overall thickness. The supported complete panel has `1 ≤ Ly/Lx ≤ 2`. |
+| `geometry` supports | Set `x_min_edge`, `x_max_edge`, `y_min_edge` and `y_max_edge` to `continuous` or `discontinuous`. Supply `corner_lift_condition` as `restrained` (Table 26) or `free_to_lift` with all four edges discontinuous (Table 27). |
+| `actions` | Supply positive `factored_area_load_kn_per_m2` for the selected factored UDL. |
+| `materials` | Supply `fck_nmm2` from 20 to 40 and `fy_nmm2` of 250, 415 or 500. |
+| `reinforcement` | Supply positive diameter and spacing in mm for `x_positive_bar_diameter_mm`, `x_positive_bar_spacing_mm`, `x_negative_bar_diameter_mm`, `x_negative_bar_spacing_mm`, `y_positive_bar_diameter_mm`, `y_positive_bar_spacing_mm`, `y_negative_bar_diameter_mm`, `y_negative_bar_spacing_mm`, `edge_strip_bar_diameter_mm`, `edge_strip_bar_spacing_mm`, `torsion_bar_diameter_mm` and `torsion_bar_spacing_mm`. Torsion quantities describe each required layer. |
+| `serviceability_evidence` | Supply positive `reviewed_base_span_depth_limit` and `reviewed_aggregate_modification_factor`, nonempty `serviceability_limit_source_reference` and `qualified_serviceability_acceptance_reference`, and both review booleans `serviceability_limit_source_is_approved=True` and `qualified_serviceability_acceptance_acknowledged=True`. |
+
+"""
+
+
+_FLAT_SLAB_INPUT_GROUPS = """### Request groups and defaults
+
+`flat_slab.input` takes five keyword-only groups as typed models or mappings.
+Saved mappings default `schema_version` to `"regular-interior-flat-slab-input/v1"`.
+
+| Group | Fields |
+| --- | --- |
+| `identity_source` | Supply `identity.family_id` and `identity.case_id` (1–80 characters). Its optional `member_id`, `story` and `source_reference` default to `None`. Also supply nonempty `geometry_basis_reference`, `material_basis_reference` and `load_basis_reference`. |
+| `geometry_topology` dimensions | Supply `centre_to_centre_span_x_mm`, `centre_to_centre_span_y_mm`, `column_width_x_mm`, `column_width_y_mm`, `overall_depth_mm` and `conservative_effective_depth_mm`. Both spans must be equal and both support widths must be equal. Overall depth is at least 125 mm and the effective depth is below it. |
+| `geometry_topology` scope | Supply `continuous_span_count_x` and `continuous_span_count_y` as integers of at least three, `analysis_method="direct_design"` and `panel_location="interior"`. Set `all_spans_equal_x`, `all_spans_equal_y` and `solid_slab` true. Set `columns_offset_from_grid`, `drop_present`, `column_head_present`, `marginal_beam_or_wall_present` and `openings_present` false. |
+| `actions` | Supply positive `service_dead_load_kn_per_m2`, `service_live_load_kn_per_m2`, `factored_uniform_load_kn_per_m2` and `factored_support_reaction_kn`. Set `self_weight_included`, `identical_full_loading_on_represented_panels` and `load_combination_approved` true. Set `patterned_loading_required` and `unbalanced_or_lateral_moment_transfer_present` false. |
+| `materials_reinforcement` | Supply `concrete_grade_nmm2` from the listed M20–M60 grades in steps of 5, `steel_grade_nmm2` of 415 or 500, and `uncoated_deformed_bars=True`. Supply both `x` and `y` groups. |
+| Each direction | Supply `column_strip_negative_bars`, `column_strip_positive_bars`, `middle_strip_negative_bars` and `middle_strip_positive_bars`, each with positive `diameter_mm` and `spacing_mm`. Also supply positive `support_top_extension_from_face_mm`. |
+| `evidence_review` | Set `straight_bars_only`, `all_bottom_bars_continuous`, `serviceability_acceptance_acknowledged`, `centred_concentric_reaction`, `full_critical_perimeter_available`, `no_punching_reinforcement_provided` and `qualified_review_required` true. Set `splices_present` false. Supply nonempty `detailing_basis_reference`, `serviceability_acceptance_reference`, `support_reaction_basis_reference` and `punching_basis_reference`. |
+
+"""
+
+
 def _page(workflow: Any, recipe: Any) -> str:
     alias = workflow.module.rsplit(".", 1)[-1]
     payload = json.dumps(recipe.payload, indent=4, sort_keys=True, allow_nan=False)
@@ -393,7 +429,7 @@ For the bounded direct deflection and crack checks, see the
         engineering_failure = """## Flexural capacity failure
 
 This example increases the fixed load in the passing case above and uses a
-500 mm strip. The calculated demand is 37.5 kN·m for that physical strip.
+500 mm strip. The support governs at 45 kN·m for that physical strip.
 
 ```python
 failed_payload = json.loads(request_json)
@@ -405,9 +441,9 @@ assert failed.intake_status.value == "VALID"
 assert failed.calculation_status.value == "COMPLETED"
 assert failed.engineering_status.value == "FAIL"
 capacity = failed.to_dict()["calculation"]
-assert abs(capacity["factored_moment_knm"] - 37.5) < 1e-10
+assert abs(capacity["factored_moment_knm"] - 45.0) < 1e-10
 assert capacity["limiting_moment_knm"] < capacity["factored_moment_knm"]
-assert capacity["governing_region"] == "continuous_positive_midspan"
+assert capacity["governing_region"] == "continuous_negative_support"
 ```
 
 """
@@ -429,6 +465,96 @@ raise `ContinuousSlabCapacityExceededError` and expose the diagnostic as
       members:
         - design_continuous_one_way_slab_is456
         - design_continuous_one_way_slab_builtin_is456
+
+"""
+    elif workflow.journey_id == "is456.slab.two-way/v1":
+        last_updated = "2026-12-08"
+        input_groups = _TWO_WAY_SLAB_INPUT_GROUPS
+        engineering_failure = """## Compare restrained and free-to-lift corners
+
+Start from the copy-paste recipe above. Supply adequate nominal
+bars and a reviewed limit to isolate the effect of the support condition.
+Restrained corners with torsion detailing retain a physical coverage `HOLD`.
+The free-to-lift panel uses Table 27 and has no corner torsion requirement.
+
+```python
+restrained_payload = json.loads(request_json)
+restrained_payload["geometry"].update(
+    x_effective_span_mm=4000.0, y_effective_span_mm=6000.0,
+    thickness_mm=160.0, d_x_mm=135.0, d_y_mm=125.0,
+    x_min_edge="discontinuous", x_max_edge="continuous",
+    y_min_edge="discontinuous", y_max_edge="continuous",
+    corner_lift_condition="restrained",
+)
+restrained_payload["actions"]["factored_area_load_kn_per_m2"] = 10.0
+restrained_payload["serviceability_evidence"].update(
+    reviewed_base_span_depth_limit=30.0,
+    reviewed_aggregate_modification_factor=1.2,
+)
+for name in restrained_payload["reinforcement"]:
+    restrained_payload["reinforcement"][name] = (
+        12.0 if name.endswith("_diameter_mm") else 150.0
+    )
+restrained = slab.design_two_way(slab.load_two_way(restrained_payload))
+assert restrained.engineering_status.value == "HOLD"
+assert any(
+    corner.physical_coverage_status == "HOLD"
+    for corner in restrained.calculation.panel.corner_torsion
+)
+
+free_payload = json.loads(json.dumps(restrained_payload))
+free_payload["geometry"].update(
+    x_max_edge="discontinuous", y_max_edge="discontinuous",
+    corner_lift_condition="free_to_lift",
+)
+free = slab.design_two_way(slab.load_two_way(free_payload))
+assert free.engineering_status.value == "PASS"
+panel = free.calculation.panel
+assert panel.input.coefficients.table_id == "IS456_TABLE_27"
+assert abs(panel.x_positive.factored_moment_knm_per_m - 16.64) < 1e-10
+assert abs(panel.y_positive.factored_moment_knm_per_m - 7.36) < 1e-10
+assert all(
+    corner.physical_coverage_status == "NOT_APPLICABLE"
+    for corner in panel.corner_torsion
+)
+```
+
+The exact ratio is 1.5. The Table 27 positive coefficients are 0.104 and
+0.046. Multiplying each by the 10 kN/m² load and the square of the 4 m short
+span gives 16.64 and 7.36 kN·m/m. The typed result still requires qualified
+review.
+
+"""
+        transport_notes = """The scalar panel functions and their HTTP routes
+at `/api/v1/design/slab/two-way/panel` and
+`/api/v1/design/slab/two-way/panel/builtin` accept the same oriented geometry
+and bar inputs. The external route also requires a matching topology kind,
+four coefficient magnitudes and explicit coefficient review evidence. HTTP
+quantities are finite JSON numbers and approval choices are JSON booleans.
+In a capacity failure the governing region is the one with the highest
+demand-to-capacity ratio. Its moment and capacity use a one-metre strip.
+
+::: structural_lib.services.slab_api
+    options:
+      show_root_heading: false
+      show_signature_annotations: true
+      members:
+        - design_two_way_slab_panel_is456
+        - design_two_way_slab_panel_builtin_is456
+        - design_two_way_slab_is456
+
+"""
+    elif workflow.journey_id == "is456.flat-slab.regular-interior/v1":
+        last_updated = "2026-12-08"
+        input_groups = _FLAT_SLAB_INPUT_GROUPS
+        transport_notes = """The REST route at
+`/api/v1/design/flat-slab/regular-interior` takes flat-slab geometry,
+materials, actions and review evidence as validated JSON. Send dimensions,
+loads and reactions as finite numbers, span counts as integers, and review
+choices as booleans. The conservative effective depth applies to both flexure
+directions and the punching perimeter. The result records concrete-only
+punching, which may fail independently of reinforcement and reviewed span/depth.
+See the [HAND-01 arithmetic and replay](../../verification/india-2-flat-family-acceptance-evidence.md#independent-benchmark-replay).
 
 """
     return f'''---

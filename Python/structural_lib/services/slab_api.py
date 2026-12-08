@@ -888,7 +888,14 @@ def design_two_way_slab_panel_builtin_is456(
         ),
     )
     if isinstance(result.panel, SlabCapacityFailureResult):
-        return result
+        assert coefficients.case_id is not None
+        return replace(
+            result,
+            panel=replace(
+                result.panel,
+                source_refs=(*result.panel.source_refs, coefficients.case_id),
+            ),
+        )
     built_in_input = replace(result.panel.input, coefficients=coefficients)
     built_in_panel = replace(
         result.panel,

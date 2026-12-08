@@ -284,8 +284,6 @@ def design_two_way_slab_panel(
         thickness=thickness,
         source_refs=source_refs,
     )
-    if isinstance(x_negative, SlabCapacityFailureResult):
-        return x_negative
     x_positive = _moment_region(
         region_id="x_positive_middle_strip",
         coefficient=coefficients.alpha_x_positive,
@@ -298,8 +296,6 @@ def design_two_way_slab_panel(
         thickness=thickness,
         source_refs=source_refs,
     )
-    if isinstance(x_positive, SlabCapacityFailureResult):
-        return x_positive
     y_negative = _moment_region(
         region_id="y_negative_continuous_edge",
         coefficient=coefficients.alpha_y_negative,
@@ -312,8 +308,6 @@ def design_two_way_slab_panel(
         thickness=thickness,
         source_refs=source_refs,
     )
-    if isinstance(y_negative, SlabCapacityFailureResult):
-        return y_negative
     y_positive = _moment_region(
         region_id="y_positive_middle_strip",
         coefficient=coefficients.alpha_y_positive,
@@ -326,8 +320,20 @@ def design_two_way_slab_panel(
         thickness=thickness,
         source_refs=source_refs,
     )
-    if isinstance(y_positive, SlabCapacityFailureResult):
-        return y_positive
+    if (
+        isinstance(x_negative, SlabCapacityFailureResult)
+        or isinstance(x_positive, SlabCapacityFailureResult)
+        or isinstance(y_negative, SlabCapacityFailureResult)
+        or isinstance(y_positive, SlabCapacityFailureResult)
+    ):
+        return max(
+            (
+                region
+                for region in (x_negative, x_positive, y_negative, y_positive)
+                if isinstance(region, SlabCapacityFailureResult)
+            ),
+            key=lambda region: region.utilization_ratio,
+        )
     edge_strip = check_slab_reinforcement_region(
         region_id="edge_strips_minimum_reinforcement",
         required_for_moment_mm2_per_m=0.0,

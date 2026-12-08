@@ -177,7 +177,7 @@ except InputContractError as error:
 ## Flexural capacity failure
 
 This example increases the fixed load in the passing case above and uses a
-500 mm strip. The calculated demand is 37.5 kN·m for that physical strip.
+500 mm strip. The support governs at 45 kN·m for that physical strip.
 
 ```python
 failed_payload = json.loads(request_json)
@@ -189,9 +189,9 @@ assert failed.intake_status.value == "VALID"
 assert failed.calculation_status.value == "COMPLETED"
 assert failed.engineering_status.value == "FAIL"
 capacity = failed.to_dict()["calculation"]
-assert abs(capacity["factored_moment_knm"] - 37.5) < 1e-10
+assert abs(capacity["factored_moment_knm"] - 45.0) < 1e-10
 assert capacity["limiting_moment_knm"] < capacity["factored_moment_knm"]
-assert capacity["governing_region"] == "continuous_positive_midspan"
+assert capacity["governing_region"] == "continuous_negative_support"
 ```
 
 ## Python API

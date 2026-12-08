@@ -159,13 +159,15 @@ def test_continuous_slab_capacity_diagnostic_reports_physical_strip_totals() -> 
 
     expected = case["expected"]
     failure = caught.value.result
-    assert failure.governing_region == expected["governing_region"]
+    assert failure.governing_region == "continuous_negative_support"
     assert (
         failure.result_envelope.engineering_status.value
         == expected["engineering_status"]
     )
     assert failure.result_envelope.issues[0].code == expected["issue_code"]
-    assert failure.factored_moment_knm == _approx(expected["factored_moment_knm"])
+    # The retained 0.31.1 fixture reported the first over-capacity region.
+    # With the same 3 m span and 2 m strip, the support has the larger demand.
+    assert failure.factored_moment_knm == _approx(0.1 * 60 * 3**2 * 2)
     assert failure.limiting_moment_knm == _approx(expected["limiting_moment_knm"])
 
 
@@ -183,8 +185,8 @@ def test_continuous_facade_retains_capacity_failure_as_completed() -> None:
     assert result.engineering_status.value == "FAIL"
     failure = result.calculation
     assert isinstance(failure, SlabCapacityFailureResult)
-    assert failure.governing_region == "continuous_positive_midspan"
-    assert failure.factored_moment_knm == _approx(37.5)
+    assert failure.governing_region == "continuous_negative_support"
+    assert failure.factored_moment_knm == _approx(45.0)
     assert failure.utilization_ratio > 1
     assert "IS456_TABLE_12_13" in failure.source_refs
     assert (

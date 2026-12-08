@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal
 from pydantic import (
     BaseModel,
     BeforeValidator,
+    ConfigDict,
     Field,
     StrictBool,
     StrictInt,
@@ -155,6 +156,8 @@ TopologyKind = Literal[
 class TwoWaySlabPanelDesignRequest(SlabServiceabilityCarrierRequest):
     """Common oriented two-way panel with reviewed external coefficients."""
 
+    model_config = ConfigDict(strict=True, allow_inf_nan=False)
+
     x_effective_span_mm: float = Field(gt=0)
     y_effective_span_mm: float = Field(gt=0)
     thickness_mm: float = Field(gt=0)
@@ -169,9 +172,9 @@ class TwoWaySlabPanelDesignRequest(SlabServiceabilityCarrierRequest):
     alpha_y_negative: float = Field(ge=0, le=1)
     alpha_y_positive: float = Field(gt=0, le=1)
     coefficient_source_reference: str = Field(min_length=1)
-    coefficient_source_is_approved: Literal[True]
+    coefficient_source_is_approved: _SlabTrue
     qualified_coefficient_acceptance_reference: str = Field(min_length=1)
-    qualified_coefficient_acceptance_acknowledged: Literal[True]
+    qualified_coefficient_acceptance_acknowledged: _SlabTrue
     factored_area_load_kn_per_m2: float = Field(gt=0)
     d_x_mm: float = Field(gt=0)
     d_y_mm: float = Field(gt=0)
@@ -193,6 +196,8 @@ class TwoWaySlabPanelDesignRequest(SlabServiceabilityCarrierRequest):
 
 class BuiltinTwoWaySlabPanelDesignRequest(SlabServiceabilityCarrierRequest):
     """Two-way request resolved from built-in Table 26 or 27."""
+
+    model_config = ConfigDict(strict=True, allow_inf_nan=False)
 
     x_effective_span_mm: float = Field(gt=0)
     y_effective_span_mm: float = Field(gt=0)

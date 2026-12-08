@@ -404,7 +404,8 @@ def test_supplied_continuous_capacity_exceeded_returns_engineering_fail(client):
     assert response.status_code == 200, response.json()
     failure = _unwrap(response)
     assert failure["status"] == "FAIL"
-    assert failure["factored_moment_knm"] == pytest.approx(37.5)
+    assert failure["governing_region"] == "continuous_negative_support"
+    assert failure["factored_moment_knm"] == pytest.approx(45)
     assert failure["result_envelope"]["calculation_status"] == "COMPLETED"
     assert "NPTEL-L18-B02" in failure["source_refs"]
 
@@ -440,6 +441,34 @@ def test_two_way_slab_capacity_miss_serializes_engineering_fail(client):
     assert data["panel"]["governing_region"] == "x_negative_continuous_edge"
     assert data["panel"]["result_envelope"]["engineering_status"] == "FAIL"
     assert data["serviceability"] is None
+
+
+def test_two_way_slab_reports_governing_y_region_when_x_also_exceeds_capacity(client):
+    response = client.post(
+        "/api/v1/design/slab/two-way/panel",
+        json=_two_way_slab_payload(factored_area_load_kn_per_m2=80, d_y_mm=80),
+    )
+    assert response.status_code == 200
+    failure = _unwrap(response)["panel"]
+    assert failure["status"] == "FAIL"
+    assert failure["governing_region"] == "y_negative_continuous_edge"
+    assert failure["utilization_ratio"] == pytest.approx(3.406697654568396)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"factored_area_load_kn_per_m2": True},
+        {"factored_area_load_kn_per_m2": "15.5"},
+        {"coefficient_source_is_approved": 1},
+    ],
+)
+def test_two_way_endpoint_rejects_coerced_quantity_or_approval(client, override):
+    response = client.post(
+        "/api/v1/design/slab/two-way/panel", json=_two_way_slab_payload(**override)
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "REQUEST_VALIDATION_ERROR"
 
 
 def test_two_way_endpoint_rejects_topology_coefficient_mismatch(client):
@@ -499,7 +528,8 @@ def test_builtin_continuous_endpoint_resolves_tables_12_and_13(client, strip_wid
     assert response.status_code == 200, response.json()
     failure = _unwrap(response)
     assert failure["status"] == "FAIL"
-    assert failure["factored_moment_knm"] == pytest.approx(75 * strip_width_mm / 1000)
+    assert failure["governing_region"] == "continuous_negative_support"
+    assert failure["factored_moment_knm"] == pytest.approx(90 * strip_width_mm / 1000)
     assert failure["result_envelope"]["engineering_status"] == "FAIL"
     assert "IS456_TABLE_12_13" in failure["source_refs"]
     assert (
@@ -536,6 +566,14 @@ def test_builtin_two_way_endpoint_resolves_table_26_case_4(client):
     assert not any(
         "built-in coefficient" in item.lower() for item in data["panel"]["held_scope"]
     )
+
+    payload.update(factored_area_load_kn_per_m2=80, d_y_mm=80)
+    response = client.post("/api/v1/design/slab/two-way/panel/builtin", json=payload)
+    assert response.status_code == 200
+    failure = _unwrap(response)["panel"]
+    assert failure["governing_region"] == "y_negative_continuous_edge"
+    assert "IS456_TABLE_26" in failure["source_refs"]
+    assert "table_26_case_4" in failure["source_refs"]
 
 
 def test_library_core_pydantic_422_uses_standard_envelope(client):
