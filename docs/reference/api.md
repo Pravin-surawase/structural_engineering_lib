@@ -3504,6 +3504,7 @@ number. They are never converted to zero or silently skipped.
 ```python
 def normalize_etabs_forces(
     csv_path: str | Path,
+    output_path: str | Path | None = None,
     *,
     station_multiplier: float = 1.0,
 ) -> list[ETABSEnvelopeResult]
@@ -3514,20 +3515,26 @@ independently. The result preserves each signed extremum, its source station,
 and the concurrent companion action. This CSV workflow is read-only and
 beam-scoped; it does not prove ETABS model completeness, unit correctness,
 load-combination approval, analysis validity, or professional review.
+Supply `output_path` to write the normalized envelope CSV.
 
 ### 14.5 Job Creation
 
 **Single Beam:**
 ```python
 def create_job_from_etabs(
-    envelope_data: ETABSEnvelopeResult,
+    envelope_data: ETABSEnvelopeResult | Sequence[ETABSEnvelopeResult],
     *,
     b_mm: float,
     D_mm: float,
-    fck_nmm2: float = 25.0,
+    fck_nmm2: float,
     fy_nmm2: float = 500.0,
+    d_mm: float | None = None,
+    d_dash_mm: float = 50.0,
     cover_mm: float = 40.0,
-    span_mm: float | None = None,
+    stirrup_dia_mm: float = 8.0,
+    bar_dia_mm: float = 20.0,
+    asv_mm2: float = 100.0,
+    job_id: str | None = None,
 ) -> dict[str, Any]  # Returns JobSpec-compatible dict
 ```
 
@@ -3535,79 +3542,82 @@ def create_job_from_etabs(
 ```python
 def create_jobs_from_etabs_csv(
     csv_path: str | Path,
+    geometry: dict[str, dict[str, float]],
     *,
-    beam_properties: dict[str, dict[str, Any]],  # beam_id -> {b_mm, D_mm, ...}
-    default_properties: dict[str, Any] | None = None,
-    station_multiplier: float = 1.0,
     output_dir: str | Path | None = None,
+    default_fck: float = 25.0,
+    default_fy: float = 500.0,
+    station_multiplier: float = 1.0,
 ) -> list[dict[str, Any]]  # Returns list of JobSpecs
 ```
+
+Supply envelopes for one exact story and beam to the single-job helper. The
+batch helper prefers a geometry entry keyed by `<story>_<beam label>` and
+falls back to the beam label. It rejects two different source pairs that
+would produce the same joined job ID. Geometry requires `b_mm` and `D_mm`.
+Optional per-beam keys are `fck_nmm2`, `fy_nmm2`, `d_mm` and `cover_mm`.
+Only beams with matching geometry are included. Omit `output_dir` to build
+the job dictionaries in memory.
 
 ### 14.6 Complete Example
 
 ```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 from structural_lib.etabs_import import (
-    validate_etabs_csv,
-    normalize_etabs_forces,
     create_job_from_etabs,
     create_jobs_from_etabs_csv,
+    normalize_etabs_forces,
+    validate_etabs_csv,
 )
 
-# Step 1: Validate CSV
-is_valid, issues, col_map = validate_etabs_csv("ETABS_export.csv")
-if not is_valid:
-    print("Issues:", issues)
-    exit(1)
-
-# Step 2: Get envelope forces
-envelope = normalize_etabs_forces("ETABS_export.csv")
-print(f"Found {len(envelope)} beam/case combinations")
-
-# Step 3: Create job for single beam
-for env in envelope:
-    if env.beam_id == "B1":
-        job = create_job_from_etabs(
-            env,
-            b_mm=300,
-            D_mm=500,
-            fck_nmm2=25,
-            span_mm=5000,
-        )
-        print(f"Job for {env.beam_id}: Mu={env.mu_knm:.1f} kN·m, Vu={env.vu_kn:.1f} kN")
-
-# Alternative: Batch process all beams
-beam_props = {
-    "B1": {"b_mm": 300, "D_mm": 500, "span_mm": 5000},
-    "B2": {"b_mm": 300, "D_mm": 600, "span_mm": 6000},
-}
-jobs = create_jobs_from_etabs_csv(
-    "ETABS_export.csv",
-    beam_properties=beam_props,
-    default_properties={"fck_nmm2": 25, "fy_nmm2": 500},
-    output_dir="./jobs/",
-)
-print(f"Generated {len(jobs)} job files")
+with TemporaryDirectory() as folder:
+    source = Path(folder) / "forces.csv"
+    source.write_text(
+        "Story,Label,Output Case,Station,M3,V2\n"
+        "LEVEL_01,B1,ULS,0,-120,75\n"
+        "LEVEL_01,B1,ULS,5,150,-60\n",
+        encoding="utf-8",
+    )
+    valid, issues, _ = validate_etabs_csv(source)
+    assert valid, issues
+    (envelope,) = normalize_etabs_forces(source, station_multiplier=1000)
+    assert envelope.moment_station == 5000
+    assert envelope.shear_at_moment_station_kn == -60
+    job = create_job_from_etabs(envelope, b_mm=350, D_mm=600, fck_nmm2=25)
+    jobs = create_jobs_from_etabs_csv(
+        source,
+        {
+            "B1": {"b_mm": 300.0, "D_mm": 500.0},
+            "LEVEL_01_B1": {"b_mm": 350.0, "D_mm": 600.0},
+        },
+        station_multiplier=1000,
+    )
+    assert jobs == [job]
 ```
 
 ### 14.7 API Access
 
-All ETABS functions are available from the main API:
+The main `structural_lib.api` facade exposes `validate_etabs_csv`,
+`load_etabs_csv`, `normalize_etabs_forces`, `create_job_from_etabs` and
+`create_jobs_from_etabs_csv`. Geometry and CSV export helpers are available
+from `structural_lib.etabs_import`.
 
-```python
-from structural_lib import api
-
-# Validate
-is_valid, issues, col_map = api.validate_etabs_csv("export.csv")
-
-# Load and normalize
-envelope = api.normalize_etabs_forces("export.csv")
-
-# Create jobs
-job = api.create_job_from_etabs(envelope[0], b_mm=300, D_mm=500)
-```
+| Compatibility helper | Arguments and defaults |
+| --- | --- |
+| `export_normalized_csv` | Required `envelopes` and `output_path`. Writes the normalized rows. |
+| `load_frames_geometry` | Required `csv_path`, optional `validate=True`. |
+| `merge_forces_and_geometry` | Required `envelopes` and `frames`. Select one case per story and beam. The joined key retains the exact story/label pair and returns `None` for missing geometry. Colliding keys or duplicate geometry raise `ValueError`. |
+| `to_beam_geometry` | Required `frame`. Optional `width_mm=300.0`, `depth_mm=500.0`, `fck_mpa=25.0`, `fy_mpa=500.0` and `cover_mm=40.0`. |
+| `to_beam_forces` | Required `envelope`. |
+| `frames_to_beam_geometries` | Required `frames`, optional `section_map=None`, `default_fck_mpa=25.0`, `default_fy_mpa=500.0`, `default_cover_mm=40.0` and `beam_only=True`. |
+| `envelopes_to_beam_forces` | Required `envelopes`. |
 
 **Further Reading:**
-- [ETABS Integration Guide](../_archive/misc/etabs-integration.md)
+
+- [ETABS exported snapshot and source verification](../guides/etabs-exported-snapshot-v1.md)
+- [ETABS floor review profiles](../guides/review-one-floor.md)
 
 The data types are also available as `api.ETABSForceRow` and `api.ETABSEnvelopeResult`.
 

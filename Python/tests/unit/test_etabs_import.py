@@ -529,7 +529,11 @@ class TestMergeForcesAndGeometry:
         geometry_file = tmp_path / "geometry.csv"
         geometry_file.write_text(SAMPLE_FRAMES_GEOMETRY_CSV)
 
-        forces = normalize_etabs_forces(forces_file)
+        forces = [
+            env
+            for env in normalize_etabs_forces(forces_file)
+            if env.case_id == "1.5(DL+LL)"
+        ]
         geometry = load_frames_geometry(geometry_file)
 
         merged = merge_forces_and_geometry(forces, geometry)
@@ -549,17 +553,22 @@ class TestMergeForcesAndGeometry:
         geometry_file = tmp_path / "geometry.csv"
         geometry_file.write_text(SAMPLE_FRAMES_GEOMETRY_CSV)
 
-        forces = normalize_etabs_forces(forces_file)
+        forces = [
+            env
+            for env in normalize_etabs_forces(forces_file)
+            if env.case_id == "1.5(DL+LL)"
+        ]
         geometry = load_frames_geometry(geometry_file)
 
         merged = merge_forces_and_geometry(forces, geometry)
 
-        # B1 should have geometry (if B1 is in both forces and geometry)
-        if "B1" in merged:
-            env, geom = merged["B1"]
-            assert env.beam_id == "B1"
-            if geom:
-                assert geom.unique_name == "B1"
+        env, geom = merged["Story1_B1"]
+        assert env.beam_id == "B1"
+        assert geom is not None and geom.unique_name == "B1"
+        assert merged["Story2_B1"][1] is None
+
+        with pytest.raises(ValueError, match="Multiple envelopes share key"):
+            merge_forces_and_geometry(normalize_etabs_forces(forces_file), geometry)
 
     def test_merge_same_label_different_stories(self) -> None:
         """Regression: same label on different stories must not collide.
@@ -630,6 +639,49 @@ class TestMergeForcesAndGeometry:
 
 class TestAuditRegressions:
     """Regression tests for critical audit findings."""
+
+    def test_batch_uses_story_specific_dimensions_before_label_fallback(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "forces.csv"
+        path.write_text(
+            "Story,Label,Output Case,Station,M3,V2\n"
+            "LEVEL_01,B1,ULS,5,150,75\n"
+            "LEVEL_02,B1,ULS,5,130,65\n",
+            encoding="utf-8",
+        )
+        jobs = create_jobs_from_etabs_csv(
+            path,
+            {
+                "B1": {"b_mm": 300.0, "D_mm": 500.0},
+                "LEVEL_01_B1": {"b_mm": 350.0, "D_mm": 600.0},
+            },
+        )
+
+        assert [(item["job_id"], item["beam"]["b_mm"]) for item in jobs] == [
+            ("ETABS_LEVEL_01_B1", 350.0),
+            ("ETABS_LEVEL_02_B1", 300.0),
+        ]
+
+    def test_same_joined_name_does_not_mix_jobs(self, tmp_path: Path) -> None:
+        path = tmp_path / "forces.csv"
+        path.write_text(
+            "Story,Label,Output Case,Station,M3,V2\n"
+            "A_B,C,ULS-1,5,150,75\n"
+            "A,B_C,ULS-2,5,250,95\n",
+            encoding="utf-8",
+        )
+        output = tmp_path / "jobs"
+
+        with pytest.raises(ValueError, match="same joined job ID"):
+            create_jobs_from_etabs_csv(
+                path, {"A_B_C": {"b_mm": 350.0, "D_mm": 600.0}}, output_dir=output
+            )
+        assert not output.exists()
+        with pytest.raises(ValueError, match="same story and beam"):
+            create_job_from_etabs(
+                normalize_etabs_forces(path), b_mm=350, D_mm=600, fck_nmm2=25
+            )
 
     def test_etabs_job_units_accepted_by_validator(self) -> None:
         """Regression: ETABS job generator must produce units the runner accepts.

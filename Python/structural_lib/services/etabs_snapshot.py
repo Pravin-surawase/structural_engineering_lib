@@ -13,13 +13,22 @@ import json
 import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
 from enum import StrEnum
 from hashlib import sha256
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictFloat,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 
 from structural_lib.core.models import DesignDefaults
 from structural_lib.services.adapters import ETABSAdapter
@@ -84,13 +93,21 @@ class ETABSProjectExportIdentityV1(BaseModel):
     exported_at_utc: str = Field(pattern=_UTC_EXPORT_PATTERN)
     etabs_version: str = Field(min_length=1, max_length=100)
 
-    @model_validator(mode="after")
-    def _edb_identity_is_a_name_only(self) -> ETABSProjectExportIdentityV1:
-        if Path(self.source_edb_name).name != self.source_edb_name:
+    @field_validator("source_edb_name")
+    @classmethod
+    def _edb_identity_is_a_name_only(cls, value: str) -> str:
+        name = PureWindowsPath(value)
+        if name.name != value:
             raise ValueError("source_edb_name must be a file name, not a path")
-        if Path(self.source_edb_name).suffix.casefold() != ".edb":
+        if name.suffix.casefold() != ".edb":
             raise ValueError("source_edb_name must identify an EDB file")
-        return self
+        return value
+
+    @field_validator("exported_at_utc")
+    @classmethod
+    def _export_date_exists(cls, value: str) -> str:
+        datetime.fromisoformat(value)
+        return value
 
 
 class ETABSExportUnitsV1(BaseModel):
@@ -137,10 +154,10 @@ class ETABSResultIdentityV1(BaseModel):
 class ETABSBeamRequestBasisV1(BaseModel):
     """Caller-owned detailing basis needed to derive effective depth."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
-    stirrup_diameter_mm: float = Field(gt=0)
-    tension_bar_diameter_mm: float = Field(gt=0)
+    stirrup_diameter_mm: StrictFloat = Field(gt=0)
+    tension_bar_diameter_mm: StrictFloat = Field(gt=0)
 
 
 class ETABSApprovedExclusionV1(BaseModel):
@@ -149,7 +166,7 @@ class ETABSApprovedExclusionV1(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True)
 
     artifact_role: Literal["geometry", "forces"]
-    source_row_number: int = Field(ge=2)
+    source_row_number: StrictInt = Field(ge=2)
     reason_code: Literal["NON_BEAM_FRAME"]
     reason: str = Field(min_length=1)
     approval_reference: str = Field(min_length=1)
@@ -312,12 +329,23 @@ class ETABSSnapshotBuildResultV1(BaseModel):
     source_import: LosslessImportResultV1 | None = Field(default=None, exclude=True)
 
     @model_validator(mode="after")
-    def _blocked_results_expose_no_requests(self) -> ETABSSnapshotBuildResultV1:
+    def _requests_and_evidence_match_snapshot(self) -> ETABSSnapshotBuildResultV1:
         if self.status is ETABSSnapshotStatus.BLOCKED:
             if self.snapshot is not None or self.beam_requests:
                 raise ValueError("blocked snapshot builds expose no canonical requests")
         elif self.snapshot is None or not self.beam_requests:
             raise ValueError("accepted snapshot builds require a snapshot and requests")
+        elif (
+            self.beam_requests != self.snapshot.beam_requests
+            or self.source_artifacts != self.snapshot.source_artifacts
+            or self.normalization_ledger_sha256
+            != self.snapshot.normalization_ledger_sha256
+            or self.row_accounting != self.snapshot.row_accounting
+            or self.ambiguities != self.snapshot.ambiguities
+        ):
+            raise ValueError(
+                "accepted result evidence and requests must match its snapshot"
+            )
         return self
 
 
@@ -540,27 +568,79 @@ def _snapshot_hash_payload(
     }
 
 
+def _request_source_metadata(
+    *,
+    snapshot_sha256: str,
+    identity: ETABSProjectExportIdentityV1,
+    result_identity: ETABSResultIdentityV1,
+    local_axis_mapping: ETABSLocalAxisMappingV1,
+    source_artifacts: Sequence[ETABSSourceArtifactV1],
+    member: ETABSMemberIdentityV1,
+) -> dict[str, Any]:
+    return {
+        "source_system": "ETABS_EXPORTED_FILES",
+        "snapshot_sha256": snapshot_sha256,
+        "project_id": identity.project_id,
+        "export_id": identity.export_id,
+        "source_unique_name": member.source_unique_name,
+        "source_member_id": member.source_member_id,
+        "source_artifact_hashes": {
+            f"{artifact.role}:{artifact.name}": artifact.sha256
+            for artifact in source_artifacts
+        },
+        "result_identity": result_identity.model_dump(mode="json"),
+        "local_axis_mapping": local_axis_mapping.model_dump(mode="json"),
+    }
+
+
 def verify_etabs_canonical_snapshot_hash_v1(
     snapshot: ETABSCanonicalSnapshotV1,
 ) -> bool:
-    """Verify the snapshot hash over its documented identity payload."""
+    """Verify the identity hash and the source fields projected into its requests."""
 
-    expected = _canonical_sha256(
-        _snapshot_hash_payload(
-            identity=snapshot.project_export_identity,
-            units=snapshot.units,
-            local_axis_mapping=snapshot.local_axis_mapping,
-            result_identity=snapshot.result_identity,
-            source_artifacts=snapshot.source_artifacts,
-            ledger_hash=snapshot.normalization_ledger_sha256,
-            members=snapshot.member_identities,
-            accounting=snapshot.row_accounting,
-            exclusions=snapshot.approved_exclusions,
-            ambiguities=snapshot.ambiguities,
-            requests=snapshot.beam_requests,
+    try:
+        expected = _canonical_sha256(
+            _snapshot_hash_payload(
+                identity=snapshot.project_export_identity,
+                units=snapshot.units,
+                local_axis_mapping=snapshot.local_axis_mapping,
+                result_identity=snapshot.result_identity,
+                source_artifacts=snapshot.source_artifacts,
+                ledger_hash=snapshot.normalization_ledger_sha256,
+                members=snapshot.member_identities,
+                accounting=snapshot.row_accounting,
+                exclusions=snapshot.approved_exclusions,
+                ambiguities=snapshot.ambiguities,
+                requests=snapshot.beam_requests,
+            )
         )
-    )
-    return expected == snapshot.snapshot_sha256
+    except (TypeError, ValueError):
+        return False
+    if expected != snapshot.snapshot_sha256:
+        return False
+    if len(
+        {(artifact.role, artifact.name) for artifact in snapshot.source_artifacts}
+    ) != len(snapshot.source_artifacts):
+        return False
+    members = {
+        member.canonical_member_id: member for member in snapshot.member_identities
+    }
+    for request in snapshot.beam_requests:
+        member = members.get(request.member_id)
+        metadata = request.source_metadata
+        if member is None or metadata is None:
+            return False
+        expected_source = _request_source_metadata(
+            snapshot_sha256=expected,
+            identity=snapshot.project_export_identity,
+            result_identity=snapshot.result_identity,
+            local_axis_mapping=snapshot.local_axis_mapping,
+            source_artifacts=snapshot.source_artifacts,
+            member=member,
+        )
+        if any(metadata.get(key) != value for key, value in expected_source.items()):
+            return False
+    return True
 
 
 def build_etabs_canonical_snapshot_v1(
@@ -648,6 +728,17 @@ def build_etabs_canonical_snapshot_v1(
             artifacts.append(read.artifact)
         if read.issue is not None:
             issues.append(read.issue)
+
+    artifact_names = Counter((artifact.role, artifact.name) for artifact in artifacts)
+    for (role, name), count in sorted(artifact_names.items()):
+        if count > 1:
+            issues.append(
+                _issue(
+                    "etabs.duplicate_source_artifact",
+                    f"source_artifacts.{role}:{name}",
+                    "Artifacts with the same role need distinct file names.",
+                )
+            )
 
     expected_units = {
         "coordinate_length": "m",
@@ -1238,36 +1329,18 @@ def build_etabs_canonical_snapshot_v1(
             requests=preliminary_requests,
         )
     )
-    source_hashes = {
-        f"{artifact.role}:{artifact.name}": artifact.sha256
-        for artifact in sorted_artifacts
-    }
     member_by_id = {member.canonical_member_id: member for member in sorted_members}
     beam_requests = tuple(
-        ProjectBeamDesignInputV1(
-            schema_version=request.schema_version,
-            member_id=request.member_id,
-            b_mm=request.b_mm,
-            D_mm=request.D_mm,
-            mu_knm=request.mu_knm,
-            vu_kn=request.vu_kn,
-            fck_nmm2=request.fck_nmm2,
-            fy_nmm2=request.fy_nmm2,
-            d_mm=request.d_mm,
-            effective_depth_basis=request.effective_depth_basis,
-            source_metadata={
-                "source_system": "ETABS_EXPORTED_FILES",
-                "snapshot_sha256": snapshot_sha256,
-                "project_id": project_export_identity.project_id,
-                "export_id": project_export_identity.export_id,
-                "source_unique_name": member_by_id[
-                    request.member_id
-                ].source_unique_name,
-                "source_member_id": member_by_id[request.member_id].source_member_id,
-                "source_artifact_hashes": source_hashes,
-                "result_identity": result_identity.model_dump(mode="json"),
-                "local_axis_mapping": local_axis_mapping.model_dump(mode="json"),
-            },
+        replace(
+            request,
+            source_metadata=_request_source_metadata(
+                snapshot_sha256=snapshot_sha256,
+                identity=project_export_identity,
+                result_identity=result_identity,
+                local_axis_mapping=local_axis_mapping,
+                source_artifacts=sorted_artifacts,
+                member=member_by_id[request.member_id],
+            ),
         )
         for request in preliminary_requests
     )

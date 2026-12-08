@@ -1286,17 +1286,12 @@ that defaults to `None` can leave the calculation held.
 """
 
 
-def _gravity_reference() -> str:
-    from structural_lib.core.gravity_workflow import GravityWorkflowRequestV1
-    from structural_lib.services.gravity_builder import (
-        RectangularGravityWorkflowBuilderInputV1,
-    )
-
+def _json_contract_tables(*models: type[Any]) -> str:
     definitions = {}
-    for model in (GravityWorkflowRequestV1, RectangularGravityWorkflowBuilderInputV1):
+    for model in models:
         schema = model.model_json_schema(mode="validation")
         definitions[model.__name__] = schema
-        definitions.update(schema["$defs"])
+        definitions.update(schema.get("$defs", {}))
     sections = []
     enum_rows = []
     for name, definition in definitions.items():
@@ -1320,11 +1315,23 @@ def _gravity_reference() -> str:
             + "| Field | Accepted values | If omitted (JSON) |\n| --- | --- | --- |\n"
             + "\n".join(rows)
         )
-    sections.append(
-        "## Enumerations\n\n| Type | Accepted values |\n| --- | --- |\n"
-        + "\n".join(enum_rows)
+    if enum_rows:
+        sections.append(
+            "## Enumerations\n\n| Type | Accepted values |\n| --- | --- |\n"
+            + "\n".join(enum_rows)
+        )
+    return "\n\n".join(sections)
+
+
+def _gravity_reference() -> str:
+    from structural_lib.core.gravity_workflow import GravityWorkflowRequestV1
+    from structural_lib.services.gravity_builder import (
+        RectangularGravityWorkflowBuilderInputV1,
     )
-    body = "\n\n".join(sections)
+
+    body = _json_contract_tables(
+        GravityWorkflowRequestV1, RectangularGravityWorkflowBuilderInputV1
+    )
     return f"""---
 owner: Main Agent
 status: active
@@ -1350,6 +1357,55 @@ references, topology, action destinations, hash binding and component
 prerequisites across fields.
 
 [Functions, runnable examples and cross-field rules](../cookbook/python/building-gravity-v1.md)
+
+{body}
+"""
+
+
+def _etabs_floor_reference() -> str:
+    from structural_lib.core.models import DesignDefaults
+    from structural_lib.services.etabs_snapshot import ETABSArchivedTableInputV1
+    from structural_lib.services.floor_etabs import _PairedPacket, _SnapshotPacket
+
+    body = _json_contract_tables(
+        _SnapshotPacket, _PairedPacket, ETABSArchivedTableInputV1, DesignDefaults
+    )
+    return f"""---
+owner: Main Agent
+status: active
+last_updated: 2026-12-08
+doc_type: reference
+complexity: advanced
+tags: [etabs, floor-review, field-contracts]
+---
+
+# ETABS floor review input fields
+
+Source package version `{PROJECT_VERSION}`. Use `_SnapshotPacket` for the
+`etabs-snapshot` manifest and `_PairedPacket` for `etabs-paired`. The names
+identify nested validation schemas in this reference. The manifest file uses
+JSON. Optional values show their exact JSON defaults.
+
+Every digest is a 64-character lowercase hexadecimal SHA-256. Artifact file
+paths are relative to the manifest directory. A supplied `worksheet` is the
+exact sheet name for a literal XLSX projection. Check capture IDs, model
+identity, analysis revision and section/stiffness/connectivity revision
+against the same-run export. Coordinate vectors and required stations are in
+mm in the manifest. The vector entries in `e1`, `e2` and `e3` are
+dimensionless. The native table headers and units row determine the source
+units. The local floor manifest for paired engineering review uses the metric
+22.7.0 profile. The direct paired intake also supports the 21.0.0 profile
+described in its guide.
+
+The `ETABSArchivedTableInputV1` and `DesignDefaults` tables also cover the
+direct snapshot builder arguments. Pass the archive inputs only when you
+want to attach exported ancillary evidence. The Python builder defaults its
+archive and exclusion sequences to empty tuples. The JSON snapshot manifest
+requires that the caller explicitly list its approved exclusions.
+
+[Run the floor profiles](../guides/review-one-floor.md) ·
+[Build and verify a snapshot](../guides/etabs-exported-snapshot-v1.md) ·
+[Use the paired force intake](../cookbook/python/etabs-paired-forces.md)
 
 {body}
 """
@@ -1911,6 +1967,7 @@ def build_outputs() -> dict[Path, str]:
     outputs[Path("docs/reference/beam-facade.md")] = _beam_reference()
     outputs[Path("docs/reference/ductile-workflow-contracts.md")] = _ductile_reference()
     outputs[Path("docs/reference/building-gravity-v1-fields.md")] = _gravity_reference()
+    outputs[Path("docs/reference/etabs-floor-fields.md")] = _etabs_floor_reference()
     return outputs
 
 
