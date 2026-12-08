@@ -677,6 +677,11 @@ assert failed.calculation.qualified_review_required
         input_groups = _five_group_input_reference(workflow.request_type, alias)
         engineering_failure = _WALL_STAIRCASE_EXAMPLES[alias]
         transport_notes = _WALL_STAIRCASE_TRANSPORT[alias]
+    elif workflow.journey_id == "is456.deep-beam.simply-supported/v1":
+        last_updated = "2026-12-08"
+        input_groups = _five_group_input_reference(workflow.request_type, alias)
+        engineering_failure = _DEEP_BEAM_EXAMPLES
+        transport_notes = _DEEP_BEAM_TRANSPORT
     return f'''---
 owner: Main Agent
 status: active
@@ -1068,6 +1073,94 @@ See the [worked independent comparisons](../../verification/wall-staircase-refer
 
 """,
 }
+
+
+_DEEP_BEAM_EXAMPLES = """## Check the hand example and the support evidence boundary
+
+Run these checks after the copy-paste recipe. The hand benchmark uses a
+3,000 mm effective span, 2,000 mm overall depth, M30 concrete and Fe500
+reinforcement. Check forces in N and lengths in mm when deriving the tie area
+from the supplied 900 kN·m moment.
+
+```python
+from math import isclose, pi
+
+checked = result.calculation.reinforcement
+span = min(3000.0, 1.15 * 2800.0)
+depth = 2000.0
+lever_arm = 0.2 * (span + 2 * depth)
+steel_stress = 0.87 * 500
+bond_stress = 1.5 * 1.6  # M30 plain-bar tension basis, adjusted for deformed bars
+development_length = 22 * steel_stress / (4 * bond_stress)
+
+assert result.engineering_status.value == "PASS"
+assert isclose(checked.geometry.effective_span_mm, span)
+assert isclose(checked.geometry.effective_span_to_depth_ratio, span / depth)
+assert isclose(checked.geometry.lever_arm_mm, lever_arm)
+assert isclose(checked.placement.permitted_zone_depth_mm, 0.25 * depth - 0.05 * span)
+assert isclose(checked.positive_tie.required_area_mm2, 900e6 / (steel_stress * lever_arm))
+assert isclose(checked.positive_tie.provided_area_mm2, pi * 22**2)
+assert isclose(checked.anchorage.required_embedment_mm, 0.8 * development_length)
+assert isclose(checked.vertical_side_face.required_area_mm2_per_m, 0.0012 * 300 * 1000)
+assert isclose(checked.horizontal_side_face.required_area_mm2_per_m, 0.0020 * 300 * 1000)
+assert isclose(checked.vertical_side_face.provided_area_mm2_per_m, 2 * pi * 10**2 / 4 * 1000 / 300)
+assert isclose(checked.horizontal_side_face.provided_area_mm2_per_m, 2 * pi * 10**2 / 4 * 1000 / 250)
+assert checked.external_bearing_nodal_prerequisite_satisfied
+assert result.calculation.qualified_review_required
+```
+
+Reducing the right embedment to 790 mm triggers an anchorage failure. A
+request without external nodal verification is refused separately.
+
+```python
+from structural_lib.core.errors import InputContractError
+
+short_anchorage = json.loads(request_json)
+short_anchorage["materials_reinforcement"]["right_support_embedment_mm"] = 790.0
+failed = deep_beam.design(deep_beam.load(short_anchorage))
+assert failed.calculation_status.value == "COMPLETED"
+assert failed.engineering_status.value == "FAIL"
+assert failed.calculation.reinforcement.anchorage.left_status.value == "PASS"
+assert failed.calculation.reinforcement.anchorage.right_status.value == "FAIL"
+assert not failed.calculation.shear_deemed_satisfied_within_clause_29_scope
+
+unverified = json.loads(request_json)
+unverified["evidence_review"]["bearing_nodal_zone_verified"] = False
+try:
+    deep_beam.load(unverified)
+except InputContractError as error:
+    assert any("bearing_nodal_zone_verified" in issue.message for issue in error.issues)
+else:
+    raise AssertionError("Expected rejection of unverified bearing and nodal zones")
+```
+
+"""
+
+
+_DEEP_BEAM_TRANSPORT = """Submit a flat request at
+`/api/v1/design/deep-beam/simply-supported` with `case_id` and the geometry,
+actions, reinforcement and evidence fields shown above. The flat interface
+requires every request field. It emits qualified review in the result. The
+grouped request also requires `evidence_review.qualified_review_required=True`.
+Submit finite JSON numbers, integer main-bar and face-grid counts and exact
+booleans. A completed inadequate check returns HTTP 200 with
+`data.status="FAIL"`. Invalid fields, unsupported topology or missing
+prerequisites return HTTP 422.
+
+Use the lesser of the centre-to-centre span and 1.15 times the clear span.
+An effective-span-to-overall-depth ratio of 2 is outside this route. Use one
+side-face grid through 200 mm web width and two above 200 mm. The embedment
+values measure the available length beyond each support face. The workflow
+checks the supplied positive tie, placement, continuity, both embedments
+and side-face reinforcement. Supply a qualified external bearing and nodal
+zone reference. The returned Clause 29 shear flag denotes satisfaction
+within this bounded route. Support reactions, concrete bearing, strut and
+nodal capacity, and general shear or strut-and-tie design require separate
+verification.
+
+See the [frozen worked example and arithmetic](../../verification/india-2-deep-g0-scope-evidence.md#independent-benchmark-contract).
+
+"""
 
 
 def _enum_rows(

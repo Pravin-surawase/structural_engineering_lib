@@ -109,6 +109,31 @@ def test_deep_beam_rejects_unknown_nonfinite_and_unsupported_scope() -> None:
         assert response.status_code == 422
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("factored_positive_moment_knm", True),
+        ("factored_positive_moment_knm", "1.0"),
+        ("bearing_nodal_zone_verified", 1),
+        ("openings_present", 0),
+        ("main_bar_count", True),
+        ("face_grid_count", 2.0),
+    ],
+)
+def test_deep_beam_rejects_coerced_quantities_and_proof(
+    field: str, value: object
+) -> None:
+    payload = _payload()
+    payload[field] = value
+
+    response = TestClient(_app()).post(
+        "/api/v1/design/deep-beam/simply-supported", json=payload
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", field]
+
+
 def test_deep_beam_service_validation_uses_safe_error_envelope() -> None:
     invalid = deepcopy(_payload())
     invalid["overall_depth_mm"] = 1500.0

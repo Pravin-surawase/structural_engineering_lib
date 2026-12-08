@@ -4,9 +4,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field, StrictBool, StrictInt
+from pydantic import BeforeValidator, Field, StrictBool, StrictInt, TypeAdapter
 
 from structural_lib.services.canonical_family import FamilyIdentityV1
 from structural_lib.services.contracts.common import (
@@ -168,7 +168,9 @@ class DeepMaterialsReinforcementV1(StrictPublicModel):
     main_bar_splices_present: Literal[False]
     left_support_embedment_mm: float = Field(ge=0)
     right_support_embedment_mm: float = Field(ge=0)
-    face_grid_count: Literal[1, 2]
+    face_grid_count: Annotated[
+        Literal[1, 2], BeforeValidator(TypeAdapter(StrictInt).validate_python)
+    ]
     vertical_side_bar_diameter_mm: float = Field(gt=0, le=16)
     vertical_side_bar_spacing_mm: float = Field(gt=0)
     horizontal_side_bar_diameter_mm: float = Field(gt=0, le=16)

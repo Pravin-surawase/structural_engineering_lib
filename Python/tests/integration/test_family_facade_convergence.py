@@ -44,6 +44,36 @@ def test_json_loaders_preserve_typed_requests_and_field_errors(recipe):
     assert error.value.issues
 
 
+@pytest.mark.parametrize("invalid", [True, 1.0, "1"])
+def test_deep_beam_requires_an_integer_face_grid_count(invalid):
+    from structural_lib.design.is456 import deep_beam
+
+    recipe = next(
+        recipe
+        for recipe in recipes.recipe_specs()
+        if recipe.module == deep_beam.__name__
+    )
+    payload = deepcopy(recipe.payload)
+    payload["geometry_topology"]["beam_width_mm"] = 200.0
+    payload["materials_reinforcement"].update(
+        face_grid_count=1,
+        vertical_side_bar_spacing_mm=200.0,
+        horizontal_side_bar_spacing_mm=175.0,
+    )
+    assert deep_beam.design(deep_beam.load(payload)).engineering_status.value == "PASS"
+
+    payload["materials_reinforcement"]["face_grid_count"] = invalid
+    for load, value in (
+        (deep_beam.load, payload),
+        (deep_beam.load_json, json.dumps(payload)),
+    ):
+        with pytest.raises(InputContractError) as error:
+            load(value)
+        assert [issue.path for issue in error.value.issues] == [
+            "materials_reinforcement.face_grid_count"
+        ]
+
+
 def test_isolated_footing_reports_unsupported_grade_at_intake():
     from structural_lib.design.is456 import isolated_footing
 

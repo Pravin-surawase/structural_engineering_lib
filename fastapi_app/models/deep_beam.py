@@ -2,9 +2,24 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    TypeAdapter,
+)
+
+_StrictBoolean = BeforeValidator(TypeAdapter(StrictBool).validate_python)
+_Required = Annotated[Literal[True], _StrictBoolean]
+_Excluded = Annotated[Literal[False], _StrictBoolean]
+_FaceGridCount = Annotated[
+    Literal[1, 2], BeforeValidator(TypeAdapter(StrictInt).validate_python)
+]
 
 
 class SimplySupportedDeepBeamRequest(BaseModel):
@@ -12,6 +27,7 @@ class SimplySupportedDeepBeamRequest(BaseModel):
 
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
         allow_inf_nan=False,
         str_strip_whitespace=True,
     )
@@ -28,11 +44,11 @@ class SimplySupportedDeepBeamRequest(BaseModel):
     main_bar_diameter_mm: float = Field(gt=0)
     furthest_main_bar_from_tension_face_mm: float = Field(gt=0)
     main_bars_continuous_between_supports: StrictBool
-    main_bars_bundled: Literal[False]
-    main_bar_splices_present: Literal[False]
+    main_bars_bundled: _Excluded
+    main_bar_splices_present: _Excluded
     left_support_embedment_mm: float = Field(ge=0)
     right_support_embedment_mm: float = Field(ge=0)
-    face_grid_count: Literal[1, 2]
+    face_grid_count: _FaceGridCount
     vertical_side_bar_diameter_mm: float = Field(gt=0, le=16)
     vertical_side_bar_spacing_mm: float = Field(gt=0)
     horizontal_side_bar_diameter_mm: float = Field(gt=0, le=16)
@@ -42,12 +58,12 @@ class SimplySupportedDeepBeamRequest(BaseModel):
     action_basis_reference: str = Field(min_length=1)
     reinforcement_basis_reference: str = Field(min_length=1)
     support_type: Literal["simply_supported"]
-    solid_rectangular_section: Literal[True]
-    openings_present: Literal[False]
-    dapped_ends_present: Literal[False]
-    top_loaded: Literal[True]
-    hanging_action_required: Literal[False]
-    bearing_nodal_zone_verified: Literal[True]
+    solid_rectangular_section: _Required
+    openings_present: _Excluded
+    dapped_ends_present: _Excluded
+    top_loaded: _Required
+    hanging_action_required: _Excluded
+    bearing_nodal_zone_verified: _Required
 
 
 class DeepBeamGeometryResponse(BaseModel):
