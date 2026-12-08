@@ -3218,17 +3218,32 @@ def generate_detailing_schedule(
 ) -> List[Dict]  # Schedule rows for CSV export
 ```
 
-### 11.3 CLI Usage
+### 11.3 CLI usage
+
+Use the `dxf` extra for drawing generation. The legacy import path delegates
+to the maintained service and has the same arguments. The schedule describes
+the detailing generated from the supplied steel areas and link spacing.
+
 ```bash
 # Basic usage
-python -m structural_lib.excel_integration beam_design.csv -o ./dxf_output
+python -m structural_lib.services.excel_integration beam_design.csv -o ./dxf_output
 
 # With seismic detailing and schedule export
-python -m structural_lib.excel_integration beam_design.csv \
+python -m structural_lib.services.excel_integration beam_design.csv \
     -o ./dxf_output \
     --seismic \
     --schedule detailing_schedule.csv
 ```
+
+| Argument | Meaning | Default |
+|---|---|---|
+| `input_file` | CSV or JSON member data | Required |
+| `-o`, `--output` | Folder for generated drawings | `./dxf_output` |
+| `--seismic` | Apply the available IS 13920 detailing rules | Off |
+| `--schedule` | Write the detailing schedule CSV to this path | Omitted |
+
+Use the [Excel Routine Workbench V1](../specs/excel-routine-workbench-v1.md)
+for an explicit calculation and review bundle from workbook inputs.
 
 ### 11.4 CSV Input Format
 ```csv

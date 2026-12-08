@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2024-2026 Pravin Surawase
 """
-Excel UDF Bridge - Exposes structural_lib functions to Excel via xlwings
+Legacy Windows Excel UDF bridge via xlwings.
 
 This module acts as a bridge between Excel and the Python structural_lib.
 Functions decorated with @xw.func become User-Defined Functions (UDFs) in Excel.
@@ -22,7 +22,7 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any
 
-from structural_lib.core.validation import require_finite_real
+from structural_lib.core.validation import require_finite_real, require_positive_real
 
 try:
     xw: Any = import_module("xlwings")
@@ -68,10 +68,10 @@ def IS456_MuLim(b: float, d: float, fck: float, fy: float) -> float | str:
     Calculate limiting moment of resistance for singly reinforced beam.
 
     This function reuses the tested Python implementation from
-    structural_lib.calculations.is456.flexure.
+    structural_lib.codes.is456.beam.flexure.
 
     Example in Excel:
-        =IS456_MuLim(300, 450, 25, 500)  -> Returns ~230.5 kN·m
+        =IS456_MuLim(300, 450, 25, 500)  -> Returns 202.91 kN·m
     """
     try:
         # Use the actual function from flexure module
@@ -100,7 +100,7 @@ def IS456_AstRequired(
         - String: "Error: ..." if invalid inputs
 
     Example in Excel:
-        =IS456_AstRequired(300, 450, 120, 25, 500)  -> Returns ~850 mm²
+        =IS456_AstRequired(300, 450, 120, 25, 500)  -> Returns 683.22 mm²
         =IS456_AstRequired(300, 450, 300, 25, 500)  -> Returns "Over-Reinforced"
     """
     try:
@@ -150,7 +150,8 @@ def IS456_ShearSpacing(
         # Calculate Asv for given stirrup diameter (2 legs)
         import math
 
-        asv = 2 * math.pi * (dia_stirrup / 2) ** 2
+        diameter = require_positive_real(dia_stirrup, "dia_stirrup")
+        asv = 2 * math.pi * (diameter / 2) ** 2
 
         result = shear.design_shear(vu, b, d, fck, fy, asv, pt)
 
@@ -225,11 +226,11 @@ def IS456_Ld(dia: float, fck: float, fy: float) -> float | str:
 @xw.sub
 def create_design_sheet() -> None:
     """
-    Create a Design sheet with headers and formulas.
+    Create a legacy Windows worksheet for flexure and shear previews.
 
     Call this from a button macro in Excel:
         Sub CreateDesignSheet()
-            RunPython "import structural_lib.excel_bridge; structural_lib.excel_bridge.create_design_sheet()"
+            RunPython "from structural_lib.services.excel_bridge import create_design_sheet; create_design_sheet()"
         End Sub
     """
     wb = xw.Book.caller()
@@ -261,7 +262,7 @@ def create_design_sheet() -> None:
         "Stirrup Spacing (mm)",
         "Stirrup Callout",
         "Ld (mm)",
-        "Status",
+        "Review status",
     ]
 
     ws.range("A1").value = headers
@@ -281,7 +282,7 @@ def create_design_sheet() -> None:
         "N2": "=IS456_ShearSpacing(H2,B2,D2,E2,F2,8,K2*100/(B2*D2))",
         "O2": '=IF(ISNUMBER(N2),IS456_StirrupCallout(2,8,FLOOR(N2/25,1)*25),"")',
         "P2": "=IS456_Ld(16,E2,F2)",
-        "Q2": '=IF(AND(ISNUMBER(K2),G2<=J2),"Safe","Check")',
+        "Q2": '=IF(COUNTA(A2:I2)=0,"",IF(AND(ISNUMBER(K2),ISNUMBER(N2)),"Review detailing","Check flexure and shear"))',
     }
 
     for cell, formula in formulas.items():
