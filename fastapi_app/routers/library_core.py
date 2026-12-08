@@ -26,7 +26,7 @@ from fastapi_app.models.library_core import (
     TwoWaySlabPanelDesignResponse,
 )
 from fastapi_app.models.response import APIResponse, error_response, success_response
-from structural_lib.codes.is456.slab.one_way_continuous import (
+from structural_lib.services.slab_api import (
     ContinuousSlabCapacityExceededError,
 )
 
