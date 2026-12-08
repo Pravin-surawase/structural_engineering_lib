@@ -1,5 +1,7 @@
 """REST semantic vectors for Building Gravity Workflow V1."""
 
+import pytest
+
 from structural_lib.core.building_gravity import (
     BuildingModelV1,
     ExcludedGravityActionV1,
@@ -374,3 +376,25 @@ def test_building_gravity_route_rejects_unknown_input_without_calculation(
     body = response.json()
     assert body["success"] is False
     assert body["error"]["code"] == "REQUEST_VALIDATION_ERROR"
+
+
+@pytest.mark.parametrize("wire_value", [True, "1.0"])
+def test_building_gravity_route_rejects_coerced_load_with_matching_normalized_hash(
+    client, wire_value
+) -> None:
+    payload = _request_payload()
+    payload["loads"]["live_load_kn_m2"] = 1
+    payload["load_model_hash"] = LoadModelV1.model_validate(
+        payload["loads"]
+    ).load_model_hash
+    endpoint = "/api/v1/building-gravity/v1/run"
+    assert client.post(endpoint, json=payload).status_code == 200
+
+    payload["loads"]["live_load_kn_m2"] = wire_value
+    response = client.post(endpoint, json=payload)
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["success"] is False
+    assert body["error"]["code"] == "REQUEST_VALIDATION_ERROR"
+    assert "live_load_kn_m2" in response.text

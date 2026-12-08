@@ -159,4 +159,28 @@ describe('BuildingGravityReviewPage', () => {
       { schema_version: 'gravity-workflow-request/v1' },
     );
   });
+
+  it('offers a calculation book only for the current request', async () => {
+    let finishFirstRun!: (result: ReturnType<typeof bundle>) => void;
+    runMock
+      .mockReturnValueOnce(new Promise((resolve) => { finishFirstRun = resolve; }))
+      .mockResolvedValueOnce(bundle());
+    render(<BuildingGravityReviewPage />);
+    const input = screen.getByLabelText(/GravityWorkflowRequestV1 JSON/i);
+
+    fireEvent.change(input, { target: { value: '{"model_hash":"first"}' } });
+    fireEvent.click(screen.getByRole('button', { name: /run gravity review/i }));
+    fireEvent.change(input, { target: { value: '{"model_hash":"second"}' } });
+    finishFirstRun(bundle());
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/request changed/i);
+    expect(screen.queryByRole('button', { name: /download calculation book/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /run gravity review/i }));
+    expect(await screen.findByRole('button', { name: /download calculation book/i })).toBeEnabled();
+    expect(runMock).toHaveBeenLastCalledWith({ model_hash: 'second' });
+
+    fireEvent.change(input, { target: { value: '{"model_hash":"third"}' } });
+    expect(screen.queryByRole('button', { name: /download calculation book/i })).not.toBeInTheDocument();
+  });
 });

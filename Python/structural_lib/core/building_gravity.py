@@ -20,6 +20,8 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictFloat,
+    StrictInt,
     computed_field,
     field_validator,
     model_validator,
@@ -177,9 +179,9 @@ class GravityPracticalActionV1(_FrozenModel):
     source_identity: str = Field(min_length=1, max_length=256, pattern=_ID_PATTERN)
     source_ref_id: str = Field(min_length=1, max_length=128, pattern=_ID_PATTERN)
     destination_id: str = Field(min_length=1, max_length=128, pattern=_ID_PATTERN)
-    magnitude: float = Field(gt=0)
+    magnitude: StrictFloat = Field(gt=0)
     units: GravityPracticalActionUnitsV1
-    point_position_mm: float | None = Field(default=None, ge=0)
+    point_position_mm: StrictFloat | None = Field(default=None, ge=0)
     assignment_basis: str = Field(min_length=1, max_length=512)
     assignment: Literal["CALLER_ASSIGNED_NO_DISTRIBUTION_INFERENCE"] = (
         "CALLER_ASSIGNED_NO_DISTRIBUTION_INFERENCE"
@@ -225,25 +227,25 @@ class GravityPracticalActionV1(_FrozenModel):
 
 class GravityNodeV1(_FrozenModel):
     id: str = Field(min_length=1, max_length=128, pattern=_ID_PATTERN)
-    x_mm: float
-    y_mm: float
-    z_mm: float
+    x_mm: StrictFloat
+    y_mm: StrictFloat
+    z_mm: StrictFloat
 
 
 class GravityMaterialV1(_FrozenModel):
     id: str = Field(min_length=1, max_length=128, pattern=_ID_PATTERN)
     material_kind: Literal["CONCRETE"] = "CONCRETE"
-    unit_weight_kn_m3: float = Field(gt=0)
-    fck_nmm2: float = Field(gt=0)
+    unit_weight_kn_m3: StrictFloat = Field(gt=0)
+    fck_nmm2: StrictFloat = Field(gt=0)
 
 
 class GravitySectionV1(_FrozenModel):
     id: str = Field(min_length=1, max_length=128, pattern=_ID_PATTERN)
     kind: GravitySectionKindV1
     material_id: str = Field(min_length=1, max_length=128, pattern=_ID_PATTERN)
-    width_mm: float | None = Field(default=None, gt=0)
-    depth_mm: float | None = Field(default=None, gt=0)
-    thickness_mm: float | None = Field(default=None, gt=0)
+    width_mm: StrictFloat | None = Field(default=None, gt=0)
+    depth_mm: StrictFloat | None = Field(default=None, gt=0)
+    thickness_mm: StrictFloat | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def validate_dimensions(self) -> GravitySectionV1:
@@ -333,7 +335,7 @@ class GravityFootingDestinationV1(_FrozenModel):
 class BuildingSourceRecordV1(_FrozenModel):
     """Raw-source accounting; order is provenance, not canonical-model identity."""
 
-    source_index: int = Field(ge=0)
+    source_index: StrictInt = Field(ge=0)
     source_id: str = Field(min_length=1, max_length=256)
     disposition: SourceDispositionV1
     canonical_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -626,7 +628,7 @@ class GravityInclusionRuleV1(_FrozenModel):
 
 class GravityCombinationFactorV1(_FrozenModel):
     case_id: GravityLoadCaseV1
-    factor: float = Field(gt=0)
+    factor: StrictFloat = Field(gt=0)
 
 
 class GravityCombinationV1(_FrozenModel):
@@ -683,10 +685,10 @@ class LoadModelV1(_FrozenModel):
     schema_version: Literal["load-model/v1"] = "load-model/v1"
     model_hash: str = Field(pattern=_SHA256_PATTERN)
     raw_source_hash: str = Field(pattern=_SHA256_PATTERN)
-    superimposed_dead_load_kn_m2: float = Field(ge=0)
-    live_load_kn_m2: float = Field(ge=0)
+    superimposed_dead_load_kn_m2: StrictFloat = Field(ge=0)
+    live_load_kn_m2: StrictFloat = Field(ge=0)
     live_load_category: str = Field(min_length=1, max_length=128)
-    balance_tolerance_kn: float = Field(default=1e-9, gt=0, le=1e-3)
+    balance_tolerance_kn: StrictFloat = Field(default=1e-9, gt=0, le=1e-3)
     source_references: tuple[GravitySourceReferenceV1, ...]
     inclusion_rules: tuple[GravityInclusionRuleV1, ...]
     combinations: tuple[GravityCombinationV1, GravityCombinationV1]

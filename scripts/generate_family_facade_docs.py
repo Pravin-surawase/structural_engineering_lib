@@ -1187,11 +1187,11 @@ def _enum_rows(
     return [(prefix, ", ".join(f"`{value}`" for value in values))]
 
 
-def _ductile_field_value(field: Mapping[str, Any]) -> str:
+def _contract_field_value(field: Mapping[str, Any]) -> str:
     if "$ref" in field:
         return f"`{field['$ref'].rsplit('/', 1)[-1]}`"
     if "anyOf" in field:
-        return " or ".join(_ductile_field_value(item) for item in field["anyOf"])
+        return " or ".join(_contract_field_value(item) for item in field["anyOf"])
     if "const" in field:
         return f"`{field['const']!r}`"
     if "enum" in field:
@@ -1203,17 +1203,17 @@ def _ductile_field_value(field: Mapping[str, Any]) -> str:
         if values is None:
             pattern, values = next(iter(field["patternProperties"].items()))
             key_schema["pattern"] = pattern
-        kind = f"mapping from {_ductile_field_value(key_schema)} to {_ductile_field_value(values)}"
+        kind = f"mapping from {_contract_field_value(key_schema)} to {_contract_field_value(values)}"
     elif kind == "array":
         if "prefixItems" in field:
-            items = [_ductile_field_value(item) for item in field["prefixItems"]]
+            items = [_contract_field_value(item) for item in field["prefixItems"]]
             kind = (
                 f"array of {items[0]}"
                 if len(set(items)) == 1
                 else "array of " + ", then ".join(items)
             )
         else:
-            kind = f"array of {_ductile_field_value(field['items'])}"
+            kind = f"array of {_contract_field_value(field['items'])}"
     elif kind == "null":
         return "`None`"
     bounds = {
@@ -1250,7 +1250,7 @@ def _ductile_reference() -> str:
                 if info.is_required()
                 else f"`{info.get_default(call_default_factory=True)!r}`"
             )
-            value = _ductile_field_value(field)
+            value = _contract_field_value(field)
             rows.append(f"| `{field_name}` | {value} | {default} |")
         sections.append(
             f"## `{name}`\n\n{definition['description']}\n\n"
@@ -1281,6 +1281,75 @@ The defaults are for Python requests. For JSON, use `null` for `None`,
 that defaults to `None` can leave the calculation held.
 
 [Python functions, supported profiles and runnable examples](../cookbook/python/ductile-interior-joint.md)
+
+{body}
+"""
+
+
+def _gravity_reference() -> str:
+    from structural_lib.core.gravity_workflow import GravityWorkflowRequestV1
+    from structural_lib.services.gravity_builder import (
+        RectangularGravityWorkflowBuilderInputV1,
+    )
+
+    definitions = {}
+    for model in (GravityWorkflowRequestV1, RectangularGravityWorkflowBuilderInputV1):
+        schema = model.model_json_schema(mode="validation")
+        definitions[model.__name__] = schema
+        definitions.update(schema["$defs"])
+    sections = []
+    enum_rows = []
+    for name, definition in definitions.items():
+        if "enum" in definition:
+            enum_rows.append(f"| `{name}` | {_contract_field_value(definition)} |")
+            continue
+        rows = []
+        required = definition.get("required", ())
+        for field_name, field in definition["properties"].items():
+            if field_name in required:
+                default = "Required"
+            else:
+                default = "`" + json.dumps(field["default"], sort_keys=True) + "`"
+            rows.append(
+                f"| `{field_name}` | {_contract_field_value(field)} | {default} |"
+            )
+        description = definition.get("description")
+        sections.append(
+            f"## `{name}`\n\n"
+            + (f"{description}\n\n" if description else "")
+            + "| Field | Accepted values | If omitted (JSON) |\n| --- | --- | --- |\n"
+            + "\n".join(rows)
+        )
+    sections.append(
+        "## Enumerations\n\n| Type | Accepted values |\n| --- | --- |\n"
+        + "\n".join(enum_rows)
+    )
+    body = "\n\n".join(sections)
+    return f"""---
+owner: Main Agent
+status: active
+last_updated: 2026-12-08
+doc_type: reference
+complexity: advanced
+tags: [is456, building-gravity, field-contracts]
+---
+
+# Building Gravity V1 request fields
+
+Source package version `{PROJECT_VERSION}`. The tables follow the validation
+schema used by the Python, CLI and HTTP requests. Values ending in `_mm`,
+`_nmm2`, `_kn`, `_kn_m2`, `_kn_m3` and `_kpa` use the indicated SI units.
+Counts require integers. Quantities accept finite integer or decimal numbers.
+Approval flags require actual Boolean values. Use `null`, `true` and `false`
+on JSON surfaces for `None`, `True` and `False` in Python.
+
+Hash fields accept 64 lowercase hexadecimal digits. Where a field is a
+model entity ID, use a leading letter or digit followed by letters, digits,
+underscores, periods, colons or hyphens. The workflow also validates source
+references, topology, action destinations, hash binding and component
+prerequisites across fields.
+
+[Functions, runnable examples and cross-field rules](../cookbook/python/building-gravity-v1.md)
 
 {body}
 """
@@ -1841,6 +1910,7 @@ def build_outputs() -> dict[Path, str]:
     )
     outputs[Path("docs/reference/beam-facade.md")] = _beam_reference()
     outputs[Path("docs/reference/ductile-workflow-contracts.md")] = _ductile_reference()
+    outputs[Path("docs/reference/building-gravity-v1-fields.md")] = _gravity_reference()
     return outputs
 
 

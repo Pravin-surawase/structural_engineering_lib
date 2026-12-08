@@ -53,9 +53,13 @@ function practicalActionValue(
 export function BuildingGravityReviewPage() {
   const [definition, setDefinition] = useState<GravityWorkflowDefinition | null>(null);
   const [requestText, setRequestText] = useState('');
-  const [bundle, setBundle] = useState<GravityWorkflowRunBundle | null>(null);
+  const [completedRun, setCompletedRun] = useState<{
+    requestText: string;
+    bundle: GravityWorkflowRunBundle;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const bundle = completedRun?.requestText === requestText ? completedRun.bundle : null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -83,13 +87,13 @@ export function BuildingGravityReviewPage() {
   function loadExample() {
     if (!definition) return;
     setError(null);
-    setBundle(null);
+    setCompletedRun(null);
     setRequestText(JSON.stringify(definition.example_request, null, 2));
   }
 
   async function handleRun() {
     setError(null);
-    setBundle(null);
+    setCompletedRun(null);
     let request: unknown;
     try {
       request = JSON.parse(requestText);
@@ -103,7 +107,8 @@ export function BuildingGravityReviewPage() {
     }
     setRunning(true);
     try {
-      setBundle(await runGravityWorkflow(request as Record<string, unknown>));
+      const result = await runGravityWorkflow(request as Record<string, unknown>);
+      setCompletedRun({ requestText, bundle: result });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Gravity workflow failed');
     } finally {
@@ -198,6 +203,11 @@ export function BuildingGravityReviewPage() {
               {running ? 'Running…' : 'Run gravity review'}
             </button>
             {error ? <p role="alert" className="text-sm text-rose-300">INPUT BLOCKED — {error}</p> : null}
+            {completedRun && !bundle ? (
+              <p role="status" className="text-sm text-zinc-400">
+                Request changed. Run the gravity review to generate its calculation book.
+              </p>
+            ) : null}
           </div>
         </section>
 
