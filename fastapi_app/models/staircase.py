@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    TypeAdapter,
+)
+
+_StrictBoolean = BeforeValidator(TypeAdapter(StrictBool).validate_python)
+_Required = Annotated[Literal[True], _StrictBoolean]
+_Excluded = Annotated[Literal[False], _StrictBoolean]
 
 
 class StraightFlightStaircaseRequest(BaseModel):
@@ -12,6 +23,7 @@ class StraightFlightStaircaseRequest(BaseModel):
 
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
         allow_inf_nan=False,
         str_strip_whitespace=True,
     )
@@ -42,9 +54,9 @@ class StraightFlightStaircaseRequest(BaseModel):
     distribution_bar_spacing_mm: float = Field(gt=0)
     support_case: Literal["landings_span_with_flight"] = "landings_span_with_flight"
     span_direction: Literal["longitudinal"] = "longitudinal"
-    landings_collinear: Literal[True] = True
-    has_stringer_beams: Literal[False] = False
-    is_cast_in_situ_solid: Literal[True] = True
+    landings_collinear: _Required = True
+    has_stringer_beams: _Excluded = False
+    is_cast_in_situ_solid: _Required = True
 
 
 class StraightFlightGeometryResponse(BaseModel):

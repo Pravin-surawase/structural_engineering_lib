@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    TypeAdapter,
+)
+
+_Confirmed = Annotated[
+    Literal[True], BeforeValidator(TypeAdapter(StrictBool).validate_python)
+]
 
 
 class BracedWallRequest(BaseModel):
@@ -12,6 +23,7 @@ class BracedWallRequest(BaseModel):
 
     model_config = ConfigDict(
         extra="forbid",
+        strict=True,
         allow_inf_nan=False,
         str_strip_whitespace=True,
     )
@@ -37,10 +49,10 @@ class BracedWallRequest(BaseModel):
     reinforcement_kind: Literal[
         "deformed_415_or_greater", "other_bars", "welded_wire_fabric"
     ] = "deformed_415_or_greater"
-    bracing_elements_in_two_directions: Literal[True] = True
-    lateral_forces_resisted_by_bracing_system: Literal[True] = True
-    diaphragm_transfer_confirmed: Literal[True] = True
-    lateral_connection_capacity_confirmed: Literal[True] = True
+    bracing_elements_in_two_directions: _Confirmed = True
+    lateral_forces_resisted_by_bracing_system: _Confirmed = True
+    diaphragm_transfer_confirmed: _Confirmed = True
+    lateral_connection_capacity_confirmed: _Confirmed = True
 
 
 class BracedWallAxialResponse(BaseModel):
