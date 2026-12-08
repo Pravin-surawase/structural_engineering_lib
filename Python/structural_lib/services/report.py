@@ -1357,9 +1357,7 @@ def _render_cli_beam_evidence(data: ReportData) -> str:
 </div>"""
     if load_basis and not data.steel_zones and not envelope:
         return actions_section
-    return (
-        actions_section
-        + f"""
+    return actions_section + f"""
 <div class="section">
     <h2>Required and Provided Steel by Zone</h2>
     {detailing}
@@ -1369,7 +1367,6 @@ def _render_cli_beam_evidence(data: ReportData) -> str:
         <tbody>{steel}</tbody>
     </table>
 </div>"""
-    )
 
 
 def _report_overall_status(
