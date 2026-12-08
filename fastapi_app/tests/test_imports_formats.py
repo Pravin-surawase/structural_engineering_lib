@@ -51,6 +51,27 @@ class TestImportFormats:
             assert "indicators" in fmt
             assert "columns" in fmt
 
+    def test_advertised_generic_example_passes_strict_import(self, client):
+        data = unwrap(client.get("/api/v1/import/formats"))
+        generic = next(fmt for fmt in data["formats"] if fmt["name"] == "Generic")
+
+        response = client.post(
+            "/api/v1/import/csv",
+            params={"format_hint": "generic"},
+            data={
+                "fck_mpa": 25,
+                "fy_mpa": 500,
+                "cover_mm": 40,
+                "stirrup_diameter_mm": 8,
+                "tension_bar_diameter_mm": 16,
+            },
+            files={"file": ("beams.csv", generic["example"], "text/csv")},
+        )
+
+        assert response.status_code == 200, response.text
+        (beam,) = unwrap(response)["beams"]
+        assert (beam["span_mm"], beam["mu_knm"], beam["vu_kn"]) == (6000, 150, 80)
+
 
 # =============================================================================
 # CSV Text Import
@@ -162,9 +183,32 @@ def test_csv_upload_ledger_hashes_the_original_bom_bytes(client):
         assert (beam["span_mm"], beam["mu_knm"], beam["vu_kn"]) == (5000, 150, 80)
 
 
+def test_non_utf8_csv_is_a_source_issue(client):
+    response = client.post(
+        "/api/v1/import/csv",
+        params={"format_hint": "generic"},
+        data={
+            "fck_mpa": 25,
+            "fy_mpa": 500,
+            "cover_mm": 40,
+            "stirrup_diameter_mm": 8,
+            "tension_bar_diameter_mm": 16,
+        },
+        files={"file": ("beams.csv", b"beam_id\nB\x96\n", "text/csv")},
+    )
+
+    assert response.status_code == 422, response.text
+    body = response.json()
+    assert body["data"] is None
+    (issue,) = body["error"]["details"]["issues"]
+    assert issue["code"] == "import.adapter_parse_error"
+    assert issue["path"] == "combined.source"
+    assert "well-formed UTF-8 CSV" in issue["message"]
+
+
 @pytest.mark.parametrize("transport", ["file", "text", "dual"])
 def test_imported_depth_reaches_project_design(client, transport):
-    geometry_header = "beam_id,b_mm,D_mm,d_mm,span_mm,fck,fy,cover_mm"
+    geometry_header = "beam_id,b_mm,D_mm, d_mm ,span_mm,fck,fy,cover_mm"
     geometry_values = "B1,300,500,470,6000,25,500,40"
     combined = f"{geometry_header},mu_knm,vu_kn\n{geometry_values},100,70\n"
     defaults = {

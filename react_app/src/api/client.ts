@@ -399,6 +399,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+export async function readProblemMessage(response: Response): Promise<string> {
+  const body: unknown = await response.json().catch(() => null);
+  if (isRecord(body)) {
+    const problem = isRecord(body.error) ? body.error : undefined;
+    const details = isRecord(problem?.details) ? problem.details : undefined;
+    if (Array.isArray(details?.issues)) {
+      for (const issue of details.issues) {
+        if (isRecord(issue) && typeof issue.message === 'string' && issue.message) {
+          return [issue.code, issue.path, issue.message]
+            .filter((part) => typeof part === 'string' && part)
+            .join(' · ');
+        }
+      }
+    }
+    if (typeof problem?.message === 'string' && problem.message) return problem.message;
+    if (typeof body.detail === 'string' && body.detail) return body.detail;
+  }
+  return response.statusText || String(response.status);
+}
+
 function hasFiniteNumberFields(
   value: Record<string, unknown>,
   fields: readonly string[],

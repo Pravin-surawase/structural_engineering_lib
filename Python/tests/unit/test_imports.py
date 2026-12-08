@@ -4,12 +4,13 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
 from structural_lib.core.models import BeamBatchInput, BeamForces, DesignDefaults
-from structural_lib.services.adapters import ManualInputAdapter
+from structural_lib.services.adapters import GenericCSVAdapter, ManualInputAdapter
 from structural_lib.services.import_ledger import (
     ImportFieldAction,
     ImportIssueCode,
@@ -128,6 +129,123 @@ def test_single_csv_lossless_accounts_each_physical_row_once(tmp_path: Path) -> 
     assert result.ledger.totals.accepted_rows == 2
     assert len(result.ledger.rows) == 2
     assert all(row.artifact_role == "combined" for row in result.ledger.rows)
+
+
+def test_csv_preserves_source_headers_and_start_lines(tmp_path: Path) -> None:
+    combined = tmp_path / "combined.csv"
+    source = (
+        b"beam_id,b_mm,D_mm, d_mm ,Span (m),fck,fy, cover_mm ,mu_knm,vu_kn,Load Case,Notes\r\n"
+        b'B1,300,500,410,6,30,500,60,-150,-80,ULS,"two\r\nlines"\r\n'
+        b"B2,300,500,420,6,30,500,55,120,70,ULS,note\r\n"
+    )
+    combined.write_bytes(source)
+
+    result = parse_single_csv_lossless(combined, format_hint="generic")
+
+    assert result.status is ImportStatus.ACCEPTED
+    assert result.batch is not None
+    beam, force = result.batch.beams[0], result.batch.forces[0]
+    assert (beam.section.d_mm, beam.section.cover_mm, beam.length_m) == (410, 60, 6)
+    assert (force.load_case, force.mu_knm, force.vu_kn) == ("ULS", 150, 80)
+    assert result.ledger.geometry_artifact.sha256 == sha256(source).hexdigest()
+    assert [row.source_row_number for row in result.ledger.rows] == [2, 4]
+    first_fields = {field.raw_header: field for field in result.ledger.rows[0].fields}
+    assert first_fields[" d_mm "].parsed_value == 410
+    assert first_fields[" cover_mm "].parsed_value == 60
+    assert first_fields["Span (m)"].parsed_value == 6000
+    assert first_fields["mu_knm"].parsed_value == -150
+    assert first_fields["vu_kn"].parsed_value == -80
+    assert first_fields["Notes"].raw_value == "two\r\nlines"
+
+
+@pytest.mark.parametrize(
+    ("force_row", "expected_code"),
+    [
+        ("A,B_C,150,80,ULS", ImportIssueCode.SOURCE_ID_MISMATCH),
+        ("A_B,C,150,80,", ImportIssueCode.MISSING_VALUE),
+    ],
+)
+def test_generic_dual_import_binds_the_actual_member_and_load_case(
+    tmp_path: Path, force_row: str, expected_code: ImportIssueCode
+) -> None:
+    geometry = tmp_path / "geometry.csv"
+    forces = tmp_path / "forces.csv"
+    _write_csv(
+        geometry,
+        "beam_id,story,b_mm,D_mm,span_mm,fck,fy,cover_mm\nA_B,C,300,500,6000,30,500,40",
+    )
+    _write_csv(forces, f"beam_id,story,mu_knm,vu_kn,Load Case\n{force_row}")
+
+    result = parse_dual_csv_lossless(geometry, forces, format_hint="generic")
+
+    assert result.status is ImportStatus.BLOCKED
+    assert result.batch is None
+    (issue,) = result.issues
+    assert issue.code is expected_code
+    assert (issue.artifact_role, issue.source_row_number) == ("forces", 2)
+
+
+def test_invalid_csv_framing_blocks_before_losing_a_beam(tmp_path: Path) -> None:
+    combined = tmp_path / "combined.csv"
+    source = (
+        b"beam_id,b_mm,D_mm,span_mm,fck,fy,cover_mm,mu_knm,vu_kn,Notes\r\n"
+        b'B1,300,500,6000,25,500,40,150,80,"unclosed\r\n'
+        b"B2,300,500,6000,25,500,40,120,70,note\r\n"
+    )
+    combined.write_bytes(source)
+
+    result = parse_single_csv_lossless(combined, format_hint="generic")
+
+    assert result.status is ImportStatus.BLOCKED
+    assert result.batch is None
+    (issue,) = result.issues
+    assert (issue.code, issue.path) == (
+        ImportIssueCode.ADAPTER_PARSE_ERROR,
+        "combined.source",
+    )
+    assert "starting at line 2" in issue.message
+    assert result.ledger.geometry_artifact.sha256 == sha256(source).hexdigest()
+
+
+@pytest.mark.parametrize("paired", [False, True])
+def test_adapter_and_ledger_read_the_same_captured_csv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, paired: bool
+) -> None:
+    source_path = tmp_path / "beams.csv"
+    forces_path = tmp_path / "forces.csv"
+    if paired:
+        original = (
+            b"beam_id,b_mm,D_mm,span_mm,fck,fy,cover_mm\nB1,300,500,6000,25,500,40\n"
+        )
+        forces_path.write_bytes(b"beam_id,mu_knm,vu_kn\nB1,150,80\n")
+    else:
+        original = (
+            b"beam_id,b_mm,D_mm,span_mm,fck,fy,cover_mm,mu_knm,vu_kn\n"
+            b"B1,300,500,6000,25,500,40,150,80\n"
+        )
+    source_path.write_bytes(original)
+    load_geometry = GenericCSVAdapter.load_geometry
+
+    def replace_source_then_read(adapter, source, defaults):
+        source_path.write_bytes(original.replace(b"B1,300", b"B1,350"))
+        return load_geometry(adapter, source, defaults)
+
+    monkeypatch.setattr(GenericCSVAdapter, "load_geometry", replace_source_then_read)
+    if paired:
+        result = parse_dual_csv_lossless(
+            source_path, forces_path, format_hint="generic"
+        )
+    else:
+        result = parse_single_csv_lossless(source_path, format_hint="generic")
+
+    assert result.status is ImportStatus.ACCEPTED
+    assert result.batch is not None
+    assert (result.batch.beams[0].section.width_mm, result.batch.forces[0].mu_knm) == (
+        300,
+        150,
+    )
+    assert result.ledger.geometry_artifact.name == "beams.csv"
+    assert result.ledger.geometry_artifact.sha256 == sha256(original).hexdigest()
 
 
 def test_single_csv_lossless_blocks_malformed_action_without_zero(
@@ -355,7 +473,7 @@ def test_explicit_safe_and_staad_adapters_remain_lossless(
         geometry_csv,
         forces_csv,
         format_hint=format_hint,
-        defaults=DesignDefaults(fck_mpa=30, fy_mpa=500, cover_mm=40),
+        defaults=DesignDefaults(fck_mpa=30, fy_mpa=500, cover_mm=40, stirrup_dia_mm=12),
     )
 
     assert result.status is ImportStatus.ACCEPTED
@@ -364,6 +482,61 @@ def test_explicit_safe_and_staad_adapters_remain_lossless(
     assert result.ledger.totals.source_rows == 2
     assert result.ledger.totals.accepted_rows == 2
     assert result.ledger.totals.matched_records == 1
+    assert result.batch.beams[0].section.stirrup_dia_mm == 12
+
+
+@pytest.mark.parametrize(
+    ("format_hint", "geometry_header", "geometry_row", "force_header", "force_row"),
+    [
+        ("safe", "Strip,Story", "S1,Slab", "Strip,Story,Mu_max", "S1,Slab,120"),
+        ("staad", "Member", "B1", "Member,LC,My_max", "B1,101,120"),
+    ],
+)
+def test_safe_and_staad_refuse_placeholder_geometry_and_missing_shear(
+    tmp_path: Path,
+    format_hint: str,
+    geometry_header: str,
+    geometry_row: str,
+    force_header: str,
+    force_row: str,
+) -> None:
+    geometry = tmp_path / "geometry.csv"
+    forces = tmp_path / "forces.csv"
+    _write_csv(geometry, f"{geometry_header}\n{geometry_row}")
+    _write_csv(forces, f"{force_header}\n{force_row}")
+
+    result = parse_dual_csv_lossless(
+        geometry,
+        forces,
+        format_hint=format_hint,
+        defaults=DesignDefaults(fck_mpa=30, fy_mpa=500, cover_mm=40),
+    )
+
+    assert result.status is ImportStatus.BLOCKED
+    assert result.batch is None
+    paths = {issue.path for issue in result.issues}
+    assert {"geometry.headers.width_mm", "geometry.headers.depth_mm"} <= paths
+    assert {"geometry.headers.point1_x", "geometry.headers.point2_y"} <= paths
+    assert "forces.headers.vu_max" in paths
+
+
+def test_staad_envelope_uses_the_governing_source_extremum(tmp_path: Path) -> None:
+    geometry = tmp_path / "geometry.csv"
+    forces = tmp_path / "forces.csv"
+    _write_csv(geometry, "Member,X1,Y1,X2,Y2,Width,Depth\nB1,0,0,5,0,300,500")
+    _write_csv(forces, "Member,LC,My_max,My_min,Fy_max\nB1,101,120,-250,-80")
+
+    result = parse_dual_csv_lossless(
+        geometry,
+        forces,
+        format_hint="staad",
+        defaults=DesignDefaults(fck_mpa=30, fy_mpa=500, cover_mm=40),
+    )
+
+    assert result.status is ImportStatus.ACCEPTED
+    assert result.batch is not None
+    (force,) = result.batch.forces
+    assert (force.load_case, force.mu_knm, force.vu_kn) == ("101", 250, 80)
 
 
 def test_non_generic_adapter_blocks_without_explicit_project_defaults(
