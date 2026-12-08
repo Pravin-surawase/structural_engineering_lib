@@ -30462,7 +30462,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87) -> 'float'",
+            "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87, *, in_compression: 'bool' = False) -> 'float'",
             "docstring_sections": [
               "raises",
               "returns"
@@ -36259,7 +36259,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87) -> 'float'",
+            "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87, *, in_compression: 'bool' = False) -> 'float'",
             "docstring_sections": [
               "raises",
               "returns"
@@ -41125,7 +41125,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87) -> 'float'",
+            "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87, *, in_compression: 'bool' = False) -> 'float'",
             "docstring_sections": [
               "raises",
               "returns"

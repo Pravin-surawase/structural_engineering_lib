@@ -273,6 +273,8 @@ def calculate_development_length_unrounded(
     fy: float,
     bar_type: str = "deformed",
     stress_ratio: float = 0.87,
+    *,
+    in_compression: bool = False,
 ) -> float:
     """Calculate the exact development length used for compliance decisions.
 
@@ -284,6 +286,7 @@ def calculate_development_length_unrounded(
         fy: Steel yield strength (N/mm²)
         bar_type: "plain" or "deformed"
         stress_ratio: σs/fy ratio (default 0.87 for limit state)
+        in_compression: Apply the compression bond-stress factor when true
 
     Returns:
         Unrounded development length Ld (mm)
@@ -325,6 +328,8 @@ def calculate_development_length_unrounded(
             clause_ref="Cl. 26.2.1",
         )
 
+    if not isinstance(in_compression, bool):
+        raise ValueError("in_compression must be a boolean.")
     sigma_s = stress_ratio * fy
     tau_bd = get_bond_stress(fck, bar_type)
 
@@ -336,7 +341,8 @@ def calculate_development_length_unrounded(
             clause_ref="Cl. 26.2.1.1",
         )
 
-    return (bar_dia * sigma_s) / (4 * tau_bd)
+    ld = (bar_dia * sigma_s) / (4 * tau_bd)
+    return ld / _COMPRESSION_BOND_STRESS_FACTOR if in_compression else ld
 
 
 @clause("26.2.1")
@@ -391,12 +397,12 @@ def calculate_lap_length(
     Raises:
         ValueError: If bar_dia, fck, or fy are invalid.
     """
-    ld = calculate_development_length_unrounded(bar_dia, fck, fy, bar_type)
+    ld = calculate_development_length_unrounded(
+        bar_dia, fck, fy, bar_type, in_compression=not in_tension
+    )
 
     if not in_tension:
-        # Clause 26.2.1.1 allows 25% higher bond stress in compression.
-        compression_ld = ld / _COMPRESSION_BOND_STRESS_FACTOR
-        return float(math.ceil(max(compression_ld, 24 * bar_dia)))
+        return float(math.ceil(max(ld, 24 * bar_dia)))
 
     # Tension lap with enhancement factor
     if is_seismic:

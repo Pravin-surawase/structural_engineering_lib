@@ -75,21 +75,35 @@ export const detailingRequest = {
   width: 300,
   depth: 500,
   ast_required: 850,
-  asc_required: 0,
+  asc_required: 300,
   asv_required: 0.5,
-  fck: 25,
+  fck: 30,
   fy: 500,
   clear_cover: 25,
-  preferred_bar_dia: [16, 20],
+  preferred_bar_dia: [20],
   max_layers: 2,
 };
 
 export const detailingResponse = {
   success: true,
-  tension_bars: { count: 3, diameter: 20, layers: 1, area_provided: 942.5 },
-  ast_provided: 942.5,
-  compression_bars: null,
-  stirrups: { diameter: 8, spacing: 150, legs: 2 },
+  data: {
+    success: true,
+    message: 'Detailing complete: 1 tension layer(s)',
+    tension_bars: [
+      { layer: 1, bar_count: 3, bar_diameter: 20, area_provided: 942.4777960769379, spacing: 87 },
+    ],
+    ast_provided: 942.4777960769379,
+    compression_bars: [
+      { layer: 1, bar_count: 3, bar_diameter: 12, area_provided: 339.29200658769764, spacing: 99 },
+    ],
+    asc_provided: 339.29200658769764,
+    stirrups: { diameter: 8, spacing: 100, legs: 2, area_per_meter: 1005.3096491487339 },
+    ld_tension: 906.25,
+    ld_compression: 435,
+    anchorage_length: 906.25,
+    curtailment_points: [],
+    warnings: [],
+  },
 };
 
 export const barAreasResponse = {

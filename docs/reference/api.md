@@ -3470,6 +3470,8 @@ def calculate_development_length_unrounded(
     fy: float,
     bar_type: str = "deformed",
     stress_ratio: float = 0.87,
+    *,
+    in_compression: bool = False,
 ) -> float
 
 def evaluate_tension_bar_anchorage_v1(
@@ -3485,6 +3487,11 @@ def evaluate_tension_bar_anchorage_v1(
     stress_ratio: float = 0.87,
 ) -> TensionBarAnchorageResultV1
 ```
+
+The unrounded function uses the same diameter, material, bar-type and stress
+inputs as `calculate_development_length`. Set the keyword-only
+`in_compression=True` to apply the 1.25 compression bond factor at the
+specified stress ratio.
 
 `api.TensionBarAnchorageResultV1` retains the exact required length, straight
 length, bend/hook anchorage value, total available length, shortfall,
