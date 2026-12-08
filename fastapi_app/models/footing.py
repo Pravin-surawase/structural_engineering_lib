@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    TypeAdapter,
+)
 
 from fastapi_app.models.library_core import FootingLoadTransferResponse
 
@@ -15,6 +23,12 @@ class FootingPlanType(str, Enum):
 
     ISOLATED_SQUARE = "ISOLATED_SQUARE"
     ISOLATED_RECTANGULAR = "ISOLATED_RECTANGULAR"
+
+
+_FootingNumber = Annotated[float, Field(strict=True)]
+_Approved = Annotated[
+    Literal[True], BeforeValidator(TypeAdapter(StrictBool).validate_python)
+]
 
 
 class ConcentricIsolatedFootingRequest(BaseModel):
@@ -27,41 +41,41 @@ class ConcentricIsolatedFootingRequest(BaseModel):
     )
 
     case_id: str = Field(min_length=1)
-    service_axial_load_kN: float = Field(gt=0)
+    service_axial_load_kN: _FootingNumber = Field(gt=0)
     service_load_combination_id: str = Field(min_length=1)
     service_load_basis: Literal["includes_footing_self_weight_and_overburden"]
     service_load_origin: Literal["provided", "assumed", "verified"]
-    factored_axial_load_kN: float = Field(gt=0)
+    factored_axial_load_kN: _FootingNumber = Field(gt=0)
     factored_load_combination_id: str = Field(min_length=1)
-    allowable_soil_pressure_kPa: float = Field(gt=0)
+    allowable_soil_pressure_kPa: _FootingNumber = Field(gt=0)
     allowable_soil_pressure_source_reference: str = Field(min_length=1)
     allowable_soil_pressure_origin: Literal["provided", "assumed", "verified"]
-    allowable_soil_pressure_is_externally_approved: Literal[True]
+    allowable_soil_pressure_is_externally_approved: _Approved
     footing_type: FootingPlanType
-    column_L_mm: float = Field(gt=0)
-    column_B_mm: float = Field(gt=0)
-    minimum_overall_thickness_mm: float = Field(ge=150)
-    maximum_overall_thickness_mm: float = Field(gt=0)
-    thickness_increment_mm: float = Field(gt=0)
-    effective_depth_offset_L_mm: float = Field(gt=0)
-    effective_depth_offset_B_mm: float = Field(gt=0)
-    footing_concrete_fck_nmm2: float = Field(gt=0)
-    column_concrete_fck_nmm2: float = Field(gt=0)
-    steel_fy_nmm2: float = Field(gt=0)
-    effective_supporting_area_A1_mm2: float = Field(gt=0)
+    column_L_mm: _FootingNumber = Field(gt=0)
+    column_B_mm: _FootingNumber = Field(gt=0)
+    minimum_overall_thickness_mm: _FootingNumber = Field(ge=150)
+    maximum_overall_thickness_mm: _FootingNumber = Field(gt=0)
+    thickness_increment_mm: _FootingNumber = Field(gt=0)
+    effective_depth_offset_L_mm: _FootingNumber = Field(gt=0)
+    effective_depth_offset_B_mm: _FootingNumber = Field(gt=0)
+    footing_concrete_fck_nmm2: _FootingNumber = Field(gt=0)
+    column_concrete_fck_nmm2: _FootingNumber = Field(gt=0)
+    steel_fy_nmm2: _FootingNumber = Field(gt=0)
+    effective_supporting_area_A1_mm2: _FootingNumber = Field(gt=0)
     effective_supporting_area_basis: Literal["largest_frustum_1v_2h"]
     effective_supporting_area_origin: Literal["provided", "assumed", "verified"]
-    effective_supporting_area_is_approved: Literal[True]
+    effective_supporting_area_is_approved: _Approved
     dowel_count: StrictInt = Field(gt=0)
-    dowel_diameter_mm: float = Field(gt=0)
-    column_longitudinal_bar_diameter_mm: float = Field(gt=0)
-    available_dowel_development_length_into_footing_mm: float = Field(gt=0)
-    available_dowel_development_length_into_column_mm: float = Field(gt=0)
+    dowel_diameter_mm: _FootingNumber = Field(gt=0)
+    column_longitudinal_bar_diameter_mm: _FootingNumber = Field(gt=0)
+    available_dowel_development_length_into_footing_mm: _FootingNumber = Field(gt=0)
+    available_dowel_development_length_into_column_mm: _FootingNumber = Field(gt=0)
     dowel_bar_type: Literal["deformed", "plain"] = "deformed"
-    nominal_cover_mm: float | None = Field(default=None, gt=0)
+    nominal_cover_mm: _FootingNumber | None = Field(default=None, gt=0)
     cover_exposure_basis: str | None = Field(default=None, min_length=1)
-    cover_exposure_basis_is_approved: bool = False
-    nominal_max_aggregate_size_mm: float | None = Field(default=None, gt=0)
+    cover_exposure_basis_is_approved: StrictBool = False
+    nominal_max_aggregate_size_mm: _FootingNumber | None = Field(default=None, gt=0)
     lower_bottom_bar_direction: Literal["L", "B"] | None = None
     upper_bottom_bar_direction: Literal["L", "B"] | None = None
     permitted_bottom_bar_diameters_mm: tuple[StrictInt, ...] = ()
@@ -69,10 +83,10 @@ class ConcentricIsolatedFootingRequest(BaseModel):
     bottom_bar_end_arrangement: (
         Literal["straight", "bend_90", "u_hook_180", "bend_135", "mechanical"] | None
     ) = None
-    bend_internal_radius_mm: float | None = Field(default=None, gt=0)
-    extension_after_bend_mm: float | None = Field(default=None, gt=0)
+    bend_internal_radius_mm: _FootingNumber | None = Field(default=None, gt=0)
+    extension_after_bend_mm: _FootingNumber | None = Field(default=None, gt=0)
     bend_geometry_source_reference: str | None = Field(default=None, min_length=1)
-    bend_geometry_source_is_approved: bool = False
+    bend_geometry_source_is_approved: StrictBool = False
 
 
 class FootingBearingResponse(BaseModel):

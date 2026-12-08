@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -221,6 +222,30 @@ def test_concentric_footing_rejects_unknown_and_nonfinite_values():
         ).status_code
         == 422
     )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("allowable_soil_pressure_kPa", True),
+        ("service_axial_load_kN", True),
+        ("factored_axial_load_kN", "1200"),
+        ("allowable_soil_pressure_is_externally_approved", 1),
+        ("cover_exposure_basis_is_approved", "true"),
+    ],
+)
+def test_concentric_footing_rejects_coerced_quantities_and_approvals(
+    client, field, value
+):
+    response = client.post(
+        "/api/v1/design/footing/isolated/concentric",
+        json={**_payload(), field: value},
+    )
+    assert response.status_code == 422
+    body = response.json()
+    assert body["data"] is None
+    assert body["error"]["code"] == "REQUEST_VALIDATION_ERROR"
+    assert any(error["loc"] == ["body", field] for error in body["error"]["details"])
 
 
 def test_concentric_footing_service_validation_uses_canonical_safe_envelope():
