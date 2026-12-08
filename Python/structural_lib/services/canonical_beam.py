@@ -1010,7 +1010,20 @@ def generate_bbs(
             )
         )
     accepted = [_accepted_detailing(value) for value in values]
-    details = [item[0] for item in accepted]
+    try:
+        details = bbs_service.qualify_combined_detailing_ids(
+            [item[0] for item in accepted]
+        )
+    except ValueError as exc:
+        raise InputContractError(
+            (
+                InputIssueV1(
+                    code="CONSUMER_RESULT_NOT_ACCEPTED",
+                    path="result",
+                    message=str(exc),
+                ),
+            )
+        ) from exc
     items: list[bbs_service.BBSLineItem] = []
     for detailing in details:
         items.extend(bbs_service.generate_bbs_from_detailing(detailing))
