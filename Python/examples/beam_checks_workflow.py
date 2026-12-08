@@ -275,6 +275,19 @@ def run_checks() -> dict[str, b.OperationResult]:
         )
         for bar in bars
     )
+    first_bottom, *remaining_paths = paths
+    lap_partner_id = "B1-partner"
+    lap_paths = (
+        replace(first_bottom, end_station_mm=3000),
+        replace(
+            first_bottom,
+            bar_id=lap_partner_id,
+            bar_mark=lap_partner_id,
+            x_from_left_mm=90,
+            start_station_mm=2000,
+        ),
+        *remaining_paths,
+    )
     results["continuity"] = b.check_laps_and_curtailment(
         b.LapCurtailmentCheckRequest(
             profile_id=profile,
@@ -288,7 +301,7 @@ def run_checks() -> dict[str, b.OperationResult]:
             concrete_grade_n_per_mm2=25,
             steel_yield_strength_n_per_mm2=415,
             bar_surface=b.BarSurface.DEFORMED,
-            bars=paths,
+            bars=lap_paths,
             demands=(
                 b.StationSteelDemand(
                     "midspan",
@@ -306,7 +319,7 @@ def run_checks() -> dict[str, b.OperationResult]:
                 b.SpliceDetail(
                     splice_id="bottom-lap-1",
                     kind=b.SpliceKind.LAP,
-                    bar_ids=("B1",),
+                    bar_ids=(first_bottom.bar_id, lap_partner_id),
                     start_x_mm=2000,
                     end_x_mm=3000,
                     stress_state=b.StressState.TENSION,
@@ -316,6 +329,10 @@ def run_checks() -> dict[str, b.OperationResult]:
                 ),
             ),
             curtailments=(),
+            lap_bar_runs=(
+                b.LapBarRun(first_bottom.bar_id, (first_bottom.bar_id, lap_partner_id)),
+                *(b.LapBarRun(path.bar_id, (path.bar_id,)) for path in remaining_paths),
+            ),
         )
     )
     results["arrangement"] = b.check_reinforcement_arrangement(

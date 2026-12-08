@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import StrEnum
+from itertools import pairwise
 
 from structural_lib.core.geometry import circle_inside_rounded_rectangle
 from structural_lib.core.validation import validate_finite_real, validate_finite_reals
@@ -204,6 +205,18 @@ class StationZone:
 
 
 @dataclass(frozen=True)
+class LapBarRun:
+    """One original longitudinal bar run and the physical pieces that form it.
+
+    `run_id` is unique within the request. `bar_ids` contains one actual path
+    ID for an unspliced run or two actual path IDs for an ordinary lap pair.
+    """
+
+    run_id: str
+    bar_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SpliceDetail:
     splice_id: str
     kind: SpliceKind
@@ -236,6 +249,12 @@ class CurtailmentDetail:
 
 @dataclass(frozen=True)
 class LapCurtailmentCheckRequest:
+    """Ordinary beam lap and curtailment evidence in mm, N, and N/mm².
+
+    For lap checks, `bars` is the complete current path inventory and
+    `lap_bar_runs` assigns every path ID to one original bar run.
+    """
+
     profile_id: str
     member_id: str
     physical_span_id: str
@@ -253,6 +272,21 @@ class LapCurtailmentCheckRequest:
     curtailments: tuple[CurtailmentDetail, ...]
     prohibited_splice_zones: tuple[StationZone, ...] = ()
     code_data_revision_id: str = IS456_CODE_DATA_REVISION
+    lap_bar_runs: tuple[LapBarRun, ...] = ()
+
+
+@dataclass(frozen=True)
+class _MeasuredLap:
+    splice_id: str
+    run_id: str
+    role: ReinforcementRole
+    start_mm: float
+    end_mm: float
+    required_length_mm: float
+
+    @property
+    def centre_mm(self) -> float:
+        return self.start_mm + (self.end_mm - self.start_mm) / 2
 
 
 @dataclass(frozen=True)
@@ -927,15 +961,124 @@ def _lap_required_length(
     )
 
 
+def _lap_run_membership(
+    schedule: tuple[LapBarRun, ...],
+    bars: dict[str, LongitudinalBarPath],
+    splices: tuple[SpliceDetail, ...],
+) -> dict[str, str] | None:
+    """Bind one simple two-piece splice per run to the complete physical inventory."""
+    run_by_bar = {bar_id: run.run_id for run in schedule for bar_id in run.bar_ids}
+    if (
+        any(not run.run_id or len(run.bar_ids) not in (1, 2) for run in schedule)
+        or len({run.run_id for run in schedule}) != len(schedule)
+        or len(run_by_bar) != sum(len(run.bar_ids) for run in schedule)
+        or run_by_bar.keys() != bars.keys()
+        or any(bar.bundle_size != 1 for bar in bars.values())
+    ):
+        return None
+    pairs = [frozenset(run.bar_ids) for run in schedule if len(run.bar_ids) == 2]
+    if len(splices) != len(pairs) or {
+        frozenset(splice.bar_ids) for splice in splices
+    } != set(pairs):
+        return None
+    for run in schedule:
+        if len(run.bar_ids) == 2:
+            first, second = sorted(
+                (bars[bar_id] for bar_id in run.bar_ids),
+                key=lambda bar: bar.start_station_mm,
+            )
+            if (
+                first.role is not second.role
+                or first.diameter_mm != second.diameter_mm
+                or first.start_station_mm == second.start_station_mm
+                or first.end_station_mm >= second.end_station_mm
+            ):
+                return None
+    return run_by_bar
+
+
+def _lap_station_count(
+    lap: _MeasuredLap,
+    laps: list[_MeasuredLap],
+    bars: tuple[LongitudinalBarPath, ...],
+    run_by_bar: dict[str, str],
+) -> dict[str, int | float]:
+    role_bars = [bar for bar in bars if bar.role is lap.role]
+    role_laps = [
+        other
+        for other in laps
+        if other.role is lap.role and other.start_mm < other.end_mm
+    ]
+    stations = sorted(
+        {lap.start_mm, lap.end_mm}
+        | {
+            station
+            for bar in role_bars
+            for station in (bar.start_station_mm, bar.end_station_mm)
+            if lap.start_mm < station < lap.end_mm
+        }
+        | {
+            station
+            for other in role_laps
+            for station in (other.start_mm, other.end_mm)
+            if lap.start_mm < station < lap.end_mm
+        }
+    )
+    # Between successive endpoints both the physical overlap and the active
+    # reinforcement are constant. Include exact endpoints as well.
+    stations_to_check = stations + [
+        left + (right - left) / 2 for left, right in pairwise(stations)
+    ]
+    nearby_runs = {
+        other.run_id
+        for other in role_laps
+        if abs(lap.centre_mm - other.centre_mm)
+        < 1.3 * max(lap.required_length_mm, other.required_length_mm)
+    }
+    worst: dict[str, int | float] = {"percentage": -1}
+    for station in stations_to_check:
+        active = {
+            run_by_bar[bar.bar_id]
+            for bar in role_bars
+            if bar.start_station_mm <= station <= bar.end_station_mm
+        }
+        spliced = active & (
+            nearby_runs
+            | {
+                other.run_id
+                for other in role_laps
+                if other.start_mm <= station <= other.end_mm
+            }
+        )
+        percentage = 100 * len(spliced) / len(active)
+        if percentage > worst["percentage"]:
+            worst = {
+                "station_mm": station,
+                "spliced_run_count": len(spliced),
+                "active_run_count": len(active),
+                "percentage": percentage,
+            }
+    return worst
+
+
 def check_laps_and_curtailment(
     request: LapCurtailmentCheckRequest,
 ) -> OperationResult:
+    """Check the supplied bar paths, lap schedule, and termination evidence."""
+    has_laps = any(splice.kind is SpliceKind.LAP for splice in request.splices)
     provenance = _provenance(
-        "is456-lap-curtailment-evidence-check-wp05-v2",
+        (
+            "is456-lap-curtailment-evidence-check-wp05-v3"
+            if has_laps
+            else "is456-lap-curtailment-evidence-check-wp05-v2"
+        ),
         request.code_data_revision_id,
     )
     try:
         inputs = effective_inputs(request=request)
+        if not request.lap_bar_runs:
+            # Keep the canonical input and result IDs of existing no-lap workflows.
+            inputs["request"]["value"].pop("lap_bar_runs")
     except ValueError:
         return rejected_result(
             LAP_CURTAILMENT_CHECK_OPERATION,
@@ -1094,7 +1237,6 @@ def check_laps_and_curtailment(
                         "Revise the actual continuous reinforcement or demand basis.",
                     )
                 )
-    splice_checks: list[dict[str, object]] = []
     for splice in request.splices:
         if (
             not isinstance(splice.kind, SpliceKind)
@@ -1135,6 +1277,24 @@ def check_laps_and_curtailment(
                 ),
                 provenance=provenance,
             )
+
+    run_by_bar = (
+        _lap_run_membership(request.lap_bar_runs, bar_by_id, request.splices)
+        if has_laps and all(splice.kind is SpliceKind.LAP for splice in request.splices)
+        else None
+    )
+    if has_laps and run_by_bar is None:
+        return _not_evaluated(
+            LAP_CURTAILMENT_CHECK_OPERATION,
+            inputs,
+            provenance,
+            "Provide the complete original-bar inventory with one equal-diameter, unbundled lap pair per spliced run and each other bar path assigned to a single run.",
+            "lap_bar_runs",
+        )
+
+    splice_checks: list[dict[str, object]] = []
+    measured_laps: list[_MeasuredLap] = []
+    for splice in request.splices:
         zone_allowed = not any(
             _intervals_overlap(
                 splice.start_x_mm,
@@ -1157,11 +1317,23 @@ def check_laps_and_curtailment(
         )
         qualification_ok = True
         if splice.kind is SpliceKind.LAP:
-            overlap_start = max(
-                splice.start_x_mm, *(bar.start_station_mm for bar in bars)
+            physical_start = max(
+                request.member_start_x_mm, *(bar.start_station_mm for bar in bars)
             )
-            overlap_end = min(splice.end_x_mm, *(bar.end_station_mm for bar in bars))
-            actual_length = max(0.0, overlap_end - overlap_start)
+            physical_end = min(
+                request.member_end_x_mm, *(bar.end_station_mm for bar in bars)
+            )
+            actual_length = max(
+                0.0,
+                min(splice.end_x_mm, physical_end)
+                - max(splice.start_x_mm, physical_start),
+            )
+            zone_allowed = zone_allowed and not any(
+                _intervals_overlap(
+                    physical_start, physical_end, zone.start_x_mm, zone.end_x_mm
+                )
+                for zone in request.prohibited_splice_zones
+            )
             required_values: list[float] = []
             for bar in bars:
                 required, development = _lap_required_length(
@@ -1188,6 +1360,17 @@ def check_laps_and_curtailment(
                 development_result_ids.append(development.result_id)
             required_length = max(required_values)
             qualification_ok = actual_length + 1e-9 >= required_length
+            if physical_start < physical_end and run_by_bar is not None:
+                measured_laps.append(
+                    _MeasuredLap(
+                        splice.splice_id,
+                        run_by_bar[splice.bar_ids[0]],
+                        bars[0].role,
+                        physical_start,
+                        physical_end,
+                        required_length,
+                    )
+                )
         else:
             qualification_ok = bool(
                 splice.coupler_qualification_reference and splice.installation_reference
@@ -1195,16 +1378,6 @@ def check_laps_and_curtailment(
         passed = (
             zone_allowed and percentage_allowed and lap_permitted and qualification_ok
         )
-        if not passed:
-            diagnostics.append(
-                _diagnostic(
-                    LAP_CURTAILMENT_CHECK_OPERATION,
-                    "SPLICE.NONCOMPLIANT",
-                    "The splice fails its length or qualification, permitted bar diameter, percentage, staggering, or zone rule.",
-                    f"splices[{splice.splice_id}]",
-                    "Revise the splice type, length, location, percentage, or qualification evidence.",
-                )
-            )
         splice_checks.append(
             {
                 "splice_id": splice.splice_id,
@@ -1222,6 +1395,29 @@ def check_laps_and_curtailment(
                 "passed": passed,
             }
         )
+
+    if run_by_bar is not None:
+        checks_by_id = {check["splice_id"]: check for check in splice_checks}
+        for lap in measured_laps:
+            check = checks_by_id[lap.splice_id]
+            count = _lap_station_count(lap, measured_laps, request.bars, run_by_bar)
+            check["original_run_id"] = lap.run_id
+            check["simultaneous_splicing"] = count
+            if count["percentage"] > 50:
+                check["percentage_allowed"] = False
+                check["passed"] = False
+
+    for splice, check in zip(request.splices, splice_checks, strict=True):
+        if not check["passed"]:
+            diagnostics.append(
+                _diagnostic(
+                    LAP_CURTAILMENT_CHECK_OPERATION,
+                    "SPLICE.NONCOMPLIANT",
+                    "The splice fails its length or qualification, permitted bar diameter, percentage, staggering, or zone rule.",
+                    f"splices[{splice.splice_id}]",
+                    "Revise the splice type, length, location, percentage, or qualification evidence.",
+                )
+            )
 
     curtailment_checks: list[dict[str, object]] = []
     for cutoff in request.curtailments:

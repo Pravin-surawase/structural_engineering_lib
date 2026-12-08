@@ -31,6 +31,7 @@ from structural_lib.beam.detailing import (
     AnchoragePath,
     BarSurface,
     DevelopmentLengthRequest,
+    LapBarRun,
     LapCurtailmentCheckRequest,
     LinkCage,
     LongitudinalBarPath,
@@ -290,6 +291,36 @@ class BeamContinuousDetailingInputV1(StrictPublicModel):
         return self
 
 
+def _longitudinal_paths(
+    member: BeamContinuousCheckRequestV1 | BeamLayeredContinuousCheckRequestV1,
+    cutoff_bar_id: str | None = None,
+    cutoff_bounds: tuple[float, float] | None = None,
+) -> tuple[LongitudinalBarPath, ...]:
+    extent = member.straight_bars
+    assert extent is not None
+    return tuple(
+        LongitudinalBarPath(
+            bar.bar_id,
+            f"{member.member_id}-{bar.face}"
+            + (f"-L{bar.layer}" if isinstance(bar, BeamSectionBarV1) else "")
+            + f"-D{bar.diameter_mm:g}"
+            + ("-cutoff" if bar.bar_id == cutoff_bar_id else ""),
+            ReinforcementRole(f"{bar.face}_longitudinal"),
+            bar.diameter_mm,
+            bar.layer if isinstance(bar, BeamSectionBarV1) else 1,
+            bar.x_from_left_mm,
+            bar.y_from_top_mm,
+            *(
+                cutoff_bounds
+                if cutoff_bounds is not None and bar.bar_id == cutoff_bar_id
+                else (extent.start_mm, extent.end_mm)
+            ),
+            0.87 * member.fy_nmm2,
+        )
+        for bar in member.bars
+    )
+
+
 def _physical_paths(
     request: BeamContinuousDetailingInputV1,
     source_hash: str,
@@ -333,32 +364,8 @@ def _physical_paths(
         and tail < min(x2 - x1, y2 - y1)
     ):
         return None
-    bars = tuple(
-        LongitudinalBarPath(
-            bar.bar_id,
-            f"{member.member_id}-{bar.face}"
-            + (f"-L{bar.layer}" if isinstance(bar, BeamSectionBarV1) else "")
-            + f"-D{bar.diameter_mm:g}"
-            + (
-                "-cutoff"
-                if request.cutoff and bar.bar_id == request.cutoff.bar_id
-                else ""
-            ),
-            ReinforcementRole(f"{bar.face}_longitudinal"),
-            bar.diameter_mm,
-            bar.layer if isinstance(bar, BeamSectionBarV1) else 1,
-            bar.x_from_left_mm,
-            bar.y_from_top_mm,
-            *(
-                cutoff_bounds
-                if cutoff_bounds is not None
-                and request.cutoff
-                and bar.bar_id == request.cutoff.bar_id
-                else (extent.start_mm, extent.end_mm)
-            ),
-            0.87 * member.fy_nmm2,
-        )
-        for bar in member.bars
+    bars = _longitudinal_paths(
+        member, request.cutoff.bar_id if request.cutoff else None, cutoff_bounds
     )
     if lap_pieces is not None:
         original, partner = lap_pieces
@@ -1254,6 +1261,9 @@ def _check_lap(
                 row.action.row_id,
             )
         )
+    other_paths = tuple(
+        path for path in _longitudinal_paths(member) if path.bar_id != original.bar_id
+    )
     checked_lap = check_laps_and_curtailment(
         LapCurtailmentCheckRequest(
             WORKFLOW,
@@ -1267,7 +1277,7 @@ def _check_lap(
             member.fck_nmm2,
             member.fy_nmm2,
             BarSurface.DEFORMED,
-            (original, partner),
+            (original, partner, *other_paths),
             tuple(demands),
             (
                 SpliceDetail(
@@ -1283,6 +1293,10 @@ def _check_lap(
                 ),
             ),
             (),
+            lap_bar_runs=(
+                LapBarRun(original.bar_id, (original.bar_id, partner.bar_id)),
+                *(LapBarRun(path.bar_id, (path.bar_id,)) for path in other_paths),
+            ),
         )
     )
     diagnostic_issues = [

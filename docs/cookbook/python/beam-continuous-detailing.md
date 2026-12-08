@@ -231,12 +231,32 @@ that starts late or ends early can reduce the checked lap length. Provide
 the physical path extents and the concurrent action rows used for the
 splice zone.
 
-The direct lap and curtailment API also takes a declared
-`percentage_spliced_at_section`. Base that input on the member's bar
-inventory and simultaneous lap groups. The bounded single-lap workflow
-obtains the denominator from the declared tension-face bars. The general
-IS 456 provision calls for additional precautions beyond half the bars.
-[IS 456 Clause 26.2.5 and 26.2.5.1](https://www.cracindia.in/admin/uploads/IS-456.pdf#page=57)
+The direct lap and curtailment API requires the full current `bars` inventory
+and a `lap_bar_runs` entry for every original run. Set `run_id` to the stable
+original bar identity and `bar_ids` to its one continuous path or its two
+lapped paths. Include every supplied path exactly once. The two physical
+pieces of a lap contribute one run to the `spliced_run_count`. The result
+reports that count, the active same-role run count, the station and the
+highest computed percentage for each lap under `simultaneous_splicing`.
+
+The checker counts simultaneous overlaps over the full physical paths
+inside the checked region and treats centres less
+than 1.3 times the larger required lap length apart as unstaggered. A
+`stagger_group` label records the schedule grouping. The 50% cap applies
+to both the computed percentage and the caller's declared
+`percentage_spliced_at_section`. Missing run evidence gives
+`engineering="not_evaluated"` and `EVIDENCE.REQUIRED`. This profile
+covers one equal-diameter, unbundled lap pair per spliced run, and excludes
+mixed lap and coupler schedules. The continuous-detailing workflow
+supplies the current run inventory for its single separated lap.
+[IS 456 Clauses 26.2.5 and 26.2.5.1](https://lib.sairam.edu.in/wp-content/uploads/sites/18/2024/11/is-code-book-for-civil-engineering.pdf#page=58)
+
+```bash
+./scripts/python_runtime.sh Python/examples/beam_checks_workflow.py
+```
+
+Read `continuity.outputs.splice_checks[0]` in the JSON. The example
+reports one spliced run out of two active bottom runs, exactly 50%.
 
 Set `lap` with the original and partner IDs, the partner's transverse
 centre and the start, interior and end stations of the overlap. Retain
@@ -263,6 +283,37 @@ This profile covers a single straight separated lap at the bottom of a
 rectangular beam with ordinary links. Contact or bundled laps, other
 directions, multiple groups, and simultaneous laps and cutoffs need
 separate acceptance cases. [IS 456 clauses 26.2.5 and 26.3](https://wriddodoti.gov.np/uploads/blog/20230331071217_IS-456-with-all-ammendments.pdf)
+
+### Direct lap and curtailment arguments
+
+`beam.check_laps_and_curtailment(request)` takes one
+`beam.LapCurtailmentCheckRequest` and returns an `OperationResult`.
+Pass the project-specific station actions, path dimensions and revision
+identities explicitly.
+
+| Request fields | Meaning |
+| --- | --- |
+| `profile_id`, `member_id`, `physical_span_id` | Required project or check-profile identity, member and span. |
+| `demand_revision_id`, `reinforcement_revision_id` | Required identities for the supplied actions and actual reinforcement revision. |
+| `member_start_x_mm`, `member_end_x_mm`, `effective_depth_mm` | Ordered member station range and positive effective depth, in mm. |
+| `concrete_grade_n_per_mm2`, `steel_yield_strength_n_per_mm2`, `bar_surface` | Material strengths and a `BarSurface` value. |
+| `bars`, `demands` | Actual `LongitudinalBarPath` records and current `StationSteelDemand` records. Use mm, mm² and N in the nested fields. |
+| `splices`, `curtailments` | Required tuples of `SpliceDetail` and `CurtailmentDetail`, respectively. Pass an empty tuple for a schedule with no records of that type. |
+| `prohibited_splice_zones` | Defaults to `()`. Supply each exclusion as a `StationZone(zone_id, start_x_mm, end_x_mm)`. |
+| `code_data_revision_id` | Defaults to `"is456-amd6-wp05-v1"`. |
+| `lap_bar_runs` | Defaults to `()` for no-lap requests. Required when `splices` contains a lap. Each `LapBarRun(run_id, bar_ids)` binds one original bar to the physical paths in `bars`. |
+
+`SpliceDetail` requires `splice_id`, `kind`, `bar_ids`, `start_x_mm`,
+`end_x_mm`, `stress_state`, `direct_tension`,
+`percentage_spliced_at_section` and `stagger_group`. Use a
+`SpliceKind` and a `StressState` value. Set `direct_tension=True`
+for axial tension and `False` for flexural tension or compression.
+`coupler_qualification_reference` and `installation_reference` both
+default to `None`. A coupler-only check requires both references.
+
+The two spliced pieces, one independent continuing bottom bar and the
+top paths form the inventory in this runnable teaching example.
+[Python example source](../../../Python/examples/beam_checks_workflow.py)
 
 
 ## Check a separated lap in the multilayer rectangle

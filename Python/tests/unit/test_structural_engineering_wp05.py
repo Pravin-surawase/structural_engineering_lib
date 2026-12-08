@@ -14,6 +14,7 @@ from structural_lib.beam import (
     CurtailmentDetail,
     DependentJointCheck,
     DevelopmentLengthRequest,
+    LapBarRun,
     LapCurtailmentCheckRequest,
     LinkCage,
     LongitudinalBarPath,
@@ -335,8 +336,16 @@ def _lap_curtailment_request(
     splice_end_mm: float = 3500,
 ) -> LapCurtailmentCheckRequest:
     bars = (
-        _bar("B1", ReinforcementRole.BOTTOM_LONGITUDINAL, 60, 440),
-        _bar("B2", ReinforcementRole.BOTTOM_LONGITUDINAL, 150, 440),
+        _bar(
+            "B1", ReinforcementRole.BOTTOM_LONGITUDINAL, 60, 440, end_mm=splice_end_mm
+        ),
+        _bar(
+            "B2",
+            ReinforcementRole.BOTTOM_LONGITUDINAL,
+            100,
+            440,
+            start_mm=splice_start_mm,
+        ),
         _bar(
             "B3",
             ReinforcementRole.BOTTOM_LONGITUDINAL,
@@ -344,6 +353,7 @@ def _lap_curtailment_request(
             440,
             end_mm=5000,
         ),
+        _bar("B4", ReinforcementRole.BOTTOM_LONGITUDINAL, 175, 440),
     )
     return LapCurtailmentCheckRequest(
         "IS456-WP05",
@@ -391,7 +401,7 @@ def _lap_curtailment_request(
                 AnchorageDirection.INCREASING_X,
                 "D-4000",
                 600,
-                ("B1", "B2"),
+                ("B2", "B4"),
                 _qualified("is456.beam.anchorage.check/v1"),
                 _qualified("is456.beam.shear.check/v1"),
                 True,
@@ -399,6 +409,11 @@ def _lap_curtailment_request(
             ),
         ),
         (StationZone("NO-LAP-END", 0, 1000),),
+        lap_bar_runs=(
+            LapBarRun("run-1", ("B1", "B2")),
+            LapBarRun("run-2", ("B3",)),
+            LapBarRun("run-3", ("B4",)),
+        ),
     )
 
 
@@ -410,6 +425,13 @@ def test_lap_and_curtailment_checks_actual_schedule_and_demand() -> None:
     cutoff = result.outputs["curtailment_checks"][0]
     assert splice["required_length_mm"] == pytest.approx(940.234375)
     assert splice["actual_length_mm"] == 1000
+    assert splice["original_run_id"] == "run-1"
+    assert splice["simultaneous_splicing"] == {
+        "station_mm": 2500,
+        "spliced_run_count": 1,
+        "active_run_count": 3,
+        "percentage": pytest.approx(100 / 3),
+    }
     assert cutoff["actual_extension_mm"] == 1000
     assert cutoff["continuing_area_mm2"] == pytest.approx(628.3185307179587)
     assert cutoff["action_row_id"] == "action:ULS-4000"
@@ -420,7 +442,7 @@ def test_lap_length_is_limited_by_the_actual_participating_bars() -> None:
     bars = (
         request.bars[0],
         replace(request.bars[1], start_station_mm=3000),
-        request.bars[2],
+        *request.bars[2:],
     )
     result = check_laps_and_curtailment(replace(request, bars=bars))
     splice = result.outputs["splice_checks"][0]
@@ -446,6 +468,72 @@ def test_lap_in_prohibited_zone_is_completed_failure() -> None:
     assert result.execution == "completed"
     assert result.engineering == "fail"
     assert result.outputs["splice_checks"][0]["zone_allowed"] is False
+
+
+@pytest.mark.parametrize(
+    ("second_start", "second_path_start", "expected"),
+    [
+        (2500, 2500, "fail"),
+        (3550, 3550, "fail"),
+        (4000, 3400, "fail"),
+        (4000, 4000, "pass"),
+    ],
+)
+def test_laps_check_run_counts_and_actual_stagger_distance(
+    second_start: float, second_path_start: float, expected: str
+) -> None:
+    request = _lap_curtailment_request()
+    second_end = second_start + 1000
+    bars = (
+        *request.bars[:2],
+        replace(request.bars[2], end_station_mm=second_end),
+        replace(request.bars[3], start_station_mm=second_path_start),
+        _bar("B5", ReinforcementRole.BOTTOM_LONGITUDINAL, 280, 440),
+    )
+    second = replace(
+        request.splices[0],
+        splice_id="SP-2",
+        bar_ids=("B3", "B4"),
+        start_x_mm=second_start,
+        end_x_mm=second_end,
+        stagger_group="STAGGER-B",
+    )
+    result = check_laps_and_curtailment(
+        replace(
+            request,
+            bars=bars,
+            splices=(*request.splices, second),
+            curtailments=(),
+            lap_bar_runs=(
+                request.lap_bar_runs[0],
+                LapBarRun("run-2", second.bar_ids),
+                LapBarRun("run-3", ("B5",)),
+            ),
+        )
+    )
+
+    assert result.engineering == expected
+    for splice in result.outputs["splice_checks"]:
+        count = splice["simultaneous_splicing"]
+        spliced_runs = 2 if expected == "fail" else 1
+        assert count["spliced_run_count"] == spliced_runs
+        assert count["active_run_count"] == 3
+        assert count["percentage"] == pytest.approx(100 * spliced_runs / 3)
+
+
+@pytest.mark.parametrize("keep_incomplete_inventory", [False, True])
+def test_lap_percentage_declaration_alone_cannot_qualify(
+    keep_incomplete_inventory: bool,
+) -> None:
+    request = _lap_curtailment_request()
+    inventory = request.lap_bar_runs[:-1] if keep_incomplete_inventory else ()
+    result = check_laps_and_curtailment(replace(request, lap_bar_runs=inventory))
+
+    assert result.execution == "completed"
+    assert result.engineering == "not_evaluated"
+    assert result.completeness == "partial"
+    assert result.diagnostics[0].field_or_location == "lap_bar_runs"
+    assert not result.outputs
 
 
 def test_curtailment_rejects_unrelated_passing_result_as_evidence() -> None:
@@ -484,6 +572,7 @@ def test_curtailment_rejects_unrelated_passing_result_as_evidence() -> None:
                 ),
             ),
             request.prohibited_splice_zones,
+            lap_bar_runs=request.lap_bar_runs,
         )
     )
 
