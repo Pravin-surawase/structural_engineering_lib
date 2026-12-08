@@ -157,7 +157,9 @@ def test_geometry_uses_actual_multilayer_coordinates_and_reports_spacing() -> No
         math.pi * bar.diameter_mm**2 / 4 * bar.y_from_top_mm
         for bar in bars
         if bar.face is Face.BOTTOM
-    ) / sum(math.pi * bar.diameter_mm**2 / 4 for bar in bars if bar.face is Face.BOTTOM)
+    ) / sum(
+        math.pi * bar.diameter_mm**2 / 4 for bar in bars if bar.face is Face.BOTTOM
+    )
     assert bottom["effective_depth_mm"] == expected_y
     assert result.outputs["bar_count"] == 7
     assert result.engineering == "pass"

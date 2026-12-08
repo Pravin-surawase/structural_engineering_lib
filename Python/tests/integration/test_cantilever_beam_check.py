@@ -114,9 +114,8 @@ def test_missing_and_stale_rows_hold_without_dropping_evidence():
     short = check("short_anchorage")
     fixed = next(row for row in short.rows if row.action.row_id == "POINT:FIXED")
     assert fixed.section_status == "PASS" and fixed.anchorage is not None
-    assert (
-        fixed.anchorage.outputs["checks"][0]["available_for_criterion_mm"]
-        == (REFERENCE["short_anchorage_available_mm"])
+    assert fixed.anchorage.outputs["checks"][0]["available_for_criterion_mm"] == (
+        REFERENCE["short_anchorage_available_mm"]
     )
     assert not fixed.anchorage.outputs["checks"][0]["passed"]
 
