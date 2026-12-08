@@ -1600,6 +1600,60 @@ distance. Stirrup quantity and cost are not implied by the supplied leg area.
 - `estimate_cost_quick(...) -> CostEstimate`
 - `derive_default_inputs(...) -> BeamInput`
 
+
+### 1A.7 Project beam batches
+
+Import the batch functions from `structural_lib.services.batch`. Each
+takes the required `beams` iterable and optional keyword-only
+`units="IS456"`. The versioned operations accept mappings matching the
+`project-beam-design/v1` schema or `ProjectBeamDesignInputV1` objects.
+The legacy operations also accept rows with recognized aliases and
+preserve conflicts as blocked input.
+
+| Function | Return value |
+|---|---|
+| `validate_project_beam_batch_v1` | Tuple of input validation records. It checks all identities and records blocked inputs before any design work. |
+| `design_project_beams_v1` | `ProjectBeamBatchResultV1` with ordered member outcomes and the batch summary. Call `to_dict()` for transport. |
+| `design_project_beams_iter_v1` | Ordered member outcomes. The call validates the whole batch, then each iteration evaluates the next accepted member. |
+| `design_beams` | Legacy `results`, `errors` and `summary` dictionary. The two legacy functions also remain available from `structural_lib.batch`. |
+| `design_beams_iter` | Legacy per-member dictionaries. `success=True` reports completed calculation and the `engineering_status` field carries the engineering disposition. |
+
+Required member keys are `schema_version`, `member_id`, `b_mm`, `D_mm`,
+`mu_knm`, `vu_kn`, `fck_nmm2` and `fy_nmm2`. Use a unique member ID and
+one effective-depth source. Provide `d_mm` in mm or
+`effective_depth_basis` with `clear_cover_mm`, `stirrup_diameter_mm` and
+`tension_bar_diameter_mm`. Optional `source_metadata` is a mapping. The
+versioned operations retain blocked rows in order with their issue codes.
+A completed member calculation can carry engineering `PASS` or `FAIL`.
+A blocked input can leave other accepted rows ready to calculate.
+
+```python
+from structural_lib.services.batch import (
+    design_beams,
+    design_beams_iter,
+    design_project_beams_iter_v1,
+    design_project_beams_v1,
+    validate_project_beam_batch_v1,
+)
+
+row = {
+    "schema_version": "project-beam-design/v1", "member_id": "B1",
+    "b_mm": 300, "D_mm": 500, "d_mm": 442,
+    "mu_knm": 100, "vu_kn": 50, "fck_nmm2": 25, "fy_nmm2": 500,
+}
+rows = [row, {**row, "member_id": "B2", "d_mm": 600}]
+validations = validate_project_beam_batch_v1(rows, units="IS456")
+assert [item.is_valid for item in validations] == [True, False]
+batch = design_project_beams_v1(rows).to_dict()
+assert [r["overall_status"] for r in batch["members"]] == ["PASS", "BLOCKED"]
+stream = [member.to_dict() for member in design_project_beams_iter_v1(rows)]
+assert [r["member_id"] for r in stream] == ["B1", "B2"]
+assert [r["overall_status"] for r in stream] == ["PASS", "BLOCKED"]
+assert stream[0]["calculation"]["flexure"] == batch["members"][0]["calculation"]["flexure"]
+assert design_beams(rows)["summary"]["status"] == "BLOCKED"
+assert [item["success"] for item in design_beams_iter(rows)] == [True, False]
+```
+
 ---
 
 ## 1B. Load Analysis (BMD/SFD)
@@ -3787,228 +3841,184 @@ The data types are also available as `api.ETABSForceRow` and `api.ETABSEnvelopeR
 The visualization module provides 3D coordinate computation for rendering
 reinforced concrete beams in Three.js, PyVista, or similar 3D engines.
 
+
 ### 15.1 Core Concept
 
-Structural design gives us **WHAT** reinforcement is needed (4-16φ bars).
-This module adds **WHERE** in 3D space those bars are placed.
-
-```
-┌─────────────────┐     JSON      ┌─────────────────┐
-│ Python Backend  │ ───────────►  │ Three.js Viewer │
-│ BeamDetailingR. │               │ (WebGL)         │
-│ + geometry_3d   │               │                 │
-└─────────────────┘               └─────────────────┘
-```
+Use `beam_to_3d_geometry` for a rectangular beam detailing preview and
+`building_to_3d_geometry` for a building-level line view. The beam preview
+draws straight longitudinal bars and closed two-leg hoops. Use the checked
+detailing and bar bending schedule for anchorage, hooks, bar cutoffs and
+fabrication lengths.
 
 ### 15.2 Coordinate System
 
-```
-+Z (up, height)
-│     +Y (front, width)
-│    /
-│   /
-O──────► +X (along span)
-```
-
-- **X:** Along beam span (0 = left support)
-- **Y:** Across beam width (0 = center, +Y = front face)
-- **Z:** Beam height (0 = soffit, +Z = up)
-- **Units:** All coordinates in millimeters (mm)
+Beam-local X starts at the left support and follows the span. Y is across
+the width, positive toward the front. Z starts at the soffit and points up.
+The building view uses the original model axes with Z as elevation. Output
+coordinates, centreline lengths, diameters, cover and spacing are in mm.
 
 ### 15.3 Core Data Classes
 
+| Type | Required arguments | Optional arguments and defaults | Useful results |
+|---|---|---|---|
+| `Point3D` | `x`, `y`, `z` in mm | None | Vector addition and subtraction, `scale(factor)`, `distance_to(other)`, `to_tuple()` and `to_dict()` with coordinates rounded to 0.01 mm. |
+| `RebarSegment` | `start` and `end` points, `diameter` in mm | `segment_type="straight"` | `length` is the distance between endpoints, including when the segment carries a bend or hook label. |
+| `RebarPath` | `bar_id`, `segments`, `diameter` in mm | `bar_type="bottom"`, `zone="full"` | `total_length` sums the segment lengths. `start_point` and `end_point` give the first and last endpoints or the origin for an empty path. |
+| `StirrupLoop` | `position_x` in mm, `path` of corner points, `diameter` in mm | `legs=2`, `hook_type="90"` | `perimeter` sums the polygon edges, including the closing edge. |
+| `Beam3DGeometry` | `beam_id`, `story`, `dimensions` with `b`, `D`, `span`, `concrete_outline`, `rebars`, `stirrups` | `metadata` defaults to an empty dictionary | `to_dict()` produces the beam JSON contract. |
+| `BuildingBeam3D` | `beam_id`, `story`, `frame_type`, `start`, `end` | None | `to_dict()` produces one named line. |
+| `Building3DGeometry` | `beams`, `bounding_box`, `center` | `metadata` defaults to an empty dictionary | `to_dict()` produces the building JSON contract. |
+
 ```python
-from structural_lib.api import (
-    Point3D,
-    RebarSegment,
-    RebarPath,
-    StirrupLoop,
-    Beam3DGeometry,
-)
+from structural_lib.api import Point3D, RebarPath, RebarSegment, StirrupLoop
+from structural_lib.api import compute_stirrup_path
 
-# Point3D — Immutable 3D coordinate
-p = Point3D(x=0.0, y=50.0, z=56.0)
-p.to_dict()  # {"x": 0.0, "y": 50.0, "z": 56.0}
-p.distance_to(other_point)  # Euclidean distance
-
-# RebarSegment — Single straight bar segment
-seg = RebarSegment(
-    start=Point3D(0, 50, 56),
-    end=Point3D(4000, 50, 56),
-    diameter=16.0,
-    segment_type="straight"
+start = Point3D(0, 50, 56)
+end = Point3D(4000, 50, 56)
+segment = RebarSegment(start=start, end=end, diameter=16)
+bar = RebarPath(bar_id="B1", segments=[segment], diameter=16)
+loop = StirrupLoop(
+    position_x=150,
+    path=compute_stirrup_path(300, 450, 40, 8, 150),
+    diameter=8,
 )
-seg.length  # 4000.0
-
-# RebarPath — Complete bar with multiple segments
-path = RebarPath(
-    bar_id="B1",
-    segments=[seg],
-    diameter=16.0,
-    bar_type="bottom",
-    zone="full"
-)
-path.total_length  # Sum of all segment lengths
-
-# StirrupLoop — Closed stirrup at X position
-stirrup = StirrupLoop(
-    position_x=150.0,
-    path=[corner1, corner2, corner3, corner4],
-    diameter=8.0,
-    legs=2,
-    hook_type="135"
-)
-stirrup.perimeter  # Cutting length
-
-# Beam3DGeometry — Complete visualization data
-geometry = Beam3DGeometry(
-    beam_id="B1",
-    story="GF",
-    dimensions={"b": 300, "D": 450, "span": 4000},
-    concrete_outline=[...],  # 8 corner points
-    rebars=[...],
-    stirrups=[...],
-    metadata={"cover": 40, "isValid": True, "remarks": "Detailing complete"}
-)
-geometry.to_dict()  # JSON for Three.js
+assert start.distance_to(end) == bar.total_length == 4000
+assert loop.perimeter == 1148
+assert bar.to_dict()["barType"] == "bottom"
 ```
 
 ### 15.4 Coordinate Computation Functions
 
+| Operation | Required arguments | Optional arguments and defaults | Result and validation |
+|---|---|---|---|
+| `compute_rebar_positions` | `beam_width`, `beam_depth`, `cover`, `bar_count`, `bar_dia`, `stirrup_dia` | `is_top=False` measures from the soffit. Use `True` for the top face. `layers=1` is the number of available layers. | Returns centres at `x=0`. Nonpositive counts return an empty list. With bars present, invalid geometry, overlap or insufficient space raises `ValueError`. The drawn vertical gap between adjacent layers is 25 mm. |
+| `compute_stirrup_path` | `beam_width`, `beam_depth`, `cover`, `stirrup_dia`, `position_x` | `legs=2` | Returns four centreline corners in order from bottom left. Invalid dimensions or a different leg count raise `ValueError`. |
+| `compute_stirrup_positions` | `span`, `stirrup_spacing_start`, `stirrup_spacing_mid`, `stirrup_spacing_end` | `zone_length=None` uses one quarter of the span at each end. Supplied lengths are capped at half of the span. | Returns schematic X coordinates rounded to 0.1 mm. The first candidate station is half of the start spacing. Nonpositive or nonfinite dimensions and spacings raise `ValueError`. |
+| `compute_beam_outline` | `beam_width`, `beam_depth`, `span` | None | Returns four bottom corners followed by four top corners. Dimensions must be positive and finite. |
+
 ```python
 from structural_lib.api import (
+    Point3D,
+    compute_beam_outline,
     compute_rebar_positions,
     compute_stirrup_path,
     compute_stirrup_positions,
-    compute_beam_outline,
-    beam_to_3d_geometry,
 )
 
-# Compute Y-Z positions for bars in cross-section
-positions = compute_rebar_positions(
-    beam_width=300,
-    beam_depth=450,
-    cover=40,
-    bar_count=4,
-    bar_dia=16,
-    stirrup_dia=8,
-    is_top=False,  # bottom bars
-    layers=1
+bars = compute_rebar_positions(
+    beam_width=300, beam_depth=450, cover=40, bar_count=4,
+    bar_dia=16, stirrup_dia=8, is_top=True, layers=2,
 )
-# Returns: [Point3D(0, -96, 56), Point3D(0, -32, 56), ...]
-
-# Compute stirrup corner points
-path = compute_stirrup_path(
-    beam_width=300,
-    beam_depth=450,
-    cover=40,
-    stirrup_dia=8,
-    position_x=150,
-    legs=2
+loop = compute_stirrup_path(
+    beam_width=300, beam_depth=450, cover=40, stirrup_dia=8,
+    position_x=150, legs=2,
 )
-# Returns: [Point3D(150, -106, 44), ...]
-
-# Compute X positions for stirrups along span
-x_positions = compute_stirrup_positions(
-    span=4000,
-    stirrup_spacing_start=100,
-    stirrup_spacing_mid=150,
-    stirrup_spacing_end=100
+stations = compute_stirrup_positions(
+    span=4000, stirrup_spacing_start=100, stirrup_spacing_mid=150,
+    stirrup_spacing_end=100, zone_length=800,
 )
-# Returns: [50.0, 150.0, 250.0, ...]
-
-# Compute 8 corners of concrete bounding box
-corners = compute_beam_outline(
-    beam_width=300,
-    beam_depth=450,
-    span=4000
-)
-# Returns 8 Point3D objects
+outline = compute_beam_outline(beam_width=300, beam_depth=450, span=4000)
+assert bars[0] == Point3D(0, -94, 394)
+assert bars[-1].z == 353
+assert loop[0] == Point3D(150, -106, 44)
+assert stations[:3] == [50, 150, 250]
+assert len(outline) == 8
 ```
 
 ### 15.5 Integration with Detailing
 
+`beam_to_3d_geometry(detailing, is_seismic=False)` takes a
+`BeamDetailingResult` with three zones and returns `Beam3DGeometry`. Use
+`is_seismic=True` to label the hoops with 135° hooks. The default label
+is 90°. Explicit checked stirrup stations are copied when supplied by the
+detailing result. Ordinary preview stations use the start-zone length at
+both ends and draw each hoop using its zone's diameter. Longitudinal bars
+are drawn along the full span for the preview.
+
 ```python
-from structural_lib.codes.is456.detailing import create_beam_detailing
-from structural_lib.api import beam_to_3d_geometry
 import json
 
-# Step 1: Create detailing result
-detailing = create_beam_detailing(
-    beam_id="B1",
-    story="GF",
-    b=300, D=450, span=4000,
-    cover=40, fck=25, fy=500,
-    ast_start=904, ast_mid=904, ast_end=904,
+from structural_lib.api import beam_to_3d_geometry
+from structural_lib.codes.is456.beam.detailing import create_beam_detailing
+
+detail = create_beam_detailing(
+    beam_id="B1", story="GF", b=300, D=450, span=4000,
+    cover=40, fck=25, fy=500, ast_start=904, ast_mid=904, ast_end=904,
 )
-
-# Step 2: Convert to 3D geometry
-geometry = beam_to_3d_geometry(detailing, is_seismic=True)
-
-# Step 3: Export to JSON for Three.js
-json_data = json.dumps(geometry.to_dict(), indent=2)
-
-# Shortcut: generate JSON directly from detailing
-json_payload = detailing.to_3d_json(is_seismic=True)
+geometry = beam_to_3d_geometry(detail, is_seismic=True)
+payload = json.loads(json.dumps(geometry.to_dict(), allow_nan=False))
+assert payload["beamId"] == "B1"
+assert payload["dimensions"] == {"b": 300, "D": 450, "span": 4000}
+assert payload["stirrups"][0]["hookType"] == "135"
+assert payload["version"] == "1.0.0"
 ```
 
 ### 15.6 JSON Schema
 
-The `to_dict()` output follows the BeamGeometry3D schema.
-See [3d-json-contract.md](3d-json-contract.md) for full TypeScript definitions.
+See [3D JSON contract](3d-json-contract.md) for TypeScript types and field
+definitions. The Python visualization converters return dataclasses.
+Call `to_dict()` before using `json.dumps()`.
 
-```json
-{
-  "beamId": "B1",
-  "story": "GF",
-  "dimensions": {"b": 300, "D": 450, "span": 4000},
-  "concreteOutline": [...],
-  "rebars": [...],
-  "stirrups": [...],
-  "metadata": {...},
-  "version": "1.0.0"
-}
-```
+### 15.7 Building line geometry
 
-### 15.7 Streamlit Component
-
-For Streamlit apps, use the beam_viewer_3d component:
+`building_to_3d_geometry(beams, *, unit_scale=1000.0, include_frame_types=None)`
+takes an iterable of canonical `core.models.BeamGeometry` instances.
+`unit_scale` is the positive finite number of millimetres per source
+coordinate unit. The default converts metres to mm. A nonempty filter
+selects frame types such as `("beam", "column")`. `None` or an empty
+tuple includes all members. An invalid row raises `TypeError`, and a
+filter with no matching members raises `ValueError`.
 
 ```python
-from streamlit_app.components.beam_viewer_3d import render_beam_3d
+from structural_lib.core.models import BeamGeometry, Point3D, SectionProperties
+from structural_lib.visualization.geometry_3d import building_to_3d_geometry
 
-# Render with dict
-render_beam_3d(geometry.to_dict(), height=600)
-
-# Or render from detailing result
-from streamlit_app.components.beam_viewer_3d import render_beam_3d_from_detailing
-render_beam_3d_from_detailing(detailing, is_seismic=True, height=600)
+line = BeamGeometry(
+    id="B1", label="B1", story="L1",
+    point1=Point3D(x=0, y=0, z=3), point2=Point3D(x=5, y=0, z=3),
+    section=SectionProperties(width_mm=300, depth_mm=500, fck_mpa=25, fy_mpa=500),
+)
+building = building_to_3d_geometry(
+    [line], unit_scale=1000, include_frame_types=("beam",),
+)
+assert building.center.to_tuple() == (2500, 0, 3000)
+assert building.to_dict()["beams"][0]["end"]["x"] == 5000
 ```
-
-**Further Reading:**
-- [3D JSON Contract](3d-json-contract.md) — TypeScript types and schema
-- [3D Technology Research](../_archive/research/pre-v021/3d-technology-deep-dive-research.md) — Architecture decisions
 
 ### 15.8 API Module Exports
 
-All 3D visualization types and functions are available as `api.*` exports:
+The beam geometry types and converters are available on `structural_lib.api`.
+Import the building types and converter from
+`structural_lib.visualization.geometry_3d`. Core model points supplied to
+the building converter represent source coordinates in metres. Visualization
+points represent output coordinates in mm.
+
+### 15.9 Rebar configuration preview
+
+`validate_rebar_config(beam, config)` returns a `ValidationReport`.
+`apply_rebar_config(beam, config)` returns a dictionary with `success`,
+`message`, `validation` and `geometry`. A successful response also includes
+`ast_provided_mm2`. Both calls take a beam mapping or a model with a matching
+field layout, plus a configuration mapping.
+
+| Mapping | Required fields | Optional fields and defaults |
+|---|---|---|
+| `beam` | `b_mm` and overall `D_mm` | `cover_mm=40`, `span_mm=5000` (used by apply) |
+| `config` | `bar_count` (positive integer), `bar_dia_mm` | `stirrup_dia_mm=8`, `layers=1`, `is_top=False`, `agg_size_mm=20`, `stirrup_spacing_start=150`, `stirrup_spacing_mid=200`, and `stirrup_spacing_end` defaults to the selected start spacing. |
+
+Beam geometry and spacings use mm. Impossible bar placements produce a
+validation error. The preview omits geometry when the configuration fails.
+Spacing warnings accompany the preview for review.
 
 ```python
-from structural_lib import api
+from structural_lib.services.rebar import apply_rebar_config, validate_rebar_config
 
-# Data classes
-api.Point3D              # Immutable 3D coordinate
-api.RebarSegment         # Single straight bar segment
-api.RebarPath            # Complete bar with multiple segments
-api.StirrupLoop          # Closed stirrup at X position
-api.Beam3DGeometry       # Complete visualization data
-
-# Coordinate computation functions
-api.compute_rebar_positions(beam_width, beam_depth, cover, bar_count, ...)
-api.compute_stirrup_path(beam_width, beam_depth, cover, stirrup_dia, ...)
-api.compute_stirrup_positions(span, stirrup_spacing_start, ...)
-api.compute_beam_outline(beam_width, beam_depth, span)
-api.beam_to_3d_geometry(detailing, is_seismic=False)
+beam = {"b_mm": 300, "D_mm": 500, "cover_mm": 40, "span_mm": 4000}
+config = {"bar_count": 2, "bar_dia_mm": 16, "is_top": True}
+assert validate_rebar_config(beam, config).ok
+preview = apply_rebar_config(beam, config)
+assert preview["success"] and len(preview["geometry"]["rebars"]) == 2
+assert preview["geometry"]["rebars"][0]["segments"][0]["start"]["z"] == 444
 ```
 
 ---

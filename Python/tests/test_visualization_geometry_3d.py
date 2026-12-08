@@ -14,14 +14,18 @@ Coverage targets:
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
+from structural_lib.codes.is456.beam.detailing import create_beam_detailing
 from structural_lib.visualization.geometry_3d import (
     Beam3DGeometry,
     Point3D,
     RebarPath,
     RebarSegment,
     StirrupLoop,
+    beam_to_3d_geometry,
     compute_beam_outline,
     compute_rebar_positions,
     compute_stirrup_path,
@@ -371,6 +375,14 @@ class TestBeam3DGeometry:
 class TestComputeRebarPositions:
     """Tests for compute_rebar_positions function."""
 
+    def test_refuses_bar_layers_that_protrude_through_cover(self):
+        with pytest.raises(ValueError, match="depth"):
+            compute_rebar_positions(300, 120, 40, 4, 16, 8, layers=2)
+
+    def test_refuses_overlapping_bars(self):
+        with pytest.raises(ValueError, match="width"):
+            compute_rebar_positions(140, 450, 40, 4, 16, 8)
+
     def test_bottom_bars_2_count(self):
         """Test 2 bottom bars placement."""
         positions = compute_rebar_positions(
@@ -616,6 +628,10 @@ class TestComputeStirrupPath:
 class TestComputeStirrupPositions:
     """Tests for compute_stirrup_positions function."""
 
+    def test_rejects_nan_spacing_instead_of_truncating_the_stirrup_run(self):
+        with pytest.raises(ValueError, match="stirrup_spacing_mid"):
+            compute_stirrup_positions(4000, 100, float("nan"), 100)
+
     def test_first_stirrup_at_half_spacing(self):
         """Test first stirrup at half-spacing from support."""
         positions = compute_stirrup_positions(
@@ -746,6 +762,26 @@ class TestComputeBeamOutline:
 
 class TestIntegration:
     """Integration tests for geometry_3d module."""
+
+    def test_legacy_beam_preview_uses_stirrup_diameter_from_each_zone(self):
+        detailing = create_beam_detailing(
+            "B1", "GF", 300, 500, 4000, 40, 25, 500, 500, 500, 500
+        )
+        detailing.stirrups[1] = replace(detailing.stirrups[1], diameter=10)
+        detailing.stirrups[2] = replace(detailing.stirrups[2], diameter=12)
+
+        geometry = beam_to_3d_geometry(detailing)
+        assert {
+            loop.diameter for loop in geometry.stirrups if loop.position_x < 1000
+        } == {8}
+        assert {
+            loop.diameter
+            for loop in geometry.stirrups
+            if 1000 <= loop.position_x < 3000
+        } == {10}
+        assert {
+            loop.diameter for loop in geometry.stirrups if loop.position_x >= 3000
+        } == {12}
 
     def test_full_beam_geometry_creation(self):
         """Test creating complete beam geometry."""

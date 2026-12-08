@@ -99,6 +99,20 @@ def validate_rebar_config(
     if edge_distance * 2 >= d_mm:
         errors.append("Bars do not fit within depth given cover/stirrup/bar dia")
 
+    if not errors:
+        try:
+            compute_rebar_positions(
+                b_mm,
+                d_mm,
+                cover_mm,
+                bar_count,
+                bar_dia_mm,
+                stirrup_dia_mm,
+                layers=layers,
+            )
+        except ValueError as exc:
+            errors.append(str(exc))
+
     spacing_mm = None
     if bar_count > 1:
         try:
