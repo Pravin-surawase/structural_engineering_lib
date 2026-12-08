@@ -138,6 +138,84 @@ def _diagnostic(
     )
 
 
+def _finite_input_issues(operation: str, values: dict[str, object]) -> list[Diagnostic]:
+    return [
+        _diagnostic(
+            operation,
+            "INPUT.RANGE",
+            error.message,
+            error.field or "request",
+            "Supply a finite real number in the declared unit.",
+        )
+        for error in validate_finite_reals(**values)
+    ]
+
+
+def _link_input_issues(
+    operation: str, link: TransverseLink | None, field: str = "link"
+) -> list[Diagnostic]:
+    if link is None:
+        return []
+    issues = _finite_input_issues(
+        operation,
+        {
+            f"{field}.diameter_mm": link.diameter_mm,
+            f"{field}.spacing_mm": link.spacing_mm,
+            f"{field}.steel_yield_strength_n_per_mm2": link.steel_yield_strength_n_per_mm2,
+            f"{field}.centre_width_mm": link.centre_width_mm,
+            f"{field}.centre_depth_mm": link.centre_depth_mm,
+        },
+    )
+    if not isinstance(link.closed, bool):
+        issues.append(
+            _diagnostic(
+                operation,
+                "INPUT.TYPE",
+                "The link closure must be declared with a Boolean.",
+                f"{field}.closed",
+                "Declare whether the actual link is closed.",
+            )
+        )
+    for name, count in (("legs_v2", link.legs_v2), ("legs_v3", link.legs_v3)):
+        if isinstance(count, bool) or not isinstance(count, int):
+            issues.append(
+                _diagnostic(
+                    operation,
+                    "INPUT.TYPE",
+                    "The active link leg count must be an integer.",
+                    f"{field}.{name}",
+                    "Supply the actual number of active legs.",
+                )
+            )
+    return issues
+
+
+def _shear_capacity_input_issues(
+    request: ShearCapacityRequest, operation: str, prefix: str = ""
+) -> list[Diagnostic]:
+    issues = _finite_input_issues(
+        operation,
+        {
+            f"{prefix}resisting_width_mm": request.resisting_width_mm,
+            f"{prefix}effective_depth_mm": request.effective_depth_mm,
+            f"{prefix}concrete_strength_n_per_mm2": request.concrete_strength_n_per_mm2,
+            f"{prefix}longitudinal_tension_area_mm2": request.longitudinal_tension_area_mm2,
+        },
+    )
+    issues.extend(_link_input_issues(operation, request.link, f"{prefix}link"))
+    if not isinstance(request.axis, ShearAxis):
+        issues.append(
+            _diagnostic(
+                operation,
+                "INPUT.TYPE",
+                "The shear direction must be a ShearAxis.",
+                f"{prefix}axis",
+                "Specify ShearAxis.V2 or ShearAxis.V3.",
+            )
+        )
+    return issues
+
+
 def _finite_positive(value: float) -> bool:
     return isinstance(value, (int, float)) and math.isfinite(value) and value > 0
 
@@ -161,10 +239,15 @@ def _capacity_inputs(request: ShearCapacityRequest) -> dict[str, dict[str, objec
 
 
 def shear_capacity(request: ShearCapacityRequest) -> OperationResult:
-    inputs = _capacity_inputs(request)
     provenance = _provenance(
         "is456-shear-capacity-wp02-v1", request.code_data_revision_id
     )
+    issues = _shear_capacity_input_issues(request, SHEAR_CAPACITY_OPERATION)
+    if issues:
+        return rejected_result(
+            SHEAR_CAPACITY_OPERATION, {}, issues, provenance=provenance
+        )
+    inputs = _capacity_inputs(request)
     for field, value in (
         ("resisting_width_mm", request.resisting_width_mm),
         ("effective_depth_mm", request.effective_depth_mm),
@@ -322,8 +405,33 @@ def shear_capacity(request: ShearCapacityRequest) -> OperationResult:
 
 
 def check_shear(request: ShearCheckRequest) -> OperationResult:
-    inputs = effective_inputs(capacities=request.capacities, demands=request.demands)
     provenance = _provenance("is456-shear-check-wp02-v1")
+    issues = [
+        issue
+        for index, capacity in enumerate(request.capacities)
+        for issue in _shear_capacity_input_issues(
+            capacity, SHEAR_CHECK_OPERATION, f"capacities[{index}]."
+        )
+    ]
+    for index, demand in enumerate(request.demands):
+        issues.extend(
+            _finite_input_issues(
+                SHEAR_CHECK_OPERATION, {f"demands[{index}].shear_kn": demand.shear_kn}
+            )
+        )
+        if not isinstance(demand.axis, ShearAxis):
+            issues.append(
+                _diagnostic(
+                    SHEAR_CHECK_OPERATION,
+                    "INPUT.TYPE",
+                    "The demand direction must be a ShearAxis.",
+                    f"demands[{index}].axis",
+                    "Specify ShearAxis.V2 or ShearAxis.V3.",
+                )
+            )
+    if issues:
+        return rejected_result(SHEAR_CHECK_OPERATION, {}, issues, provenance=provenance)
+    inputs = effective_inputs(capacities=request.capacities, demands=request.demands)
     if not request.capacities or not request.demands:
         return rejected_result(
             SHEAR_CHECK_OPERATION,
@@ -366,7 +474,7 @@ def check_shear(request: ShearCheckRequest) -> OperationResult:
                 provenance=provenance,
             )
     for demand in request.demands:
-        if not demand.station_id.strip() or not math.isfinite(demand.shear_kn):
+        if not demand.station_id.strip():
             return rejected_result(
                 SHEAR_CHECK_OPERATION,
                 inputs,
@@ -374,7 +482,7 @@ def check_shear(request: ShearCheckRequest) -> OperationResult:
                     _diagnostic(
                         SHEAR_CHECK_OPERATION,
                         "INPUT.RANGE",
-                        "Each station demand requires an id and finite shear.",
+                        "Each station demand requires an id.",
                         "demands",
                         "Resolve the station and signed shear in kN.",
                     ),
@@ -463,58 +571,17 @@ def check_shear(request: ShearCheckRequest) -> OperationResult:
 def check_torsion(request: TorsionCheckRequest) -> OperationResult:
     action = request.action
     link = request.link
-    values: dict[str, object] = {
-        "action.v2_kn": action.v2_kn,
-        "action.v3_kn": action.v3_kn,
-        "action.torsion_knm": action.torsion_knm,
-        "action.m2_knm": action.m2_knm,
-        "action.m3_knm": action.m3_knm,
-    }
-    if link is not None:
-        values.update(
-            {
-                "link.diameter_mm": link.diameter_mm,
-                "link.spacing_mm": link.spacing_mm,
-                "link.steel_yield_strength_n_per_mm2": link.steel_yield_strength_n_per_mm2,
-                "link.centre_width_mm": link.centre_width_mm,
-                "link.centre_depth_mm": link.centre_depth_mm,
-            }
-        )
-    invalid = [
-        _diagnostic(
-            TORSION_CHECK_OPERATION,
-            "INPUT.RANGE",
-            error.message,
-            error.field or "request",
-            "Supply a finite real number in the declared unit.",
-        )
-        for error in validate_finite_reals(**values)
-    ]
-    if link is not None:
-        if not isinstance(link.closed, bool):
-            invalid.append(
-                _diagnostic(
-                    TORSION_CHECK_OPERATION,
-                    "INPUT.TYPE",
-                    "The link closure must be declared with a Boolean.",
-                    "link.closed",
-                    "Declare whether the actual link is closed.",
-                )
-            )
-        for field, count in (
-            ("link.legs_v2", link.legs_v2),
-            ("link.legs_v3", link.legs_v3),
-        ):
-            if isinstance(count, bool) or not isinstance(count, int):
-                invalid.append(
-                    _diagnostic(
-                        TORSION_CHECK_OPERATION,
-                        "INPUT.TYPE",
-                        "The active link leg count must be an integer.",
-                        field,
-                        "Supply the actual number of active legs.",
-                    )
-                )
+    invalid = _finite_input_issues(
+        TORSION_CHECK_OPERATION,
+        {
+            "action.v2_kn": action.v2_kn,
+            "action.v3_kn": action.v3_kn,
+            "action.torsion_knm": action.torsion_knm,
+            "action.m2_knm": action.m2_knm,
+            "action.m3_knm": action.m3_knm,
+        },
+    )
+    invalid.extend(_link_input_issues(TORSION_CHECK_OPERATION, link))
     invalid.extend(
         _capacity_input_issues(request.flexural_capacity, TORSION_CHECK_OPERATION)
     )

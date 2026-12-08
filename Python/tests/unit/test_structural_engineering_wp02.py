@@ -219,6 +219,33 @@ def test_missing_actual_link_is_not_evaluated() -> None:
     assert result.diagnostics[0].code == "REINFORCEMENT.REQUIRED"
 
 
+def test_shear_capacity_requires_actual_axis_and_integer_link_legs() -> None:
+    link = replace(_link(), legs_v3=4)
+    v2 = _capacity(link=link)
+    v3 = replace(v2, axis=ShearAxis.V3)
+    assert shear_capacity(v3).outputs["link_area_mm2"] == pytest.approx(
+        2 * shear_capacity(v2).outputs["link_area_mm2"]
+    )
+    for invalid, field in (
+        (replace(v2, axis="v2"), "axis"),  # type: ignore[arg-type]
+        (replace(v2, link=replace(link, legs_v2=2.5)), "link.legs_v2"),  # type: ignore[arg-type]
+    ):
+        result = shear_capacity(invalid)
+        assert result.execution == "rejected_input"
+        assert result.diagnostics[0].field_or_location == field
+        assert not result.outputs
+
+
+@pytest.mark.parametrize("value", [True, float("nan"), 10**400])
+def test_shear_check_rejects_invalid_signed_demand_before_serialization(value):
+    result = check_shear(
+        ShearCheckRequest((_capacity(),), (ShearDemand("S1", ShearAxis.V2, value),))
+    )
+    assert result.execution == "rejected_input"
+    assert result.diagnostics[0].field_or_location == "demands[0].shear_kn"
+    assert not result.outputs
+
+
 def test_torsion_rejects_nonconcurrent_component_envelope() -> None:
     request = TorsionCheckRequest(
         "IS456-WP02",

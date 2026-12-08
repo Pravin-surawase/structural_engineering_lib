@@ -16,6 +16,7 @@ from structural_lib.codes.is456.beam.torsion_serviceability import (
     uniform_flexural_deflection,
     wsm_torsion_row,
 )
+from structural_lib.core.validation import validate_finite_reals
 
 from .analysis import ACTION_NORMALIZE_OPERATION
 from .physical_torsion import (
@@ -85,13 +86,13 @@ class TorsionalServiceabilityRequest:
     edge_offset_from_section_centre_mm: float
 
 
-def _diagnostic(code: str, message: str) -> Diagnostic:
+def _diagnostic(code: str, message: str, field: str = "service_basis") -> Diagnostic:
     return Diagnostic(
         code,
         "error",
         message,
         TORSIONAL_SERVICEABILITY_OPERATION,
-        "service_basis",
+        field,
         "LIB-027-D3",
         "Supply the named current service/model evidence and rerun the member.",
     )
@@ -111,16 +112,11 @@ def _history_gap(history: TorsionServiceHistory | None) -> str | None:
         return "An explicit load decomposition, time history and model reference are required."
     if not history.imposed_load_is_transient:
         return "The cracked torsion model does not qualify sustained imposed torque."
-    if (
-        not math.isfinite(history.permanent_eccentricity_mm)
-        or history.permanent_eccentricity_mm != 0
-    ):
+    if history.permanent_eccentricity_mm != 0:
         return "Nonzero permanent torque requires an independently qualified torsional creep method."
     if (
         history.imposed_application_age_days is None
         or history.imposed_assessment_age_days is None
-        or not math.isfinite(history.imposed_application_age_days)
-        or not math.isfinite(history.imposed_assessment_age_days)
         or history.imposed_application_age_days < history.finish_installation_age_days
         or history.imposed_application_age_days != history.imposed_assessment_age_days
         or history.imposed_assessment_age_days != history.assessment_age_days
@@ -135,6 +131,52 @@ def _history_gap(history: TorsionServiceHistory | None) -> str | None:
     if history.receiver_end_boundary != "identical_pinned_receivers_zero_settlement":
         return "The same-edge chord needs the declared identical receiver boundary, not an assumed rigid primary support."
     return None
+
+
+def _service_input_issues(request: TorsionalServiceabilityRequest) -> list[Diagnostic]:
+    history = request.history
+    values: dict[str, object] = {
+        "edge_offset_from_section_centre_mm": request.edge_offset_from_section_centre_mm
+    }
+    issues: list[Diagnostic] = []
+    if history is not None:
+        values.update(
+            {
+                "history.permanent_load_n_per_mm": history.permanent_load_n_per_mm,
+                "history.permanent_eccentricity_mm": history.permanent_eccentricity_mm,
+                "history.imposed_load_n_per_mm": history.imposed_load_n_per_mm,
+                "history.imposed_eccentricity_mm": history.imposed_eccentricity_mm,
+                "history.ultimate_load_factor": history.ultimate_load_factor,
+                "history.age_at_permanent_loading_days": history.age_at_permanent_loading_days,
+                "history.finish_installation_age_days": history.finish_installation_age_days,
+                "history.assessment_age_days": history.assessment_age_days,
+                "history.relative_humidity_percent": history.relative_humidity_percent,
+            }
+        )
+        for name, age in (
+            ("imposed_application_age_days", history.imposed_application_age_days),
+            ("imposed_assessment_age_days", history.imposed_assessment_age_days),
+        ):
+            if age is not None:
+                values[f"history.{name}"] = age
+        for name, flag in (
+            ("imposed_load_is_transient", history.imposed_load_is_transient),
+            ("shrinkage_is_uniform", history.shrinkage_is_uniform),
+            ("temperature_effects_applicable", history.temperature_effects_applicable),
+        ):
+            if not isinstance(flag, bool):
+                issues.append(
+                    _diagnostic(
+                        "SLS.INPUT",
+                        "Model declaration must be a Boolean.",
+                        f"history.{name}",
+                    )
+                )
+    issues.extend(
+        _diagnostic("SLS.INPUT", error.message, error.field or "service_basis")
+        for error in validate_finite_reals(**values)
+    )
+    return issues
 
 
 def _receiver_symmetry(request: TorsionSupportTransferRequest) -> bool:
@@ -326,7 +368,6 @@ def check_torsional_serviceability(
     chord-relative twist. Missing or changed boundary evidence retains HOLD.
     """
     op = TORSIONAL_SERVICEABILITY_OPERATION
-    inputs = effective_inputs(request=request)
     provenance = Provenance(
         TORSIONAL_SERVICEABILITY_REVISION,
         TORSIONAL_SERVICEABILITY_REVISION,
@@ -336,6 +377,23 @@ def check_torsional_serviceability(
             "Transient equilibrium torsion; indirect AnnexB stress/detail crack control, not torsional crack width",
         ),
     )
+    issues = _service_input_issues(request)
+    if issues:
+        return rejected_result(op, {}, issues, provenance=provenance)
+    try:
+        inputs = effective_inputs(request=request)
+    except ValueError:
+        return rejected_result(
+            op,
+            {},
+            (
+                _diagnostic(
+                    "SLS.INPUT",
+                    "Physical and action evidence must contain finite values.",
+                ),
+            ),
+            provenance=provenance,
+        )
     gap = _history_gap(request.history) or _profile_gap(request)
     if gap:
         return not_evaluated_result(
@@ -343,20 +401,8 @@ def check_torsional_serviceability(
         )
     history = request.history
     assert history is not None
-    numbers = (
-        history.permanent_load_n_per_mm,
-        history.imposed_load_n_per_mm,
-        history.imposed_eccentricity_mm,
-        history.permanent_eccentricity_mm,
-        history.ultimate_load_factor,
-        history.finish_installation_age_days,
-        history.assessment_age_days,
-        history.relative_humidity_percent,
-        request.edge_offset_from_section_centre_mm,
-    )
     if (
-        not all(math.isfinite(x) for x in numbers)
-        or history.permanent_load_n_per_mm <= 0
+        history.permanent_load_n_per_mm <= 0
         or history.imposed_load_n_per_mm < 0
         or history.ultimate_load_factor <= 1
         or not 28 <= history.finish_installation_age_days < history.assessment_age_days

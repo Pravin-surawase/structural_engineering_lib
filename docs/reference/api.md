@@ -2070,7 +2070,8 @@ tc_enhanced = api.enhanced_shear_strength_is456(fck_nmm2=25, pt_percent=1.0, d_m
 Design for combined torsion, shear, and flexure per IS 456:2000 Clause 41.
 
 ### 3A.1 Calculate Equivalent Shear (Cl. 41.3.1)
-Computes equivalent shear force accounting for torsion: $V_e = V_u + 1.6 \times \frac{T_u}{b}$
+Uses nonnegative factored action magnitudes. For the units in the signature,
+$V_e = V_u + 1.6 \times 1000 T_u / b$ gives kN.
 
 **Python:**
 ```python
@@ -2090,12 +2091,16 @@ def calculate_equivalent_moment(
     mu_knm: float, # Applied moment (kN·m)
     tu_knm: float, # Applied torsion (kN·m)
     d: float,      # Effective depth (mm)
-    b: float       # Beam width (mm)
+    b: float,      # Beam width (mm)
+    D_mm: float | None = None,
 ) -> float        # Equivalent moment Me (kN·m)
 ```
 
+Supply the actual overall depth `D_mm` for the equivalent moment.
+Omitting it uses the deprecated assumption `d + 50` mm.
+
 ### 3A.3 Calculate Torsion Shear Stress (Cl. 41.3)
-Computes equivalent shear stress: $\tau_{ve} = \frac{V_e}{b \times d}$
+Converts equivalent shear from kN to N before dividing by `b * d` in mm².
 
 **Python:**
 ```python
@@ -2107,8 +2112,10 @@ def calculate_torsion_shear_stress(
 ```
 
 ### 3A.4 Calculate Torsion Stirrup Area (Cl. 41.4.3)
-Computes stirrup area per unit length for combined torsion and shear:
-$\frac{A_{sv}}{s_v} = \frac{T_u}{b_1 d_1 (0.87 f_y)} + \frac{V_u - \tau_c b d}{0.87 f_y \times d}$
+Returns the torsion component, shear component and governing total in
+mm²/mm. The sum uses $10^6T_u/[b_1d_1(0.87f_y)]$ and
+$1000V_u/[2.5d_1(0.87f_y)]$. The total also meets the equivalent-shear
+minimum $\max(0, (\tau_{ve}-\tau_c)b/(0.87f_y))$.
 
 **Python:**
 ```python
@@ -2117,24 +2124,25 @@ def calculate_torsion_stirrup_area(
     vu_kn: float,  # Applied shear (kN)
     b: float,      # Beam width (mm)
     d: float,      # Effective depth (mm)
-    b1: float,     # Core width (c/c stirrups) (mm)
-    d1: float,     # Core depth (c/c stirrups) (mm)
+    b1: float,     # Width between longitudinal corner-bar centres (mm)
+    d1: float,     # Depth between longitudinal corner-bar centres (mm)
     fy: float,     # Stirrup yield strength (N/mm²)
     tc: float      # Design shear strength of concrete (N/mm²)
-) -> float        # Total Asv/sv (mm²/mm)
+) -> tuple[float, float, float]  # Torsion, shear and governing total (mm²/mm)
 ```
 
 ### 3A.5 Calculate Longitudinal Torsion Steel (Cl. 41.4.2.1)
-Computes additional longitudinal steel for torsion:
-$A_l = \frac{T_u (b_1 + d_1)}{1.7 \times b_1 d_1 \times 0.87 f_y}$ (simplified for combined action)
+The retained scalar helper returns zero at zero torsion. Nonzero torsion
+raises `TORSION_LONGITUDINAL_BASIS_REQUIRED`. Use `design_torsion` with
+the actual equivalent-moment section inputs to evaluate longitudinal steel.
 
 **Python:**
 ```python
 def calculate_longitudinal_torsion_steel(
     tu_knm: float, # Applied torsion (kN·m)
     vu_kn: float,  # Applied shear (kN)
-    b1: float,     # Core width (c/c stirrups) (mm)
-    d1: float,     # Core depth (c/c stirrups) (mm)
+    b1: float,     # Width between longitudinal corner-bar centres (mm)
+    d1: float,     # Depth between longitudinal corner-bar centres (mm)
     fy: float,     # Steel yield strength (N/mm²)
     sv: float      # Stirrup spacing (mm)
 ) -> float        # Longitudinal steel Al (mm²)
@@ -2142,9 +2150,12 @@ def calculate_longitudinal_torsion_steel(
 
 ### 3A.6 Bounded Torsion Utility
 
-Combines the implemented torsion calculations for the explicit inputs below.
-It is separate from `design_beam_is456`; callers must not assume the primary
-combined beam route applies torsion automatically.
+Uses explicit factored magnitudes, solid rectangular section dimensions and
+reinforcement geometry. Supply the longitudinal
+`corner_bar_centres_mm=(b1, d1)` and `d_opposite_mm`. Their null signature
+defaults report a missing geometry basis when omitted. The transverse
+grade defaults to `fy` when omitted. Use the [physical member check](../cookbook/python/physical-torsion-member.md)
+to qualify actual links, bar placement and signed load transfer.
 
 **Python:**
 ```python
@@ -2157,51 +2168,46 @@ def design_torsion(
     d: float,            # Effective depth (mm)
     fck: float,          # Concrete strength (N/mm²)
     fy: float,           # Steel yield strength (N/mm²)
-    cover: float = 40.0, # Clear cover (mm)
-    stirrup_dia: float = 8.0, # Stirrup diameter (mm)
-    pt: float = 0.5      # Tension steel percentage
+    cover: float,        # Clear cover (mm)
+    stirrup_dia: float = 8, # Stirrup diameter (mm)
+    pt: float = 1.0,     # Tension steel percentage
+    *,
+    fy_transverse_nmm2: float | None = None,
+    corner_bar_centres_mm: tuple[float, float] | None = None,
+    d_opposite_mm: float | None = None,
 ) -> TorsionResult
 ```
 
 **Return Type (`TorsionResult`):**
 | Field | Type | Description |
 |-------|------|-------------|
-| `tu_knm` | float | Applied torsional moment (kN·m) |
-| `vu_kn` | float | Applied shear force (kN) |
-| `mu_knm` | float | Applied bending moment (kN·m) |
-| `ve_kn` | float | Equivalent shear force (kN) |
-| `me_knm` | float | Equivalent bending moment (kN·m) |
-| `tv_equiv` | float | Equivalent shear stress τve (N/mm²) |
-| `tc` | float | Design shear strength of concrete (N/mm²) |
-| `tc_max` | float | Maximum shear stress limit (N/mm²) |
-| `asv_torsion` | float | Stirrup area for torsion (mm²/mm) |
-| `asv_shear` | float | Stirrup area for shear (mm²/mm) |
-| `asv_total` | float | Total stirrup area (mm²/mm) |
+| `Tu_knm`, `Vu_kn`, `Mu_knm` | float | Applied torsion and bending (kN·m) and shear (kN) |
+| `Ve_kn` | float | Equivalent shear force (kN) |
+| `Me_knm`, `Me_opposite_knm` | float | Primary and opposite-face equivalent bending magnitudes (kN·m) |
+| `tau_ve`, `tau_c`, `tau_c_max` | float | Equivalent shear stress, concrete shear resistance and maximum shear limit (N/mm²) |
+| `Asv_torsion`, `Asv_shear`, `Asv_total` | float | Torsion, shear and governing link area per spacing (mm²/mm) |
 | `stirrup_spacing` | float | Designed stirrup spacing (mm) |
-| `al_torsion` | float | Longitudinal steel for torsion (mm²) |
-| `is_safe` | bool | True if section is safe |
-| `requires_closed_stirrups` | bool | Always True for torsion |
+| `Al_torsion`, `Ast_opposite_mm2` | float | Longitudinal demand including torsion and the opposite-face steel requirement (mm²) |
+| `is_safe` | bool | True when the bounded required-reinforcement calculation passes |
+| `requires_closed_stirrups` | bool | Closed-link requirement reported by this calculation |
+| `fy_transverse_nmm2`, `corner_bar_centres_mm` | optional | Actual transverse steel grade and longitudinal corner-centre dimensions |
+| `clause_refs` | mapping | Source clause references for the reported calculation |
 | `errors` | list | List of structured errors/warnings |
 
 **Example:**
 ```python
-from structural_lib.api import design_torsion
+from math import isclose
+from structural_lib.codes.is456.beam.torsion import design_torsion
 
 result = design_torsion(
-    tu_knm=20.0,   # Torsion
-    vu_kn=80.0,    # Shear
-    mu_knm=120.0,  # Moment
-    b=300,         # 300mm wide
-    D=500,         # 500mm deep
-    d=450,         # 450mm effective
-    fck=25.0,      # M25 concrete
-    fy=500.0       # Fe500 steel
+    tu_knm=10, vu_kn=75, mu_knm=150,
+    b=300, D=500, d=457, fck=25, fy=500, cover=25,
+    corner_bar_centres_mm=(214, 414), d_opposite_mm=457,
 )
 
-print(f"Equivalent shear: {result.ve_kn:.1f} kN")
-print(f"Stirrup spacing: {result.stirrup_spacing:.0f} mm")
-print(f"Longitudinal steel for torsion: {result.al_torsion:.0f} mm²")
-print(f"Safe: {result.is_safe}")
+assert result.is_safe
+assert isclose(result.Ve_kn, 128.33333333333334, abs_tol=1e-9)
+assert result.stirrup_spacing == 150
 ```
 
 The result type is also available as `api.TorsionResult`.

@@ -34,6 +34,7 @@ from .semantics import (
     completed_result,
     effective_inputs,
     partial_result,
+    rejected_result,
 )
 from .shear_torsion import (
     ActionBasis,
@@ -111,7 +112,21 @@ def check_edge_beam_torsion(request: EdgeBeamTorsionRequest) -> OperationResult:
         raise TypeError("request must be EdgeBeamTorsionRequest")
     transfer, link = request.transfer, request.link_detail
     snapshot = transfer.action_snapshot
-    inputs = effective_inputs(request=request)
+    try:
+        inputs = effective_inputs(request=request)
+    except ValueError:
+        return rejected_result(
+            EDGE_TORSION_OPERATION,
+            {},
+            (
+                _issue(
+                    "EDGE.INPUT",
+                    "transfer,link_detail",
+                    "Physical evidence must contain finite values.",
+                ),
+            ),
+            provenance=_PROVENANCE,
+        )
     outputs: dict[str, object] = {
         "action_snapshot_id": snapshot.result_id,
         "station_checks": (),

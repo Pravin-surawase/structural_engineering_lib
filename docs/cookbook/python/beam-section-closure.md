@@ -141,8 +141,39 @@ dimensions, Table 20 limits resistance to 418.500 kN.
 - `pass` covers the supplied reinforcement checks at the section. Shear
   demand, physical bar placement, anchorage, member detailing, support
   enhancement, seismic checks and torsion require separate evidence.
-  The existing `beam.shear_capacity` remains the vertical-link operation
-  used by physical-member callers.
+  Physical-member callers can use the vertical-link operations below.
+
+### Check signed shear against the actual links
+
+`beam.shear_capacity(ShearCapacityRequest)` takes `profile_id`, `axis`,
+`resisting_width_mm`, `effective_depth_mm`, `concrete_strength_n_per_mm2`,
+`longitudinal_tension_area_mm2` and `link`. The `code_data_revision_id`
+defaults to `is456-wp02-v1`. Give `ShearAxis.V2` or `ShearAxis.V3` and a
+[typed transverse link](physical-torsion-member.md#check-one-concurrent-station).
+Only the legs aligned with the selected local axis contribute. `link=None`
+keeps the provided capacity unevaluated.
+
+`beam.check_shear(ShearCheckRequest)` takes `capacities`, with one basis
+per local axis, and `demands`. Each `ShearDemand` has a `station_id`,
+`axis` and signed `shear_kn`. The magnitude governs the check. The result
+keeps the original sign, station identity and the distinct axis capacity.
+
+```python
+from dataclasses import replace
+from math import isclose
+from structural_lib import beam
+
+link = beam.TransverseLink("S1", 8, 2, 4, 110, 415, True, 200, 300)
+v2 = beam.ShearCapacityRequest("web", beam.ShearAxis.V2, 300, 350, 25, 600, link)
+v3 = replace(v2, axis=beam.ShearAxis.V3)
+area_v2 = beam.shear_capacity(v2).outputs["link_area_mm2"]
+area_v3 = beam.shear_capacity(v3).outputs["link_area_mm2"]
+assert isclose(area_v3, 2 * area_v2)
+
+demand = beam.ShearDemand("near-support", beam.ShearAxis.V2, -50.0)
+result = beam.check_shear(beam.ShearCheckRequest((v2, v3), (demand,)))
+assert result.outputs["checks"][0]["signed_demand_kn"] == -50.0
+```
 
 ## Read the sagging flexure branch
 
