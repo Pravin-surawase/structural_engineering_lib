@@ -1374,8 +1374,11 @@ def _report_overall_status(
 ) -> OverallStatus:
     if envelope is None:
         return OverallStatus.PASS if is_ok else OverallStatus.FAIL
+    supplied_status = envelope.get("overall_status")
+    if not isinstance(supplied_status, str):
+        return OverallStatus.HOLD
     try:
-        return OverallStatus(envelope.get("overall_status"))
+        return OverallStatus(supplied_status)
     except ValueError:
         return OverallStatus.HOLD
 
