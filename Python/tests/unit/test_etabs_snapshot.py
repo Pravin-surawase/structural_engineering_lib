@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from structural_lib.imports import (
     build_etabs_canonical_snapshot_v1,
     verify_etabs_canonical_snapshot_hash_v1,
 )
+from structural_lib.services import etabs_snapshot
 from structural_lib.services.project_beam import ProjectBeamDesignInputV1
 
 FIXTURE_ROOT = Path(__file__).parents[1] / "fixtures" / "etabs" / "p5_trial_export"
@@ -95,10 +97,11 @@ def _build(
     archives: tuple[ETABSArchivedTableInputV1, ...] = (_archive(),),
     result_identity: ETABSResultIdentityV1 | None = None,
     units: ETABSExportUnitsV1 | None = None,
+    geometry_csv: Path = FIXTURE_ROOT / "connectivity-frame.csv",
     forces_csv: Path = FIXTURE_ROOT / "element-forces-frames.csv",
 ):
     return build_etabs_canonical_snapshot_v1(
-        FIXTURE_ROOT / "connectivity-frame.csv",
+        geometry_csv,
         forces_csv,
         FIXTURE_ROOT / "trial-hall-model.e2k",
         project_export_identity=_identity(),
@@ -120,6 +123,61 @@ def _build(
         approved_exclusions=approvals,
         archived_tables=archives,
     )
+
+
+@pytest.mark.parametrize(
+    ("argument", "filename", "role", "old_value", "new_value"),
+    [
+        (
+            "geometry_csv",
+            "connectivity-frame.csv",
+            "GEOMETRY_TABLE",
+            b"B300X500",
+            b"B350X500",
+        ),
+        (
+            "forces_csv",
+            "element-forces-frames.csv",
+            "FRAME_FORCE_TABLE",
+            b",5,150,-60,0",
+            b",5,250,-60,0",
+        ),
+    ],
+)
+def test_snapshot_rejects_replacement_after_artifact_verification(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    argument: str,
+    filename: str,
+    role: str,
+    old_value: bytes,
+    new_value: bytes,
+) -> None:
+    source = tmp_path / filename
+    original = (FIXTURE_ROOT / filename).read_bytes()
+    replacement = original.replace(old_value, new_value)
+    assert replacement != original
+    source.write_bytes(original)
+    load = etabs_snapshot.parse_dual_csv_lossless
+
+    def replace_then_load(*args, **kwargs):
+        source.write_bytes(replacement)
+        return load(*args, **kwargs)
+
+    monkeypatch.setattr(etabs_snapshot, "parse_dual_csv_lossless", replace_then_load)
+    result = _build(**{argument: source})
+
+    assert result.status is ETABSSnapshotStatus.BLOCKED
+    assert result.snapshot is None
+    assert result.beam_requests == ()
+    assert result.normalization_ledger_sha256 is None
+    (issue,) = result.issues
+    assert (issue.code, issue.path) == (
+        "etabs.source_artifact_changed",
+        f"source_artifacts.{role}",
+    )
+    artifact = next(item for item in result.source_artifacts if item.role == role)
+    assert artifact.sha256 == sha256(original).hexdigest()
 
 
 @pytest.mark.parametrize("axial", (-300, 300))

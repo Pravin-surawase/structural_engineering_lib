@@ -752,6 +752,33 @@ def build_etabs_canonical_snapshot_v1(
             ledger_hash=None,
         )
 
+    parsed_hashes = {
+        "GEOMETRY_TABLE": import_result.ledger.geometry_artifact.sha256,
+        "FRAME_FORCE_TABLE": import_result.ledger.forces_artifact.sha256,
+    }
+    changed_artifacts = [
+        artifact.role
+        for artifact in artifacts
+        if artifact.role in parsed_hashes
+        and artifact.sha256 != parsed_hashes[artifact.role]
+    ]
+    if changed_artifacts:
+        issues.extend(
+            _issue(
+                "etabs.source_artifact_changed",
+                f"source_artifacts.{role}",
+                "The import read different bytes from the verified source artifact. Re-export or retry with a stable file.",
+            )
+            for role in changed_artifacts
+        )
+        return _blocked_result(
+            artifacts=artifacts,
+            rows=(),
+            issues=issues,
+            ambiguities=ambiguities,
+            ledger_hash=None,
+        )
+
     ledger_payload = import_result.ledger.model_dump(mode="json")
     ledger_hash = _canonical_sha256(ledger_payload)
     approval_by_row: dict[tuple[str, int], ETABSApprovedExclusionV1] = {}
