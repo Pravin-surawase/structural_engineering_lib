@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import (
+    BeforeValidator,
+    Field,
+    StrictFloat,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 
 from structural_lib.services.contracts.common import StrictPublicModel
 
@@ -184,7 +191,9 @@ class ExteriorJointActionRowV1(StrictPublicModel):
     beam_on_joint_downward_shear_kn: dict[_BeamSide, _Load]
     orthogonal_downward_reaction_kn: _Load = 0
     analysis_column_shear_magnitude_kn: Annotated[float, Field(ge=0, le=10000)]
-    beam_axial_kn: Literal[0]
+    beam_axial_kn: Annotated[
+        Literal[0], BeforeValidator(TypeAdapter(StrictFloat).validate_python)
+    ]
     sway: Literal["+", "-"]
 
 

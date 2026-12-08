@@ -19,7 +19,12 @@ def main() -> int:
         request = frame.load_frame(args.request.read_bytes())
         result = frame.check_frame(request)
     except InputContractError as exc:
-        print(json.dumps(exc.to_problem()))
+        problem = json.dumps(exc.to_problem()) + "\n"
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        for name in ("frame.svg", "bbs.csv", "report.html"):
+            (args.output_dir / name).unlink(missing_ok=True)
+        (args.output_dir / "result.json").write_text(problem, encoding="utf-8")
+        print(problem, end="")
         return 2
 
     directory = args.output_dir

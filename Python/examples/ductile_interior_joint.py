@@ -19,7 +19,13 @@ def main() -> int:
         request = joint.load_joint(args.request.read_bytes())
         result = joint.check_joint(request)
     except InputContractError as exc:
-        print(json.dumps(exc.to_problem()))
+        problem = json.dumps(exc.to_problem()) + "\n"
+        if args.output_dir is not None:
+            args.output_dir.mkdir(parents=True, exist_ok=True)
+            for name in ("joint.svg", "bbs.csv", "report.html"):
+                (args.output_dir / name).unlink(missing_ok=True)
+            (args.output_dir / "result.json").write_text(problem, encoding="utf-8")
+        print(problem, end="")
         return 2
 
     serialized = json.dumps(result.to_dict(), allow_nan=False) + "\n"
