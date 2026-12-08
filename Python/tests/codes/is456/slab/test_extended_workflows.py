@@ -172,6 +172,8 @@ def test_b02_continuous_actions_flexure_shear_and_serviceability() -> None:
     [
         ("number_of_spans", 2, "at least three"),
         ("maximum_span_variation_percent", 15.1, "between 0 and 15"),
+        ("maximum_span_variation_percent", True, "real percentage"),
+        ("maximum_span_variation_percent", "5", "real percentage"),
         ("redistribution_applied", True, "explicitly False"),
         ("coefficient_source_is_approved", False, "explicitly True"),
     ],
@@ -181,6 +183,11 @@ def test_continuous_coefficient_method_domain_fails_closed(
 ) -> None:
     with pytest.raises(SlabContractError, match=message):
         _continuous_b02(**{field: value})
+
+
+def test_complete_continuous_grade_rule_precedes_capacity_check() -> None:
+    with pytest.raises(SlabContractError, match="Table 19/20"):
+        _continuous_b02(fck_n_per_mm2=50.0, factored_area_load_kn_per_m2=120.0)
 
 
 def test_slab_depth_factor_matches_benchmark_points_and_interpolation() -> None:
@@ -362,3 +369,15 @@ def test_complete_two_way_capacity_miss_returns_structured_fail() -> None:
     assert result.panel.governing_region == "x_negative_continuous_edge"
     assert result.panel.result_envelope.engineering_status is EngineeringStatus.FAIL
     assert result.serviceability is None
+
+
+def test_two_way_capacity_failure_names_highest_utilization_region() -> None:
+    result = _two_way_b04(factored_area_load_kn_per_m2=80, d_y_mm=80)
+
+    assert isinstance(result.panel, SlabCapacityFailureResult)
+    assert result.panel.governing_region == "y_negative_continuous_edge"
+    assert result.panel.factored_moment_knm == pytest.approx(0.047 * 80 * 4**2)
+    # B04 M20/Fe415 stress-block limit with d_y=80 mm and 1 m width.
+    x_limit = 0.48 * 80
+    expected_capacity = 0.36 * 20 * 1000 * x_limit * (80 - 0.42 * x_limit) / 1e6
+    assert result.panel.limiting_moment_knm == pytest.approx(expected_capacity)

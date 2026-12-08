@@ -49,6 +49,19 @@ moment `442.40625 kN m`, column-strip negative steel
 result is `PASS`, qualified review is true, and complete engineering approval
 is false.
 
+The standard-library [HAND-01 checker](check_flat_slab_hand_01.py) recomputes
+the static moments, required steel and minimums, span/depth comparisons,
+reaction and critical-section punching quantities. Run it against the
+maintained public replay from the repository root.
+
+```bash
+replay_file=$(mktemp /tmp/structlib-hand-01.XXXXXX)
+./scripts/python_runtime.sh Python/examples/slab_installed_controls_reference.py \
+  --case flat-regular-pass > "$replay_file"
+./scripts/python_runtime.sh docs/verification/check_flat_slab_hand_01.py \
+  --replay "$replay_file"
+```
+
 Focused tests also prove valid inadequate reinforcement, detailing,
 span/depth, or punching returns typed `FAIL`, while unsupported topology,
 material/load/action, geometry, review-evidence, reaction-integrity, non-finite,

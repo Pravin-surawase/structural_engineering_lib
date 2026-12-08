@@ -95,6 +95,7 @@ function passingTwoWayResult({
         required_each_of_four_layers_mm2_per_m: torsionClass === 'full' ? 150 : 0,
         provided_each_layer_mm2_per_m: 251.3,
         is_adequate: true,
+        physical_coverage_status: torsionClass === 'full' ? 'HOLD' : 'NOT_APPLICABLE',
       })),
       shear: {
         tau_v_n_per_mm2: 0.248,
@@ -238,10 +239,10 @@ describe('SlabWorkbenchPage', () => {
     expect(await screen.findByText('table_26_case_4')).toBeInTheDocument();
     expect(screen.getByText('4500.0 mm')).toBeInTheDocument();
     expect(screen.getByText('Per-corner torsion schedule')).toBeInTheDocument();
-    expect(screen.getAllByText(/full · adequate/i)).toHaveLength(4);
+    expect(screen.getAllByText(/full · physical coverage held/i)).toHaveLength(4);
     expect(screen.getByText('Punching shear boundary')).toBeInTheDocument();
     expect(screen.getByText('not applicable to supported beam or wall supported udl panel')).toBeInTheDocument();
-    expect(screen.getByText('Bounded checks satisfied')).toBeInTheDocument();
+    expect(screen.queryByText('Bounded checks satisfied')).not.toBeInTheDocument();
     expect(screen.getByText(/direct deflection and crack-width calculations are held/i)).toBeInTheDocument();
   });
 
@@ -265,6 +266,7 @@ describe('SlabWorkbenchPage', () => {
 
     expect(await screen.findByText('simply_supported_four_sides_corners_free')).toBeInTheDocument();
     expect(screen.getAllByText(/not applicable free to lift · adequate/i)).toHaveLength(4);
+    expect(screen.getByText('Bounded checks satisfied')).toBeInTheDocument();
     expect(designSlabWorkflowMock).toHaveBeenCalledWith(
       'two-way',
       expect.objectContaining({
@@ -276,6 +278,29 @@ describe('SlabWorkbenchPage', () => {
       }),
       expect.any(AbortSignal),
     );
+  });
+
+  it('renders a calculated continuous capacity failure with its physical-strip units', async () => {
+    designSlabWorkflowMock.mockResolvedValue({
+      status: 'FAIL',
+      governing_region: 'continuous_negative_support',
+      factored_moment_knm: 45,
+      limiting_moment_knm: 23.316,
+      source_refs: [
+        'IS456_TABLE_12_13',
+        'end_span_positive|next_to_end_support_negative|end_support',
+      ],
+    });
+    render(<SlabWorkbenchPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: /run slab design/i }));
+
+    expect(await screen.findByText('continuous negative support')).toBeInTheDocument();
+    expect(screen.getByText('45.000')).toBeInTheDocument();
+    expect(screen.getByText('23.316')).toBeInTheDocument();
+    expect(screen.getAllByText('kN m')).toHaveLength(2);
+    expect(screen.getByText('IS456_TABLE_12_13')).toBeInTheDocument();
+    expect(screen.getByText('Redesign or qualified review required')).toBeInTheDocument();
   });
 
   it('supports another restrained topology through physical edge controls', async () => {

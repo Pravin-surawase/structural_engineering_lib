@@ -45,6 +45,16 @@ def slab_depth_shear_factor(overall_depth_mm: float) -> float:
     return max(1.0, min(1.3, 1.6 - depth / 500.0))
 
 
+def validate_slab_shear_concrete_grade(fck_n_per_mm2: float) -> float:
+    """Validate the concrete grade before a workflow can skip its shear check."""
+    grade = _positive(fck_n_per_mm2, "fck_n_per_mm2", "N/mm2")
+    if not 15.0 <= grade <= 40.0:
+        raise SlabContractError(
+            "slab shear Table 19/20 lookup supports fck_n_per_mm2 from 15 to 40"
+        )
+    return grade
+
+
 @dataclass(frozen=True)
 class SlabShearInput:
     factored_shear_kn: float
@@ -62,7 +72,6 @@ class SlabShearInput:
             ("strip_width_mm", "mm"),
             ("effective_depth_mm", "mm"),
             ("overall_depth_mm", "mm"),
-            ("fck_n_per_mm2", "N/mm2"),
             ("tension_reinforcement_mm2", "mm2"),
         ):
             object.__setattr__(self, name, _positive(getattr(self, name), name, unit))
@@ -70,10 +79,11 @@ class SlabShearInput:
             raise SlabContractError(
                 "effective_depth_mm must be less than overall_depth_mm"
             )
-        if not 15.0 <= self.fck_n_per_mm2 <= 40.0:
-            raise SlabContractError(
-                "slab shear Table 19/20 lookup supports fck_n_per_mm2 from 15 to 40"
-            )
+        object.__setattr__(
+            self,
+            "fck_n_per_mm2",
+            validate_slab_shear_concrete_grade(self.fck_n_per_mm2),
+        )
         if self.uniformly_distributed_load_only is not True:
             raise SlabContractError(
                 "ordinary slab shear supports uniformly distributed load only"

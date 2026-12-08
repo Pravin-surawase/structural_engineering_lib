@@ -27,7 +27,7 @@ from structural_lib.codes.is456.slab.models import (
 )
 from structural_lib.codes.is456.slab.one_way_continuous import (
     ContinuousOneWaySlabInput,
-    _ContinuousSlabCapacityExceededError,
+    ContinuousSlabCapacityExceededError,
 )
 from structural_lib.codes.is456.slab.serviceability import (
     SlabServiceabilityInput,
@@ -356,7 +356,7 @@ def _continuous_row(
                 r.distribution_bar_diameter_mm, r.distribution_bar_spacing_mm
             ),
         )
-    except _ContinuousSlabCapacityExceededError as error:
+    except ContinuousSlabCapacityExceededError as error:
         failure = error.result
         return _capacity_failure(
             row,

@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-28
+last_updated: 2026-12-08
 doc_type: guide
 complexity: intermediate
 tags: [canonical-api, family-facades, lib-pro-012-r0]
@@ -115,7 +115,56 @@ and group imports require its matching build rather than an older published whee
         - load_one_way_json
         - design_one_way
 
+### Request groups and defaults
+
+`slab.input_one_way` takes six required keyword-only groups as typed models
+or mappings. The full mapping's optional `schema_version` defaults to
+`"one-way-slab-input/v1"`.
+
+| Group | Fields |
+| --- | --- |
+| `identity` | Supply nonempty `family_id` and `case_id` up to 80 characters. Optional `member_id` and `story` allow up to 80 characters, and `source_reference` allows up to 240. All three default to `None`. |
+| `geometry` | Supply positive `short_effective_span_mm`, `long_effective_span_mm`, `thickness_mm`, `effective_depth_mm` and `strip_width_mm`. Use the actual effective spans and depth below the thickness. The larger span must exceed twice the smaller span. |
+| `actions` | Supply positive `factored_area_load_kn_per_m2` for one already-factored UDL. |
+| `materials` | Supply `fck_nmm2` from 20 to 40 and `fy_nmm2` of 250, 415 or 500. |
+| `reinforcement` | Supply positive `main_bar_diameter_mm`, `main_bar_spacing_mm`, `distribution_bar_diameter_mm` and `distribution_bar_spacing_mm`. |
+| `serviceability_evidence` | Supply positive `reviewed_base_span_depth_limit` and `reviewed_aggregate_modification_factor`, nonempty `serviceability_limit_source_reference` and `qualified_serviceability_acceptance_reference`, and both `serviceability_limit_source_is_approved=True` and `qualified_serviceability_acceptance_acknowledged=True`. These fields record the caller's review basis. |
+
+Run this block after the passing recipe to build the same request from typed groups.
+
+```python
+rebuilt = slab.input_one_way(
+    identity=request.identity,
+    geometry=request.geometry,
+    actions=request.actions,
+    materials=request.materials,
+    reinforcement=request.reinforcement,
+    serviceability_evidence=request.serviceability_evidence,
+)
+assert rebuilt == request
+```
+
 ## Compatibility and evidence
+
+The scalar Python service and the HTTP routes at
+`/api/v1/design/slab/one-way` and `/api/v1/design/slab/one-way/complete`
+default `strip_width_mm` to 1,000 mm. The grouped Python request requires it.
+The flexure-and-bars route accepts fck 20–80 N/mm². The complete workflow
+includes the shear table and accepts fck 20–40 N/mm².
+The completed check uses the smaller span for flexure, shear and
+the reviewed span-to-depth comparison. Send HTTP quantities as finite JSON
+numbers and approval choices as JSON booleans.
+
+For the bounded direct deflection and crack checks, see the
+[direct slab service guide](slab-direct-service.md).
+
+::: structural_lib.services.slab_api
+    options:
+      show_root_heading: false
+      show_signature_annotations: true
+      members:
+        - design_one_way_slab_is456
+        - design_complete_one_way_slab_is456
 
 - Maintained calculation owner: `structural_lib.services.slab_api.design_complete_one_way_slab_is456`
 - Result consumer: `to_dict() -> finite JSON + structural-result-envelope/v2`

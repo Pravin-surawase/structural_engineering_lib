@@ -9,6 +9,9 @@ from structural_lib.codes.is456.slab.models import (
     SlabCapacityFailureResult,
     SlabContractError,
 )
+from structural_lib.codes.is456.slab.one_way_continuous import (
+    ContinuousSlabCapacityExceededError,
+)
 from structural_lib.core.errors import InputContractError, InputIssueV1
 from structural_lib.core.result_contract import EngineeringStatus
 from structural_lib.services.canonical_family import (
@@ -583,7 +586,9 @@ def design_one_way(
 
 def design_continuous_one_way(
     request: ContinuousOneWaySlabInputV1,
-) -> CanonicalFamilyResultV1[ContinuousOneWaySlabDesignResult]:
+) -> CanonicalFamilyResultV1[
+    ContinuousOneWaySlabDesignResult | SlabCapacityFailureResult
+]:
     """Check the supported continuous one way slab with supplied reinforcement.
 
     Parameters
@@ -593,9 +598,9 @@ def design_continuous_one_way(
 
     Returns
     -------
-    CanonicalFamilyResultV1[ContinuousOneWaySlabDesignResult]
-        Owner calculation plus engineering status, scope and provenance.
-        FAIL is a completed calculation, not an input exception.
+    CanonicalFamilyResultV1[ContinuousOneWaySlabDesignResult | SlabCapacityFailureResult]
+        Completed slab checks, or a flexural capacity failure with its
+        governing region and demand and limit for the physical strip.
 
     Raises
     ------
@@ -651,6 +656,13 @@ def design_continuous_one_way(
             distribution_bar_diameter_mm=r.distribution_bar_diameter_mm,
             distribution_bar_spacing_mm=r.distribution_bar_spacing_mm,
             **_serviceability_arguments(request.serviceability_evidence),
+        )
+    except ContinuousSlabCapacityExceededError as error:
+        return _result(
+            request,
+            error.result,
+            "is456.slab.continuous-one-way/v1",
+            False,
         )
     except SlabContractError as error:
         translate_owner_input_error(error)

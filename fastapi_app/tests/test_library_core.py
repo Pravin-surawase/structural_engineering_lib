@@ -76,7 +76,8 @@ def test_footing_load_transfer_endpoint_accepts_four_integral_dowels(client):
     assert _unwrap(response)["provided_bar_count"] == 4
 
 
-def test_one_way_slab_endpoint_calls_supported_public_workflow(client):
+@pytest.mark.parametrize("load", [10, True, "10"])
+def test_one_way_slab_endpoint_validates_load_and_calls_workflow(client, load):
     response = client.post(
         "/api/v1/design/slab/one-way",
         json={
@@ -84,7 +85,7 @@ def test_one_way_slab_endpoint_calls_supported_public_workflow(client):
             "long_effective_span_mm": 7500,
             "thickness_mm": 150,
             "d_mm": 125,
-            "factored_area_load_kn_per_m2": 10,
+            "factored_area_load_kn_per_m2": load,
             "fck_n_per_mm2": 20,
             "fy_n_per_mm2": 415,
             "main_bar_diameter_mm": 10,
@@ -93,6 +94,11 @@ def test_one_way_slab_endpoint_calls_supported_public_workflow(client):
             "distribution_bar_spacing_mm": 250,
         },
     )
+
+    if type(load) is not int:
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "REQUEST_VALIDATION_ERROR"
+        return
 
     assert response.status_code == 200
     data = _unwrap(response)
@@ -153,7 +159,12 @@ def test_one_way_slab_capacity_miss_serializes_engineering_fail(client):
     assert data["detailing"] is None
 
 
-def test_complete_one_way_slab_endpoint_serializes_composed_workflow_truth(client):
+@pytest.mark.parametrize(
+    ("grade", "load", "expected_status"), [(20, 10, 200), (50, 10, 422), (50, 120, 422)]
+)
+def test_complete_one_way_slab_endpoint_enforces_grade_and_serializes_checks(
+    client, grade, load, expected_status
+):
     response = client.post(
         "/api/v1/design/slab/one-way/complete",
         json={
@@ -161,8 +172,8 @@ def test_complete_one_way_slab_endpoint_serializes_composed_workflow_truth(clien
             "long_effective_span_mm": 7500,
             "thickness_mm": 150,
             "d_mm": 125,
-            "factored_area_load_kn_per_m2": 10,
-            "fck_n_per_mm2": 20,
+            "factored_area_load_kn_per_m2": load,
+            "fck_n_per_mm2": grade,
             "fy_n_per_mm2": 415,
             "main_bar_diameter_mm": 10,
             "main_bar_spacing_mm": 250,
@@ -176,7 +187,11 @@ def test_complete_one_way_slab_endpoint_serializes_composed_workflow_truth(clien
             "qualified_serviceability_acceptance_acknowledged": True,
         },
     )
-    assert response.status_code == 200, response.json()
+    assert response.status_code == expected_status, response.json()
+    if expected_status == 422:
+        assert response.json()["error"]["code"] == "REQUEST_VALIDATION_ERROR"
+        return
+
     data = _unwrap(response)
     assert (
         data["reinforcement"]["flexure"]["status"]
@@ -355,9 +370,44 @@ def test_continuous_endpoint_rejects_redistribution_or_unapproved_source(client)
     for payload in (
         _continuous_slab_payload(redistribution_applied=True),
         _continuous_slab_payload(coefficient_source_is_approved=False),
+        _continuous_slab_payload(coefficient_source_is_approved=1),
+        _continuous_slab_payload(redistribution_applied=0),
     ):
         response = client.post("/api/v1/design/slab/one-way/continuous", json=payload)
         assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"positive_moment_coefficient": True},
+        {"factored_area_load_kn_per_m2": True},
+        {"reviewed_aggregate_modification_factor": "1.18"},
+    ],
+)
+def test_continuous_one_way_slab_rejects_coerced_numbers(client, override):
+    response = client.post(
+        "/api/v1/design/slab/one-way/continuous",
+        json=_continuous_slab_payload(**override),
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "REQUEST_VALIDATION_ERROR"
+
+
+def test_supplied_continuous_capacity_exceeded_returns_engineering_fail(client):
+    response = client.post(
+        "/api/v1/design/slab/one-way/continuous",
+        json=_continuous_slab_payload(
+            factored_area_load_kn_per_m2=100, strip_width_mm=500
+        ),
+    )
+    assert response.status_code == 200, response.json()
+    failure = _unwrap(response)
+    assert failure["status"] == "FAIL"
+    assert failure["governing_region"] == "continuous_negative_support"
+    assert failure["factored_moment_knm"] == pytest.approx(45)
+    assert failure["result_envelope"]["calculation_status"] == "COMPLETED"
+    assert "NPTEL-L18-B02" in failure["source_refs"]
 
 
 def test_two_way_slab_panel_endpoint_returns_b04_topology_and_torsion(client):
@@ -391,6 +441,34 @@ def test_two_way_slab_capacity_miss_serializes_engineering_fail(client):
     assert data["panel"]["governing_region"] == "x_negative_continuous_edge"
     assert data["panel"]["result_envelope"]["engineering_status"] == "FAIL"
     assert data["serviceability"] is None
+
+
+def test_two_way_slab_reports_governing_y_region_when_x_also_exceeds_capacity(client):
+    response = client.post(
+        "/api/v1/design/slab/two-way/panel",
+        json=_two_way_slab_payload(factored_area_load_kn_per_m2=80, d_y_mm=80),
+    )
+    assert response.status_code == 200
+    failure = _unwrap(response)["panel"]
+    assert failure["status"] == "FAIL"
+    assert failure["governing_region"] == "y_negative_continuous_edge"
+    assert failure["utilization_ratio"] == pytest.approx(3.406697654568396)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"factored_area_load_kn_per_m2": True},
+        {"factored_area_load_kn_per_m2": "15.5"},
+        {"coefficient_source_is_approved": 1},
+    ],
+)
+def test_two_way_endpoint_rejects_coerced_quantity_or_approval(client, override):
+    response = client.post(
+        "/api/v1/design/slab/two-way/panel", json=_two_way_slab_payload(**override)
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "REQUEST_VALIDATION_ERROR"
 
 
 def test_two_way_endpoint_rejects_topology_coefficient_mismatch(client):
@@ -443,6 +521,22 @@ def test_builtin_continuous_endpoint_resolves_tables_12_and_13(client, strip_wid
     assert data["positive_reinforcement"]["area_passed"] is False
     assert data["shear"]["tau_v_n_per_mm2"] == pytest.approx(17.1 / 115)
 
+    payload["factored_dead_and_fixed_imposed_load_kn_per_m2"] = 100
+    response = client.post(
+        "/api/v1/design/slab/one-way/continuous/builtin", json=payload
+    )
+    assert response.status_code == 200, response.json()
+    failure = _unwrap(response)
+    assert failure["status"] == "FAIL"
+    assert failure["governing_region"] == "continuous_negative_support"
+    assert failure["factored_moment_knm"] == pytest.approx(90 * strip_width_mm / 1000)
+    assert failure["result_envelope"]["engineering_status"] == "FAIL"
+    assert "IS456_TABLE_12_13" in failure["source_refs"]
+    assert (
+        "end_span_positive|next_to_end_support_negative|end_support"
+        in failure["source_refs"]
+    )
+
 
 def test_builtin_two_way_endpoint_resolves_table_26_case_4(client):
     payload = _two_way_slab_payload()
@@ -472,6 +566,14 @@ def test_builtin_two_way_endpoint_resolves_table_26_case_4(client):
     assert not any(
         "built-in coefficient" in item.lower() for item in data["panel"]["held_scope"]
     )
+
+    payload.update(factored_area_load_kn_per_m2=80, d_y_mm=80)
+    response = client.post("/api/v1/design/slab/two-way/panel/builtin", json=payload)
+    assert response.status_code == 200
+    failure = _unwrap(response)["panel"]
+    assert failure["governing_region"] == "y_negative_continuous_edge"
+    assert "IS456_TABLE_26" in failure["source_refs"]
+    assert "table_26_case_4" in failure["source_refs"]
 
 
 def test_library_core_pydantic_422_uses_standard_envelope(client):

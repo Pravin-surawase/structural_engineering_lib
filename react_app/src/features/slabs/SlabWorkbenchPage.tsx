@@ -307,12 +307,23 @@ export function SlabWorkbenchPage() {
   const coefficientRoot = mode === 'continuous'
     ? 'flexure.input.coefficients'
     : 'panel.input.coefficients';
+  const capacityPath = mode === 'simply-supported' ? 'reinforcement.flexure'
+    : mode === 'two-way' ? 'panel' : '';
+  const capacityField = (field: string) => capacityPath ? `${capacityPath}.${field}` : field;
+  const capacityFailure = readText(result, capacityField('status')) === 'FAIL';
+  const capacityRegion = readText(result, capacityField('governing_region'));
+  const capacitySource = readTextArray(result, capacityField('source_refs'))
+    .find((source) => source.startsWith('IS456_TABLE_'));
   const coefficientSource = mode === 'simply-supported'
     ? 'Closed-form UDL strip action'
-    : readText(result, `${coefficientRoot}.source_reference`);
+    : readText(result, `${coefficientRoot}.source_reference`) ?? capacitySource;
   const coefficientCase = mode === 'simply-supported'
     ? 'wL²/8'
-    : readText(result, `${coefficientRoot}.case_id`);
+    : readText(result, `${coefficientRoot}.case_id`)
+      ?? readTextArray(result, capacityField('source_refs')).find(
+        (source) => source.includes('|') || source.startsWith('table_26_case_')
+          || source === 'simply_supported_four_sides_corners_free',
+      );
   const interpolationBounds = readValue(result, `${coefficientRoot}.interpolation_bounds`);
   const interpolationLabel = Array.isArray(interpolationBounds)
     ? interpolationBounds.filter((value): value is number => typeof value === 'number').join(' → ')
@@ -346,12 +357,20 @@ export function SlabWorkbenchPage() {
       return { label, status: pass === null ? null : pass ? 'adequate' : 'inadequate', pass };
     });
     const torsion = readObjectArray(result, 'panel.corner_torsion');
-    const torsionPass = torsion.length > 0
-      ? torsion.every((corner) => corner.is_adequate === true)
-      : null;
+    const coverageHeld = torsion.some((corner) => corner.physical_coverage_status === 'HOLD');
+    let torsionPass: boolean | null = null;
+    if (torsion.some((corner) => corner.is_adequate === false)) {
+      torsionPass = false;
+    } else if (torsion.length > 0 && torsion.every((corner) => corner.is_adequate === true
+      && (corner.physical_coverage_status === 'PASS'
+        || corner.physical_coverage_status === 'NOT_APPLICABLE'))) {
+      torsionPass = true;
+    }
     checks.push({
       label: 'Corner torsion',
-      status: torsionPass === null ? null : torsionPass ? 'adequate' : 'inadequate',
+      status: torsionPass === null
+        ? coverageHeld ? 'physical coverage held' : null
+        : torsionPass ? 'adequate' : 'inadequate',
       pass: torsionPass,
     });
     return checks;
@@ -366,7 +385,11 @@ export function SlabWorkbenchPage() {
     mode === 'two-way' ? 'panel.punching_shear_disposition' : 'punching_shear_disposition',
   );
   const serviceabilityStatus = readText(result, 'serviceability.status');
-  const reviewChecks: ReviewCheck[] = [
+  const reviewChecks: ReviewCheck[] = capacityFailure ? [{
+    label: 'Governing flexural region',
+    status: capacityRegion,
+    pass: false,
+  }] : [
     ...reinforcementChecks,
     {
       label: 'Ordinary slab shear',
@@ -413,10 +436,16 @@ export function SlabWorkbenchPage() {
         : 'shear.shear_reinforcement_design_status',
     );
     if (
-      directDeflection === 'held_not_implemented'
+      directDeflection?.startsWith('held_')
       && !items.some((item) => item.toLowerCase().includes('direct deflection'))
     ) {
       items.push('Direct deflection calculation is held.');
+    }
+    if (
+      readText(result, 'serviceability.crack_width_status')?.startsWith('held_')
+      && !items.some((item) => /crack[- ]width/i.test(item))
+    ) {
+      items.push('Direct crack width calculation is held.');
     }
     if (
       shearReinforcement === 'not_automatically_designed'
@@ -564,7 +593,12 @@ export function SlabWorkbenchPage() {
     URL.revokeObjectURL(url);
   }
 
-  const momentPaths = mode === 'simply-supported'
+  const momentPaths = capacityFailure
+    ? [
+        ['Flexural demand', capacityField('factored_moment_knm')],
+        ['Flexural limit', capacityField('limiting_moment_knm')],
+      ]
+    : mode === 'simply-supported'
     ? [['Positive moment', 'reinforcement.flexure.factored_moment_knm']]
     : mode === 'continuous'
       ? [
@@ -588,7 +622,9 @@ export function SlabWorkbenchPage() {
     : boundedReviewPass === false
       ? {
           title: 'Redesign or qualified review required',
-          message: 'At least one returned reinforcement, shear or serviceability check is not satisfied.',
+          message: capacityFailure
+            ? 'Flexural demand exceeds the capacity of the governing region.'
+            : 'At least one returned reinforcement, shear or serviceability check is not satisfied.',
           container: 'border-rose-400/30 bg-rose-500/10',
           text: 'text-rose-100/90',
           icon: 'text-rose-300',
@@ -796,7 +832,10 @@ export function SlabWorkbenchPage() {
                   <div key={path} className="rounded-xl border border-white/10 bg-zinc-950/50 p-4">
                     <p className="text-xs text-zinc-500">{label}</p>
                     <p className="mt-2 text-xl font-semibold text-zinc-100">{format(readNumber(result, path))}</p>
-                    <p className="mt-1 text-xs text-zinc-500">kN m/m</p>
+                    <p className="mt-1 text-xs text-zinc-500">
+                      {mode === 'simply-supported' || (capacityFailure && mode === 'continuous')
+                        ? 'kN m' : 'kN m/m'}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -830,7 +869,7 @@ export function SlabWorkbenchPage() {
                 </div>
               ) : null}
 
-              {mode === 'two-way' && result ? (
+              {mode === 'two-way' && result && !capacityFailure ? (
                 <div className="mt-4 grid gap-4">
                   <section className="rounded-xl border border-white/10 bg-zinc-950/40 p-4" aria-labelledby="slab-strips-heading">
                     <h3 id="slab-strips-heading" className="text-sm font-semibold text-zinc-100">Middle and edge strips</h3>
@@ -854,12 +893,16 @@ export function SlabWorkbenchPage() {
                     <div className="mt-3 grid gap-2 md:grid-cols-2">
                       {cornerTorsion.map((corner) => {
                         const adequate = recordBoolean(corner, 'is_adequate');
+                        const held = recordText(corner, 'physical_coverage_status') === 'HOLD';
+                        const status = adequate === false ? 'inadequate'
+                          : held ? 'physical coverage held'
+                            : adequate === true ? 'adequate' : 'not evaluated';
                         return (
                           <div key={recordText(corner, 'corner') ?? JSON.stringify(corner)} className="rounded-lg border border-white/10 p-3 text-xs">
                             <div className="flex items-center justify-between gap-3">
                               <strong className="text-zinc-100">{formatStatus(recordText(corner, 'corner'))}</strong>
-                              <span className={adequate === true ? 'text-emerald-300' : adequate === false ? 'text-rose-300' : 'text-amber-300'}>
-                                {formatStatus(recordText(corner, 'torsion_class'))} · {adequate === true ? 'adequate' : adequate === false ? 'inadequate' : 'not evaluated'}
+                              <span className={adequate === false ? 'text-rose-300' : adequate === true && !held ? 'text-emerald-300' : 'text-amber-300'}>
+                                {formatStatus(recordText(corner, 'torsion_class'))} · {status}
                               </span>
                             </div>
                             <dl className="mt-2 grid grid-cols-3 gap-2 text-zinc-500">

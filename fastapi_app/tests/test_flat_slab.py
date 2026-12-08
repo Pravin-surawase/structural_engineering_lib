@@ -162,6 +162,22 @@ def test_flat_slab_service_validation_uses_safe_error_envelope() -> None:
     )
 
 
+def test_flat_slab_rejects_boolean_used_as_a_gravity_load() -> None:
+    invalid = _payload()
+    gravity = invalid["gravity_load"]
+    assert isinstance(gravity, dict)
+    gravity.update(service_live_load_kn_per_m2=True, factored_uniform_load_kn_per_m2=15)
+    invalid["factored_support_reaction_kn"] = 540
+
+    response = TestClient(_app()).post(
+        "/api/v1/design/flat-slab/regular-interior", json=invalid
+    )
+    assert response.status_code == 422
+    issue = response.json()["detail"][0]
+    assert issue["loc"] == ["body", "gravity_load", "service_live_load_kn_per_m2"]
+    assert issue["type"] == "float_type"
+
+
 def test_flat_slab_valid_inadequacy_remains_json_safe_fail() -> None:
     inadequate = deepcopy(_payload())
     inadequate["x"]["column_strip_negative_bars"][  # type: ignore[index]

@@ -10,6 +10,7 @@ import json
 
 import pytest
 
+from structural_lib.codes.is456.slab.models import SlabContractError
 from structural_lib.codes.is456.slab.shear import (
     SlabShearInput,
     SlabShearStatus,
@@ -61,6 +62,25 @@ def test_complete_route_serializes_explicit_retained_boundaries() -> None:
         "not_generated_single_caller_supplied_factored_udl_or_coefficient_basis"
     )
     json.dumps(dataclasses.asdict(result))
+
+
+def test_complete_route_uses_normalized_short_span_for_serviceability() -> None:
+    ordered = _complete_simply_supported()
+    reversed_spans = _complete_simply_supported(
+        short_effective_span_mm=7500.0, long_effective_span_mm=3000.0
+    )
+
+    assert reversed_spans.reinforcement.flexure.factored_moment_knm == 11.25
+    assert reversed_spans.serviceability.actual_span_depth_ratio == 24.0
+    assert reversed_spans.serviceability == ordered.serviceability
+
+
+@pytest.mark.parametrize("load", [10.0, 120.0])
+def test_complete_route_rejects_unsupported_concrete_before_capacity(load) -> None:
+    with pytest.raises(SlabContractError, match="Table 19/20"):
+        _complete_simply_supported(
+            fck_n_per_mm2=50.0, factored_area_load_kn_per_m2=load
+        )
 
 
 def test_ordinary_shear_failure_never_claims_automatic_reinforcement() -> None:

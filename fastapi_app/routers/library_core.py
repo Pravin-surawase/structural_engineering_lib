@@ -21,10 +21,14 @@ from fastapi_app.models.library_core import (
     FootingLoadTransferResponse,
     OneWaySlabDesignRequest,
     OneWaySlabDesignResponse,
+    SlabCapacityFailureResponse,
     TwoWaySlabPanelDesignRequest,
     TwoWaySlabPanelDesignResponse,
 )
 from fastapi_app.models.response import APIResponse, error_response, success_response
+from structural_lib.services.slab_api import (
+    ContinuousSlabCapacityExceededError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +112,9 @@ async def design_complete_one_way_slab(request: CompleteOneWaySlabDesignRequest)
 
 @router.post(
     "/slab/one-way/continuous",
-    response_model=APIResponse[ContinuousOneWaySlabDesignResponse],
+    response_model=APIResponse[
+        ContinuousOneWaySlabDesignResponse | SlabCapacityFailureResponse
+    ],
     summary="Design a coefficient-method continuous one-way slab strip",
 )
 async def design_continuous_one_way_slab(
@@ -120,6 +126,8 @@ async def design_continuous_one_way_slab(
 
         result = design_continuous_one_way_slab_is456(**request.model_dump())
         return success_response(jsonable_encoder(asdict(result)))
+    except ContinuousSlabCapacityExceededError as exc:
+        return success_response(jsonable_encoder(asdict(exc.result)))
     except (ValueError, TypeError) as exc:
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -139,7 +147,9 @@ async def design_continuous_one_way_slab(
 
 @router.post(
     "/slab/one-way/continuous/builtin",
-    response_model=APIResponse[ContinuousOneWaySlabDesignResponse],
+    response_model=APIResponse[
+        ContinuousOneWaySlabDesignResponse | SlabCapacityFailureResponse
+    ],
     summary="Design a continuous one-way slab using built-in IS 456 coefficients",
 )
 async def design_continuous_one_way_slab_builtin(
@@ -153,6 +163,8 @@ async def design_continuous_one_way_slab_builtin(
 
         result = design_continuous_one_way_slab_builtin_is456(**request.model_dump())
         return success_response(jsonable_encoder(asdict(result)))
+    except ContinuousSlabCapacityExceededError as exc:
+        return success_response(jsonable_encoder(asdict(exc.result)))
     except (ValueError, TypeError) as exc:
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
