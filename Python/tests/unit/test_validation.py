@@ -15,10 +15,11 @@ from structural_lib.core.errors import (
     E_INPUT_019,
     E_INPUT_003a,
 )
+from structural_lib.core.validation import require_finite_real
 
 
 @pytest.mark.parametrize(
-    "value", [float("nan"), float("inf"), float("-inf"), True, "25"]
+    "value", [float("nan"), float("inf"), float("-inf"), True, "25", 10**400]
 )
 def test_validate_finite_real_rejects_non_real_or_non_finite_values(value):
     errors = validation.validate_finite_real(value, "load")
@@ -30,6 +31,11 @@ def test_validate_finite_real_rejects_non_real_or_non_finite_values(value):
 
 def test_validate_finite_real_accepts_a_finite_boundary():
     assert validation.validate_finite_real(0.0, "load") == []
+
+
+def test_raising_validation_attributes_integer_float_overflow():
+    with pytest.raises(ValueError, match="moment must be a finite real number"):
+        require_finite_real(10**400, "moment")
 
 
 class TestValidateDimensions:

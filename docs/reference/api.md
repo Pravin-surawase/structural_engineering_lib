@@ -392,6 +392,41 @@ Notes:
   - Python: `dataclasses` or simple types (`float`).
   - Excel UDFs: wrapper functions (VBA) to expose selected helpers (TBD).
 
+
+### 1.1 Shared numeric and input boundaries
+
+| Operation | Arguments and defaults | Result |
+|---|---|---|
+| `core.numerics.safe_divide` | `numerator`, `denominator`, `default=0.0` | Quotient, or the caller's default when the denominator's magnitude is below `1e-12`. |
+| `core.numerics.approx_equal` | `a`, `b`, `rel_tol=1e-9`, `abs_tol=0.0` | Boolean using Python's `math.isclose` comparison. |
+| `core.numerics.clamp` | `value`, `min_val`, `max_val` | Value limited to the inclusive interval. Reversed bounds raise `ValueError`. |
+| `core.validation.validate_finite_real` | `value`, `field_name` | List of errors with code `E_INPUT_017` for nonreal, nonfinite or nonrepresentable values. Booleans and numeric strings are rejected. |
+| `core.validation.validate_finite_reals` | Named values as keyword arguments | List of errors in input order, attributed to the named fields. |
+| `core.validation.require_finite_real` | `value`, `field_name` | Float, or `ValueError` naming the rejected field. |
+| `core.validation.require_positive_real` | `value`, `field_name` | Finite float strictly greater than zero, or `ValueError`. |
+| `core.validation.require_nonnegative_real` | `value`, `field_name` | Finite float greater than or equal to zero, or `ValueError`. |
+| `core.validation.require_nonblank_string` | `value`, `field_name` | Stripped nonempty string, or `ValueError`. |
+| `core.validation.require_strict_bool` | `value`, `field_name` | Boolean. Integers and other truthy values raise `ValueError`. |
+| `core.validation.validate_units` | `units` | `"IS456"` for an accepted unit string. Missing or unsupported units raise `UnitsValidationError`. |
+
+```python
+from structural_lib.core.numerics import approx_equal, clamp, safe_divide
+from structural_lib.core.validation import (
+    require_finite_real,
+    validate_finite_reals,
+    validate_units,
+)
+
+assert approx_equal(safe_divide(6, 4), 1.5)
+assert safe_divide(6, 0, default=-1) == -1
+assert clamp(120, 0, 100) == 100
+assert validate_units("mm-kN-kNm-Nmm2") == "IS456"
+assert require_finite_real(150, "moment") == 150.0
+issues = validate_finite_reals(shear=80, moment=10**400, span=True)
+assert [issue.field for issue in issues] == ["moment", "span"]
+assert all(issue.code == "E_INPUT_017" for issue in issues)
+```
+
 ---
 
 ## 1A-pre. Diagnostics & Code Quality
@@ -403,6 +438,30 @@ Print library + dependency versions (inspired by sklearn's `show_versions`). Ret
 ```python
 api.show_versions()          # prints to stdout
 info = api.show_versions(as_dict=True)  # returns VersionInfo
+```
+
+
+### Runtime version identity
+
+`core.version.get_runtime_version_identity(package_origin=None)` returns the
+identity of the imported library. Pass a string or path to inspect an
+explicit package origin. `core.version.get_runtime_version(package_origin=None)`
+returns the package version string. The active import's identity is cached
+for the process lifetime.
+
+`RuntimeVersionIdentityV1` records `execution_mode`, `package_version`,
+`package_origin`, `source_version`, `distribution_version`,
+`metadata_matches_runtime`, and `schema_version="runtime-version-identity/v1"`.
+Call `to_dict()` for serialization. A source checkout reads its adjacent
+project version. An installed distribution reads its own distribution metadata.
+
+```python
+import structural_lib
+from structural_lib.core.version import get_runtime_version, get_runtime_version_identity
+
+identity = get_runtime_version_identity()
+assert identity.package_version == get_runtime_version() == structural_lib.__version__
+assert identity.to_dict()["package_origin"] == identity.package_origin
 ```
 
 ### `api.VersionInfo`
@@ -1806,6 +1865,95 @@ with TemporaryDirectory() as folder:
 When using a job folder without a copied input, pass the original job
 with `report OUTPUT --job JOB` or `critical OUTPUT --job JOB`. The
 reader verifies that the original input matches the results.
+
+
+### 1A.10 Lossless CSV intake and prepared floors
+
+The CSV operations are in `structural_lib.services.imports`. Use one
+combined geometry-and-actions source or two files with separate roles.
+Keep the source ledger alongside the returned batch. The overall
+status is `ACCEPTED` only when there is a calculable batch, otherwise it
+is `BLOCKED` and the result has issues and no batch.
+
+| Operation | Required arguments | Optional arguments and defaults |
+|---|---|---|
+| `build_import_design_defaults` | Keyword-only `fck_mpa`, `fy_mpa`, `cover_mm`, `stirrup_dia_mm` | None. Cover and stirrup diameter are in mm. Material values are in N/mm². |
+| `parse_single_csv_lossless` | `combined_csv` path | Keyword-only `format_hint=None`, `defaults=None`, `artifact_name=None`. |
+| `parse_dual_csv_lossless` | `geometry_csv` and `forces_csv` paths | Keyword-only `format_hint=None`, `defaults=None`, `geometry_artifact_name=None`, `forces_artifact_name=None`. |
+| `parse_dual_csv` | `geometry_csv` and `forces_csv` paths | Keyword-only `format_hint=None`, `defaults=None`. Returns a batch and compatibility warnings on acceptance. A refused batch raises `LosslessImportBlockedError` with the full result. |
+| `merge_geometry_forces` | `geometry_list` and `forces_list` iterables | None. Matches records in geometry order and rejects duplicate member IDs. |
+| `validate_import` | `batch` | None. Returns `ValidationReport` with errors and counts for matched and unmatched records. |
+
+`format_hint` accepts `"generic"`, `"etabs"`, `"safe"`, `"staad"` or
+`"auto"`. The default detects the adapter only when the match is unique.
+Supply an explicit project material, cover and stirrup basis to specialised
+adapters using `defaults`. A generic input explicitly supplies its
+materials and geometry in its rows. Source names default to the path
+names, with overrides available for the ledger. Ledger SHA-256 values
+fingerprint the captured file bytes. The source rows retain signed
+values, while generic design force records carry design magnitudes.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from structural_lib.services.imports import (
+    parse_dual_csv_lossless,
+    parse_single_csv_lossless,
+    validate_import,
+)
+
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    geometry = root / "geometry.csv"
+    forces = root / "forces.csv"
+    combined = root / "combined.csv"
+    header = "beam_id,b_mm,D_mm,span_mm,fck,fy,cover_mm"
+    row = "B1,300,500,6000,25,500,40"
+    geometry.write_text(f"{header}\n{row}\n", encoding="utf-8")
+    forces.write_text("beam_id,mu_knm,vu_kn,Load Case\nB1,-150,80,ULS\n", encoding="utf-8")
+    combined.write_text(f"{header},mu_knm,vu_kn\n{row},-150,80\n", encoding="utf-8")
+
+    paired = parse_dual_csv_lossless(geometry, forces, format_hint="generic")
+    assert paired.status == "ACCEPTED" and paired.batch is not None
+    assert validate_import(paired.batch).details["matched"] == 1
+    single = parse_single_csv_lossless(combined, format_hint="generic")
+    assert single.status == "ACCEPTED" and single.ledger.totals.source_rows == 1
+
+    forces.write_text("beam_id,mu_knm,vu_kn,Load Case\nB2,-150,80,ULS\n", encoding="utf-8")
+    refusal = parse_dual_csv_lossless(geometry, forces, format_hint="generic")
+    assert refusal.status == "BLOCKED" and refusal.batch is None
+```
+
+`load_prepared_floor_v1(path, *, source_format)` in
+`structural_lib.services.floor_prepared` takes a file with
+`source_format="csv"`, `"json"` or `"xlsx"` and matching extension. It
+returns `CLIDesignIntakeV1` with the source hash, source row count, and
+records for supplied design actions. XLSX uses the `xlsx` extra and
+requires the literal values and exact columns specified for the
+`Beams` worksheet. Prepared floors retain a supplied moment and shear
+pair without filling in an analysis station or load combination.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from structural_lib.services.floor_prepared import (
+    PREPARED_WORKSHEET_HEADERS,
+    load_prepared_floor_v1,
+)
+
+with TemporaryDirectory() as folder:
+    source = Path(folder) / "beams.csv"
+    header = ",".join(PREPARED_WORKSHEET_HEADERS)
+    source.write_text(
+        f"{header}\nB1,L1,300,500,20,6000,40,25,500,-150,80,8,150\n",
+        encoding="utf-8",
+    )
+    intake = load_prepared_floor_v1(source, source_format="csv")
+    assert intake.source_rows == 1
+    assert (intake.records[0].Mu, intake.records[0].Vu) == (-150.0, 80.0)
+```
 
 ---
 
