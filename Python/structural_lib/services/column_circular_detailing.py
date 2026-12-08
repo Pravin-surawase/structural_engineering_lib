@@ -18,12 +18,15 @@ from structural_lib.codes.is456.column.member_detailing import (
 from structural_lib.core.result_contract import (
     EngineeringStatus,
     FreshnessStatus,
+    OverallStatus,
     StructuralIssueV1,
 )
 from structural_lib.services.bbs import calculate_bar_weight
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
     FamilyIdentityV1,
+    _artifact_status_label,
+    _require_bound_family_artifact,
     canonical_family_result,
     require_request_type,
 )
@@ -741,6 +744,7 @@ def check_circular_column_detailing(request: CircularColumnDetailingInputV1) -> 
             ),
         },
         workflow_id=WORKFLOW,
+        bind_artifact=True,
         engineering_status=status,
         limitations=(
             (
@@ -773,15 +777,12 @@ def check_circular_column_detailing(request: CircularColumnDetailingInputV1) -> 
 
 
 def _metadata(result: Result) -> tuple[CircularColumnDetailingInputV1, str]:
-    request, identity = result.request, result.envelope.result_identity
-    if (
-        result.workflow_id != WORKFLOW
-        or not isinstance(request, CircularColumnDetailingInputV1)
-        or identity is None
-        or identity.input_hash is None
+    request = result.request
+    if result.workflow_id != WORKFLOW or not isinstance(
+        request, CircularColumnDetailingInputV1
     ):
         raise TypeError("A checked circular column detailing result is required.")
-    return request, identity.input_hash
+    return request, _require_bound_family_artifact(result)
 
 
 def render_circular_detailing_bbs_csv(result: Result) -> str | None:
@@ -816,7 +817,7 @@ def render_circular_detailing_bbs_csv(result: Result) -> str | None:
     """
     request, input_hash = _metadata(result)
     bbs = result.calculation["bbs"]
-    if bbs is None:
+    if bbs is None or result.envelope.overall_status is not OverallStatus.PASS:
         return None
     governor = result.calculation.get("governing_shear")
     return _schedule_csv(
@@ -869,7 +870,10 @@ def render_circular_detailing_svg(result: Result) -> str | None:
     Uses the checked section and exact transverse end and body stations.
     """
     request, input_hash = _metadata(result)
-    if result.calculation["bbs"] is None:
+    if (
+        result.calculation["bbs"] is None
+        or result.envelope.overall_status is not OverallStatus.PASS
+    ):
         return None
     lap = result.calculation.get("lap")
     if lap is not None:
@@ -1203,7 +1207,7 @@ def render_circular_detailing_html(result: Result) -> str:
     return f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Circular column detailing</title>
 <h1>Circular column detailing · {html.escape(request.identity.member_id or '')}</h1>
-<p>{result.engineering_status.value} · Qualified review required</p>
+<p>{_artifact_status_label(result)} · Qualified review required</p>
 <p>Input identity <code>{input_hash}</code>. Analysis revision {html.escape(request.basis.analysis_revision)}.
 Detail revision {html.escape(request.basis.detailing_revision)}.</p>
 <p>Required straight development {data['end_required_mm']:.2f} mm at each end.</p>{clearance}

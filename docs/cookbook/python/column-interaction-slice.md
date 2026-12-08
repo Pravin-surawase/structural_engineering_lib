@@ -19,7 +19,9 @@ angle and depth, the signed moments, and axial and transverse residuals.
 
 Copy the [script](../../../Python/examples/column_interaction_slice.py) and
 [frozen reference](../../verification/library-029-sec02-column-interaction.json)
-to a working directory and use the matching 0.29 candidate.
+to a working directory. Run them with the audited source wheel, version
+`0.32.1`, and confirm the environment with
+`python -m structural_lib install-preflight` before comparing results.
 
 ```bash
 python column_interaction_slice.py --reference library-029-sec02-column-interaction.json \
@@ -30,12 +32,39 @@ python column_interaction_slice.py --reference library-029-sec02-column-interact
   --case above_compression_domain --output-dir held-slice
 ```
 
+The script selects `rectangle` when `--case` is omitted and uses the
+repository fixture path when `--reference` is omitted. Pass
+`--input request.json` to use a complete request in place of a fixture.
+Without `--output-dir` the script prints the JSON result. With a fresh
+output directory it also creates `result.json` and `report.html`.
+
 The examples use the COL02 300 × 400 mm rectangle and the COL05 Ø450 mm
 circle with eight Ø20 bars at 500 kN compression. The
 [independent replay](../../verification/check_library_029_sec02_reference.py)
 uses rectangular strip and circular chord integration. Eight directions
 include the four signed axes and the four diagonals. With 16 requested points,
 the eight common directions retain the same solutions.
+
+## Request fields and defaults
+
+`column.load_interaction_slice(value)` accepts a complete mapping, JSON text
+or bytes, or a validated `ColumnInteractionInputV1`. Pass that typed request
+to `column.check_interaction_slice(request)`. Use `result.to_dict()` for JSON
+and `column.render_interaction_slice_html(result)` for the report.
+
+| Field | Admitted input |
+|---|---|
+| `schema_version` | Defaults to `"column-interaction-input/v1"`. |
+| `identity` | Supply `family_id` and `case_id` (1–80 characters each). Optional `member_id`, `story` and `source_reference` default to `None`. Member and storey allow 1–80 characters and source reference 1–240. |
+| `geometry` | For `shape="rectangular"`, supply `b_mm` and `D_mm` from 100 to 2,000. For `shape="circular"`, supply `diameter_mm` from 200 to 2,000. |
+| `materials` | Supply `fck_nmm2` from 15 to 80 and `fy_nmm2` from 250 to 550. |
+| `bars` | Supply 4–32 bars. Each has a unique `bar_id` (1–80 characters), positive `x_from_left_mm` and `y_from_top_mm`, `diameter_mm` from 1 to 80, and `row` equal to `"outer"` or `"inner"`. Each bar must fit inside the section and clear every other bar. |
+| `pu_kn` | Supply signed axial force in kN from −10⁹ to +10⁹. Compression is positive. A force outside the supported section equilibria produces HOLD. |
+| `modular_ratio` | Supply the modular ratio from 1 to 30 for the elastic transformed properties. |
+| `point_count` | Supply an integer multiple of four from 8 to 64 for the requested signed directions. |
+
+Invalid requests raise `InputContractError` with structured issues.
+A valid request can still produce HOLD if equilibrium is unresolved.
 
 Measure coordinates from the left and top of the section bounding box.
 The diagram angle advances from positive `Mx` toward positive `My`.

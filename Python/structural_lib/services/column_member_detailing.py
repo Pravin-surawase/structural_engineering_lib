@@ -1395,6 +1395,7 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
         },
         workflow_id=WORKFLOW,
         engineering_status=status,
+        bind_artifact=True,
         limitations=(
             "Checks supplied stations and combinations on the declared tied rectangular member.",
             "Slender detailing uses supplied second-order actions with one principal shear plane per checked row.",

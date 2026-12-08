@@ -27,7 +27,13 @@ extra turns and pitches at both ends.
 
 Use the [example script](../../../Python/examples/circular_column_detailing.py)
 and [frozen cases](../../verification/library-029-col07-circular-member.json)
-with the matching 0.29 candidate. The Ø450 member contains eight Ø20
+with the audited source wheel, version `0.32.1`. Render the original
+checked result with `column.render_circular_detailing_html`,
+`column.render_circular_detailing_svg` or
+`column.render_circular_detailing_bbs_csv`. The SVG and BBS functions return
+`None` when the overall result is stale, held or failed.
+
+The Ø450 member contains eight Ø20
 bars. Each is 5,000 mm long including the two straight projections.
 The tied case places 20 Ø10 rings. The spiral case uses one continuous
 Ø10 bar. The cut sums the centreline lengths of 47 body turns and

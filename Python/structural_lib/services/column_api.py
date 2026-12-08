@@ -13,8 +13,8 @@ import warnings
 from typing import Any, NotRequired, TypedDict, TypeVar, cast
 
 from structural_lib.codes.is456.column.axial import (
+    _effective_length_selection,
     classify_column,
-    effective_length,
     min_eccentricity,
     short_axial_capacity,
 )
@@ -185,21 +185,17 @@ def calculate_effective_length_is456(
             f"Valid options: {valid_conditions}"
         ) from err
 
-    # Call the underlying IS 456 function
-    le_mm = effective_length(
+    le_mm, ratio, method = _effective_length_selection(
         l_mm=l_mm,
         end_condition=end_cond_enum,
         use_theoretical=use_theoretical,
     )
 
-    # Calculate the ratio for reference
-    ratio = le_mm / l_mm
-
     return {
         "le_mm": le_mm,
         "ratio": ratio,
         "end_condition": end_condition,
-        "method": "theoretical" if use_theoretical else "recommended",
+        "method": method,
     }
 
 
@@ -306,9 +302,9 @@ def design_column_axial_is456(
             of Ag_mm2.
 
     Returns:
-        Dictionary with:
+        ColumnAxialResult with:
             - Pu_kN: Axial load capacity (kN)
-            - steel_ratio: Asc/Ag (percentage)
+            - steel_ratio: Asc/Ag as a fraction
             - warnings: List of non-fatal applicability warnings
 
     Raises:
@@ -530,8 +526,8 @@ def pm_interaction_curve_is456(
         n_points: Number of points on the curve (default 50, min 10).
 
     Returns:
-        dict with keys:
-            points: list of {"Pu_kN": float, "Mu_kNm": float} dicts
+        PMInteractionResult with:
+            points: tuple of (Pu_kN, Mu_kNm) pairs
             Pu_0_kN: Pure axial capacity (kN)
             Mu_0_kNm: Pure bending capacity (kN·m)
             Pu_bal_kN: Balanced point axial load (kN)
@@ -543,7 +539,7 @@ def pm_interaction_curve_is456(
     Raises:
         DimensionError: If geometric dimensions are invalid.
         MaterialError: If material properties are out of range.
-        ValueError: If n_points < 10.
+        ValueError: If n_points is not an integer of at least 10.
 
     Example:
         >>> result = pm_interaction_curve_is456(
@@ -622,11 +618,11 @@ def biaxial_bending_check_is456(
             symmetrically placed.
         d_prime_mm: Distance from face to steel centroid (mm).
             Must be > 0 and < min(b_mm, D_mm)/2.
-        l_unsupported_mm: Unsupported length (mm) for slenderness warning.
-            If None, slenderness is checked using le_mm only.
+        l_unsupported_mm: Unsupported length (mm) for minimum eccentricity
+            about both axes. The default None skips the eccentricity check.
 
     Returns:
-        Dictionary with:
+        ColumnBiaxialResult with:
             - Pu_kN: Applied axial load (kN)
             - Mux_kNm: Applied moment about x-axis (kN·m)
             - Muy_kNm: Applied moment about y-axis (kN·m)
@@ -680,7 +676,9 @@ def biaxial_bending_check_is456(
     """
 
     # Plausibility guards (aligned with existing api.py patterns)
-    _require_finite_column_inputs(Pu_kN=Pu_kN)
+    _require_finite_column_inputs(
+        Pu_kN=Pu_kN, Mux_kNm=Mux_kNm, Muy_kNm=Muy_kNm, b_mm=b_mm, D_mm=D_mm
+    )
     if Pu_kN < 0:
         raise ValueError(f"Axial load Pu_kN must be >= 0, got {Pu_kN}")
     if Mux_kNm < 0:
@@ -695,6 +693,7 @@ def biaxial_bending_check_is456(
     fy_nmm2 = _resolve_deprecated_param(
         fy_nmm2, fy, "fy_nmm2", "fy", "biaxial_bending_check_is456"
     )
+    _require_finite_column_inputs(fck_nmm2=fck_nmm2, fy_nmm2=fy_nmm2)
 
     # Dimension checks
     if not (100 <= b_mm <= 2000):
@@ -949,6 +948,9 @@ def design_long_column_is456(
     )
     fy_nmm2 = _resolve_deprecated_param(
         fy_nmm2, fy, "fy_nmm2", "fy", "design_long_column_is456"
+    )
+    _require_finite_column_inputs(
+        Pu_kN=Pu_kN, b_mm=b_mm, D_mm=D_mm, fck_nmm2=fck_nmm2, fy_nmm2=fy_nmm2
     )
 
     # Plausibility guards (unit confusion detection)
@@ -1544,7 +1546,8 @@ def detail_column_is456(
         at_lap_section: True if checking at lap splice location. Default: False.
 
     Returns:
-        Dictionary with all detailing check results (see ColumnDetailingResult).
+        ColumnDetailingResult with numerical checks and a HOLD disposition
+        for physical transverse restraint.
 
     Raises:
         ValueError: If parameters are outside plausible ranges.
@@ -1556,8 +1559,10 @@ def detail_column_is456(
         >>> result = detail_column_is456(
         ...     b_mm=300, D_mm=450, num_bars=6, bar_dia_mm=16
         ... )
-        >>> result['is_valid']
+        >>> result.numeric_precheck_passed
         True
+        >>> result.physical_restraint_status
+        'HOLD'
     """
     # Resolve deprecated aliases (defaults: fck=25.0, fy=415.0)
     if fck_nmm2 is None and fck is None:

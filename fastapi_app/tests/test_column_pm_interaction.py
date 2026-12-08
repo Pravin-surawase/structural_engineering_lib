@@ -104,3 +104,7 @@ class TestPMInteractionCurveValidation:
         req = {**VALID_REQUEST, "d_prime_mm": 250.0}
         resp = client.post(ENDPOINT, json=req)
         assert resp.status_code == 422
+
+    def test_rejects_boolean_cover_before_generating_the_curve(self):
+        response = client.post(ENDPOINT, json=VALID_REQUEST | {"d_prime_mm": True})
+        assert response.status_code == 422

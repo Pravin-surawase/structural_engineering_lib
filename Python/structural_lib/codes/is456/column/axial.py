@@ -19,7 +19,10 @@ from __future__ import annotations
 
 import math
 
-from structural_lib.codes.is456.column._common import _require_column_steel_ratio
+from structural_lib.codes.is456.column._common import (
+    _require_column_steel_ratio,
+    _require_finite_column_value,
+)
 from structural_lib.codes.is456.common.constants import (
     COLUMN_CONCRETE_COEFF,
     COLUMN_STEEL_COEFF,
@@ -33,6 +36,7 @@ from structural_lib.core.data_types import (
     EndCondition,
 )
 from structural_lib.core.errors import DimensionError, MaterialError
+from structural_lib.core.validation import require_strict_bool
 
 __all__ = [
     "classify_column",
@@ -82,8 +86,7 @@ def effective_length(
 
     Cases 6 (FIXED_PARTIAL) and 7 (HINGED_PARTIAL) have NO theoretical
     value — only recommended. If ``use_theoretical=True`` is requested for
-    these cases, the recommended value is used instead (with a warning
-    attached to the return via the caller's responsibility to log).
+    these cases, the calculation uses the recommended value.
 
     Args:
         l_mm: Unsupported length of column (mm). Must be > 0.
@@ -96,10 +99,21 @@ def effective_length(
 
     Raises:
         DimensionError: If l_mm <= 0.
+        ValueError: If use_theoretical is not a Boolean.
 
     References:
         IS 456:2000 Cl. 25.2, Table 28
     """
+    length, _, _ = _effective_length_selection(l_mm, end_condition, use_theoretical)
+    return length
+
+
+def _effective_length_selection(
+    l_mm: float, end_condition: EndCondition, use_theoretical: bool
+) -> tuple[float, float, str]:
+    """Return the effective length, ratio and Table 28 column actually used."""
+    require_strict_bool(use_theoretical, "use_theoretical")
+    _require_finite_column_value("l_mm", l_mm, DimensionError, "Cl. 25.2")
     if l_mm <= 0:
         raise DimensionError(
             f"Unsupported length l_mm must be > 0, got {l_mm}",
@@ -108,19 +122,11 @@ def effective_length(
         )
 
     if use_theoretical:
-        # IS 456 Table 28: theoretical value (may be None for cases 6 & 7)
         ratio = _TABLE_28_THEORETICAL[end_condition]
-        if ratio is None:
-            # Fall back to recommended for cases without theoretical values
-            ratio = _TABLE_28_RECOMMENDED[end_condition]
-    else:
-        # IS 456 Table 28: recommended value (always available)
-        ratio = _TABLE_28_RECOMMENDED[end_condition]
-
-    # IS 456 Cl 25.2: le = ratio × l
-    le_mm = ratio * l_mm
-
-    return le_mm
+        if ratio is not None:
+            return ratio * l_mm, ratio, "theoretical"
+    ratio = _TABLE_28_RECOMMENDED[end_condition]
+    return ratio * l_mm, ratio, "recommended"
 
 
 @clause("25.1.2")
@@ -270,6 +276,11 @@ def short_axial_capacity(
         - IS 456 scope limits fck to 60 N/mm² for columns; values above
           60 N/mm² trigger a warning.
     """
+    for name, value in (("fck", fck), ("fy", fy)):
+        _require_finite_column_value(name, value, MaterialError, "Cl. 39.3")
+    for name, value in (("Ag_mm2", Ag_mm2), ("Asc_mm2", Asc_mm2)):
+        _require_finite_column_value(name, value, DimensionError, "Cl. 39.3")
+
     # --- Validate material properties ---
     if fck <= 0:
         raise MaterialError(

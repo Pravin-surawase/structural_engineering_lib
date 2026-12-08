@@ -39,6 +39,7 @@ a saved request through the same loader. Use
 
 | Request field | Admitted input |
 |---|---|
+| `schema_version` | Defaults to `"column-layered-section-input/v1"`. |
 | `b_mm`, `D_mm` | Positive width and depth up to 2,000 mm |
 | `xu_mm` | Positive depth measured from the top, with a finite ratio `D_mm / xu_mm` |
 | `fck_nmm2`, `fy_nmm2` | Concrete 15–80 N/mm² and representative steel 250–550 N/mm² |

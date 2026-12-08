@@ -8,6 +8,11 @@ from io import StringIO
 from math import dist
 from typing import Any
 
+from structural_lib.core.result_contract import OverallStatus
+from structural_lib.services.canonical_family import (
+    _artifact_status_label,
+    _require_bound_family_artifact,
+)
 from structural_lib.services.column_member_detailing import (
     MINIMUM_SHEAR_LINK_CHECK,
     WORKFLOW,
@@ -33,16 +38,14 @@ def _metadata(result: Result) -> tuple[DetailingRequest, str]:
         ),
     ):
         raise TypeError("A COL07 member detailing result is required")
-    identity = result.envelope.result_identity
-    assert identity is not None and identity.input_hash is not None
-    return request, identity.input_hash
+    return request, _require_bound_family_artifact(result)
 
 
 def render_column_member_bbs_csv(result: Result) -> str | None:
     """Return the issued schedule, carrying the calculation and revision identity."""
     request, input_hash = _metadata(result)
     bbs = result.calculation["bbs"]
-    if bbs is None:
+    if bbs is None or result.envelope.overall_status is not OverallStatus.PASS:
         return None
     return _schedule_csv(
         bbs["rows"],
@@ -187,7 +190,7 @@ def render_column_member_detailing_svg(result: Result) -> str | None:
     data = result.calculation
     geometry, ends = request.geometry, request.end_detail
     length, width, depth = geometry.unsupported_length_mm, geometry.b_mm, geometry.D_mm
-    status = result.engineering_status.value
+    status = _artifact_status_label(result)
     slender_lap_requested = bool(data.get("slender_lap_requested"))
     if status != "PASS" and (
         data.get("two_plane_shear_requested")
@@ -364,7 +367,7 @@ def render_column_member_detailing_html(result: Result) -> str:
     """Report the signed demands, independent checks and checked schedule."""
     request, input_hash = _metadata(result)
     data = result.calculation
-    status = result.engineering_status.value
+    status = _artifact_status_label(result)
     splice = data.get("contact_splice")
     mixed_splice = splice is not None and "transverse_level_clear_mm" in splice
     two_plane_requested = bool(data.get("two_plane_shear_requested"))
@@ -487,7 +490,7 @@ def render_column_member_detailing_html(result: Result) -> str:
         for c in data["checks"]
     )
     bbs = data["bbs"]
-    if bbs is None:
+    if bbs is None or result.envelope.overall_status is not OverallStatus.PASS:
         schedule = "<p>BBS withheld while a mandatory check is held or failed.</p>"
     else:
         rows = "".join(

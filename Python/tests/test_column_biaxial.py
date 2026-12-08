@@ -629,6 +629,32 @@ class TestBiaxialValidation:
         with pytest.raises(DimensionError, match="Pu_kN"):
             biaxial_bending_check(**{**self.BASE, "Pu_kN": -100})
 
+    @pytest.mark.parametrize(
+        ("field", "value", "error_type"),
+        [
+            ("Mux_kNm", True, DimensionError),
+            ("Muy_kNm", float("nan"), DimensionError),
+            ("d_prime_mm", True, DimensionError),
+            ("le_mm", True, DimensionError),
+            ("l_unsupported_mm", float("inf"), DimensionError),
+            ("fck", True, MaterialError),
+        ],
+    )
+    def test_non_numeric_and_nonfinite_inputs_stop_at_intake(
+        self, field, value, error_type
+    ):
+        inputs = self.BASE | {field: value}
+        with pytest.raises(error_type, match=f"{field} must be a finite real number"):
+            biaxial_bending_check(**inputs)
+
+        inputs["fck_nmm2"] = inputs.pop("fck")
+        inputs["fy_nmm2"] = inputs.pop("fy")
+        with pytest.raises(
+            (ValueError, error_type),
+            match=f"{field}(_nmm2)? must be a finite real number",
+        ):
+            biaxial_bending_check_is456(**inputs)
+
     @pytest.mark.parametrize("axial_load", [float("nan"), float("inf"), -float("inf")])
     def test_nonfinite_axial_load_cannot_pass_pure_axial_check(self, axial_load):
         inputs = {**self.BASE, "Pu_kN": axial_load, "Mux_kNm": 0, "Muy_kNm": 0}

@@ -3,12 +3,15 @@
 import csv
 import json
 from copy import deepcopy
+from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
 
+from structural_lib.core.errors import InputContractError
+from structural_lib.core.result_contract import FreshnessStatus
 from structural_lib.design.is456 import column
 
 CASES = json.loads(
@@ -17,6 +20,26 @@ CASES = json.loads(
         / "docs/verification/library-029-col07-circular-member.json"
     ).read_text()
 )["cases"]
+
+
+def test_circular_artifact_rejects_changed_rows_and_withholds_stale_exports():
+    request = column.load_circular_column_detailing(CASES["tied"]["request"])
+    result = column.check_circular_column_detailing(request)
+    assert column.render_circular_detailing_bbs_csv(result)
+    modified = deepcopy(result.calculation)
+    modified["bbs"]["rows"][0]["cut_length_mm"] += 100
+    with pytest.raises(InputContractError) as error:
+        column.render_circular_detailing_bbs_csv(replace(result, calculation=modified))
+    assert error.value.issues[0].code == "CONSUMER_RESULT_NOT_ACCEPTED"
+
+    stale = replace(
+        result,
+        envelope=replace(result.envelope, freshness_status=FreshnessStatus.STALE),
+    )
+    assert column.render_circular_detailing_bbs_csv(stale) is None
+    assert column.render_circular_detailing_svg(stale) is None
+    report = column.render_circular_detailing_html(stale)
+    assert "STALE" in report and "BBS held" in report
 
 
 @pytest.mark.parametrize("name", CASES)

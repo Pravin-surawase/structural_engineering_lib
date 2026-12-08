@@ -325,6 +325,23 @@ def test_long_column_http_rejects_reversed_end_moment_pair():
     assert "M2x_kNm" in response.text
 
 
+def test_long_column_http_requires_boolean_bracing():
+    response = client.post(
+        "/api/v1/design/column/long-column",
+        json={
+            **BASE_REQUEST,
+            "M1x_kNm": -170,
+            "M2x_kNm": 170,
+            "lex_mm": 6000,
+            "ley_mm": 2400,
+            "l_unsupported_mm": 6000,
+            "braced": "false",
+        },
+    )
+    assert response.status_code == 422
+    assert "braced" in response.text
+
+
 def test_pure_bending_and_axial_overload_preserve_json_status():
     section = {
         "b_mm": 300,

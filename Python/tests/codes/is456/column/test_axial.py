@@ -383,6 +383,20 @@ class TestShortAxialCapacity:
 
     # ----- 3b. Boundary tests -----
 
+    @pytest.mark.parametrize(
+        ("field", "value", "error_type"),
+        [
+            ("fck", True, MaterialError),
+            ("fy", float("inf"), MaterialError),
+            ("Ag_mm2", float("nan"), DimensionError),
+            ("Asc_mm2", True, DimensionError),
+        ],
+    )
+    def test_numeric_inputs_require_finite_real_values(self, field, value, error_type):
+        inputs = {"fck": 25, "fy": 415, "Ag_mm2": 90000, "Asc_mm2": 1800}
+        with pytest.raises(error_type, match=field):
+            short_axial_capacity(**(inputs | {field: value}))
+
     def test_zero_steel_is_rejected(self):
         """A reinforced-concrete column cannot omit longitudinal steel."""
         with pytest.raises(DimensionError, match="0.8-4.0%"):

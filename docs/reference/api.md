@@ -3873,18 +3873,23 @@ Calculate minimum design eccentricity for a column.
 
 ---
 
-### `design_column_axial_is456(fck, fy, Ag_mm2, Asc_mm2) → dict`
+### `design_column_axial_is456(fck_nmm2=None, fy_nmm2=None, Ag_mm2=0.0, Asc_mm2=0.0, *, fck=None, fy=None) → ColumnAxialResult`
 
-Calculate axial load capacity for a short column under pure axial load.
+Calculate the short-column axial capacity. Establish short-column and
+minimum-eccentricity applicability from the member geometry first. This
+helper returns a capacity in kN without an applied-load comparison.
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `fck` | `float` | Concrete strength (N/mm²) |
-| `fy` | `float` | Steel yield strength (N/mm²) |
-| `Ag_mm2` | `float` | Gross cross-sectional area (mm²) |
-| `Asc_mm2` | `float` | Area of longitudinal steel (mm²) |
+| Param | Default | Description |
+|-------|---------|-------------|
+| `fck_nmm2` | `None` | Positive finite concrete strength in N/mm². Supply this argument or `fck`. |
+| `fy_nmm2` | `None` | Positive finite steel yield strength in N/mm². Supply this argument or `fy`. |
+| `Ag_mm2` | `0.0` | Gross area in mm². Supply a positive finite value. |
+| `Asc_mm2` | `0.0` | Longitudinal steel area in mm². Supply 0.8–4.0% of the gross area. |
+| `fck`, `fy` | `None` | Deprecated keyword-only aliases. Use one spelling for each material. |
 
-**Returns:** `dict` with keys: `Pu_kN`, `Ac_mm2`, `steel_ratio_pct`, `is_valid`
+`ColumnAxialResult` provides `Pu_kN`, net `Ac_mm2`, fractional `steel_ratio`,
+classification, and warnings. Use `result.to_dict()` for serialization.
+Invalid materials raise `MaterialError`. Invalid areas raise `DimensionError`.
 
 **Reference:** IS 456 Cl 39.3 — `Pu = 0.4·fck·Ac + 0.67·fy·Asc`
 
@@ -3892,77 +3897,100 @@ Calculate axial load capacity for a short column under pure axial load.
 ```python
 from structural_lib import api
 
-classification = api.classify_column_is456(le_mm=3000, D_mm=400)
+assert api.classify_column_is456(le_mm=3000, D_mm=400) == "SHORT"
 e_min = api.min_eccentricity_is456(l_unsupported_mm=3000, D_mm=400)
-result = api.design_column_axial_is456(fck=25, fy=415, Ag_mm2=160000, Asc_mm2=3200)
+assert e_min <= 0.05 * 400
+result = api.design_column_axial_is456(
+    fck_nmm2=25, fy_nmm2=415, Ag_mm2=160000, Asc_mm2=3200,
+)
+assert abs(result.Pu_kN - 2457.76) < 0.01
+assert result.steel_ratio == 0.02
 ```
 
 ---
 
-### `design_short_column_uniaxial_is456(Pu_kN, Mu_kNm, b_mm, D_mm, le_mm, fck, fy, Asc_mm2, d_prime_mm, l_unsupported_mm=None) → dict`
+### `design_short_column_uniaxial_is456(Pu_kN, Mu_kNm, b_mm, D_mm, le_mm, fck_nmm2=None, fy_nmm2=None, Asc_mm2=0.0, d_prime_mm=0.0, l_unsupported_mm=None, *, fck=None, fy=None) → ColumnUniaxialResult`
 
-Design short column for uniaxial bending per IS 456 Cl 39.5. Generates the P-M interaction envelope and checks whether the applied (Pu, Mu) lies within capacity.
+Check compression and bending about one axis for a short rectangular column
+with equal steel areas on opposite faces. The returned capacity is the
+intersection of the demand ray and the section's interaction envelope.
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `Pu_kN` | `float` | Applied factored axial load (kN). Must be ≥ 0 |
-| `Mu_kNm` | `float` | Applied factored moment about bending axis (kNm). Must be ≥ 0 |
-| `b_mm` | `float` | Column width perpendicular to bending axis (mm) |
-| `D_mm` | `float` | Column depth in direction of bending (mm) |
-| `le_mm` | `float` | Effective length of column (mm) |
-| `fck` | `float` | Concrete strength (N/mm²). IS 456 range: 15–80 |
-| `fy` | `float` | Steel yield strength (N/mm²). IS 456 range: 250–550 |
-| `Asc_mm2` | `float` | Total longitudinal reinforcement area (mm²), symmetrically placed |
-| `d_prime_mm` | `float` | Distance from face to steel centroid (mm) |
-| `l_unsupported_mm` | `float \| None` | Unsupported length (mm) for min eccentricity (optional) |
+| Param | Default | Description |
+|-------|---------|-------------|
+| `Pu_kN`, `Mu_kNm` | Required | Non-negative factored axial compression in kN and moment about the checked axis in kN·m. |
+| `b_mm`, `D_mm` | Required | Width and bending depth in mm, each from 100 to 2000. |
+| `le_mm` | Required | Positive effective length in mm. This check classifies the member in the bending plane using `le_mm / D_mm`. |
+| `fck_nmm2`, `fy_nmm2` | `None` | Concrete strength in 15–80 N/mm² and steel yield strength in 250–550 N/mm². Supply one spelling per material. |
+| `Asc_mm2` | `0.0` | Supply total longitudinal steel in mm² from 0.8–4.0% of the gross section. |
+| `d_prime_mm` | `0.0` | Face-to-steel-centroid distance in mm. Supply a positive value less than half the bending depth. |
+| `l_unsupported_mm` | `None` | Positive unsupported length in mm for the minimum eccentricity check. The default skips that check. |
+| `fck`, `fy` | `None` | Deprecated keyword-only material aliases. |
 
-**Returns:** `dict` with keys: `ok`, `utilization`, `Pu_cap_kN`, `Mu_cap_kNm`, `classification`, `eccentricity_mm`, `e_min_mm`, `warnings`
+The result includes `is_safe`, `utilization_ratio`, demand-ray capacities
+`Pu_cap_kN` and `Mu_cap_kNm`, eccentricity, `e_min_mm`, governing check,
+classification, and warnings. Use `result.to_dict()` to serialize a pure
+bending case with the reason for its unavailable eccentricity.
 
-**Reference:** IS 456 Cl 39.5 (P-M interaction), Cl 25.4 (min eccentricity), SP:16 Charts 27–62
+**Reference:** IS 456 Cl 39.5 (P-M interaction), Cl 25.4 (minimum eccentricity)
 
 **Usage:**
 ```python
 from structural_lib import api
 
-result = api.design_short_column_uniaxial_is456(
-    Pu_kN=1200.0, Mu_kNm=150.0, b_mm=300.0, D_mm=450.0,
-    le_mm=3000.0, fck=25.0, fy=415.0, Asc_mm2=2700.0,
-    d_prime_mm=50.0, l_unsupported_mm=3000.0,
+section = dict(
+    b_mm=300.0, D_mm=450.0, le_mm=3000.0, fck_nmm2=25.0, fy_nmm2=415.0,
+    Asc_mm2=2700.0, d_prime_mm=50.0, l_unsupported_mm=3000.0,
 )
-print(f"Safe: {result['ok']}, Utilization: {result['utilization']:.1%}")
+check = api.design_short_column_uniaxial_is456(
+    Pu_kN=1200.0, Mu_kNm=150.0, **section,
+)
+assert check.is_safe and abs(check.utilization_ratio - 0.8834) < 0.0001
+assert check.e_min_mm == 21.0
+
+overload = api.design_short_column_uniaxial_is456(
+    Pu_kN=1200.0, Mu_kNm=250.0, **section,
+)
+assert not overload.is_safe and overload.utilization_ratio > 1
 ```
 
 **FastAPI Endpoint:** `POST /api/v1/design/column/uniaxial`
 
 ---
 
-### `pm_interaction_curve_is456(b_mm, D_mm, fck, fy, Asc_mm2, d_prime_mm, n_points=50) → dict`
+### `pm_interaction_curve_is456(b_mm, D_mm, fck_nmm2=None, fy_nmm2=None, Asc_mm2=0.0, d_prime_mm=0.0, n_points=50, *, fck=None, fy=None) → PMInteractionResult`
 
-Generate the full P-M interaction envelope for a rectangular column with equal reinforcement at both faces. Sweeps neutral axis depth to produce (Pu, Mu) pairs using IS 456 stress-block model and SP:16 Table I coefficients.
+Generate a compression-focused section envelope for a solid rectangle with
+the same steel area on opposite faces. Samples can extend past zero axial
+force during the neutral-axis sweep. Use the curve for section diagnostics.
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `b_mm` | `float` | Column width (mm) |
-| `D_mm` | `float` | Column depth in direction of bending (mm) |
-| `fck` | `float` | Concrete strength (N/mm²). IS 456 range: 15–80 |
-| `fy` | `float` | Steel yield strength (N/mm²). IS 456 range: 250–550 |
-| `Asc_mm2` | `float` | Total longitudinal reinforcement area (mm²), equally split between faces |
-| `d_prime_mm` | `float` | Distance from face to steel centroid (mm) |
-| `n_points` | `int` | Number of points on the curve (default: 50) |
+| Param | Default | Description |
+|-------|---------|-------------|
+| `b_mm`, `D_mm` | Required | Positive width and bending depth in mm. |
+| `fck_nmm2`, `fy_nmm2` | `None` | Positive concrete and steel strengths in N/mm². The Python result warns above 80 or 550 N/mm² respectively. |
+| `Asc_mm2` | `0.0` | Supply total longitudinal steel area from 0.8–4.0% of the gross area, equally split between the two faces. |
+| `d_prime_mm` | `0.0` | Positive face-to-steel-centroid distance in mm, less than half the bending depth. |
+| `n_points` | `50` | Integer number of sweep intervals, at least 10. The sweep includes both bounds and adds the pure axial endpoint when needed. The HTTP endpoint admits 10–500 intervals. |
+| `fck`, `fy` | `None` | Deprecated keyword-only material aliases. Use one spelling per material. |
 
-**Returns:** `dict` with keys: `points` (list of `{Pu_kN, Mu_kNm}`), `Pu_max_kN`, `Mu_max_kNm`, `balanced_Pu_kN`, `balanced_Mu_kNm`, `steel_ratio_pct`
+`PMInteractionResult.points` is a tuple of `(Pu_kN, Mu_kNm)` pairs.
+Use `.to_dict()` for named JSON points. The result provides the axial
+intercept `Pu_0_kN`, interpolated moment intercept `Mu_0_kNm`, balanced
+point `Pu_bal_kN` and `Mu_bal_kNm`, method and warnings. Use the separate
+uniaxial check for a demand-specific verdict.
 
-**Reference:** IS 456 Cl 39.5, Annex G; SP:16 Table I
+**Reference:** IS 456 Cl 39.5 (P-M interaction), Fig. 21 and Cl. 39.1
 
 **Usage:**
 ```python
 from structural_lib import api
 
 curve = api.pm_interaction_curve_is456(
-    b_mm=300.0, D_mm=450.0, fck=25.0, fy=415.0,
-    Asc_mm2=2700.0, d_prime_mm=50.0, n_points=50,
+    b_mm=300, D_mm=450, fck_nmm2=25, fy_nmm2=415,
+    Asc_mm2=2700, d_prime_mm=50, n_points=50,
 )
-print(f"Points: {len(curve['points'])}, Pu_max: {curve['Pu_max_kN']:.1f} kN")
+assert len(curve.points) == 51
+assert abs(curve.Pu_0_kN - 2073.735) < 0.001
+assert abs(curve.Mu_0_kNm - 174.1386) < 0.001
 ```
 
 **FastAPI Endpoint:** `POST /api/v1/design/column/interaction-curve`
@@ -3981,7 +4009,11 @@ Calculate effective length per IS 456 Cl 25.2, Table 28. Computes the effective 
 
 **Returns:** `dict` with keys: `le_mm`, `ratio`, `end_condition`, `method`
 
-**Raises:** `ValueError` if `l_mm` is out of range or `end_condition` is invalid.
+The returned `method` identifies the table column used. It reports
+`"recommended"` when theoretical values are unavailable.
+
+**Raises:** `ValueError` if `l_mm` is out of range, `end_condition` is invalid,
+or `use_theoretical` is not a Boolean.
 
 **Reference:** IS 456 Cl 25.2, Table 28
 
@@ -3999,35 +4031,46 @@ result_theo = api.calculate_effective_length_is456(
     l_mm=4000.0, end_condition='HINGED_HINGED', use_theoretical=True
 )
 print(f"le = {result_theo['le_mm']:.0f} mm, method = {result_theo['method']}")
+
+fallback = api.calculate_effective_length_is456(
+    l_mm=3000, end_condition="FIXED_PARTIAL", use_theoretical=True,
+)
+assert fallback["le_mm"] == 4500 and fallback["method"] == "recommended"
 ```
 
 **FastAPI Endpoint:** `POST /api/v1/design/column/effective-length`
 
 ---
 
-### `biaxial_bending_check_is456(Pu_kN, Mux_kNm, Muy_kNm, b_mm, D_mm, le_mm, fck, fy, Asc_mm2, d_prime_mm, l_unsupported_mm=None) → dict`
+### `biaxial_bending_check_is456(Pu_kN, Mux_kNm, Muy_kNm, b_mm, D_mm, le_mm, fck_nmm2=None, fy_nmm2=None, Asc_mm2=0.0, d_prime_mm=0.0, l_unsupported_mm=None, *, fck=None, fy=None) → ColumnBiaxialResult`
 
-Check column under biaxial bending per IS 456 Cl 39.6. Implements the Bresler load contour formula to check if a column section with symmetrical reinforcement can safely resist combined axial load and biaxial bending moments.
+Check one concurrent axial load and two bending magnitudes in a short
+rectangular column with symmetric reinforcement. The dimensions and
+effective length must indicate a short column about both axes. For
+section capacities at actual bar coordinates and signed directions, use
+the [column interaction slice](../cookbook/python/column-interaction-slice.md).
 
-The Bresler formula: `(Mux / Mux1)^αn + (Muy / Muy1)^αn ≤ 1.0`
+The Bresler formula is `(Mux / Mux1)^αn + (Muy / Muy1)^αn ≤ 1.0`.
+The moment capacities Mux1 and Muy1 are evaluated at the supplied axial
+load. The exponent αn varies with Pu/Puz.
 
-where Mux1, Muy1 are uniaxial moment capacities at the applied axial load Pu, obtained from P-M interaction curves. The exponent αn varies from 1.0 to 2.0 based on the Pu/Puz ratio.
+| Param | Default | Description |
+|-------|---------|-------------|
+| `Pu_kN` | Required | Non-negative factored compression in kN. |
+| `Mux_kNm`, `Muy_kNm` | Required | Non-negative factored moments about x and y in kN·m. |
+| `b_mm`, `D_mm` | Required | Width and depth in mm, 100–2000 each. Use `D_mm` as the bending depth about x and `b_mm` about y. |
+| `le_mm` | Required | Positive effective length in mm, checked about both axes. |
+| `fck_nmm2`, `fy_nmm2` | `None` | Concrete strength from 15–80 N/mm² and steel yield strength from 250–550 N/mm². Supply one spelling for each material. |
+| `Asc_mm2` | `0.0` | Symmetrically placed longitudinal steel area in mm², 0.8–4.0% of the gross area. |
+| `d_prime_mm` | `0.0` | Face-to-steel-centroid distance in mm. Supply a positive value less than half the smaller section dimension. |
+| `l_unsupported_mm` | `None` | Positive unsupported length in mm to apply the minimum eccentricity check about both axes. |
+| `fck`, `fy` | `None` | Deprecated keyword-only material aliases. |
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `Pu_kN` | `float` | Applied factored axial load (kN). Must be ≥ 0 |
-| `Mux_kNm` | `float` | Applied factored moment about x-axis (kNm). Must be ≥ 0 |
-| `Muy_kNm` | `float` | Applied factored moment about y-axis (kNm). Must be ≥ 0 |
-| `b_mm` | `float` | Column width perpendicular to x-axis bending (mm). Typical: 100–2000 |
-| `D_mm` | `float` | Column depth in x-axis bending direction (mm). Typical: 100–2000 |
-| `le_mm` | `float` | Effective length of column (mm). Must be > 0 |
-| `fck` | `float` | Characteristic concrete strength (N/mm²). IS 456 range: 15–80 |
-| `fy` | `float` | Yield strength of steel (N/mm²). IS 456 range: 250–550 |
-| `Asc_mm2` | `float` | Total longitudinal reinforcement area (mm²), symmetrically placed |
-| `d_prime_mm` | `float` | Distance from face to steel centroid (mm). Must be > 0 and < min(b_mm, D_mm)/2 |
-| `l_unsupported_mm` | `float \| None` | Unsupported length (mm) for slenderness warning. If None, slenderness is checked using le_mm only |
-
-**Returns:** `dict` with keys: `Pu_kN`, `Mux_kNm`, `Muy_kNm`, `Mux1_kNm`, `Muy1_kNm`, `Puz_kN`, `alpha_n`, `interaction_ratio`, `is_safe`, `classification`, `clause_ref`, `warnings`
+`ColumnBiaxialResult` provides the applied actions, moment capacities at the
+applied axial force, `Puz_kN`, exponent, interaction ratio, status, and
+warnings. Finite real numbers are required for all supplied quantities.
+Use `result.to_dict()` to retain the unavailable-ratio reason when the
+interaction ratio has no finite value.
 
 **Raises:** `DimensionError`, `MaterialError`, `CalculationError`, `ValueError`
 
@@ -4040,10 +4083,10 @@ from structural_lib import api
 result = api.biaxial_bending_check_is456(
     Pu_kN=800.0, Mux_kNm=60.0, Muy_kNm=40.0,
     b_mm=300.0, D_mm=450.0, le_mm=2100.0,
-    fck=25.0, fy=415.0, Asc_mm2=2700.0, d_prime_mm=50.0,
+    fck_nmm2=25.0, fy_nmm2=415.0, Asc_mm2=2700.0, d_prime_mm=50.0,
 )
-print(f"Safe: {result['is_safe']}, Ratio: {result['interaction_ratio']:.3f}")
-print(f"αn = {result['alpha_n']:.2f}, Classification: {result['classification']}")
+assert result.is_safe
+assert abs(result.interaction_ratio - 0.4018) < 0.0001
 ```
 
 **FastAPI Endpoint:** `POST /api/v1/design/column/biaxial-check`
@@ -4086,29 +4129,32 @@ print(f"Ma_x: {result['Ma_x_kNm']:.2f} kN·m, Ma_y: {result['Ma_y_kNm']:.2f} kN�
 
 ---
 
-### `design_long_column_is456(Pu_kN, M1x_kNm, M2x_kNm, M1y_kNm, M2y_kNm, b_mm, D_mm, lex_mm, ley_mm, fck, fy, Asc_mm2, d_prime_mm, braced=True, *, l_unsupported_mm) → dict`
+### `design_long_column_is456(Pu_kN, M1x_kNm, M2x_kNm, M1y_kNm, M2y_kNm, b_mm, D_mm, lex_mm, ley_mm, fck_nmm2=None, fy_nmm2=None, Asc_mm2=0.0, d_prime_mm=0.0, braced=True, *, l_unsupported_mm, fck=None, fy=None) → LongColumnResult`
 
-Design a long (slender) column per IS 456 Cl 39.7. Calculates additional moments (Cl 39.7.1), augments applied moments, and checks biaxial capacity with the Bresler formula.
+Check a rectangular column with opposite-face symmetric steel using
+signed end moments and separately supplied axis effective lengths. The
+calculation checks each axis for slenderness, combines the applicable
+additional moments, and checks the augmented actions.
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `Pu_kN` | `float` | Factored axial load (kN). Must be ≥ 0 |
-| `M1x_kNm` | `float` | End moment 1 about x-axis (kNm) |
-| `M2x_kNm` | `float` | End moment 2 about x-axis (kNm) |
-| `M1y_kNm` | `float` | End moment 1 about y-axis (kNm) |
-| `M2y_kNm` | `float` | End moment 2 about y-axis (kNm) |
-| `b_mm` | `float` | Column width (mm). Typical: 100–2000 |
-| `D_mm` | `float` | Column depth (mm). Typical: 100–2000 |
-| `lex_mm` | `float` | Effective length about x-axis (mm) |
-| `ley_mm` | `float` | Effective length about y-axis (mm) |
-| `l_unsupported_mm` | `float` | Unsupported member length (mm), required for the two-axis minimum-eccentricity envelope |
-| `fck` | `float` | Concrete strength (N/mm²). IS 456 range: 15–80 |
-| `fy` | `float` | Steel yield strength (N/mm²). IS 456 range: 250–550 |
-| `Asc_mm2` | `float` | Total longitudinal steel area (mm²), symmetrically placed |
-| `d_prime_mm` | `float` | Cover to centroid of reinforcement (mm) |
-| `braced` | `bool` | If True, braced frame (sway prevented). Default: True |
+| Param | Default | Description |
+|-------|---------|-------------|
+| `Pu_kN` | Required | Non-negative factored compression in kN. |
+| `M1x_kNm`, `M2x_kNm`, `M1y_kNm`, `M2y_kNm` | Required | Signed end moments for one concurrent combination in kN·m. Use `abs(M1) <= abs(M2)` on each axis. Same signs indicate single curvature and opposite signs indicate double curvature. |
+| `b_mm`, `D_mm` | Required | Width and depth in mm, 100–2000 each. |
+| `lex_mm`, `ley_mm` | Required | Positive effective lengths in mm about x and y, respectively. The effective slenderness ratio is limited to 60 about each axis. |
+| `fck_nmm2`, `fy_nmm2` | `None` | Concrete strength in 15–80 N/mm² and steel yield strength in 250–550 N/mm². Supply one spelling for each material. |
+| `Asc_mm2` | `0.0` | Supply total longitudinal steel from 0.8–4.0% of the gross area, in mm². |
+| `d_prime_mm` | `0.0` | Supply a positive face-to-steel-centroid distance in mm below half the smaller section dimension. |
+| `braced` | `True` | Boolean that selects the braced curvature expression. Use `False` for the unbraced calculation. |
+| `l_unsupported_mm` | Required keyword | Positive unsupported member length in mm for the minimum eccentricity on both axes. |
+| `fck`, `fy` | `None` | Deprecated keyword-only aliases. |
 
-**Returns:** `dict` with keys: `is_safe`, `classification`, `Pu_kN`, `M1x_kNm`, `M2x_kNm`, `M1y_kNm`, `M2y_kNm`, `Ma_x_kNm`, `Ma_y_kNm`, `Mx_design_kNm`, `My_design_kNm`, `biaxial_check`, `clause_ref`, `warnings`
+`LongColumnResult` contains `Mux_design_kNm` and `Muy_design_kNm`,
+per-axis classifications and reduction factors, the governing check, and
+`interaction_ratio` and `is_safe`. The compatibility fields `k` and
+`Pb_kN` give the x-axis values. Use `result.to_dict()` for serialization.
+An end-moment order violation raises `InputContractError` with the
+affected moment field.
 
 **Reference:** IS 456 Cl 39.7 (slender column design), Cl 39.7.1 (additional moment)
 
@@ -4117,14 +4163,14 @@ Design a long (slender) column per IS 456 Cl 39.7. Calculates additional moments
 from structural_lib import api
 
 result = api.design_long_column_is456(
-    Pu_kN=1200.0,
-    M1x_kNm=60.0, M2x_kNm=80.0,
-    M1y_kNm=40.0, M2y_kNm=50.0,
-    b_mm=300.0, D_mm=450.0,
-    lex_mm=5400.0, ley_mm=3600.0,
-    fck=25.0, fy=415.0, Asc_mm2=2700.0, d_prime_mm=50.0,
+    Pu_kN=1000,
+    M1x_kNm=-170, M2x_kNm=170, M1y_kNm=0, M2y_kNm=0,
+    b_mm=300, D_mm=450, lex_mm=6000, ley_mm=2400,
+    fck_nmm2=25, fy_nmm2=415, Asc_mm2=2700, d_prime_mm=50,
+    braced=False, l_unsupported_mm=6000,
 )
-print(f"Safe: {result['is_safe']}, Design Mx: {result['Mx_design_kNm']:.2f} kN·m")
+assert abs(result.Mux_design_kNm - 202.81) < 0.005
+assert not result.is_safe
 ```
 
 **FastAPI Endpoint:** `POST /api/v1/design/column/long-column`
@@ -4169,24 +4215,29 @@ print(f"Safe: {result['is_safe']}, Capacity: {result['Pu_capacity_kN']:.1f} kN")
 
 ---
 
-### `detail_column_is456(*, b_mm, D_mm, cover_mm=40.0, fck=25.0, fy=415.0, num_bars, bar_dia_mm, tie_dia_mm=None, is_circular=False, at_lap_section=False) → dict`
+### `detail_column_is456(*, b_mm, D_mm, cover_mm=40.0, fck_nmm2=None, fy_nmm2=None, num_bars, bar_dia_mm, tie_dia_mm=None, is_circular=False, at_lap_section=False, fck=None, fy=None) → ColumnDetailingResult`
 
-Check column detailing per IS 456 Cl 26.5.3. Validates longitudinal reinforcement limits (0.8–6%), bar spacing, tie diameter, tie spacing, and cross-tie requirements.
+Run the count-based numerical precheck for longitudinal steel and transverse
+reinforcement sizing. It keeps physical transverse restraint on HOLD.
+Use an [explicit cage workflow](../cookbook/python/column-member-detailing.md)
+when checking actual ties, bar paths or splice geometry.
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `b_mm` | `float` | Column width (mm). Range: 100–5000 |
-| `D_mm` | `float` | Column depth (mm). Range: 100–5000 |
-| `cover_mm` | `float` | Clear cover (mm). Range: 15–100. Default: 40.0 |
-| `fck` | `float` | Concrete strength (N/mm²). Default: 25.0 |
-| `fy` | `float` | Steel yield strength (N/mm²). Default: 415.0 |
-| `num_bars` | `int` | Number of longitudinal bars. Range: 3–60 |
-| `bar_dia_mm` | `float` | Longitudinal bar diameter (mm). Range: 8–50 |
-| `tie_dia_mm` | `float \| None` | Tie bar diameter (mm). Auto-selected if None |
-| `is_circular` | `bool` | True for circular columns. Default: False |
-| `at_lap_section` | `bool` | True if checking at lap splice. Default: False |
+| Param | Default | Description |
+|-------|---------|-------------|
+| `b_mm`, `D_mm` | Required | Section dimensions from 100 to 5,000 mm. For a circle supply its diameter in both fields. |
+| `cover_mm` | `40.0` | Clear cover from 15 to 100 mm for the numerical spacing estimate. |
+| `fck_nmm2`, `fy_nmm2` | `None` | Optional material inputs. Omission uses 25 and 415 N/mm². Accepted ranges are 15–80 and 250–600 N/mm². |
+| `num_bars` | Required | Integer count from 3 to 60. The numerical result includes the minimum count check for the declared shape. |
+| `bar_dia_mm` | Required | Uniform longitudinal bar diameter from 8 to 50 mm. The numerical result includes the minimum diameter check. |
+| `tie_dia_mm` | `None` | Supplied tie diameter in mm. Omission selects the numerical minimum available standard size. |
+| `is_circular` | `False` | Boolean. Use `True` for a circle and `False` for a rectangle. |
+| `at_lap_section` | `False` | Boolean. Selects the numerical upper steel ratio of 4% for an ordinary section or 6% for the declared lap section. |
+| `fck`, `fy` | `None` | Deprecated keyword-only aliases. Use one spelling per material. |
 
-**Returns:** `dict` with keys: `is_valid`, `steel_ratio_pct`, `min_spacing_mm`, `tie_dia_mm`, `tie_spacing_mm`, `cross_ties_required`, `warnings`, `errors`
+`ColumnDetailingResult` exposes `numeric_precheck_passed`, the individual
+checks, the estimated spacing and transverse reinforcement limits, and
+`physical_restraint_status`. `steel_ratio` is a fraction. The numerical
+check returns `is_valid=False` while physical restraint remains HOLD.
 
 **Reference:** IS 456 Cl 26.5.3
 
@@ -4194,13 +4245,15 @@ Check column detailing per IS 456 Cl 26.5.3. Validates longitudinal reinforcemen
 ```python
 from structural_lib import api
 
-result = api.detail_column_is456(
+precheck = api.detail_column_is456(
     b_mm=300, D_mm=450, num_bars=6, bar_dia_mm=16,
 )
-print(f"Valid: {result['is_valid']}, Tie spacing: {result['tie_spacing_mm']} mm")
+assert precheck.numeric_precheck_passed
+assert precheck.physical_restraint_status == "HOLD"
+assert precheck.is_valid is False
 ```
 
-**FastAPI Endpoint:** `POST /api/v1/detailing/column`
+**FastAPI Endpoint:** `POST /api/v1/design/column/detailing`
 
 ---
 

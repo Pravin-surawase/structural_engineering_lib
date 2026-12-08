@@ -18,8 +18,8 @@ produce a BBS with the required transverse cut data.
 
 ## Run the worked example
 
-Install the matching 0.29 candidate. Run `python -m structural_lib
-install-preflight --json` to confirm its version and source. Copy the
+Use the audited source wheel, version `0.32.1`. Run `python -m structural_lib
+install-preflight --json` to confirm its version and origin. Copy the
 [example script](../../../Python/examples/column_member_detailing.py) and
 [frozen fixture](../../verification/library-029-col07-column-member.json)
 to a working directory.
@@ -123,7 +123,13 @@ result = column.check_column_member_detailing(request)
 print(result.engineering_status.value)
 print(result.to_dict()["calculation"]["governing_shear"])
 csv_text = column.render_column_member_bbs_csv(result)
+assert csv_text is not None
 ```
+
+Pass the original checked result to the report, drawing and BBS renderers.
+They check that its request and calculation still match the checked result.
+The BBS renderer returns `None` when the overall result is stale, held or
+failed. The report retains the engineering status and freshness for diagnosis.
 
 Inspect `column.ColumnMemberDetailingInputV1.model_json_schema()` for
 field names and limits. The caller supplies the applicable nonseismic basis,

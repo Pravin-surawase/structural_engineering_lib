@@ -2,6 +2,7 @@
 Tests for POST /api/v1/design/column/biaxial-check endpoint.
 """
 
+import pytest
 from fastapi.testclient import TestClient
 
 from fastapi_app.main import app
@@ -22,6 +23,12 @@ SAFE_PAYLOAD = {
     "Asc_mm2": 2400.0,
     "d_prime_mm": 50.0,
 }
+
+
+@pytest.mark.parametrize("field", ["Pu_kN", "Mux_kNm", "d_prime_mm", "le_mm"])
+def test_rejects_boolean_engineering_inputs(field):
+    response = client.post(ENDPOINT, json=SAFE_PAYLOAD | {field: True})
+    assert response.status_code == 422
 
 
 class TestBiaxialCheckHappyPath:

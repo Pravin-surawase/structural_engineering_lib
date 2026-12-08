@@ -256,6 +256,52 @@ class TestDesignSingleBeam:
         assert serialized["is_valid"] is False
         assert "spacing violations" in serialized["remarks"]
 
+    def test_mixed_batch_counts_a_failed_layout_even_when_its_strength_passes(self):
+        passing = {
+            "beam_id": "OK",
+            "story": "GF",
+            "b_mm": 300,
+            "D_mm": 500,
+            "d_mm": 444,
+            "span_mm": 4000,
+            "cover_mm": 40,
+            "fck_nmm2": 25,
+            "fy_nmm2": 500,
+            "mu_knm": 100,
+            "vu_kn": 80,
+        }
+        narrow = passing | {
+            "beam_id": "NARROW",
+            "b_mm": 125,
+            "d_mm": 436,
+            "mu_knm": 10,
+            "vu_kn": 30,
+            "stirrup_spacing_start_mm": 100,
+            "stirrup_spacing_mid_mm": 100,
+            "stirrup_spacing_end_mm": 100,
+        }
+        result = beam_pipeline.design_multiple_beams(
+            units="IS456", beams=[passing, narrow]
+        )
+        assert result.summary["passed"] == 1
+        assert result.summary["failed"] == 1
+        payload = result.to_dict()["beams"][1]
+        assert payload["flexure"]["is_safe"] and payload["shear"]["is_safe"]
+        assert payload["detailing"]["is_valid"] is False
+        assert payload["is_ok"] is False
+        assert payload["governing_check"] == "detailing_invalid"
+        assert payload["result_envelope"]["overall_status"] == "FAIL"
+        assert payload["result_envelope"]["issues"][0]["code"] == (
+            "BEAM_DETAILING_CHECK_FAILED"
+        )
+        assert beam_pipeline.BeamDesignOutput.from_dict(payload).to_dict() == payload
+
+    def test_invalid_requested_spacing_is_reported(self, minimal_beam_params):
+        with pytest.raises(ValueError, match="stirrup_spacing_start"):
+            beam_pipeline.design_single_beam(
+                units="IS456", **minimal_beam_params, stirrup_spacing_start_mm=0
+            )
+
 
 class TestDesignMultipleBeams:
     """Tests for multi-beam design pipeline."""

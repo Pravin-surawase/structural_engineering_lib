@@ -8,6 +8,18 @@ from typing import Any, Literal
 
 from structural_lib.codes.is456.beam.detailing import BeamDetailingResult
 from structural_lib.core.errors import InputContractError, InputIssueV1
+from structural_lib.core.result_contract import (
+    CalculationStatus,
+    EngineeringStatus,
+    FreshnessStatus,
+    IntakeStatus,
+    OverallStatus,
+)
+from structural_lib.services.evidence import (
+    BEAM_RESULT_CONTRACT_VERSION,
+    _sha256_json,
+    normalize_beam_design_inputs,
+)
 
 
 def _require_matching_design_inputs(
@@ -57,19 +69,27 @@ def _serialized_detailing_basis(
 
     envelope = beam.get("result_envelope") or {}
     shear = beam.get("shear") or {}
+    layout = beam.get("detailing") or {}
     if (
         beam.get("is_ok") is not True
+        or not isinstance(envelope, dict)
+        or envelope.get("intake_status") != IntakeStatus.VALID
+        or envelope.get("calculation_status") != CalculationStatus.COMPLETED
+        or envelope.get("freshness_status") != FreshnessStatus.CURRENT
+        or envelope.get("engineering_status") != EngineeringStatus.PASS
+        or envelope.get("overall_status") != OverallStatus.PASS
         or shear.get("is_safe") is not True
         or beam.get("flexure", {}).get("is_safe") is not True
-        or envelope.get("engineering_status") != "PASS"
+        or not isinstance(layout, dict)
+        or (layout.get("is_valid") is not None and layout["is_valid"] is not True)
     ):
         raise InputContractError(
             (
                 InputIssueV1(
                     code="CONSUMER_RESULT_NOT_ACCEPTED",
                     path="beam.is_ok",
-                    message="Generated detailing requires a passing source design.",
-                    suggestion="Resolve the failed design checks before generating a schedule; reports remain available for diagnosis.",
+                    message="Generated detailing requires a current passing source design and any retained layout must be free of a recorded failure.",
+                    suggestion="Rerun the design for the active inputs and resolve failed checks before generating a schedule.",
                 ),
             )
         )
@@ -147,6 +167,37 @@ def _serialized_detailing_basis(
     if issues:
         raise InputContractError(issues)
     assert isinstance(spacing, (int, float))
+    loads = beam.get("loads")
+    if not isinstance(loads, dict) or any(
+        name not in inputs or inputs[name] != loads.get(name)
+        for name in ("case_id", "mu_knm", "vu_kn")
+    ):
+        raise InputContractError(
+            (
+                InputIssueV1(
+                    code="DETAILING_DESIGN_BASIS_MISMATCH",
+                    path="loads",
+                    message="The retained load case and actions must match the source design.",
+                ),
+            )
+        )
+    identity = envelope.get("result_identity")
+    if (
+        not isinstance(identity, dict)
+        or identity.get("contract_version") != BEAM_RESULT_CONTRACT_VERSION
+        or identity.get("input_hash")
+        != _sha256_json(normalize_beam_design_inputs(inputs))
+    ):
+        raise InputContractError(
+            (
+                InputIssueV1(
+                    code="DETAILING_DESIGN_BASIS_MISMATCH",
+                    path="result_envelope.result_identity",
+                    message="The original result identity must match the consumed design inputs.",
+                    suggestion="Rerun the design for the active inputs before generating detailing.",
+                ),
+            )
+        )
     return inputs, float(spacing)
 
 

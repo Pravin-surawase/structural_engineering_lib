@@ -123,6 +123,23 @@ def test_serialized_depth_cannot_change_the_original_strength_basis():
     assert _codes(error) == {"DETAILING_DESIGN_BASIS_MISMATCH"}
 
 
+@pytest.mark.parametrize("also_change_design_inputs", [False, True])
+def test_saved_result_cannot_supply_a_schedule_for_edited_actions(
+    also_change_design_inputs,
+):
+    document = _document(vu_kn=80)
+    row = document["beams"][0]
+    row["loads"]["mu_knm"] = 250
+    if also_change_design_inputs:
+        row["design_inputs"]["mu_knm"] = 250
+    with pytest.raises(InputContractError) as error:
+        api.compute_detailing(document)
+    assert _codes(error) == {"DETAILING_DESIGN_BASIS_MISMATCH"}
+    assert error.value.issues[0].path == (
+        "result_envelope.result_identity" if also_change_design_inputs else "loads"
+    )
+
+
 def test_adapter_rejects_changed_material_before_downstream_consumption():
     with pytest.raises(InputContractError) as error:
         api.build_detailing_input(_design(), d_mm=444, fck_nmm2=30)
@@ -221,6 +238,27 @@ def test_cli_mixed_project_does_not_write_partial_artifact(
     source.write_text(json.dumps(document), encoding="utf-8")
     output = tmp_path / f"output.{suffix}"
     assert cli.main([command, str(source), "-o", str(output)]) != 0
+    assert not output.exists()
+    assert "CONSUMER_RESULT_NOT_ACCEPTED" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"freshness_status": "STALE", "overall_status": "STALE"},
+        {"freshness_status": "STALE"},
+        {"calculation_status": "NOT_EVALUATED", "overall_status": "NOT_EVALUATED"},
+    ],
+)
+def test_cli_bbs_rejects_a_noncurrent_or_unevaluated_saved_design(
+    changes, tmp_path, capsys
+):
+    document = _document()
+    document["beams"][0]["result_envelope"].update(changes)
+    source = tmp_path / "design.json"
+    source.write_text(json.dumps(document), encoding="utf-8")
+    output = tmp_path / "schedule.json"
+    assert cli.main(["bbs", str(source), "-o", str(output)]) != 0
     assert not output.exists()
     assert "CONSUMER_RESULT_NOT_ACCEPTED" in capsys.readouterr().err
 

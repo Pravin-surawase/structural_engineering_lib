@@ -344,17 +344,20 @@ Generate a canonical BBS from exact accepted detailing results.
 Parameters
 ----------
 result : BeamDesignAndDetailResultV1, BeamDetailingResultV1, or list
-    One accepted result, or a non-empty list of accepted detailing results.
+    One current result with accepted detailing, or a non-empty list of
+    current accepted detailing results. A combined result must carry the
+    same request identity as both of its component results.
 
 Returns
 -------
 BeamBBSResultV1
-    All-or-nothing finite bar-bending schedule with source result identities.
+    All-or-nothing finite bar-bending schedule with member IDs and source
+    result schema versions.
 
 Raises
 ------
 InputContractError
-    If the input type, collection, or engineering/detailing status is unaccepted.
+    If the input type, collection, identity, or result status is unaccepted.
 
 Examples
 --------

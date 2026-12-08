@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from dataclasses import asdict, dataclass, is_dataclass
+from dataclasses import asdict, dataclass, field, is_dataclass
 from enum import Enum
 from typing import Any, Generic, NoReturn, TypeVar
 
@@ -107,6 +107,7 @@ class CanonicalFamilyResultV1(Generic[_CalculationT]):
     provenance: tuple[str, ...]
     workflow_id: str
     schema_version: str = "family-design-result/v1"
+    _artifact_basis: str | None = field(default=None, repr=False, compare=False)
 
     @property
     def identity(self) -> FamilyIdentityV1:
@@ -173,9 +174,11 @@ def canonical_family_result(
     limitations: tuple[str, ...] = (),
     assumptions: tuple[str, ...] = (),
     provenance: tuple[str, ...] = (),
+    bind_artifact: bool = False,
 ) -> CanonicalFamilyResultV1[_CalculationT]:
     """Bind one completed owner calculation to the common result envelope."""
 
+    input_hash = _input_hash(request)
     return CanonicalFamilyResultV1(
         request=request,
         calculation=calculation,
@@ -189,7 +192,7 @@ def canonical_family_result(
                     getattr(request, "schema_version", "family-input/v1")
                 ),
                 library_version=get_runtime_version(),
-                input_hash=_input_hash(request),
+                input_hash=input_hash,
                 calculation_identity=workflow_id,
             ),
         ),
@@ -197,7 +200,51 @@ def canonical_family_result(
         assumptions=assumptions,
         provenance=provenance,
         workflow_id=workflow_id,
+        _artifact_basis=(
+            _artifact_basis(input_hash, workflow_id, calculation)
+            if bind_artifact
+            else None
+        ),
     )
+
+
+def _artifact_basis(input_hash: str, workflow_id: str, calculation: object) -> str:
+    payload = json.dumps(
+        [input_hash, workflow_id, _jsonable(calculation)],
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _require_bound_family_artifact(result: CanonicalFamilyResultV1[Any]) -> str:
+    """Require the request and calculation originally bound by the producer."""
+    identity = result.envelope.result_identity
+    input_hash = _input_hash(result.request)
+    if (
+        identity is None
+        or identity.input_hash != input_hash
+        or identity.calculation_identity != result.workflow_id
+        or result._artifact_basis
+        != _artifact_basis(input_hash, result.workflow_id, result.calculation)
+    ):
+        raise InputContractError(
+            (
+                InputIssueV1(
+                    code="CONSUMER_RESULT_NOT_ACCEPTED",
+                    path="result",
+                    message="The artifact requires the original checked request and calculation.",
+                ),
+            )
+        )
+    return input_hash
+
+
+def _artifact_status_label(result: CanonicalFamilyResultV1[Any]) -> str:
+    engineering = result.engineering_status.value
+    overall = result.envelope.overall_status.value
+    return engineering if engineering == overall else f"{engineering} · {overall}"
 
 
 def require_request_type(request: object, expected: type[StrictPublicModel]) -> None:
