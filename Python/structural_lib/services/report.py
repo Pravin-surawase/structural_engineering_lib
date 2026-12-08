@@ -1371,8 +1371,13 @@ def _render_cli_beam_evidence(data: ReportData) -> str:
 def _render_report_sections(data: ReportData) -> str:
     overall = OverallStatus.PASS if data.is_ok else OverallStatus.FAIL
     if data.result_envelope is not None:
+        supplied_status = data.result_envelope.get("overall_status")
         try:
-            overall = OverallStatus(data.result_envelope.get("overall_status"))
+            overall = (
+                OverallStatus(supplied_status)
+                if isinstance(supplied_status, str)
+                else OverallStatus.HOLD
+            )
         except ValueError:
             overall = OverallStatus.HOLD
     status, status_class = {
