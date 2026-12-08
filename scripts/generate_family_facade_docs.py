@@ -10,12 +10,11 @@ import inspect
 import json
 import runpy
 import sys
+import tomllib
 from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
-
-import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _lib.utils import REPO_ROOT
@@ -642,6 +641,30 @@ for the bearing, flexure, provided-steel shear, punching and transfer examples.
         - design_concentric_isolated_footing_is456
 
 """
+    elif workflow.journey_id in (
+        "is456.combined-footing.symmetric/v1",
+        "is456.strap-footing.property-line/v1",
+    ):
+        last_updated = "2026-12-08"
+        input_groups = _footing_system_input_groups(workflow.request_type, alias)
+        engineering_failure = f"""## Gross bearing failure
+
+Starting from the passing example, reduce the allowable gross service bearing
+pressure to 100 kN/m². The supplied geometry, loading and review basis are
+otherwise identical.
+
+```python
+bearing_payload = json.loads(request_json)
+bearing_payload["actions"]["allowable_gross_bearing_pressure_kn_per_m2"] = 100.0
+failed = {alias}.design({alias}.load(bearing_payload))
+assert failed.intake_status.value == "VALID"
+assert failed.calculation_status.value == "COMPLETED"
+assert failed.engineering_status.value == "FAIL"
+assert failed.calculation.qualified_review_required
+```
+
+"""
+        transport_notes = _FOOTING_SYSTEM_TRANSPORT[alias]
     return f'''---
 owner: Main Agent
 status: active
@@ -793,6 +816,129 @@ def _resolve(node: Mapping[str, Any], root: Mapping[str, Any]) -> Mapping[str, A
         if len(non_null) == 1:
             return _resolve(non_null[0], root)
     return current
+
+
+_FOOTING_SYSTEM_TRANSPORT = {
+    "combined_footing": """The nested HTTP request at
+`/api/v1/design/combined-footing/symmetric` takes `case_id`, `footing`,
+and `qualified_review_required=true`. Within `footing`, supply
+`analysis.geometry`, `analysis.actions`, `material`, `reinforcement` and
+`transfer`. Reference strings belong to the group they qualify. Use the
+[complete transport fixture](../../verification/india-2-foundation-combined-acceptance-nonfrozen-replay.json).
+
+The bearing check uses gross service pressure, including the distributed
+carrier. The factored structural actions use net pressure after removing the
+matching factored carrier. Use a common service-to-factored ratio for column
+actions and carrier pressure. Column positions are measured from the left
+edge. The two centered square columns must be identical, with equal end
+projections and room for separate critical perimeters. Negative longitudinal
+moment is top tension and positive moment is bottom tension. This workflow
+checks both column punching perimeters and both bearing and dowel transfers.
+
+""",
+    "strap_footing": """The nested HTTP request at
+`/api/v1/design/strap-footing/property-line` takes `case_id`, `footing`,
+and `qualified_review_required=true`. Within `footing`, supply
+`analysis.geometry`, `analysis.actions`, `analysis.approvals`, `material`
+and `reinforcement`. Use the
+[complete transport fixture](../../verification/india-2-foundation-strap-acceptance-nonfrozen-replay.json).
+
+Measure x from the exterior property line. Supply compatible service and
+factored actions with a common factor. The reviewed equal-uniform-net-pressure
+model requires a positive calculated reaction on each pad. The service gross
+bearing pressure on each pad includes its own carrier pressure. The clear-strap
+actions use net pad reactions, column loads and the clear-span line load. The
+strap is isolated from soil. The returned strength checks cover the clear
+strap. Supply independent verification of both footing slabs, column and
+strap transfers, footing reinforcement and anchorage, supporting areas and
+construction clearances.
+
+""",
+}
+
+
+def _footing_field_rows(
+    node: Mapping[str, Any],
+    root: Mapping[str, Any],
+    units: Mapping[str, str | None],
+    prefix: str = "",
+) -> list[str]:
+    current = _resolve(node, root)
+    required = current.get("required", [])
+    bounds = {
+        "exclusiveMinimum": ">",
+        "minimum": "≥",
+        "exclusiveMaximum": "<",
+        "maximum": "≤",
+        "minLength": "minimum length",
+        "maxLength": "maximum length",
+    }
+    rows = []
+    for name, child in current["properties"].items():
+        path = f"{prefix}.{name}" if prefix else name
+        field = _resolve(child, root)
+        if "properties" in field:
+            rows.extend(_footing_field_rows(child, root, units, path))
+            continue
+        choices = field.get("enum", [field["const"]] if "const" in field else [])
+        accepted = ", ".join(f"`{value!r}`" for value in choices)
+        if not accepted:
+            accepted = field["type"]
+        limits = [
+            f"{label} {field[key]}" for key, label in bounds.items() if key in field
+        ]
+        if limits:
+            accepted += " (" + ", ".join(limits) + ")"
+        unit = units.get(path)
+        if unit:
+            accepted += f", {unit}"
+        if any(item.get("type") == "null" for item in child.get("anyOf", [])):
+            accepted += " or `None`"
+        default = "Required" if name in required else f"`{child['default']!r}`"
+        rows.append(f"| `{path}` | {accepted} | {default} |")
+    return rows
+
+
+def _footing_system_input_groups(request_path: str, alias: str) -> str:
+    request_type = _request_type(request_path)
+    schema = request_type.model_json_schema(mode="validation")
+    units = {contract.path: contract.unit for contract in request_type.field_contracts}
+    rows = "\n".join(_footing_field_rows(schema, schema, units))
+    return f"""### Request fields and defaults
+
+`{alias}.input` takes five required keyword-only groups. Each group accepts
+the typed model or a mapping. Use `load` or `load_json` to read the complete
+request, including the optional `schema_version`. Review flags with a
+single allowed value still require explicit caller input. The current model
+schema supplies the types, unit labels, allowed values and defaults below.
+The calculation owner also checks compatibility among those fields.
+
+| Field | Accepted values | If omitted |
+| --- | --- | --- |
+{rows}
+
+Run this block after the copy-paste recipe to rebuild the same request.
+
+```python
+rebuilt = {alias}.input(
+    identity_source=request.identity_source,
+    geometry_topology=request.geometry_topology,
+    actions=request.actions,
+    materials_reinforcement=request.materials_reinforcement,
+    evidence_review=request.evidence_review,
+)
+assert rebuilt == request
+```
+
+HTTP input uses finite JSON numbers, integer bar counts and explicit
+booleans. A checked bearing failure returns HTTP 200 with `data.status="FAIL"`.
+Invalid types, missing review evidence or an unsupported configuration
+return HTTP 422.
+
+See the [independent worked examples](../../verification/footing-system-reference-replay.md)
+for pressure, equilibrium, strength and scope-refusal replay commands.
+
+"""
 
 
 def _enum_rows(

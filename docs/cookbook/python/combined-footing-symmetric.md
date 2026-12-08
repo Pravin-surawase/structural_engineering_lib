@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-28
+last_updated: 2026-12-08
 doc_type: guide
 complexity: intermediate
 tags: [canonical-api, family-facades, lib-pro-012-r0]
@@ -145,6 +145,22 @@ except InputContractError as error:
     print([issue.to_dict() for issue in error.issues])
 ```
 
+## Gross bearing failure
+
+Starting from the passing example, reduce the allowable gross service bearing
+pressure to 100 kN/m². The supplied geometry, loading and review basis are
+otherwise identical.
+
+```python
+bearing_payload = json.loads(request_json)
+bearing_payload["actions"]["allowable_gross_bearing_pressure_kn_per_m2"] = 100.0
+failed = combined_footing.design(combined_footing.load(bearing_payload))
+assert failed.intake_status.value == "VALID"
+assert failed.calculation_status.value == "COMPLETED"
+assert failed.engineering_status.value == "FAIL"
+assert failed.calculation.qualified_review_required
+```
+
 ## Python API
 
 Typed request groups are exported from `structural_lib.design.is456.combined_footing` alongside the
@@ -163,7 +179,128 @@ and group imports require its matching build rather than an older published whee
         - load_json
         - design
 
+### Request fields and defaults
+
+`combined_footing.input` takes five required keyword-only groups. Each group accepts
+the typed model or a mapping. Use `load` or `load_json` to read the complete
+request, including the optional `schema_version`. Review flags with a
+single allowed value still require explicit caller input. The current model
+schema supplies the types, unit labels, allowed values and defaults below.
+The calculation owner also checks compatibility among those fields.
+
+| Field | Accepted values | If omitted |
+| --- | --- | --- |
+| `schema_version` | `'symmetric-combined-footing-input/v1'` | `'symmetric-combined-footing-input/v1'` |
+| `identity_source.identity.family_id` | string (minimum length 1, maximum length 80) | Required |
+| `identity_source.identity.case_id` | string (minimum length 1, maximum length 80) | Required |
+| `identity_source.identity.member_id` | string (minimum length 1, maximum length 80) or `None` | `None` |
+| `identity_source.identity.story` | string (minimum length 1, maximum length 80) or `None` | `None` |
+| `identity_source.identity.source_reference` | string (minimum length 1, maximum length 240) or `None` | `None` |
+| `identity_source.geometry_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.rigidity_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.load_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.bearing_settlement_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.cancellation_basis_reference` | string (minimum length 1) | Required |
+| `identity_source.material_basis_reference` | string (minimum length 1) | Required |
+| `geometry_topology.footing_length_mm` | number (> 0), mm | Required |
+| `geometry_topology.footing_width_mm` | number (> 0), mm | Required |
+| `geometry_topology.overall_depth_mm` | number (≥ 150), mm | Required |
+| `geometry_topology.effective_depth_mm` | number (> 0), mm | Required |
+| `geometry_topology.column_side_mm` | number (> 0), mm | Required |
+| `geometry_topology.left_column_center_x_mm` | number (> 0), mm | Required |
+| `geometry_topology.right_column_center_x_mm` | number (> 0), mm | Required |
+| `geometry_topology.column_count` | `2`, dimensionless | Required |
+| `geometry_topology.columns_identical` | `True` | Required |
+| `geometry_topology.columns_square` | `True` | Required |
+| `geometry_topology.columns_centered_across_width` | `True` | Required |
+| `geometry_topology.foundation_on_soil` | `True` | Required |
+| `geometry_topology.constant_depth` | `True` | Required |
+| `geometry_topology.openings_present` | `False` | Required |
+| `geometry_topology.pedestals_present` | `False` | Required |
+| `geometry_topology.analysis_method` | `'conventional_rigid'` | Required |
+| `geometry_topology.pressure_model` | `'uniform'` | Required |
+| `geometry_topology.rigid_footing_verified` | `True` | Required |
+| `actions.service_axial_load_each_kn` | number (> 0), kN | Required |
+| `actions.factored_axial_load_each_kn` | number (> 0), kN | Required |
+| `actions.service_uniform_carrier_kn_per_m2` | number (> 0), kN/m2 | Required |
+| `actions.factored_uniform_carrier_kn_per_m2` | number (> 0), kN/m2 | Required |
+| `actions.allowable_gross_bearing_pressure_kn_per_m2` | number (> 0), kN/m2 | Required |
+| `actions.load_combination_approved` | `True` | Required |
+| `actions.bearing_and_settlement_approved` | `True` | Required |
+| `actions.pressure_uniformity_approved` | `True` | Required |
+| `actions.distributed_carrier_cancellation_approved` | `True` | Required |
+| `actions.column_moments_present` | `False` | Required |
+| `actions.horizontal_actions_present` | `False` | Required |
+| `actions.uplift_or_load_reversal_present` | `False` | Required |
+| `materials_reinforcement.footing_concrete_grade_nmm2` | `20`, `25`, `30`, `35`, `40`, N/mm2 | Required |
+| `materials_reinforcement.column_concrete_grade_nmm2` | `20`, `25`, `30`, `35`, `40`, N/mm2 | Required |
+| `materials_reinforcement.steel_grade_nmm2` | `415`, `500`, N/mm2 | Required |
+| `materials_reinforcement.uncoated_deformed_bars` | `True` | Required |
+| `materials_reinforcement.top_longitudinal_diameter_mm` | `8`, `10`, `12`, `16`, `20`, `25`, `32`, `36`, mm | Required |
+| `materials_reinforcement.top_longitudinal_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.bottom_longitudinal_diameter_mm` | `8`, `10`, `12`, `16`, `20`, `25`, `32`, `36`, mm | Required |
+| `materials_reinforcement.bottom_longitudinal_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.transverse_diameter_mm` | `8`, `10`, `12`, `16`, `20`, `25`, `32`, `36`, mm | Required |
+| `materials_reinforcement.transverse_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.nominal_cover_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.aggregate_size_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.available_top_longitudinal_anchorage_each_end_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.available_bottom_longitudinal_anchorage_each_end_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.available_transverse_anchorage_each_edge_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.straight_uncoated_deformed_bars` | `True` | Required |
+| `materials_reinforcement.effective_depth_basis_approved` | `True` | Required |
+| `materials_reinforcement.reinforcement_schedule_approved` | `True` | Required |
+| `materials_reinforcement.effective_supporting_area_each_mm2` | number (> 0), mm2 | Required |
+| `materials_reinforcement.effective_supporting_area_basis` | `'largest_frustum_1v_2h'` | Required |
+| `materials_reinforcement.effective_supporting_area_approved` | `True` | Required |
+| `materials_reinforcement.dowel_count_each` | integer (> 0), dimensionless | Required |
+| `materials_reinforcement.dowel_diameter_mm` | `8`, `10`, `12`, `16`, `20`, `25`, `32`, `36`, mm | Required |
+| `materials_reinforcement.column_longitudinal_bar_diameter_mm` | `8`, `10`, `12`, `16`, `20`, `25`, `32`, `36`, mm | Required |
+| `materials_reinforcement.available_dowel_development_into_footing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.available_dowel_development_into_column_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.uncoated_deformed_dowels` | `True` | Required |
+| `evidence_review.detailing_basis_reference` | string (minimum length 1) | Required |
+| `evidence_review.transfer_basis_reference` | string (minimum length 1) | Required |
+| `evidence_review.qualified_review_required` | `True` | Required |
+
+Run this block after the copy-paste recipe to rebuild the same request.
+
+```python
+rebuilt = combined_footing.input(
+    identity_source=request.identity_source,
+    geometry_topology=request.geometry_topology,
+    actions=request.actions,
+    materials_reinforcement=request.materials_reinforcement,
+    evidence_review=request.evidence_review,
+)
+assert rebuilt == request
+```
+
+HTTP input uses finite JSON numbers, integer bar counts and explicit
+booleans. A checked bearing failure returns HTTP 200 with `data.status="FAIL"`.
+Invalid types, missing review evidence or an unsupported configuration
+return HTTP 422.
+
+See the [independent worked examples](../../verification/footing-system-reference-replay.md)
+for pressure, equilibrium, strength and scope-refusal replay commands.
+
 ## Compatibility and evidence
+
+The nested HTTP request at
+`/api/v1/design/combined-footing/symmetric` takes `case_id`, `footing`,
+and `qualified_review_required=true`. Within `footing`, supply
+`analysis.geometry`, `analysis.actions`, `material`, `reinforcement` and
+`transfer`. Reference strings belong to the group they qualify. Use the
+[complete transport fixture](../../verification/india-2-foundation-combined-acceptance-nonfrozen-replay.json).
+
+The bearing check uses gross service pressure, including the distributed
+carrier. The factored structural actions use net pressure after removing the
+matching factored carrier. Use a common service-to-factored ratio for column
+actions and carrier pressure. Column positions are measured from the left
+edge. The two centered square columns must be identical, with equal end
+projections and room for separate critical perimeters. Negative longitudinal
+moment is top tension and positive moment is bottom tension. This workflow
+checks both column punching perimeters and both bearing and dowel transfers.
 
 - Maintained calculation owner: `structural_lib.services.combined_footing_api.design_symmetric_combined_footing_is456`
 - Result consumer: `to_dict() -> finite JSON + structural-result-envelope/v2`
