@@ -832,10 +832,13 @@ export interface TorsionDesignRequest {
   shear?: number;
   fck?: number;
   fy?: number;
+  fy_transverse_nmm2?: number | null;
   clear_cover?: number;
   stirrup_dia?: number;
   pt?: number;
-  effective_depth?: number;
+  effective_depth: number;
+  corner_bar_centres_mm: [width: number, depth: number];
+  d_opposite_mm: number;
 }
 
 export interface TorsionDesignResponse {
