@@ -354,8 +354,6 @@ async def import_csv(
                 detail=f"File too large. Maximum size: {max_size // (1024 * 1024)}MB",
             )
 
-        text = content.decode("utf-8-sig")
-
         import os
         import tempfile
 
@@ -364,10 +362,8 @@ async def import_csv(
             parse_single_csv_lossless,
         )
 
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".csv", delete=False, encoding="utf-8"
-        ) as strict_tmp:
-            strict_tmp.write(text)
+        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as strict_tmp:
+            strict_tmp.write(content)
             strict_path = strict_tmp.name
         try:
             import_result = parse_single_csv_lossless(
@@ -496,19 +492,12 @@ async def import_dual_csv(
                 detail=f"Forces file too large. Maximum size: {max_size // (1024 * 1024)}MB",
             )
 
-        geometry_text = geometry_content.decode("utf-8-sig")
-        forces_text = forces_content.decode("utf-8-sig")
-
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".csv", delete=False, encoding="utf-8"
-        ) as geom_tmp:
-            geom_tmp.write(geometry_text)
+        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as geom_tmp:
+            geom_tmp.write(geometry_content)
             geometry_path = geom_tmp.name
 
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".csv", delete=False, encoding="utf-8"
-        ) as force_tmp:
-            force_tmp.write(forces_text)
+        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as force_tmp:
+            force_tmp.write(forces_content)
             forces_path = force_tmp.name
 
         try:

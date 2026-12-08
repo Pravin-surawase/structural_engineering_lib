@@ -6,6 +6,9 @@ Covers:
 - POST /api/v1/import/csv/text
 """
 
+from codecs import BOM_UTF8
+from hashlib import sha256
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -96,6 +99,67 @@ class TestCSVTextImport:
         )
         # Empty CSV should fail gracefully
         assert resp.status_code in (200, 422)
+
+
+def test_csv_upload_ledger_hashes_the_original_bom_bytes(client):
+    defaults = {
+        "fck_mpa": 25,
+        "fy_mpa": 500,
+        "cover_mm": 40,
+        "stirrup_diameter_mm": 8,
+        "tension_bar_diameter_mm": 16,
+    }
+    geometry_header = b"beam_id,b_mm,D_mm,span_mm,fck,fy,cover_mm"
+    geometry_row = b"B1,300,500,5000,25,500,40"
+    combined = (
+        BOM_UTF8
+        + geometry_header
+        + b",mu_knm,vu_kn\r\n"
+        + geometry_row
+        + b",150,80\r\n"
+    )
+    geometry = BOM_UTF8 + geometry_header + b"\r\n" + geometry_row + b"\r\n"
+    forces = BOM_UTF8 + b"beam_id,mu_knm,vu_kn\r\nB1,150,80\r\n"
+
+    single = client.post(
+        "/api/v1/import/csv",
+        params={"format_hint": "generic"},
+        data=defaults,
+        files={"file": ("beams.csv", combined, "text/csv")},
+    )
+    dual = client.post(
+        "/api/v1/import/dual-csv",
+        params={"format_hint": "generic"},
+        data=defaults,
+        files={
+            "geometry_file": ("geometry.csv", geometry, "text/csv"),
+            "forces_file": ("forces.csv", forces, "text/csv"),
+        },
+    )
+
+    assert single.status_code == 200, single.text
+    assert dual.status_code == 200, dual.text
+    single_data = unwrap(single)
+    dual_data = unwrap(dual)
+    single_hash = sha256(combined).hexdigest()
+    geometry_hash = sha256(geometry).hexdigest()
+    forces_hash = sha256(forces).hexdigest()
+    assert (
+        single_data["normalization_ledger"]["geometry_artifact"]["sha256"]
+        == single_hash
+    )
+    assert (
+        dual_data["normalization_ledger"]["geometry_artifact"]["sha256"]
+        == geometry_hash
+    )
+    assert dual_data["normalization_ledger"]["forces_artifact"]["sha256"] == forces_hash
+    (single_beam,) = single_data["beams"]
+    (dual_beam,) = dual_data["beams"]
+    assert single_beam["source_metadata"]["artifact_sha256"] == single_hash
+    assert dual_beam["source_metadata"]["geometry_artifact_sha256"] == geometry_hash
+    assert dual_beam["source_metadata"]["forces_artifact_sha256"] == forces_hash
+    for beam in (single_beam, dual_beam):
+        assert (beam["span_mm"], beam["mu_knm"], beam["vu_kn"]) == (5000, 150, 80)
 
 
 @pytest.mark.parametrize("transport", ["file", "text", "dual"])
