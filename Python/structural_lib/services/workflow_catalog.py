@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
+from math import isfinite
 from typing import Any, Literal, cast
 
 from structural_lib.services.capabilities import (
@@ -403,6 +404,8 @@ def validate_example_input(
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             raise CatalogValidationError(f"{name} must be numeric")
         numeric = float(value)
+        if not isfinite(numeric):
+            raise CatalogValidationError(f"{name} must be finite")
         if field.minimum is not None and numeric < field.minimum:
             raise CatalogValidationError(f"{name} is below its minimum")
         if field.maximum is not None and numeric > field.maximum:

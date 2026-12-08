@@ -13,6 +13,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
+from math import isfinite
 from typing import Any, cast
 
 from structural_lib.core.result_contract import (
@@ -298,13 +299,6 @@ class WorkflowRunner:
         with self._lock:
             return run_id in self._cancelled
 
-    def _enter(self, run_id: str) -> None:
-        with self._lock:
-            if self._active >= 1:
-                raise WorkflowBusyError("Workflow runner concurrency quota is busy")
-            self._active += 1
-            self._active_run_ids.add(run_id)
-
     def _leave(self, run_id: str) -> None:
         with self._lock:
             self._active -= 1
@@ -322,6 +316,8 @@ class WorkflowRunner:
     ) -> dict[str, Any]:
         """Run the fixed workflow or return a deterministic stop outcome."""
         self._validate_run_id(run_id)
+        if not isinstance(review_acknowledged, bool):
+            raise WorkflowInputError("review_acknowledged must be a boolean")
         if not isinstance(timeout_ms, int) or isinstance(timeout_ms, bool):
             raise WorkflowInputError("timeout_ms must be an integer")
         if timeout_ms < 0 or timeout_ms > MAX_TIMEOUT_MS:
@@ -338,6 +334,11 @@ class WorkflowRunner:
         )
         with self._lock:
             cached = self._cache.get(run_id)
+            if cached is None:
+                if self._active >= 1:
+                    raise WorkflowBusyError("Workflow runner concurrency quota is busy")
+                self._active += 1
+                self._active_run_ids.add(run_id)
         if cached is not None:
             if cached.fingerprint != fingerprint:
                 raise WorkflowIdempotencyError(
@@ -347,7 +348,6 @@ class WorkflowRunner:
             replay["idempotent_replay"] = True
             return replay
 
-        self._enter(run_id)
         try:
             started = self._clock()
             deadline = started + timeout_ms / 1000
@@ -462,9 +462,10 @@ class WorkflowRunner:
                 evidence=evidence,
             ).to_dict()
         )
+        utilization = float(design.governing_utilization)
         design_payload = {
             "is_ok": bool(design.is_ok),
-            "governing_utilization": float(design.governing_utilization),
+            "governing_utilization": utilization if isfinite(utilization) else None,
             "ast_required_mm2": float(design.flexure.Ast_required),
             "remarks": str(design.remarks),
             "effective_depth_used": effective_depth,
@@ -484,7 +485,7 @@ class WorkflowRunner:
 
         stop = self._stop_reason(run_id, deadline)
         if stop:
-            return self._stopped(run_id, stop, steps)
+            return self._stopped(run_id, stop, steps, result_envelope=result_envelope)
         if not design.is_ok:
             steps.append(
                 {
@@ -542,20 +543,25 @@ class WorkflowRunner:
 
     @staticmethod
     def _stopped(
-        run_id: str, reason: str, steps: list[dict[str, Any]]
+        run_id: str,
+        reason: str,
+        steps: list[dict[str, Any]],
+        *,
+        result_envelope: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        result_envelope = StructuralResultEnvelopeV2(
-            intake_status=IntakeStatus.ACCEPTED,
-            calculation_status=CalculationStatus.NOT_CALCULATED,
-            engineering_status=EngineeringStatus.UNEVALUATED,
-            issues=(
-                StructuralIssueV1(
-                    code=f"WORKFLOW_{reason}",
-                    path="$.workflow",
-                    message=f"Workflow stopped before calculation: {reason}.",
+        if result_envelope is None:
+            result_envelope = StructuralResultEnvelopeV2(
+                intake_status=IntakeStatus.ACCEPTED,
+                calculation_status=CalculationStatus.NOT_CALCULATED,
+                engineering_status=EngineeringStatus.UNEVALUATED,
+                issues=(
+                    StructuralIssueV1(
+                        code=f"WORKFLOW_{reason}",
+                        path="$.workflow",
+                        message=f"Workflow stopped before calculation: {reason}.",
+                    ),
                 ),
-            ),
-        ).to_dict()
+            ).to_dict()
         return {
             "run_id": run_id,
             "workflow_id": WORKFLOW_ID,

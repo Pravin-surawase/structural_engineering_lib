@@ -1255,128 +1255,157 @@ report.export_html("B1_verified.html")
 
 ### 1A.4.5 Engineering Testing Utilities (v0.17.0+)
 
-Professional testing utilities for structural engineering calculations.
-
-**Available classes:** `testing_strategies.ToleranceSpec`, `testing_strategies.BoundaryValueGenerator`, `testing_strategies.BeamParameterRanges`, `testing_strategies.PropertyBasedTester`, `testing_strategies.RegressionTestSuite`
-
-**Predefined tolerances:** `AREA_TOLERANCE`, `LENGTH_TOLERANCE`, `FORCE_TOLERANCE`, `STRESS_TOLERANCE`, `RATIO_TOLERANCE`
-
-**Optional extras:** `dev` (Hypothesis), `report` (Jinja2 templates), `validation` (jsonschema helpers). Core stays stdlib-only.
+Import these helpers from `structural_lib.services.testing_strategies` or
+the compatibility path `structural_lib.testing_strategies`. They use the
+Python standard library. Their results support software verification.
 
 #### ToleranceSpec
 
-Numerical tolerance specification for engineering comparisons.
+| Argument | Default | Meaning |
+|---|---|---|
+| `relative` | `0.001` | Fraction of the magnitude of the expected value. |
+| `absolute` | `0.1` | Fixed tolerance in the units of the compared quantity. |
+| `description` | `""` | Human-readable description. |
+
+`is_close(actual, expected)` compares the absolute difference against
+`absolute + relative * abs(expected)` and returns false for nonfinite
+values. `assert_close(actual, expected, message="")` raises
+`AssertionError` on failure. The predefined specifications below list
+relative tolerance first and absolute tolerance second.
+
+| Constant | Relative | Absolute |
+|---|---:|---:|
+| `AREA_TOLERANCE` | 0.001 | 1.0 mm² |
+| `LENGTH_TOLERANCE` | 0.001 | 0.1 mm |
+| `FORCE_TOLERANCE` | 0.001 | 0.01 kN |
+| `STRESS_TOLERANCE` | 0.01 | 0.1 N/mm² |
+| `RATIO_TOLERANCE` | 0.001 | 0.0001 |
 
 ```python
-@dataclass(frozen=True)
-class ToleranceSpec:
-    relative: float = 0.001  # 0.1% relative tolerance
-    absolute: float = 0.1    # 0.1 absolute tolerance
-    description: str = ""
+from structural_lib.testing_strategies import AREA_TOLERANCE, ToleranceSpec
 
-    def is_close(self, actual: float, expected: float) -> bool
-    def assert_close(self, actual: float, expected: float, message: str = "") -> None
+AREA_TOLERANCE.assert_close(1017.88, 1018.0, message="Steel area")
+exact = ToleranceSpec(relative=0, absolute=0.05, description="mm")
+assert exact.is_close(4.01, 4)
+assert not exact.is_close(4, float("inf"))
 ```
 
 #### BoundaryValueGenerator
 
-Generate boundary values for testing (min, min+ε, typical, max-ε, max).
+`BoundaryValueGenerator(min_val, max_val, typical_val=None, epsilon=None,
+include_invalid=False)` uses the midpoint for an omitted `typical_val`
+and 0.001 of the range width for an omitted `epsilon`. `generate()`
+returns the bounds, nearby inner values and the typical value. Set
+`include_invalid=True` to add one epsilon outside each bound.
 
 ```python
-@dataclass
-class BoundaryValueGenerator:
-    min_val: float
-    max_val: float
-    typical_val: float | None = None
-    include_invalid: bool = False
+from structural_lib.testing_strategies import BoundaryValueGenerator
 
-    def generate(self) -> list[float]
+values = BoundaryValueGenerator(
+    min_val=20, max_val=80, typical_val=40, epsilon=1, include_invalid=True,
+).generate()
+assert values == [19, 20, 21, 40, 79, 80, 81]
 ```
 
 #### PropertyBasedTester
 
-Property-based testing using stdlib random (Hypothesis optional via `.[dev]`).
+`PropertyBasedTester(seed=None)` and `reset(seed=None)` use a generated
+seed when omitted. Supply an integer seed for reproducibility on the same
+library version. `generate_beam_cases(n=100, ranges=None)` returns
+`RandomTestCase(seed, inputs, expected_properties=[])` records. Cases
+contain millimetre geometry, material strengths in N/mm², moment in kN·m
+and shear in kN. Pass `units="IS456"` when forwarding the inputs to
+`api.design_beam_is456`. The labels in `expected_properties` describe
+potential checks for a caller that also supplies a provided-steel layout.
+
+`BeamParameterRanges()` accepts the following optional minimum and maximum
+arguments. These are sample ranges. Custom ranges must admit a feasible
+sampled geometry and include a supported sample grade. `get_boundary_generator(param)`
+supports the parameter names in the first column. Span is available there
+for boundary sampling.
+
+| Parameter | Optional minimum field and default | Optional maximum field and default | Units |
+|---|---|---|---|
+| `b` | `b_min=200` | `b_max=600` | mm |
+| `D` | `D_min=300` | `D_max=1000` | mm |
+| `d` | `d_min=250` | `d_max=950` | mm |
+| `span` | `span_min=2000` | `span_max=10000` | mm |
+| `cover` | `cover_min=25` | `cover_max=75` | mm |
+| `fck` | `fck_min=20` | `fck_max=50` | N/mm² |
+| `fy` | `fy_min=415` | `fy_max=550` | N/mm² |
+| `mu` | `mu_min=10` | `mu_max=500` | kN·m |
+| `vu` | `vu_min=5` | `vu_max=300` | kN |
 
 ```python
-class PropertyBasedTester:
-    def __init__(self, seed: int | None = None)
-    def generate_beam_cases(self, n: int = 100, ranges: BeamParameterRanges | None = None) -> list[RandomTestCase]
-    def reset(self, seed: int | None = None) -> None
-```
+from structural_lib import api
+from structural_lib.testing_strategies import (
+    BeamParameterRanges,
+    PropertyBasedTester,
+    assert_beam_design_valid,
+)
 
-**Optional:** If `hypothesis` is installed (via `pip install -e ".[dev]"`), you can use it
-directly for richer generators while keeping this module stdlib-only.
+ranges = BeamParameterRanges(
+    D_min=500, D_max=550, d_min=400, d_max=450,
+    fck_min=25, fck_max=30, fy_min=500, fy_max=500,
+    mu_min=75, mu_max=100, vu_min=30, vu_max=50,
+)
+tester = PropertyBasedTester(seed=42)
+cases = tester.generate_beam_cases(n=5, ranges=ranges)
+for case in cases:
+    assert 400 <= case.inputs["d_mm"] <= 450
+    assert case.inputs["fck_nmm2"] in (25, 30)
+    result = api.design_beam_is456(units="IS456", **case.inputs)
+    assert_beam_design_valid(result)
+tester.reset(seed=42)
+assert tester.generate_beam_cases(n=5, ranges=ranges) == cases
+```
 
 #### RegressionTestSuite
 
-Manage regression test baselines for comparing across versions.
+`RegressionTestSuite(baseline_dir)` loads named JSON baselines from a string
+or path. `add_baseline(name, inputs, outputs, version="", tolerances=None)`
+adds a `RegressionBaseline` to the suite, and `save()` writes the files.
+`compare(name, actual_outputs)` returns `(field, passed, message)` tuples
+for the expected fields. Missing fields fail. Numerical fields use the
+given tolerance or the `ToleranceSpec()` defaults. Other fields use
+equality. An unknown name raises `ValueError`.
+
+`RegressionBaseline(version, inputs, outputs, tolerances={}, hash="")`
+uses a fresh tolerance mapping if omitted and derives a short fingerprint
+from version, inputs and outputs when `hash` is empty.
+`RegressionBaseline.from_dict(data)` restores saved fields, and
+`baseline.to_dict()` serializes them. `create_test_case_id(inputs)`
+derives a short identifier from the JSON input mapping.
 
 ```python
-class RegressionTestSuite:
-    def __init__(self, baseline_dir: str | Path)
-    def add_baseline(self, name: str, inputs: dict, outputs: dict, version: str = "") -> RegressionBaseline
-    def compare(self, name: str, actual_outputs: dict) -> list[tuple[str, bool, str]]
-    def save(self) -> None
+from tempfile import TemporaryDirectory
+
+from structural_lib.testing_strategies import RegressionTestSuite, ToleranceSpec
+
+with TemporaryDirectory() as folder:
+    suite = RegressionTestSuite(folder)
+    suite.add_baseline(
+        name="steel-area", inputs={"b_mm": 300}, outputs={"ast_mm2": 800.0},
+        version="0.32.1", tolerances={"ast_mm2": ToleranceSpec(0, 1)},
+    )
+    suite.save()
+    restored = RegressionTestSuite(folder)
+    assert restored.compare("steel-area", {"ast_mm2": 800.5})[0][1]
+    assert not restored.compare("steel-area", {"ast_mm2": 802.0})[0][1]
 ```
 
 #### BeamDesignInvariants
 
-Standard engineering invariants for beam design validation.
-
-```python
-class BeamDesignInvariants:
-    @staticmethod
-    def get_all() -> list[InvariantCheck]
-    @staticmethod
-    def check_all(result) -> list[tuple[bool, str]]
-
-# Convenience function
-def assert_beam_design_valid(result) -> None  # Raises AssertionError on failure
-```
-
-**Example (tolerance testing):**
-```python
-from structural_lib.testing_strategies import AREA_TOLERANCE
-
-# Compare steel area with engineering tolerance
-AREA_TOLERANCE.assert_close(
-    actual=1017.88,
-    expected=1018.0,
-    message="Steel area check"
-)  # Passes (0.1% tolerance)
-```
-
-**Example (property-based testing):**
-```python
-from structural_lib.testing_strategies import PropertyBasedTester
-from structural_lib import api
-
-tester = PropertyBasedTester(seed=42)  # Reproducible
-cases = tester.generate_beam_cases(n=100)
-
-for case in cases:
-    result = api.design_beam_is456(**case.inputs)
-    assert result.flexure.ast_provided >= result.flexure.ast_required
-```
-
-**Example (regression testing):**
-```python
-from structural_lib.testing_strategies import RegressionTestSuite
-
-suite = RegressionTestSuite("tests/baselines/")
-suite.add_baseline(
-    name="standard_beam",
-    inputs={"b_mm": 300, "D_mm": 500},
-    outputs={"ast_required": 856},
-    version="0.16.0"
-)
-suite.save()
-
-# Later: compare against baseline
-results = suite.compare("standard_beam", {"ast_required": 857})
-for name, passed, msg in results:
-    print(f"{name}: {'✓' if passed else '✗'} - {msg}")
-```
+`BeamDesignInvariants.check_all(result)` checks the native beam
+`ComplianceCaseResult` for successful flexure and shear and finite
+calculated tension steel within its returned bounds. It also accepts
+legacy result objects that expose their provided steel as
+`flexure.ast_provided`; `get_all()` lists the six legacy checks. The
+`InvariantCheck(name, description, check_fn, severity="critical")`
+carrier exposes `check(result)`, returning `(passed, message)`.
+`assert_beam_design_valid(result)` raises `AssertionError` when the
+applicable checks fail. Review the detailing result separately for provided
+steel and cage geometry.
 
 ### 1A.5 API Helpers
 
@@ -1652,6 +1681,68 @@ assert [r["overall_status"] for r in stream] == ["PASS", "BLOCKED"]
 assert stream[0]["calculation"]["flexure"] == batch["members"][0]["calculation"]["flexure"]
 assert design_beams(rows)["summary"]["status"] == "BLOCKED"
 assert [item["success"] for item in design_beams_iter(rows)] == [True, False]
+```
+
+
+### 1A.8 In-process beam review workflow
+
+Import these operations from `structural_lib.services.workflow_runner`.
+This runner executes the fixed, single-beam template `is456.beam.review`
+at workflow version `1.1.0`. Use the separate CLI `job` command for an
+output directory and a multi-case design report.
+
+| Operation | Arguments and defaults | Result |
+|---|---|---|
+| `get_beam_workflow_template_document()` | None | Fresh template mapping with the five ordered steps. |
+| `serialize_beam_workflow_template()` | None | Deterministic template JSON string. |
+| `validate_workflow_definition(definition)` | Required template mapping | Canonical template or `WorkflowDefinitionError` for unsupported identity, order, bindings or limits. |
+| `WorkflowRunner(max_concurrency=1, clock=time.monotonic)` | Keyword-only options. The concurrency limit is fixed at one; `clock` supplies monotonic seconds. | A runner with an in-memory cache for up to 128 results. |
+| `runner.run(definition=…, inputs=…, run_id=…, review_acknowledged=False, timeout_ms=1500)` | `definition`, `inputs` and `run_id` are required keyword-only arguments. Use 1–64 letters, digits, underscores or hyphens for `run_id`. Set a boolean acknowledgment and use an integer timeout from 0 to 2,000 ms. | Status, step results, result envelope, hashes and optional export payload. A cached repeat sets `idempotent_replay=True`. A different request under a cached run ID raises `WorkflowIdempotencyError`. |
+| `runner.cancel(run_id)` | Required active run ID | True when cancellation was requested for that run. The runner observes the request at step boundaries. |
+
+| Input | Units and accepted values |
+|---|---|
+| `width`, `depth` | Required overall dimensions in mm. Width 150–2,000 and depth 250–3,000. |
+| `clear_cover`, `stirrup_dia_mm`, `main_bar_dia_mm` | Required in mm. Cover 20–75, stirrup diameter 6–16, main bar diameter 8–36. |
+| `effective_depth` | Optional explicit depth in mm. Must be positive and below the overall depth. If omitted, the runner derives it from cover and bar diameters. |
+| `moment`, `shear` | Required factored moment 0–2,000 kN·m and shear 0–1,000 kN. |
+| `fck`, `fy` | Required strengths in N/mm². Concrete 15, 20, 25, 30, 35 or 40; steel 415, 500 or 550. |
+
+A passing calculation stops at `REVIEW_REQUIRED` unless the request
+acknowledges review. Acknowledging review changes the request fingerprint,
+so use a new run ID for the acknowledged run. `UNSAFE`, `CANCELLED`
+and `TIMED_OUT` withhold export. Timeout or cancellation after the design
+step retains that step's actual calculation evidence. A failed check with
+unavailable utilization reports it as `None` in Python and `null` in
+JSON. The export payload keeps the qualified-review requirement.
+
+Invalid calculation inputs, timeout values or run identifiers raise
+`WorkflowInputError` before an export can be produced. An active run may
+cause another request to raise `WorkflowBusyError`. Run state and replay
+history live for the lifetime of the runner.
+
+```python
+from structural_lib.services.workflow_runner import (
+    WorkflowRunner,
+    get_beam_workflow_template_document,
+)
+
+runner = WorkflowRunner()
+template = get_beam_workflow_template_document()
+beam = {
+    "width": 300, "depth": 500, "clear_cover": 40,
+    "stirrup_dia_mm": 8, "main_bar_dia_mm": 16,
+    "moment": 150, "shear": 75, "fck": 25, "fy": 500,
+}
+held = runner.run(definition=template, inputs=beam, run_id="B1-review")
+assert held["status"] == "REVIEW_REQUIRED"
+assert held["export"] is None
+accepted = runner.run(
+    definition=template, inputs=beam, run_id="B1-acknowledged",
+    review_acknowledged=True, timeout_ms=1500,
+)
+assert accepted["status"] == "COMPLETED"
+assert accepted["export"]["qualified_review_required"]
 ```
 
 ---

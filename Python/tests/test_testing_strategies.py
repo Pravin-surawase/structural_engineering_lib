@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from structural_lib import api
 from structural_lib.services.testing_strategies import (
     AREA_TOLERANCE,
     FORCE_TOLERANCE,
@@ -86,6 +87,12 @@ class _InvariantResult:
 
 class TestToleranceSpec:
     """Tests for ToleranceSpec class."""
+
+    @pytest.mark.parametrize(
+        "actual, expected", [(100, float("inf")), (float("inf"), 100)]
+    )
+    def test_nonfinite_values_do_not_pass(self, actual, expected):
+        assert not ToleranceSpec().is_close(actual, expected)
 
     def test_default_values(self):
         """Test default tolerance values."""
@@ -277,6 +284,18 @@ class TestBeamParameterRanges:
 class TestPropertyBasedTester:
     """Tests for PropertyBasedTester class."""
 
+    def test_custom_depth_and_material_ranges_limit_the_generated_cases(self):
+        ranges = BeamParameterRanges(
+            d_min=300, d_max=450, fck_min=30, fck_max=35, fy_min=500, fy_max=500
+        )
+        cases = PropertyBasedTester(seed=42).generate_beam_cases(n=10, ranges=ranges)
+        for case in cases:
+            assert 300 <= case.inputs["d_mm"] <= 450
+            assert case.inputs["d_mm"] + case.inputs["cover_mm"] < case.inputs["D_mm"]
+            assert case.inputs["fck_nmm2"] in (30, 35)
+            assert case.inputs["fy_nmm2"] == 500
+        assert ranges.get_boundary_generator("fck").generate()[2] == 32.5
+
     def test_reproducible_with_seed(self):
         """Test that same seed produces same cases."""
         tester1 = PropertyBasedTester(seed=42)
@@ -447,6 +466,24 @@ class TestBeamDesignInvariants:
 
 class TestAssertBeamDesignValid:
     """Tests for assert_beam_design_valid function."""
+
+    def test_real_beam_design_result_passes(self):
+        result = api.design_beam_is456(
+            units="IS456",
+            b_mm=300,
+            D_mm=500,
+            d_mm=450,
+            mu_knm=100,
+            vu_kn=50,
+            fck_nmm2=25,
+            fy_nmm2=500,
+        )
+        assert result.is_ok
+        assert_beam_design_valid(result)
+
+    def test_result_without_any_beam_data_does_not_pass(self):
+        with pytest.raises(AssertionError, match="flexure"):
+            assert_beam_design_valid(object())
 
     def test_valid_design_passes(self):
         """Test that valid design doesn't raise."""
