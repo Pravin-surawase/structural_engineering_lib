@@ -60,6 +60,9 @@ are also in `/openapi.json`; WebSocket uses the checked-in
 - [Beam input parameters and design examples](../cookbook/python/beam-design.md#python-api)
 - [Supplied check valid, invalid, `FAIL`, and `HOLD`](../cookbook/python/beam-supplied-check.md)
 - [Two-span continuous beam, concurrent rows and review report](../cookbook/python/continuous-beam-check.md)
+- [Cantilever fixed-face checks and support evidence](../cookbook/python/cantilever-beam-check.md)
+- [Signed beam-section request and checked faces](../cookbook/python/signed-beam-section-check.md)
+- [Direct supplied-section flexure and shear operations](../cookbook/python/beam-section-closure.md)
 - [Flat V1 supplied-check migration](../migration/beam-supplied-check-v2.md)
 - REST: `POST /api/v2/design/beam` and retained path
   `POST /api/v1/design/beam/check`
@@ -457,8 +460,8 @@ InputContractError
 
 Examples
 --------
->>> callable(load_continuous)
-True
+Use the complete fixture to load a complete request in the
+[two-span Python example](../cookbook/python/continuous-beam-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -495,8 +498,8 @@ TypeError
 
 Examples
 --------
->>> callable(check_continuous)
-True
+Use the complete fixture to check the passing and missing-anchorage cases in the
+[two-span Python example](../cookbook/python/continuous-beam-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -533,8 +536,8 @@ TypeError
 
 Examples
 --------
->>> callable(render_continuous_html)
-True
+Use the complete fixture to write the revision-bound HTML in the
+[two-span Python example](../cookbook/python/continuous-beam-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -568,8 +571,8 @@ InputContractError
 
 Examples
 --------
->>> callable(load_cantilever)
-True
+Use the complete fixture to load the complete fixed-support request in the
+[cantilever Python example](../cookbook/python/cantilever-beam-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -604,8 +607,8 @@ TypeError
 
 Examples
 --------
->>> callable(check_cantilever)
-True
+Use the complete fixture to run the fixed-face pass and short-anchorage failure in the
+[cantilever Python example](../cookbook/python/cantilever-beam-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -640,8 +643,8 @@ TypeError
 
 Examples
 --------
->>> callable(render_cantilever_html)
-True
+Use the complete fixture to write the fixed-face report in the
+[cantilever Python example](../cookbook/python/cantilever-beam-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -675,8 +678,8 @@ InputContractError
 
 Examples
 --------
->>> callable(load_section)
-True
+Use the complete fixture to load a versioned physical section in the
+[signed-section Python example](../cookbook/python/signed-beam-section-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -711,8 +714,8 @@ TypeError
 
 Examples
 --------
->>> callable(check_section)
-True
+Use the complete fixture to check sagging, hogging and a stale revision in the
+[signed-section Python example](../cookbook/python/signed-beam-section-check.md#use-the-python-api).
 
 Limitations
 -----------
@@ -747,8 +750,8 @@ TypeError
 
 Examples
 --------
->>> callable(render_section_html)
-True
+Use the complete fixture to render the checked section and its stale control in the
+[signed-section Python example](../cookbook/python/signed-beam-section-check.md#use-the-python-api).
 
 Limitations
 -----------

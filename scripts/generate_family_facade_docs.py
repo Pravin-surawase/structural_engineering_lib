@@ -900,6 +900,9 @@ are also in `/openapi.json`; WebSocket uses the checked-in
 - [Beam input parameters and design examples](../cookbook/python/beam-design.md#python-api)
 - [Supplied check valid, invalid, `FAIL`, and `HOLD`](../cookbook/python/beam-supplied-check.md)
 - [Two-span continuous beam, concurrent rows and review report](../cookbook/python/continuous-beam-check.md)
+- [Cantilever fixed-face checks and support evidence](../cookbook/python/cantilever-beam-check.md)
+- [Signed beam-section request and checked faces](../cookbook/python/signed-beam-section-check.md)
+- [Direct supplied-section flexure and shear operations](../cookbook/python/beam-section-closure.md)
 - [Flat V1 supplied-check migration](../migration/beam-supplied-check-v2.md)
 - REST: `POST /api/v2/design/beam` and retained path
   `POST /api/v1/design/beam/check`

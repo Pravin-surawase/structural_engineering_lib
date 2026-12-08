@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-13
+last_updated: 2026-12-08
 doc_type: guide
 complexity: advanced
 tags: [beam, cantilever, concurrent-actions, is456]
@@ -16,10 +16,13 @@ the fixed face.
 
 ## Run the worked example
 
-Use a matching 0.29 candidate. Copy the [script](../../../Python/examples/cantilever_beam_check.py)
+Use the **StructLib 0.32.1** wheel built from the same source revision as this guide.
+Copy the [script](../../../Python/examples/cantilever_beam_check.py)
 and [frozen reference](../../verification/library-029-beam02-cantilever.json)
 into your working directory. Each run writes `result.json` and `report.html`
-with the same input hash and revisions.
+with the same input hash and revisions. The fixture name records its original
+qualification. Confirm the installed package with
+`python -m structural_lib install-preflight`.
 
 ```bash
 python cantilever_beam_check.py --reference library-029-beam02-cantilever.json \
@@ -30,7 +33,29 @@ python cantilever_beam_check.py --reference library-029-beam02-cantilever.json \
   --case missing_side --output-dir cantilever-hold
 ```
 
-Use `--input` for your own complete request JSON.
+Use `--input` for a complete request JSON. The repository fixture is the default
+`--reference` and `point_and_udl` is the default `--case`. Omit `--output-dir`
+to print JSON without writing report files. Invalid requests exit 2, and
+evaluated results exit 0 with their disposition in the output.
+
+## Request fields and Python calls
+
+Start with the [shared station fields](signed-beam-section-check.md#request-fields-shared-by-station-checks).
+The cantilever schema defaults to `is456-cantilever-beam-check/v1`. Supply
+`fixed_support_id`, positive `fixed_support_width_mm` up to 3000 and
+positive `free_end_mm` up to 30,000. The clear span from x = 0 to the free
+end must be at least 2.5 section depths.
+
+`straight_bars` defaults to null. Give `start_mm`, `end_mm` and
+`source_reference` for one uninterrupted path shared by the declared bars.
+The start lies inside the support on the negative x side, and the end is
+`free_end_mm - clear_cover_mm`. Missing paths hold the anchorage check.
+
+| Function | Argument and result |
+| --- | --- |
+| `beam.load_cantilever(value)` | Accepts a mapping, JSON text, UTF-8 bytes or a `BeamCantileverCheckRequestV1`. Returns the validated request or raises `InputContractError`. |
+| `beam.check_cantilever(request)` | Takes the validated request and returns a `BeamCantileverCheckResultV1` with row checks and separate dispositions. An invalid request type raises `TypeError`. |
+| `beam.render_cantilever_html(result)` | Renders this result to HTML, including the status, freshness and revisions. An invalid result type raises `TypeError`. |
 
 ## Read the example
 
@@ -68,6 +93,12 @@ assert result.ultimate_status == "PASS"
 assert result.governing_rows["hogging"] == "POINT:FIXED"
 assert result.serviceability_status == "HOLD"
 Path("cantilever.html").write_text(beam.render_cantilever_html(result), encoding="utf-8")
+
+short = beam.check_cantilever(
+    beam.load_cantilever(fixture["cases"]["short_anchorage"]["request"])
+)
+assert short.ultimate_status == "FAIL"
+assert short.governing_rows["hogging"] == "POINT:FIXED"
 ```
 
 Use mm, kN and kN·m. Coordinates increase from the fixed face at zero

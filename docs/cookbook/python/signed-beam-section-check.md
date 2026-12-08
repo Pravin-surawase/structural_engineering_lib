@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-13
+last_updated: 2026-12-08
 doc_type: guide
 complexity: advanced
 tags: [beam, flexure, shear, multilayer, is456]
@@ -19,8 +19,10 @@ distance used for the effective-width check.
 
 Copy the [script](../../../Python/examples/signed_beam_section_check.py)
 and [reference](../../verification/library-029-beam03-beam04-sections.json)
-and run them with the matching 0.29 candidate. Each evaluated case writes
-`result.json` and `report.html` with the same input hash and revisions.
+into a working directory. Install the StructLib 0.32.1 wheel built from the
+same source revision as this guide in a clean environment. The fixture name
+records the original qualification. Confirm the package and its location
+with `python -m structural_lib install-preflight`.
 
 ```bash
 python signed_beam_section_check.py --reference library-029-beam03-beam04-sections.json \
@@ -31,7 +33,38 @@ python signed_beam_section_check.py --reference library-029-beam03-beam04-sectio
   --case stale --output-dir section-hold
 ```
 
-Use `--input` to supply your own complete request.
+The example script reads the selected case from `--reference`, which defaults
+to the repository fixture. The default `--case` is `l`. Use `--input` for an
+independent request file. A fresh `--output-dir` adds `result.json` and
+`report.html` to the JSON printed on stdout. Invalid requests exit 2.
+Evaluated results, including engineering FAIL and HOLD, exit 0 and carry
+their disposition in the result.
+
+## Request fields shared by station checks
+
+The signed section, continuous beam and cantilever use mm for geometry, kN
+for shear, kN·m for bending and torsion, and N/mm² for material strengths.
+
+| Field | Contract |
+| --- | --- |
+| `schema_version` | The section defaults to `is456-beam-section-check/v1`. The continuous and cantilever guides give their own defaults. |
+| Identity and evidence | `member_id`, `analysis_revision`, `current_analysis_revision`, `reinforcement_revision` and `source_reference` are required. A mismatch of analysis revisions returns stale evidence and retains the rows. |
+| Section and materials | `width_mm` 150–1500, `depth_mm` 200–2000, `fck_nmm2` 20–40, and `fy_nmm2` 415 or 500. All are required. Supply the web width when using a flange. |
+| Cover and links | `clear_cover_mm` 20–75, positive `aggregate_size_mm` up to 40, `link_diameter_mm` 6–16, positive `link_spacing_mm` up to 600, and `link_fy_nmm2` 250, 415 or 500. The component checks apply the actual design spacing limit and use two vertical legs. |
+| `bars` | 4–40 bars with at least two per face and unique `bar_id`. Give each bar's `face` (`top` or `bottom`), `diameter_mm` 8–40, `x_from_left_mm` and `y_from_top_mm`. In the signed section, `layer` defaults to 1. Use layer numbers 1–4 in sequence from the outside inward on each face. |
+| `stations` | Up to 300 entries, each with a unique `station_id`, `x_mm` from 0 to 30,000 and a `side` of `LEFT`, `RIGHT` or `CONTINUOUS`. Use one `CONTINUOUS` station for the section check. |
+| `combinations` | 1–100 entries with a unique `combination_id`, a `kind` of `ULS`, `SLS` or `SUSTAINED_SLS`, and 1–300 distinct `required_station_ids`. |
+| `actions` | Up to 10,000 actual rows with distinct `row_id` and `combination_id`/`station_id` pairs. Give signed `mu_knm` and `vu_kn` from the same row. Optional `tu_knm` defaults to zero. Nonzero torsion holds the ordinary ultimate check. |
+| `flange` | Optional for the signed section. Omit it or pass null for a rectangle. A flange needs `kind` (`t_beam` or `l_beam`), `thickness_mm` below the full depth, `left_overhang_mm`, `right_overhang_mm`, positive `zero_moment_distance_mm`, and `monolithic=True`. Use two positive overhangs for T and one positive overhang for L. |
+| `straight_bars` | Omit or pass null for a signed section. The continuous and cantilever workflows use this field for member anchorage. |
+
+## Python calls and results
+
+| Function | Argument and return |
+| --- | --- |
+| `beam.load_section(value)` | Accepts a mapping, JSON text, UTF-8 bytes, or a `BeamSectionCheckRequestV1`. Returns the validated request, or raises `InputContractError` with issue codes and paths. |
+| `beam.check_section(request)` | Takes a validated request and returns `BeamSectionCheckResultV1` with the signed rows, physical bars, resistance by face and governing row IDs. A different request type raises `TypeError`. |
+| `beam.render_section_html(result)` | Takes that result and returns HTML with the exact input identity, statuses and revisions. A different result type raises `TypeError`. |
 
 ## Read the checked faces and layers
 
@@ -69,6 +102,12 @@ assert {row.action.row_id: row.section_status for row in result.rows} == {
     "SAG:SECTION": "PASS",
 }
 Path("l-section.html").write_text(beam.render_section_html(result), encoding="utf-8")
+
+stale_request = beam.load_section(fixture["cases"]["stale"]["request"])
+stale = beam.check_section(stale_request)
+assert stale.result_envelope.overall_status.value == "STALE"
+assert stale.result_envelope.calculation_status.value == "NOT_EVALUATED"
+assert "Overall <strong>STALE</strong>" in beam.render_section_html(stale)
 ```
 
 Measure x from the left web edge and y from the section top. Use mm, kN and
