@@ -4,9 +4,20 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    TypeAdapter,
+    computed_field,
+    model_validator,
+)
 
 from structural_lib.core.building_gravity import (
     BuildingModelV1,
@@ -39,6 +50,9 @@ __all__ = [
 
 _ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
 _SHA256_PATTERN = r"^[0-9a-f]{64}$"
+_Approved = Annotated[
+    Literal[True], BeforeValidator(TypeAdapter(StrictBool).validate_python)
+]
 
 
 class _FrozenModel(BaseModel):
@@ -59,29 +73,29 @@ class GravityPrerequisiteDispositionV1(StrEnum):
 
 class GravitySlabDesignBasisV1(_FrozenModel):
     panel_id: str = Field(pattern=_ID_PATTERN)
-    d_mm: float = Field(gt=0)
-    fy_nmm2: float = Field(gt=0)
-    main_bar_diameter_mm: float = Field(gt=0)
-    main_bar_spacing_mm: float = Field(gt=0)
-    distribution_bar_diameter_mm: float = Field(gt=0)
-    distribution_bar_spacing_mm: float = Field(gt=0)
-    reviewed_base_span_depth_limit: float = Field(gt=0)
-    reviewed_aggregate_modification_factor: float = Field(gt=0)
+    d_mm: StrictFloat = Field(gt=0)
+    fy_nmm2: StrictFloat = Field(gt=0)
+    main_bar_diameter_mm: StrictFloat = Field(gt=0)
+    main_bar_spacing_mm: StrictFloat = Field(gt=0)
+    distribution_bar_diameter_mm: StrictFloat = Field(gt=0)
+    distribution_bar_spacing_mm: StrictFloat = Field(gt=0)
+    reviewed_base_span_depth_limit: StrictFloat = Field(gt=0)
+    reviewed_aggregate_modification_factor: StrictFloat = Field(gt=0)
     serviceability_limit_source_reference: str = Field(min_length=1, max_length=512)
-    serviceability_limit_source_is_approved: Literal[True]
+    serviceability_limit_source_is_approved: _Approved
     qualified_serviceability_acceptance_reference: str = Field(
         min_length=1, max_length=512
     )
-    qualified_serviceability_acceptance_acknowledged: Literal[True]
+    qualified_serviceability_acceptance_acknowledged: _Approved
     effective_depth_source_reference: str = Field(min_length=1, max_length=512)
 
 
 class GravityLongitudinalBarLayersV1(_FrozenModel):
     """Exact one-diameter bar layers, ordered from the relevant face inward."""
 
-    diameter_mm: float = Field(gt=0)
-    bars_per_layer: tuple[int, ...] = Field(min_length=1)
-    vertical_center_spacings_mm: tuple[float, ...] = ()
+    diameter_mm: StrictFloat = Field(gt=0)
+    bars_per_layer: tuple[StrictInt, ...] = Field(min_length=1)
+    vertical_center_spacings_mm: tuple[StrictFloat, ...] = ()
 
     @model_validator(mode="after")
     def validate_layers(self) -> GravityLongitudinalBarLayersV1:
@@ -99,18 +113,18 @@ class GravityLongitudinalBarLayersV1(_FrozenModel):
 class GravityBeamReinforcementBasisV1(_FrozenModel):
     """Selection limits plus optional source-referenced supplied beam bars."""
 
-    permitted_diameters_mm: tuple[float, ...] = (12.0, 16.0, 20.0, 25.0, 32.0)
-    maximum_layers: int = Field(default=2, gt=0)
-    maximum_bars_per_layer: int = Field(default=8, gt=0)
-    nominal_max_aggregate_size_mm: float = Field(default=20.0, gt=0)
-    effective_depth_tolerance_mm: float = Field(default=5.0, ge=0)
+    permitted_diameters_mm: tuple[StrictFloat, ...] = (12.0, 16.0, 20.0, 25.0, 32.0)
+    maximum_layers: StrictInt = Field(default=2, gt=0)
+    maximum_bars_per_layer: StrictInt = Field(default=8, gt=0)
+    nominal_max_aggregate_size_mm: StrictFloat = Field(default=20.0, gt=0)
+    effective_depth_tolerance_mm: StrictFloat = Field(default=5.0, ge=0)
     objective: Literal["min_area", "min_bar_count", "max_spacing"] = "min_area"
     selection_source_reference: str = Field(min_length=1, max_length=512)
     supplied_tension: GravityLongitudinalBarLayersV1 | None = None
     supplied_compression_or_hanger: GravityLongitudinalBarLayersV1 | None = None
     bar_type: Literal["deformed", "plain"] = "deformed"
-    has_standard_bend_at_start: bool = False
-    has_standard_bend_at_end: bool = False
+    has_standard_bend_at_start: StrictBool = False
+    has_standard_bend_at_end: StrictBool = False
     supplied_reinforcement_source_reference: str | None = Field(
         default=None, min_length=1, max_length=512
     )
@@ -139,14 +153,14 @@ class GravityBeamReinforcementBasisV1(_FrozenModel):
 
 class GravityBeamDesignBasisV1(_FrozenModel):
     beam_id: str = Field(pattern=_ID_PATTERN)
-    d_mm: float = Field(gt=0)
-    fy_nmm2: float = Field(gt=0)
-    d_dash_mm: float | None = Field(default=None, gt=0)
-    asv_mm2: float = Field(gt=0)
-    pt_percent: float | None = Field(default=None, gt=0)
-    ast_mm2_for_shear: float | None = Field(default=None, gt=0)
-    cover_mm: float | None = Field(default=None, gt=0)
-    stirrup_dia_mm: float = Field(default=8.0, gt=0)
+    d_mm: StrictFloat = Field(gt=0)
+    fy_nmm2: StrictFloat = Field(gt=0)
+    d_dash_mm: StrictFloat | None = Field(default=None, gt=0)
+    asv_mm2: StrictFloat = Field(gt=0)
+    pt_percent: StrictFloat | None = Field(default=None, gt=0)
+    ast_mm2_for_shear: StrictFloat | None = Field(default=None, gt=0)
+    cover_mm: StrictFloat | None = Field(default=None, gt=0)
+    stirrup_dia_mm: StrictFloat = Field(default=8.0, gt=0)
     effective_depth_source_reference: str = Field(min_length=1, max_length=512)
     reinforcement_basis: GravityBeamReinforcementBasisV1 | None = None
 
@@ -161,9 +175,9 @@ class GravityBeamDesignBasisV1(_FrozenModel):
 
 class GravityColumnDesignBasisV1(_FrozenModel):
     column_id: str = Field(pattern=_ID_PATTERN)
-    fy_nmm2: float = Field(gt=0)
-    Asc_mm2: float = Field(gt=0)
-    d_prime_mm: float = Field(gt=0)
+    fy_nmm2: StrictFloat = Field(gt=0)
+    Asc_mm2: StrictFloat = Field(gt=0)
+    d_prime_mm: StrictFloat = Field(gt=0)
     end_condition: Literal[
         "FIXED_FIXED",
         "FIXED_HINGED",
@@ -175,59 +189,59 @@ class GravityColumnDesignBasisV1(_FrozenModel):
     ]
     end_condition_source_reference: str = Field(min_length=1, max_length=512)
     reinforcement_source_reference: str = Field(min_length=1, max_length=512)
-    braced_acknowledged: Literal[True]
-    axial_only_action_acknowledged: Literal[True]
+    braced_acknowledged: _Approved
+    axial_only_action_acknowledged: _Approved
 
 
 class GravityFootingDesignBasisV1(_FrozenModel):
     """External basis needed to advance one footing handoff beyond HOLD."""
 
     footing_id: str = Field(pattern=_ID_PATTERN)
-    complete_service_axial_load_kn: float = Field(gt=0)
+    complete_service_axial_load_kn: StrictFloat = Field(gt=0)
     service_load_combination_id: str = Field(min_length=1, max_length=128)
     service_load_basis: Literal["includes_footing_self_weight_and_overburden"]
     service_load_origin: Literal["provided", "verified"]
-    complete_factored_axial_load_kn: float = Field(gt=0)
+    complete_factored_axial_load_kn: StrictFloat = Field(gt=0)
     factored_load_combination_id: str = Field(min_length=1, max_length=128)
-    allowable_soil_pressure_kpa: float = Field(gt=0)
+    allowable_soil_pressure_kpa: StrictFloat = Field(gt=0)
     allowable_soil_pressure_source_reference: str = Field(min_length=1, max_length=512)
     allowable_soil_pressure_origin: Literal["provided", "verified"]
-    allowable_soil_pressure_is_externally_approved: Literal[True]
+    allowable_soil_pressure_is_externally_approved: _Approved
     footing_type: Literal["SQUARE", "RECTANGULAR"]
-    minimum_overall_thickness_mm: float = Field(gt=0)
-    maximum_overall_thickness_mm: float = Field(gt=0)
-    thickness_increment_mm: float = Field(gt=0)
-    effective_depth_offset_l_mm: float = Field(gt=0)
-    effective_depth_offset_b_mm: float = Field(gt=0)
-    footing_concrete_fck_nmm2: float = Field(gt=0)
-    steel_fy_nmm2: float = Field(gt=0)
-    effective_supporting_area_a1_mm2: float = Field(gt=0)
+    minimum_overall_thickness_mm: StrictFloat = Field(gt=0)
+    maximum_overall_thickness_mm: StrictFloat = Field(gt=0)
+    thickness_increment_mm: StrictFloat = Field(gt=0)
+    effective_depth_offset_l_mm: StrictFloat = Field(gt=0)
+    effective_depth_offset_b_mm: StrictFloat = Field(gt=0)
+    footing_concrete_fck_nmm2: StrictFloat = Field(gt=0)
+    steel_fy_nmm2: StrictFloat = Field(gt=0)
+    effective_supporting_area_a1_mm2: StrictFloat = Field(gt=0)
     effective_supporting_area_basis: Literal["largest_frustum_1v_2h"]
     effective_supporting_area_origin: Literal["provided", "verified"]
-    effective_supporting_area_is_approved: Literal[True]
-    dowel_count: int = Field(gt=0)
-    dowel_diameter_mm: float = Field(gt=0)
-    column_longitudinal_bar_diameter_mm: float = Field(gt=0)
-    available_dowel_development_length_into_footing_mm: float = Field(gt=0)
-    available_dowel_development_length_into_column_mm: float = Field(gt=0)
+    effective_supporting_area_is_approved: _Approved
+    dowel_count: StrictInt = Field(gt=0)
+    dowel_diameter_mm: StrictFloat = Field(gt=0)
+    column_longitudinal_bar_diameter_mm: StrictFloat = Field(gt=0)
+    available_dowel_development_length_into_footing_mm: StrictFloat = Field(gt=0)
+    available_dowel_development_length_into_column_mm: StrictFloat = Field(gt=0)
     dowel_bar_type: Literal["deformed", "plain"] = "deformed"
-    nominal_cover_mm: float | None = Field(default=None, gt=0)
+    nominal_cover_mm: StrictFloat | None = Field(default=None, gt=0)
     cover_exposure_basis: str | None = Field(default=None, min_length=1, max_length=512)
-    cover_exposure_basis_is_approved: bool = False
-    nominal_max_aggregate_size_mm: float | None = Field(default=None, gt=0)
+    cover_exposure_basis_is_approved: StrictBool = False
+    nominal_max_aggregate_size_mm: StrictFloat | None = Field(default=None, gt=0)
     lower_bottom_bar_direction: Literal["L", "B"] | None = None
     upper_bottom_bar_direction: Literal["L", "B"] | None = None
-    permitted_bottom_bar_diameters_mm: tuple[int, ...] = ()
+    permitted_bottom_bar_diameters_mm: tuple[StrictInt, ...] = ()
     footing_bottom_bar_type: Literal["deformed", "plain"] | None = None
     bottom_bar_end_arrangement: (
         Literal["straight", "bend_90", "u_hook_180", "bend_135", "mechanical"] | None
     ) = None
-    bend_internal_radius_mm: float | None = Field(default=None, gt=0)
-    extension_after_bend_mm: float | None = Field(default=None, gt=0)
+    bend_internal_radius_mm: StrictFloat | None = Field(default=None, gt=0)
+    extension_after_bend_mm: StrictFloat | None = Field(default=None, gt=0)
     bend_geometry_source_reference: str | None = Field(
         default=None, min_length=1, max_length=512
     )
-    bend_geometry_source_is_approved: bool = False
+    bend_geometry_source_is_approved: StrictBool = False
 
     @model_validator(mode="after")
     def validate_external_basis(self) -> GravityFootingDesignBasisV1:

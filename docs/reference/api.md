@@ -188,6 +188,9 @@ is discoverable but remains explicitly ineligible for autonomous tool execution.
 
 ### Building Gravity V1 onboarding surface
 
+[Building Gravity V1 examples and functions](../cookbook/python/building-gravity-v1.md)
+· [All request fields and defaults](building-gravity-v1-fields.md)
+
 The stable facades export the complete versioned request/result and onboarding
 surface: `api.GravityWorkflowRequestV1`, `api.GravityWorkflowResultV1`,
 `api.GravityWorkflowRunBundleV1`, `api.GravityWorkflowDefinitionV1`,

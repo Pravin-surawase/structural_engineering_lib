@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 import structural_lib
 from structural_lib.__main__ import main
@@ -94,6 +95,28 @@ def test_example_document_round_trips_as_strict_request() -> None:
     assert "load_model_hash" not in document["loads"]
     assert request == get_gravity_workflow_example_request_v1()
     assert get_gravity_workflow_definition_v1().example_request == document
+
+
+@pytest.mark.parametrize(
+    ("group", "field", "value"),
+    [
+        ("slab_design_bases", "serviceability_limit_source_is_approved", 1),
+        ("slab_design_bases", "d_mm", "120"),
+        ("column_design_bases", "braced_acknowledged", 1),
+        ("footing_design_bases", "dowel_count", True),
+        ("footing_design_bases", "cover_exposure_basis_is_approved", "true"),
+    ],
+)
+def test_example_document_rejects_coerced_design_basis_fields(
+    group: str, field: str, value: object
+) -> None:
+    document = get_gravity_workflow_example_document_v1()
+    document[group][0][field] = value
+
+    with pytest.raises(ValidationError) as error:
+        GravityWorkflowRequestV1.model_validate(document)
+
+    assert error.value.errors()[0]["loc"] == (group, 0, field)
 
 
 def test_package_root_exports_the_complete_gravity_onboarding_surface() -> None:

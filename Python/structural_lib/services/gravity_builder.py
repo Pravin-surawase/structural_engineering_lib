@@ -12,7 +12,7 @@ import hashlib
 import math
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, model_validator
 
 from structural_lib.core.building_gravity import (
     BuildingModelV1,
@@ -71,20 +71,20 @@ class RectangularGravityWorkflowBuilderInputV1(BaseModel):
     project_id: str = Field(min_length=1, max_length=128)
     building_raw_source_hash: str = Field(pattern=_SHA256_PATTERN)
     load_raw_source_hash: str = Field(pattern=_SHA256_PATTERN)
-    span_x_mm: float = Field(gt=0)
-    span_y_mm: float = Field(gt=0)
-    storey_height_mm: float = Field(gt=0)
-    slab_thickness_mm: float = Field(gt=0)
-    beam_width_mm: float = Field(gt=0)
-    beam_depth_mm: float = Field(gt=0)
-    column_width_mm: float = Field(gt=0)
-    column_depth_mm: float = Field(gt=0)
-    concrete_unit_weight_kn_m3: float = Field(gt=0)
-    concrete_fck_nmm2: float = Field(gt=0)
-    superimposed_dead_load_kn_m2: float = Field(ge=0)
-    live_load_kn_m2: float = Field(ge=0)
+    span_x_mm: StrictFloat = Field(gt=0)
+    span_y_mm: StrictFloat = Field(gt=0)
+    storey_height_mm: StrictFloat = Field(gt=0)
+    slab_thickness_mm: StrictFloat = Field(gt=0)
+    beam_width_mm: StrictFloat = Field(gt=0)
+    beam_depth_mm: StrictFloat = Field(gt=0)
+    column_width_mm: StrictFloat = Field(gt=0)
+    column_depth_mm: StrictFloat = Field(gt=0)
+    concrete_unit_weight_kn_m3: StrictFloat = Field(gt=0)
+    concrete_fck_nmm2: StrictFloat = Field(gt=0)
+    superimposed_dead_load_kn_m2: StrictFloat = Field(ge=0)
+    live_load_kn_m2: StrictFloat = Field(ge=0)
     live_load_category: str = Field(min_length=1, max_length=128)
-    balance_tolerance_kn: float = Field(gt=0, le=1e-3)
+    balance_tolerance_kn: StrictFloat = Field(gt=0, le=1e-3)
     load_basis_reference: GravitySourceReferenceV1
     combination_basis_reference: GravitySourceReferenceV1
     beam_support_idealization: GravitySupportIdealizationV1
