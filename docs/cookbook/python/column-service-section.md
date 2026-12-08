@@ -16,7 +16,9 @@ concrete stress limit for the linear model.
 
 ## Run the worked example
 
-Use the matching 0.29 candidate and copy the [example script](../../../Python/examples/column_service_section.py)
+Use the audited source wheel, version `0.32.1`, and confirm the package
+origin with `python -m structural_lib install-preflight --json`. Copy the
+[example script](../../../Python/examples/column_service_section.py)
 and [frozen reference](../../verification/library-029-sec03-column-service.json)
 into a working directory.
 
@@ -29,6 +31,12 @@ python column_service_section.py --reference library-029-sec03-column-service.js
   --case outside_linear_range --output-dir column-held
 ```
 
+The script selects `biaxial` when `--case` is omitted and uses the
+repository fixture path when `--reference` is omitted. Pass
+`--input request.json` for a complete request. With `--output-dir` it writes
+`result.json` and `report.html` into a fresh directory. It always prints
+the result JSON.
+
 For an application, load the complete request JSON and inspect the result.
 
 ```python
@@ -39,8 +47,25 @@ from structural_lib.design.is456 import column
 request = column.load_service_section(Path("column-request.json").read_text())
 result = column.check_service_section(request)
 section_state = result.calculation["section_state"]
-Path("column-report.html").write_text(column.render_service_section_html(result))
+Path("column-report.html").write_text(
+    column.render_service_section_html(result), encoding="utf-8"
+)
 ```
+
+## Request fields and defaults
+
+`column.load_service_section(value)` accepts a mapping, JSON text or
+bytes, or a validated `ColumnServiceSectionInputV1`. Pass the typed request
+to `column.check_service_section(request)`. Invalid fields raise
+`InputContractError` with structured issues.
+
+| Field | Admitted input |
+|---|---|
+| `schema_version` | Defaults to `"column-service-section-input/v1"`. |
+| `identity`, `geometry`, `materials`, `bars` | Use the [positioned section fields](column-interaction-slice.md#request-fields-and-defaults), including optional identity labels. |
+| `actions` | Provide one concurrent row with `p_kn` in kN and `mx_knm`, `my_knm` in kN·m. Each signed value may range from −10⁶ to +10⁶ in its stated units. |
+| `moduli` | Concrete `ec_nmm2` from 1,000 to 100,000 and steel `es_nmm2` from 100,000 to 250,000. The ratio `es_nmm2 / ec_nmm2` must be greater than one and at most 30. |
+| `concrete_linear_limit_nmm2` | Positive caller-declared elastic compression limit below `materials.fck_nmm2`. |
 
 The example uses the 450 × 550 mm COL03 section with twelve mixed Ø20/Ø16
 bars. Its service row contains 300 kN compression and moments −40 and +25

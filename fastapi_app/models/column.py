@@ -1051,7 +1051,7 @@ class ColumnDesignResponse(BaseModel):
 class ColumnDetailingRequest(BaseModel):
     """Request for column detailing check per IS 456 Cl 26.5.3."""
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, strict=True, allow_inf_nan=False)
 
     b_mm: float = Field(
         ...,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import json
+from dataclasses import replace
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -19,6 +20,21 @@ _REFERENCE = (
 )
 _FIXTURE = json.loads(_REFERENCE.read_text())
 _CASES = _FIXTURE["cases"]
+
+
+def test_catalogue_rejects_a_calculation_for_different_actions():
+    first = column.select_column_from_catalogue(
+        column.load_column_catalogue(_CASES["nominal"]["request"])
+    )
+    other = column.select_column_from_catalogue(
+        column.load_column_catalogue(_CASES["multiple_combinations"]["request"])
+    )
+    assert column.render_column_catalogue_svg(first)
+    with pytest.raises(InputContractError) as error:
+        column.render_column_catalogue_html(
+            replace(first, calculation=other.calculation)
+        )
+    assert error.value.issues[0].code == "CONSUMER_RESULT_NOT_ACCEPTED"
 
 
 @pytest.mark.parametrize("name", tuple(_CASES))

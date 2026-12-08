@@ -42,6 +42,31 @@ from structural_lib.codes.is456.column.detailing import (
 from structural_lib.core.data_types import ColumnDetailingResult
 from structural_lib.core.errors import DimensionError
 
+
+def test_lap_flag_cannot_turn_ordinary_precheck_into_a_pass():
+    data = {"b_mm": 300, "D_mm": 300, "num_bars": 8, "bar_dia_mm": 28}
+    ordinary = api.detail_column_is456(**data)
+    lap = api.detail_column_is456(**data, at_lap_section=True)
+    assert not ordinary.numeric_precheck_passed
+    assert lap.numeric_precheck_passed and lap.physical_restraint_status == "HOLD"
+    with pytest.raises(ValueError, match="at_lap_section must be a boolean"):
+        api.detail_column_is456(**data, at_lap_section="false")
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"num_bars": 6.5}, "num_bars"),
+        ({"tie_dia_mm": float("inf")}, "tie_dia_mm"),
+        ({"is_circular": True}, "same diameter"),
+    ],
+)
+def test_count_only_detailing_rejects_inconsistent_geometry_inputs(changes, field):
+    inputs = {"b_mm": 300, "D_mm": 450, "num_bars": 6, "bar_dia_mm": 16}
+    with pytest.raises(DimensionError, match=field):
+        api.detail_column_is456(**(inputs | changes))
+
+
 # =============================================================================
 # 1. Unit Tests — Happy Path (8 tests)
 # =============================================================================

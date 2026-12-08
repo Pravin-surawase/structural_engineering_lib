@@ -11,6 +11,8 @@ from typing import Any
 from structural_lib.core.result_contract import EngineeringStatus, StructuralIssueV1
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
+    _artifact_status_label,
+    _require_bound_family_artifact,
     canonical_family_result,
     require_request_type,
 )
@@ -257,6 +259,7 @@ def select_column_from_catalogue(request: ColumnCatalogueInputV1) -> _Result:
             "evaluated": evaluated,
         },
         workflow_id=_WORKFLOW,
+        bind_artifact=True,
         engineering_status=status,
         assumptions=(
             "The catalogue and analysis basis are supplied by the caller.",
@@ -282,6 +285,7 @@ def _require_result(result: _Result) -> ColumnCatalogueInputV1:
         result.request, ColumnCatalogueInputV1
     ):
         raise TypeError("A column catalogue selection result is required")
+    _require_bound_family_artifact(result)
     return result.request
 
 
@@ -301,13 +305,14 @@ def render_column_catalogue_svg(result: _Result) -> str | None:
     basis = _input_hash(result)
     child_hash = checked["envelope"]["result_identity"]["input_hash"]
     identifier = escape(selected["candidate_id"])
-    title = f"{result.engineering_status.value} · {identifier} · local section"
+    status = _artifact_status_label(result)
+    title = f"{status} · {identifier} · local section"
     hoop = checked["request"]["reinforcement"]["tie"]
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -28 {width + 10:g} {depth + 33:g}" role="img" aria-labelledby="column-section-title">'
         f'<title id="column-section-title">{title}</title>'
         f"<desc>Catalogue input {basis}; governing check input {child_hash}. Section only, not a fabrication drawing.</desc>"
-        f'<text x="0" y="-16" font-size="10">{result.engineering_status.value} · local section</text>'
+        f'<text x="0" y="-16" font-size="10">{status} · local section</text>'
         f'<text x="0" y="-4" font-size="9">{width:g} × {depth:g} mm · 8Ø{checked["request"]["reinforcement"]["longitudinal_bar_diameter_mm"]:g}'
         f' · Ø{hoop["diameter_mm"]:g} @ {hoop["spacing_mm"]:g} mm</text>'
         f'<rect x="0" y="0" width="{width:g}" height="{depth:g}" fill="#f5f7fa" stroke="#172b4d"/>'
@@ -363,7 +368,7 @@ def render_column_catalogue_html(result: _Result) -> str:
         '<!doctype html><html lang="en"><meta charset="utf-8"><title>Column catalogue selection</title>'
         "<style>body{font:16px system-ui;margin:2rem;max-width:80rem}table{border-collapse:collapse}"
         "th,td{padding:.4rem;border:1px solid #cdd5df;text-align:left}svg{width:min(100%,26rem);display:block}</style>"
-        f"<h1>Column catalogue selection · {result.engineering_status.value}</h1>"
+        f"<h1>Column catalogue selection · {_artifact_status_label(result)}</h1>"
         f'<p>{calc["terminal_state"]} · {calc["evaluated_count"]} of {calc["catalogue_count"]} candidates checked.</p>'
         f"<p>Analysis revision: {escape(request.analysis.analysis_revision)}; current revision: "
         f"{escape(request.analysis.current_analysis_revision)}. Qualified review required.</p>"

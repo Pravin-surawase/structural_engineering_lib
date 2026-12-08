@@ -1546,7 +1546,8 @@ def detail_column_is456(
         at_lap_section: True if checking at lap splice location. Default: False.
 
     Returns:
-        Dictionary with all detailing check results (see ColumnDetailingResult).
+        ColumnDetailingResult with numerical checks and a HOLD disposition
+        for physical transverse restraint.
 
     Raises:
         ValueError: If parameters are outside plausible ranges.
@@ -1558,8 +1559,10 @@ def detail_column_is456(
         >>> result = detail_column_is456(
         ...     b_mm=300, D_mm=450, num_bars=6, bar_dia_mm=16
         ... )
-        >>> result['is_valid']
+        >>> result.numeric_precheck_passed
         True
+        >>> result.physical_restraint_status
+        'HOLD'
     """
     # Resolve deprecated aliases (defaults: fck=25.0, fy=415.0)
     if fck_nmm2 is None and fck is None:

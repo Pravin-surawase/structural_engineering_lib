@@ -19,6 +19,21 @@ client = TestClient(app)
 ENDPOINT = "/api/v1/design/column/detailing"
 
 
+def test_column_detailing_rejects_text_lap_decision():
+    response = client.post(
+        ENDPOINT,
+        json={
+            "b_mm": 300,
+            "D_mm": 300,
+            "num_bars": 8,
+            "bar_dia_mm": 28,
+            "at_lap_section": "false",
+        },
+    )
+    assert response.status_code == 422
+    assert "at_lap_section" in response.text
+
+
 class TestColumnDetailingValidInput:
     """Tests for successful column detailing checks."""
 

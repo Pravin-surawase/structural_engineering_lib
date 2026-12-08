@@ -6,12 +6,15 @@ import csv
 import importlib
 import json
 from copy import deepcopy
+from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
 
+from structural_lib.core.errors import InputContractError
+from structural_lib.core.result_contract import FreshnessStatus
 from structural_lib.design.is456 import column
 from structural_lib.services.capabilities import get_supported_is456_capability_document
 
@@ -23,6 +26,27 @@ _CASES = json.loads(_REFERENCE.read_text())["cases"]
 _TWO_PLANE_CASES = json.loads(
     _REFERENCE.with_name("library-030-col07-two-plane-shear.json").read_text()
 )["cases"]
+
+
+def test_checked_artifact_requires_bound_member_and_current_schedule():
+    request = column.load_column_member_detailing(_CASES["continuous"]["request"])
+    result = column.check_column_member_detailing(request)
+    assert column.render_column_member_bbs_csv(result)
+    other_member = request.identity.model_copy(update={"member_id": "OTHER"})
+    unrelated = replace(
+        result, request=request.model_copy(update={"identity": other_member})
+    )
+    with pytest.raises(InputContractError) as error:
+        column.render_column_member_bbs_csv(unrelated)
+    assert error.value.issues[0].code == "CONSUMER_RESULT_NOT_ACCEPTED"
+
+    stale = replace(
+        result,
+        envelope=replace(result.envelope, freshness_status=FreshnessStatus.STALE),
+    )
+    assert column.render_column_member_bbs_csv(stale) is None
+    report = column.render_column_member_detailing_html(stale)
+    assert "STALE" in report and "BBS withheld" in report
 
 
 @pytest.mark.parametrize("name", tuple(_CASES))

@@ -22,7 +22,9 @@ References:
 from __future__ import annotations
 
 import math
+from numbers import Integral
 
+from structural_lib.codes.is456.column._common import _require_finite_column_value
 from structural_lib.codes.is456.common.constants import (
     COLUMN_MAX_STEEL_RATIO,
     COLUMN_MIN_STEEL_RATIO,
@@ -30,6 +32,7 @@ from structural_lib.codes.is456.common.constants import (
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import ColumnDetailingResult
 from structural_lib.core.errors import DimensionError
+from structural_lib.core.validation import require_strict_bool
 
 __all__ = [
     "calculate_tie_diameter",
@@ -82,6 +85,15 @@ _MAX_BAR_SPACING_MM: float = 300.0
 _STANDARD_TIE_DIAMETERS: tuple[float, ...] = (6.0, 8.0, 10.0, 12.0, 16.0)
 
 
+def _require_longitudinal_bar_count(num_bars: int) -> None:
+    if isinstance(num_bars, bool) or not isinstance(num_bars, Integral) or num_bars < 1:
+        raise DimensionError(
+            "num_bars must be a positive integer",
+            details={"num_bars": num_bars},
+            clause_ref="Cl. 26.5.3.1",
+        )
+
+
 def check_longitudinal_limits(
     Ag_mm2: float,
     Asc_mm2: float,
@@ -100,6 +112,9 @@ def check_longitudinal_limits(
     Raises:
         DimensionError: If Ag_mm2 <= 0 or Asc_mm2 < 0.
     """
+    require_strict_bool(at_lap_section, "at_lap_section")
+    for name, value in (("Ag_mm2", Ag_mm2), ("Asc_mm2", Asc_mm2)):
+        _require_finite_column_value(name, value, DimensionError, "Cl. 26.5.3.1")
     if Ag_mm2 <= 0:
         raise DimensionError(
             f"Gross area Ag_mm2 must be > 0, got {Ag_mm2}",
@@ -156,7 +171,11 @@ def get_min_bar_count(is_circular: bool = False) -> int:
         Minimum bar count: 6 for circular, 4 for rectangular.
     """
     # IS 456 Cl 26.5.3.1(b): min 4 bars (rectangular), 6 bars (circular)
-    return _MIN_BARS_CIRCULAR if is_circular else _MIN_BARS_RECTANGULAR
+    return (
+        _MIN_BARS_CIRCULAR
+        if require_strict_bool(is_circular, "is_circular")
+        else _MIN_BARS_RECTANGULAR
+    )
 
 
 def check_min_bar_diameter(bar_dia_mm: float) -> bool:
@@ -290,6 +309,8 @@ def check_bar_spacing(
     Raises:
         DimensionError: If dimensions are invalid.
     """
+    require_strict_bool(is_circular, "is_circular")
+    _require_longitudinal_bar_count(num_bars)
     if b_mm <= 0 or D_mm <= 0:
         raise DimensionError(
             f"Column dimensions must be > 0, got b={b_mm}, D={D_mm}",
@@ -306,12 +327,6 @@ def check_bar_spacing(
         raise DimensionError(
             f"Bar diameter must be > 0, got {bar_dia_mm}",
             details={"bar_dia_mm": bar_dia_mm},
-            clause_ref="Cl. 26.5.3.1",
-        )
-    if num_bars < 1:
-        raise DimensionError(
-            f"Number of bars must be >= 1, got {num_bars}",
-            details={"num_bars": num_bars},
             clause_ref="Cl. 26.5.3.1",
         )
 
@@ -396,6 +411,7 @@ def needs_cross_ties(
     Returns:
         True if cross-ties are required.
     """
+    _require_longitudinal_bar_count(num_bars)
     if num_bars <= 4:
         # 4 corner bars — all restrained by default
         return False
@@ -471,6 +487,19 @@ def create_column_detailing(
     # ===========================================================
     # 1. Input validation
     # ===========================================================
+    require_strict_bool(is_circular, "is_circular")
+    _require_longitudinal_bar_count(num_bars)
+    for name, value in (
+        ("b_mm", b_mm),
+        ("D_mm", D_mm),
+        ("cover_mm", cover_mm),
+        ("bar_dia_mm", bar_dia_mm),
+    ):
+        _require_finite_column_value(name, value, DimensionError, "Cl. 26.5.3")
+    if tie_dia_mm is not None:
+        _require_finite_column_value(
+            "tie_dia_mm", tie_dia_mm, DimensionError, "Cl. 26.5.3.2"
+        )
     if b_mm <= 0:
         raise DimensionError(
             f"Column width b_mm must be > 0, got {b_mm}",
@@ -495,10 +524,10 @@ def create_column_detailing(
             details={"bar_dia_mm": bar_dia_mm},
             clause_ref="Cl. 26.5.3",
         )
-    if num_bars < 1:
+    if is_circular and not math.isclose(b_mm, D_mm, rel_tol=0.0, abs_tol=1e-6):
         raise DimensionError(
-            f"Number of bars must be >= 1, got {num_bars}",
-            details={"num_bars": num_bars},
+            "Circular sections require the same diameter in b_mm and D_mm",
+            details={"b_mm": b_mm, "D_mm": D_mm},
             clause_ref="Cl. 26.5.3",
         )
 

@@ -4215,24 +4215,29 @@ print(f"Safe: {result['is_safe']}, Capacity: {result['Pu_capacity_kN']:.1f} kN")
 
 ---
 
-### `detail_column_is456(*, b_mm, D_mm, cover_mm=40.0, fck=25.0, fy=415.0, num_bars, bar_dia_mm, tie_dia_mm=None, is_circular=False, at_lap_section=False) → dict`
+### `detail_column_is456(*, b_mm, D_mm, cover_mm=40.0, fck_nmm2=None, fy_nmm2=None, num_bars, bar_dia_mm, tie_dia_mm=None, is_circular=False, at_lap_section=False, fck=None, fy=None) → ColumnDetailingResult`
 
-Check column detailing per IS 456 Cl 26.5.3. Validates longitudinal reinforcement limits (0.8–6%), bar spacing, tie diameter, tie spacing, and cross-tie requirements.
+Run the count-based numerical precheck for longitudinal steel and transverse
+reinforcement sizing. It keeps physical transverse restraint on HOLD.
+Use an [explicit cage workflow](../cookbook/python/column-member-detailing.md)
+when checking actual ties, bar paths or splice geometry.
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `b_mm` | `float` | Column width (mm). Range: 100–5000 |
-| `D_mm` | `float` | Column depth (mm). Range: 100–5000 |
-| `cover_mm` | `float` | Clear cover (mm). Range: 15–100. Default: 40.0 |
-| `fck` | `float` | Concrete strength (N/mm²). Default: 25.0 |
-| `fy` | `float` | Steel yield strength (N/mm²). Default: 415.0 |
-| `num_bars` | `int` | Number of longitudinal bars. Range: 3–60 |
-| `bar_dia_mm` | `float` | Longitudinal bar diameter (mm). Range: 8–50 |
-| `tie_dia_mm` | `float \| None` | Tie bar diameter (mm). Auto-selected if None |
-| `is_circular` | `bool` | True for circular columns. Default: False |
-| `at_lap_section` | `bool` | True if checking at lap splice. Default: False |
+| Param | Default | Description |
+|-------|---------|-------------|
+| `b_mm`, `D_mm` | Required | Section dimensions from 100 to 5,000 mm. For a circle supply its diameter in both fields. |
+| `cover_mm` | `40.0` | Clear cover from 15 to 100 mm for the numerical spacing estimate. |
+| `fck_nmm2`, `fy_nmm2` | `None` | Optional material inputs. Omission uses 25 and 415 N/mm². Accepted ranges are 15–80 and 250–600 N/mm². |
+| `num_bars` | Required | Integer count from 3 to 60. The numerical result includes the minimum count check for the declared shape. |
+| `bar_dia_mm` | Required | Uniform longitudinal bar diameter from 8 to 50 mm. The numerical result includes the minimum diameter check. |
+| `tie_dia_mm` | `None` | Supplied tie diameter in mm. Omission selects the numerical minimum available standard size. |
+| `is_circular` | `False` | Boolean. Use `True` for a circle and `False` for a rectangle. |
+| `at_lap_section` | `False` | Boolean. Selects the numerical upper steel ratio of 4% for an ordinary section or 6% for the declared lap section. |
+| `fck`, `fy` | `None` | Deprecated keyword-only aliases. Use one spelling per material. |
 
-**Returns:** `dict` with keys: `is_valid`, `steel_ratio_pct`, `min_spacing_mm`, `tie_dia_mm`, `tie_spacing_mm`, `cross_ties_required`, `warnings`, `errors`
+`ColumnDetailingResult` exposes `numeric_precheck_passed`, the individual
+checks, the estimated spacing and transverse reinforcement limits, and
+`physical_restraint_status`. `steel_ratio` is a fraction. The numerical
+check returns `is_valid=False` while physical restraint remains HOLD.
 
 **Reference:** IS 456 Cl 26.5.3
 
@@ -4240,13 +4245,15 @@ Check column detailing per IS 456 Cl 26.5.3. Validates longitudinal reinforcemen
 ```python
 from structural_lib import api
 
-result = api.detail_column_is456(
+precheck = api.detail_column_is456(
     b_mm=300, D_mm=450, num_bars=6, bar_dia_mm=16,
 )
-print(f"Valid: {result['is_valid']}, Tie spacing: {result['tie_spacing_mm']} mm")
+assert precheck.numeric_precheck_passed
+assert precheck.physical_restraint_status == "HOLD"
+assert precheck.is_valid is False
 ```
 
-**FastAPI Endpoint:** `POST /api/v1/detailing/column`
+**FastAPI Endpoint:** `POST /api/v1/design/column/detailing`
 
 ---
 

@@ -15,7 +15,7 @@ and ordinary nonseismic restraint.
 
 ## Run the worked example
 
-Install the matching 0.29 candidate and check its origin with
+Use the audited source wheel, version `0.32.1`, and check its origin with
 `python -m structural_lib install-preflight --json`. The catalogue profile
 appears in `python -m structural_lib capabilities --json`. Copy the
 [example script](../../../Python/examples/column_catalogue_selection.py) and
@@ -85,6 +85,12 @@ calculation = result.to_dict()["calculation"]
 print(result.engineering_status.value, calculation["terminal_state"])
 print(calculation["selected_id"], calculation["analysis_status"])
 ```
+
+Use the checked result as returned when calling
+`column.render_column_catalogue_html(result)` and
+`column.render_column_catalogue_svg(result)`. The renderers reject a
+calculation that has been moved to a different request. A provisional
+selection can still have a HOLD diagram, labelled with the result status.
 
 Inspect `column.ColumnCatalogueInputV1.model_json_schema()` for the request
 fields. The loader reports invalid inputs through `InputContractError`.
