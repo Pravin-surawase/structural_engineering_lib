@@ -1045,7 +1045,7 @@ folders, `--job` and `--results` accept explicit paths. Their defaults are
 
 The Python job report API also supports PDF. Install
 `structural-lib-is456[pdf]` with the native WeasyPrint dependencies available.
-Call `structural_lib.report.export_pdf(data)` with the same `ReportData`
+Call `structural_lib.services.report.export_pdf(data)` with the same `ReportData`
 returned by `load_report_data`; the return value contains the PDF bytes.
 
 Professional engineering calculation sheet generation supporting multiple output formats (HTML, JSON, Markdown).
@@ -3366,13 +3366,13 @@ Install the `dxf` extra before running this example.
 
 ```python
 from structural_lib.detailing import create_beam_detailing
-from structural_lib.bbs import (
+from structural_lib.services.bbs import (
     export_bbs_to_csv,
     export_bbs_to_json,
     export_bom_summary_csv,
     generate_bbs_document,
 )
-from structural_lib.dxf_export import compare_bbs_dxf_marks, generate_beam_dxf
+from structural_lib.services.dxf_export import compare_bbs_dxf_marks, generate_beam_dxf
 
 detailing = create_beam_detailing(
     beam_id="B1", story="S1", b=230, D=450, span=5000, cover=25,
