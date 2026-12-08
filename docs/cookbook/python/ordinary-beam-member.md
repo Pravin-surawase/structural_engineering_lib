@@ -143,6 +143,55 @@ Each `AnchoragePath` takes the following evidence.
 | Development and bends | `development`, `bends` and `bend_schedule_reference`. An `AnchorageBend` takes `bend_id` and `angle_degrees`. Supply an empty bend tuple and null reference for a straight detail. |
 | Simple support | `simple_support_evidence` defaults to null. Where required, give `moment_resistance_nmm`, `support_shear_n` and the concurrent `action_row_ids`. |
 
+[Run the straight anchorage and cutoff example](beam-continuous-detailing.md#run-a-direct-cutoff-with-bound-checks).
+
+### Check the cage at a section
+
+`beam.check_reinforcement_arrangement(request)` takes a
+`ReinforcementArrangementCheckRequest` and returns an `OperationResult`.
+Supply the bar sections and cages that are present at the named station.
+The result includes checks for cover, rounded cage enclosure, steel
+spacing, obstacles, and the declared placement opening.
+
+| Request fields | Meaning |
+| --- | --- |
+| `profile_id`, `member_id`, `station_id`, `reinforcement_revision_id` | Identify the check, section and current bar revision. |
+| `section_width_mm`, `section_depth_mm`, `nominal_cover_mm`, `maximum_aggregate_size_mm` | Give the section geometry and construction dimensions in mm. |
+| `bars` | Give the `LongitudinalBarPath` records active at the station. Each has an ID, mark, role, diameter, layer, X/Y centre, start/end station and design stress. Coordinates use mm and stress uses N/mm². `bundle_size` defaults to 1. The enclosure model uses each supplied bar's diameter and centre. |
+| `links` | Give `LinkCage` records with ID, diameter, four centreline coordinates, internal bend radius and Boolean closure. |
+| `required_roles`, `vertical_alignment_tolerance_mm` | Include the top and bottom roles and give the coordinate tolerance used for clearance checks. |
+| `obstacles` | Defaults to `()`. Each `CircularObstacle` has an ID, X/Y centre, diameter and required clearance in mm. |
+| `placement_opening`, `require_placement_plan` | Default to `None` and `False`. A provided `PlacementOpening` has an ID, clear width and height in mm, and a sequence reference. Set the flag when those details are required to qualify the check. |
+| `code_data_revision_id` | Defaults to `"is456-amd6-wp05-v1"`. |
+
+```python
+from dataclasses import replace
+from structural_lib import beam
+
+top = beam.ReinforcementRole.TOP_LONGITUDINAL
+bottom = beam.ReinforcementRole.BOTTOM_LONGITUDINAL
+bars = tuple(
+    beam.LongitudinalBarPath(name, name, role, 16, 1, x, y, 0, 6000, 360)
+    for name, role, x, y in (
+        ("T1", top, 60, 60), ("T2", top, 240, 60),
+        ("B1", bottom, 60, 440), ("B2", bottom, 240, 440),
+    )
+)
+cage = beam.LinkCage("L1", 8, 29, 271, 29, 471, 16, closed=True)
+request = beam.ReinforcementArrangementCheckRequest(
+    "arrangement-example", "beam-1", "midspan", "bars-r1", 300, 500, 25, 20,
+    bars, (cage,), (top, bottom), 1,
+    placement_opening=beam.PlacementOpening("opening-1", 260, 460, "sequence-r1"),
+    require_placement_plan=True,
+)
+result = beam.check_reinforcement_arrangement(request)
+assert result.engineering == "pass"
+assert result.outputs["link_checks"][0]["surface_covers_mm"]["left"] == 25
+
+missing_sequence = replace(request, placement_opening=None)
+assert beam.check_reinforcement_arrangement(missing_sequence).engineering == "not_evaluated"
+```
+
 ## Reproduce the admission and failure controls
 
 Run the replay verifier with an installed package and an unused output

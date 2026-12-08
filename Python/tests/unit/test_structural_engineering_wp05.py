@@ -1120,6 +1120,29 @@ def test_arrangement_obstacle_clash_is_completed_failure() -> None:
     assert result.outputs["obstacle_checks"][0]["passed"] is False
 
 
+def test_arrangement_distinguishes_open_links_from_malformed_closure() -> None:
+    request = _arrangement_request()
+    (link,) = request.links
+    for closure, execution in [(False, "completed"), ("false", "rejected_input")]:
+        result = check_reinforcement_arrangement(
+            replace(request, links=(replace(link, closed=closure),))
+        )
+        assert result.execution == execution
+        assert result.diagnostics[0].code == (
+            "LINK.NONCOMPLIANT" if closure is False else "LINK.INVALID"
+        )
+        assert result.engineering != "pass"
+
+
+def test_arrangement_rejects_non_finite_section_before_result_hashing() -> None:
+    request = replace(_arrangement_request(), nominal_cover_mm=float("nan"))
+    result = check_reinforcement_arrangement(request)
+
+    assert result.execution == "rejected_input"
+    assert result.diagnostics[0].code == "INPUT.INVALID"
+    assert not result.outputs
+
+
 def test_arrangement_orders_face_relative_layers_by_physical_y() -> None:
     request = _arrangement_request()
     extra_bottom = (

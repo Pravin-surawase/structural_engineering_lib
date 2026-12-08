@@ -505,6 +505,13 @@ the exterior links for strength. Its lowest signed flexural capacities
 are 311.491 kN·m in sagging and 260.327 kN·m in hogging. Minimum link
 cover is 34.5 mm and the minimum lap is 1,280 mm.
 
+The envelope records `source_reference`, the bar axis and end
+tolerances, cage location and link station tolerances, internal bend
+radius, hook-plane and hook-leg tolerances, plus longitudinal and link
+diameter allowances. It also gives `required_cover_mm` and the
+`concrete_placement_access_diameter_mm`. All dimensions are in mm.
+The request default `"not_requested"` selects the nominal workflow.
+
 The report records the clearances, placement basis and adverse
 capacities. The drawing and BBS retain the nominal geometry, including
 the two link schedules of 41 pieces each. The full BBS totals 92 pieces
@@ -547,12 +554,21 @@ lap locations and actual support obstructions need separate checks.
   --case dense_required --output-dir output/beam05-varied-links
 ```
 
-Supply `link_zones` with ordered bounds, spacing, and explicit start
-and end inclusion for each zone. The ordinary rectangular example uses
+Set `link_zones` to a list of `BeamLinkZoneV1` records with `zone_id`,
+`start_station_mm`, `end_station_mm`, `spacing_mm`, `include_start`, and
+`include_end`. The default `"not_requested"` uses the uniform link
+workflow. Match the first and last zone stations to
+`link_detail.first_station_mm` and `link_detail.last_station_mm`.
+Each shared boundary has one physical link in the BBS. Its signed actions
+are checked using both adjacent pitches.
+
+This route covers ordinary prismatic rectangles with four uninterrupted
+corner bars, a depth up to 750 mm, and a single ordinary link shape.
+Use the separate profiles for laps, cutoffs, nested restraint links,
+layered cages, haunches or flanges. The ordinary rectangular example uses
 four uninterrupted Ø20 corner bars and one fabricated Ø8 closed link
 shape. It places the link at 2,000 mm in the left zone and the link at
-6,000 mm in the middle zone. The signed actions at each transition are
-checked at both adjacent pitches.
+6,000 mm in the middle zone.
 
 In the concentrated-load case, U2 reaches 219.368 kN shear at the
 interior support face. The 100 mm links provide 266.150 kN resistance

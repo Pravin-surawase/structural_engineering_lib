@@ -4,11 +4,13 @@ import hashlib
 import html
 import json
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from structural_lib.design.is456 import beam
+from structural_lib.services import beam_member_detailing
 from tests.integration.test_beam_t_lap_reference import _assert_sections_and_bbs
 
 REFERENCE_PATH = (
@@ -56,6 +58,31 @@ def _request(case: dict) -> dict:
 
 def test_lap_placement_reference_is_frozen() -> None:
     assert hashlib.sha256(REFERENCE_PATH.read_bytes()).hexdigest() == REFERENCE_SHA256
+
+
+@pytest.mark.parametrize("record", ["cage", "link"])
+def test_nested_placement_rejects_text_closure(monkeypatch, record: str) -> None:
+    primitive = beam_member_detailing.check_nested_lap_placement
+    observed = []
+
+    def check_closure(outer, inner, envelope, **kwargs):
+        invalid_record = replace(getattr(outer, record), closed="false")
+        invalid_outer = replace(outer, **{record: invalid_record})
+        observed.append(primitive(invalid_outer, inner, envelope, **kwargs))
+        return primitive(outer, inner, envelope, **kwargs)
+
+    monkeypatch.setattr(
+        beam_member_detailing, "check_nested_lap_placement", check_closure
+    )
+    request = beam.load_continuous_detailing(_request(CASES["l_lap"]))
+    assert beam.check_continuous_detailing(request).engineering_status.value == "PASS"
+    assert observed == [
+        {
+            "status": "FAIL",
+            "issue": "placement_interference",
+            "prerequisites_valid": False,
+        }
+    ]
 
 
 @pytest.mark.parametrize("name", CASES)

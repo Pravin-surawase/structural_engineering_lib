@@ -146,8 +146,8 @@ def check_nested_lap_placement(
         or not _finite(member.member_start_x_mm)
         or not _finite(member.member_end_x_mm)
         or member.member_start_x_mm >= member.member_end_x_mm
-        or not all(cage.closed for cage in cages)
-        or not all(link.closed for link in links)
+        or not all(cage.closed is True for cage in cages)
+        or not all(link.closed is True for link in links)
         or outer.cage.left_centre_x_mm >= outer.cage.right_centre_x_mm
         or inner.cage.left_centre_x_mm >= inner.cage.right_centre_x_mm
         or outer.cage.top_centre_y_mm >= outer.cage.bottom_centre_y_mm

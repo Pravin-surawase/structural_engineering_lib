@@ -2430,11 +2430,28 @@ def _bar_fits_link(bar: LongitudinalBarPath, link: LinkCage) -> bool:
 def check_reinforcement_arrangement(
     request: ReinforcementArrangementCheckRequest,
 ) -> OperationResult:
-    inputs = effective_inputs(request=request)
+    """Check the declared section cage, bar spacing, and construction clearances."""
     provenance = _provenance(
         "reinforcement-arrangement-coordinate-check-wp05-v2",
         request.code_data_revision_id,
     )
+    try:
+        inputs = effective_inputs(request=request)
+    except ValueError:
+        return rejected_result(
+            ARRANGEMENT_CHECK_OPERATION,
+            {},
+            (
+                _diagnostic(
+                    ARRANGEMENT_CHECK_OPERATION,
+                    "INPUT.INVALID",
+                    "Arrangement dimensions and clearances must be finite.",
+                    "request",
+                    "Correct the section, cage, bar or placement geometry.",
+                ),
+            ),
+            provenance=provenance,
+        )
     if (
         not request.profile_id
         or not request.member_id
@@ -2451,6 +2468,7 @@ def check_reinforcement_arrangement(
             )
         )
         or not _nonnegative(request.vertical_alignment_tolerance_mm)
+        or not isinstance(request.require_placement_plan, bool)
     ):
         return rejected_result(
             ARRANGEMENT_CHECK_OPERATION,
@@ -2542,14 +2560,12 @@ def check_reinforcement_arrangement(
         valid = (
             _positive(link.diameter_mm)
             and _nonnegative(link.internal_bend_radius_mm)
-            and all(
-                math.isfinite(value)
-                for value in (
-                    link.left_centre_x_mm,
-                    link.right_centre_x_mm,
-                    link.top_centre_y_mm,
-                    link.bottom_centre_y_mm,
-                )
+            and isinstance(link.closed, bool)
+            and not validate_finite_reals(
+                left_centre_x_mm=link.left_centre_x_mm,
+                right_centre_x_mm=link.right_centre_x_mm,
+                top_centre_y_mm=link.top_centre_y_mm,
+                bottom_centre_y_mm=link.bottom_centre_y_mm,
             )
             and link.left_centre_x_mm < link.right_centre_x_mm
             and link.top_centre_y_mm < link.bottom_centre_y_mm
@@ -2562,7 +2578,7 @@ def check_reinforcement_arrangement(
                     _diagnostic(
                         ARRANGEMENT_CHECK_OPERATION,
                         "LINK.INVALID",
-                        "Every link cage requires an ordered centreline rectangle, diameter, and nonnegative bend radius.",
+                        "Every link cage requires an ordered centreline rectangle, diameter, nonnegative bend radius, and Boolean closure.",
                         f"links[{link.link_id}]",
                         "Correct the link cage geometry.",
                     ),
