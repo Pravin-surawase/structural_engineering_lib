@@ -346,6 +346,7 @@
       ["Members", result.members.length],
       ["Passed", counts.PASS || 0],
       ["Failed", counts.FAIL || 0],
+      ["Held", counts.HOLD || 0],
       ["Not evaluated", counts.NOT_EVALUATED || 0],
     ];
     for (const [label, count] of stats) {

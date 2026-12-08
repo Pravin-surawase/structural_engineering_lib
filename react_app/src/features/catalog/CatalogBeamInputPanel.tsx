@@ -11,7 +11,7 @@ export interface CatalogBeamInputPanelProps {
   onChange: (name: CatalogBeamTransportName, value: number | undefined) => void;
   onUseManual: () => void;
   disabled?: boolean;
-  widthError?: string | null;
+  errors?: Partial<Record<CatalogBeamTransportName, string | null>>;
 }
 
 function FieldControl({
@@ -40,6 +40,8 @@ function FieldControl({
           aria-label={`${field.label} in ${field.unit}`}
           value={value ?? ''}
           disabled={disabled}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${inputId}-error` : undefined}
           onChange={(event) => onChange(Number(event.target.value))}
           className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-blue-400"
         >
@@ -54,7 +56,7 @@ function FieldControl({
           id={inputId}
           aria-label={`${field.label} in ${field.unit}`}
           type="number"
-          value={value ?? ''}
+          value={value !== undefined && Number.isFinite(value) ? value : ''}
           min={field.minimum ?? undefined}
           max={field.maximum ?? undefined}
           step="any"
@@ -65,7 +67,7 @@ function FieldControl({
           onChange={(event) => {
             const next = event.target.value;
             onChange(
-              next === '' && field.default === null ? undefined : Number(next),
+              next === '' && field.default === null ? undefined : event.target.valueAsNumber,
             );
           }}
           className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-blue-400"
@@ -81,7 +83,7 @@ export function CatalogBeamInputPanel({
   onChange,
   onUseManual,
   disabled = false,
-  widthError = null,
+  errors = {},
 }: CatalogBeamInputPanelProps) {
   const { catalog, error, loading } = useWorkflowCatalog();
 
@@ -137,7 +139,7 @@ export function CatalogBeamInputPanel({
               field={field}
               value={values[field.transport_name]}
               disabled={disabled}
-              error={field.transport_name === 'width' ? widthError : undefined}
+              error={errors[field.transport_name]}
               onChange={(value) => onChange(field.transport_name, value)}
             />
           ))}

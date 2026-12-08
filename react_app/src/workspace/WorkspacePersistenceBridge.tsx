@@ -46,7 +46,9 @@ function currentSnapshotMatches(snapshot: WorkspaceSnapshotV1): boolean {
   return Boolean(
     current
     && current.projectId === snapshot.projectId
-    && current.projectRevision === snapshot.projectRevision,
+    && current.projectRevision === snapshot.projectRevision
+    && current.selectedStage === snapshot.selectedStage
+    && current.members === snapshot.members,
   );
 }
 
@@ -57,6 +59,7 @@ export function WorkspacePersistenceBridge({
   createRevisionSync = createWorkspaceRevisionSync,
 }: WorkspacePersistenceBridgeProps = {}) {
   const snapshot = useWorkspaceStore((state) => state.snapshot);
+  const hasUnsavedChanges = snapshot?.dirty ?? false;
   const [runtime, setRuntime] = useState<WorkspaceRuntime | null>(null);
   const syncRef = useRef<WorkspaceRevisionSync | null>(null);
   const persistenceFactoryRef = useRef(createPersistence);
@@ -134,8 +137,14 @@ export function WorkspacePersistenceBridge({
   }, [autosaveDelayMs]);
 
   useEffect(() => {
-    if (snapshot?.projectId) writeLastProjectId(snapshot.projectId);
-  }, [snapshot?.projectId]);
+    if (!hasUnsavedChanges) return;
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
+  }, [hasUnsavedChanges]);
 
   useEffect(() => {
     syncRef.current?.close();

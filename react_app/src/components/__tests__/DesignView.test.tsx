@@ -100,7 +100,7 @@ vi.mock('../../components/ui/ConnectionStatus', () => ({
 }));
 
 vi.mock('../../features/catalog/CatalogBeamInputPanel', () => ({
-  CatalogBeamInputPanel: ({ widthError }: { widthError?: string | null }) => React.createElement(
+  CatalogBeamInputPanel: ({ errors }: { errors?: { width?: string | null } }) => React.createElement(
     'div',
     { 'data-testid': 'catalog-beam-inputs' },
     React.createElement('input', { 'aria-label': 'Width in mm' }),
@@ -109,7 +109,7 @@ vi.mock('../../features/catalog/CatalogBeamInputPanel', () => ({
     React.createElement('input', { 'aria-label': 'Shear (Vu) in kN' }),
     React.createElement('select', { 'aria-label': 'Concrete in N/mm2' }),
     React.createElement('select', { 'aria-label': 'Steel in N/mm2' }),
-    widthError ? React.createElement('p', { role: 'alert' }, widthError) : null,
+    errors?.width ? React.createElement('p', { role: 'alert' }, errors.width) : null,
   ),
 }));
 

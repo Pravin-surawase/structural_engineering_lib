@@ -232,6 +232,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         snapshot: {
           ...state.snapshot,
           selectedStage,
+          dirty: true,
+          saveState: 'dirty',
           updatedAt: timestamp(now),
         },
       };

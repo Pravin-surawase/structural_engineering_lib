@@ -1,7 +1,7 @@
 /**
  * Tests for useBatchDesign hook — SSE-based batch design processing.
  *
- * Mocks EventSource to simulate server-sent events for batch beam design.
+ * Mocks the batch stream to simulate server-sent events for batch beam design.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
@@ -9,24 +9,27 @@ import {
   buildProjectBeamBatchRequest,
   useBatchDesign,
 } from '../../hooks/useBatchDesign';
+import { openBatchEventStream } from '../batchEventStream';
 import type { BeamCSVRow } from '../../types/csv';
 import { useImportedBeamsStore } from '../../store/importedBeamsStore';
 import { checkedProjectMembers, currentBatchResult, currentWorkbenchLayout, projectExportReadiness } from '../../workspace/resultRecords';
 import { useWorkspaceStore } from '../../workspace/workspaceStore';
 
-// ── EventSource Mock ────────────────────────────────────────────────
+// ── Batch stream mock ────────────────────────────────────────────────
+vi.mock('../batchEventStream', () => ({ openBatchEventStream: vi.fn() }));
+
 type SSEHandler = (e: MessageEvent) => void;
 
-class MockEventSource {
-  static instances: MockEventSource[] = [];
+class MockBatchStream {
+  static instances: MockBatchStream[] = [];
 
-  url: string;
+  beams: unknown[];
   listeners: Record<string, SSEHandler[]> = {};
   closed = false;
 
-  constructor(url: string) {
-    this.url = url;
-    MockEventSource.instances.push(this);
+  constructor(beams: unknown[]) {
+    this.beams = beams;
+    MockBatchStream.instances.push(this);
   }
 
   addEventListener(event: string, handler: SSEHandler) {
@@ -119,8 +122,8 @@ const canonicalEnvelope = {
 
 describe('useBatchDesign', () => {
   beforeEach(() => {
-    MockEventSource.instances = [];
-    vi.stubGlobal('EventSource', MockEventSource);
+    MockBatchStream.instances = [];
+    vi.mocked(openBatchEventStream).mockImplementation((beams) => new MockBatchStream(beams));
     useWorkspaceStore.getState().reset();
     useImportedBeamsStore.setState({ beams: [], selectedId: null, selectedFloor: null });
   });
@@ -139,7 +142,7 @@ describe('useBatchDesign', () => {
     expect(result.current.error).toBeNull();
   });
 
-  it('startBatchDesign opens EventSource and sets running state', () => {
+  it('startBatchDesign opens one batch stream and sets running state', () => {
     const { result } = renderHook(() => useBatchDesign());
     const beams = [mockBeam('B1'), mockBeam('B2')];
 
@@ -147,8 +150,8 @@ describe('useBatchDesign', () => {
       result.current.startBatchDesign(beams);
     });
 
-    expect(MockEventSource.instances).toHaveLength(1);
-    expect(MockEventSource.instances[0].url).toContain('/stream/batch-design');
+    expect(MockBatchStream.instances).toHaveLength(1);
+    expect(MockBatchStream.instances[0].beams).toHaveLength(2);
     expect(result.current.status).toBe('running');
     expect(result.current.progress.total).toBe(2);
   });
@@ -164,8 +167,7 @@ describe('useBatchDesign', () => {
 
     act(() => result.current.startBatchDesign([beam]));
 
-    const url = new URL(MockEventSource.instances[0].url, 'http://localhost');
-    const payload = JSON.parse(url.searchParams.get('beams') ?? '[]');
+    const payload = JSON.parse(JSON.stringify(MockBatchStream.instances[0].beams));
     expect(payload).toHaveLength(1);
     expect(payload[0]).toMatchObject({
       schema_version: 'project-beam-design/v1',
@@ -235,29 +237,33 @@ describe('useBatchDesign', () => {
     expect(request).not.toHaveProperty('d_mm');
   });
 
-  it('posts a maintained-size batch instead of placing it in the request URL', () => {
+  it.each([1, 153])('posts a batch of %s members instead of putting it in the request URL', async (count) => {
+    const actual = await vi.importActual<typeof import('../batchEventStream')>('../batchEventStream');
+    vi.mocked(openBatchEventStream).mockImplementation(actual.openBatchEventStream);
     const fetchMock = vi.fn<
       (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
     >(() => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetchMock);
     const { result } = renderHook(() => useBatchDesign());
-    const beams = Array.from({ length: 153 }, (_, index) => mockBeam(`B-${index}`));
+    const beams = Array.from({ length: count }, (_, index) => mockBeam(`B-${index}`));
 
     act(() => {
       result.current.startBatchDesign(beams);
     });
 
-    expect(MockEventSource.instances).toHaveLength(0);
+    expect(MockBatchStream.instances).toHaveLength(0);
     expect(fetchMock).toHaveBeenCalledOnce();
     const [url, options] = fetchMock.mock.calls[0];
     expect(String(url)).toMatch(/\/stream\/batch-design$/);
     expect(options).toMatchObject({ method: 'POST' });
-    expect(JSON.parse(String(options?.body))).toHaveLength(153);
+    expect(JSON.parse(String(options?.body))).toHaveLength(count);
   });
 
   it.each(['eof', 'read error', 'complete'] as const)(
     'settles a POST stream ending with %s and retains received results',
     async (ending) => {
+      const actual = await vi.importActual<typeof import('../batchEventStream')>('../batchEventStream');
+      vi.mocked(openBatchEventStream).mockImplementation(actual.openBatchEventStream);
       const complete = ending === 'complete';
       const beams = Array.from({ length: 153 }, (_, index) => mockBeam(`B-${index}`));
       useImportedBeamsStore.getState().setBeams(beams);
@@ -328,7 +334,7 @@ describe('useBatchDesign', () => {
       result.current.startBatchDesign([mockBeam('B1')]);
     });
 
-    const es = MockEventSource.instances[0];
+    const es = MockBatchStream.instances[0];
     act(() => {
       es.emit('start', { job_id: 'job-123' });
     });
@@ -343,7 +349,7 @@ describe('useBatchDesign', () => {
       result.current.startBatchDesign([mockBeam('B1'), mockBeam('B2')]);
     });
 
-    const es = MockEventSource.instances[0];
+    const es = MockBatchStream.instances[0];
     act(() => {
       es.emit('design_result', {
         beam_id: 'B1',
@@ -372,7 +378,7 @@ describe('useBatchDesign', () => {
       result.current.startBatchDesign([mockBeam('B-UNSAFE-SHEAR')]);
     });
 
-    const es = MockEventSource.instances[0];
+    const es = MockBatchStream.instances[0];
     act(() => {
       es.emit('design_result', {
         beam_id: 'B-UNSAFE-SHEAR',
@@ -400,7 +406,7 @@ describe('useBatchDesign', () => {
 
     act(() => result.current.startBatchDesign([beam]));
     act(() => {
-      MockEventSource.instances[0].emit('design_result', {
+      MockBatchStream.instances[0].emit('design_result', {
         beam_id: 'B-BLOCKED',
         design_succeeded: false,
         is_safe: false,
@@ -430,7 +436,7 @@ describe('useBatchDesign', () => {
       result.current.startBatchDesign([mockBeam('B1'), mockBeam('B2')]);
     });
 
-    const es = MockEventSource.instances[0];
+    const es = MockBatchStream.instances[0];
     act(() => {
       es.emit('progress', { completed: 1, total: 2, failed: 0, percent: 50 });
     });
@@ -450,7 +456,7 @@ describe('useBatchDesign', () => {
       result.current.startBatchDesign([mockBeam('B1')]);
     });
 
-    const es = MockEventSource.instances[0];
+    const es = MockBatchStream.instances[0];
     act(() => {
       es.emit('complete', { duration_seconds: 2.5 });
     });
@@ -467,7 +473,7 @@ describe('useBatchDesign', () => {
       result.current.startBatchDesign([mockBeam('B1')]);
     });
 
-    const es = MockEventSource.instances[0];
+    const es = MockBatchStream.instances[0];
     act(() => {
       es.emit('error', { beam_id: 'B1', message: 'Invalid dimensions' });
     });
@@ -488,7 +494,7 @@ describe('useBatchDesign', () => {
       result.current.startBatchDesign([mockBeam('B1')]);
     });
 
-    const es = MockEventSource.instances[0];
+    const es = MockBatchStream.instances[0];
     act(() => {
       es.emitConnectionError();
     });
@@ -505,7 +511,7 @@ describe('useBatchDesign', () => {
       result.current.startBatchDesign([mockBeam('B1')]);
     });
 
-    const es = MockEventSource.instances[0];
+    const es = MockBatchStream.instances[0];
 
     act(() => {
       result.current.cancel();
@@ -522,14 +528,14 @@ describe('useBatchDesign', () => {
       result.current.startBatchDesign([mockBeam('B1')]);
     });
 
-    const firstES = MockEventSource.instances[0];
+    const firstES = MockBatchStream.instances[0];
 
     act(() => {
       result.current.startBatchDesign([mockBeam('B2')]);
     });
 
     expect(firstES.closed).toBe(true);
-    expect(MockEventSource.instances).toHaveLength(2);
+    expect(MockBatchStream.instances).toHaveLength(2);
   });
 
   it('stores evidence only when the exact workspace revision is still current', () => {
@@ -538,7 +544,7 @@ describe('useBatchDesign', () => {
     const { result } = renderHook(() => useBatchDesign());
 
     act(() => result.current.startBatchDesign([beam]));
-    const es = MockEventSource.instances[0];
+    const es = MockBatchStream.instances[0];
     act(() => {
       es.emit('start', { job_id: 'job-123' });
       es.emit('design_result', {
@@ -592,7 +598,7 @@ describe('useBatchDesign', () => {
       })),
     };
     act(() => {
-      MockEventSource.instances[0].emit('design_result', {
+      MockBatchStream.instances[0].emit('design_result', {
         beam_id: 'ETABS-101',
         design_succeeded: true,
         is_safe: true,
@@ -624,8 +630,9 @@ describe('useBatchDesign', () => {
     expect(revised.members[0].result?.lifecycle).toBe('stale');
     expect(useImportedBeamsStore.getState().beams[0].stirrup_spacing).toBeUndefined();
     act(() => result.current.startBatchDesign(useImportedBeamsStore.getState().beams));
-    const url = new URL(MockEventSource.instances.at(-1)!.url, 'http://localhost');
-    expect(JSON.parse(url.searchParams.get('beams')!)[0].source_metadata.workbench_detailing.stirrup_spacing_mm).toBe(250);
+    expect(MockBatchStream.instances.at(-1)?.beams[0]).toMatchObject({
+      source_metadata: { workbench_detailing: { stirrup_spacing_mm: 250 } },
+    });
   });
 
   it('keeps a strength PASS and a layout HOLD distinct and blocks project export', () => {
@@ -634,7 +641,7 @@ describe('useBatchDesign', () => {
     const { result } = renderHook(() => useBatchDesign());
     act(() => result.current.startBatchDesign([beam]));
     act(() => {
-      MockEventSource.instances[0].emit('design_result', {
+      MockBatchStream.instances[0].emit('design_result', {
         beam_id: 'B1',
         design_succeeded: true,
         is_safe: true,
@@ -659,7 +666,7 @@ describe('useBatchDesign', () => {
 
     act(() => result.current.startBatchDesign([beam]));
     act(() => {
-      MockEventSource.instances[0].emit('design_result', {
+      MockBatchStream.instances[0].emit('design_result', {
         beam_id: 'ETABS-101',
         design_succeeded: true,
         is_safe: true,
@@ -692,7 +699,7 @@ describe('useBatchDesign', () => {
     const { result } = renderHook(() => useBatchDesign());
 
     act(() => result.current.startBatchDesign([beam]));
-    const es = MockEventSource.instances[0];
+    const es = MockBatchStream.instances[0];
     const member = useWorkspaceStore.getState().snapshot!.members[0];
     act(() => {
       useWorkspaceStore.getState().updateMemberInputs(
@@ -724,7 +731,7 @@ describe('useBatchDesign', () => {
 
     act(() => result.current.startBatchDesign([beam]));
     act(() => {
-      MockEventSource.instances[0].emit('design_result', {
+      MockBatchStream.instances[0].emit('design_result', {
         beam_id: 'ETABS-101',
         design_succeeded: true,
         is_safe: true,

@@ -11,6 +11,7 @@ import {
   StageNavigation,
   type WorkbenchStage,
 } from '../workbench/StageNavigation';
+import { WorkspaceSaveStatus } from '../workbench/WorkbenchHeader';
 import { useWorkspaceStore } from '../../workspace/workspaceStore';
 
 const LEGACY_STAGE_ROUTES: Record<ProjectStage, string> = {
@@ -33,6 +34,7 @@ export function WorkflowBreadcrumb() {
   const { beams } = useImportedBeamsStore();
   const workspaceStage = useWorkspaceStore((state) => state.snapshot?.selectedStage);
   const workspaceProjectId = useWorkspaceStore((state) => state.snapshot?.projectId);
+  const saveState = useWorkspaceStore((state) => state.snapshot?.saveState);
   const currentStage = stageForPath(location.pathname);
   const currentOrder = PROJECT_STAGES.find((stage) => stage.id === currentStage)?.order ?? -1;
   const completed = new Set<ProjectStage>();
@@ -75,5 +77,10 @@ export function WorkflowBreadcrumb() {
     };
   });
 
-  return <StageNavigation stages={stages} ariaLabel="Project stages" />;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-1 px-2">
+      <StageNavigation stages={stages} ariaLabel="Project stages" />
+      {saveState ? <WorkspaceSaveStatus saveState={saveState} /> : null}
+    </div>
+  );
 }

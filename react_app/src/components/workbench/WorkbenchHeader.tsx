@@ -24,6 +24,14 @@ const SAVE_STATE_CLASS: Record<SaveState, string> = {
   error: 'text-rose-300',
 };
 
+export function WorkspaceSaveStatus({ saveState }: { saveState: SaveState }) {
+  return (
+    <span className={`text-xs font-medium ${SAVE_STATE_CLASS[saveState]}`} role="status">
+      {SAVE_STATE_LABEL[saveState]}
+    </span>
+  );
+}
+
 /** A header with one intentional primary-action slot. */
 export function WorkbenchHeader({
   title,
@@ -41,14 +49,7 @@ export function WorkbenchHeader({
           <h1 className="truncate text-lg font-semibold text-white">{title}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {saveState ? (
-            <span
-              className={`text-xs font-medium ${SAVE_STATE_CLASS[saveState]}`}
-              role="status"
-            >
-              {SAVE_STATE_LABEL[saveState]}
-            </span>
-          ) : null}
+          {saveState ? <WorkspaceSaveStatus saveState={saveState} /> : null}
           {children}
           {secondaryActions ? <div className="flex items-center gap-2">{secondaryActions}</div> : null}
           {primaryAction ? (

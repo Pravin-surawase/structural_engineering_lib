@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspacePersistenceBridge } from '../WorkspacePersistenceBridge';
 import { createIndexedDbWorkspacePersistence } from '../persistence';
@@ -89,5 +89,42 @@ describe('WorkspacePersistenceBridge', () => {
       expect(useWorkspaceStore.getState().snapshot?.projectId).toBe('project-restore');
     });
     expect(useWorkspaceStore.getState().loadState).toBe('ready');
+  });
+
+  it('warns before reload until the current project stage is saved', async () => {
+    const factory = new FakeIndexedDbFactory();
+    const persistence = createIndexedDbWorkspacePersistence(factory as unknown as IDBFactory);
+    let finishFirstWrite!: () => void;
+    let finishSecondWrite!: () => void;
+    const firstWrite = new Promise<void>((resolve) => { finishFirstWrite = resolve; });
+    const secondWrite = new Promise<void>((resolve) => { finishSecondWrite = resolve; });
+    const save = vi.fn<typeof persistence.save>(async (snapshot, options) => {
+      await (snapshot.selectedStage === 'import' ? firstWrite : secondWrite);
+      await persistence.save(snapshot, options);
+    });
+    useWorkspaceStore.getState().createProject('new-project', 'New Project');
+    render(
+      <WorkspacePersistenceBridge
+        autosaveDelayMs={0}
+        createPersistence={() => ({ ...persistence, save })}
+        createRevisionSync={() => ({ announce: vi.fn(), close: vi.fn() })}
+      />,
+    );
+
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+    expect(fireEvent(window, new Event('beforeunload', { cancelable: true }))).toBe(false);
+
+    act(() => useWorkspaceStore.getState().setStage('review'));
+    finishFirstWrite();
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+    expect(fireEvent(window, new Event('beforeunload', { cancelable: true }))).toBe(false);
+
+    finishSecondWrite();
+    await waitFor(() => expect(useWorkspaceStore.getState().snapshot?.saveState).toBe('clean'));
+    await expect(persistence.load('new-project')).resolves.toMatchObject({ selectedStage: 'review' });
+    expect(localStorage.setItem).toHaveBeenCalledWith('structlib-workbench-last-project', 'new-project');
+    expect(fireEvent(window, new Event('beforeunload', { cancelable: true }))).toBe(true);
   });
 });
