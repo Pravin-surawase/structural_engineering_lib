@@ -1214,7 +1214,8 @@
           "field_validators": [
             "hold_unfrozen_serviceability",
             "validate_calculation_depth_relation",
-            "validate_detailing_relations"
+            "validate_detailing_relations",
+            "validate_materials_variant"
           ],
           "model_validators": [
             "reject_literal_boolean_coercion",

@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import math
 
+import pytest
+
+from structural_lib.core.errors import InputContractError
 from structural_lib.design.is456 import beam
 
 
@@ -82,6 +85,43 @@ def test_v2_rejects_invalid_input_with_canonical_code_and_path(client):
     assert problem["code"] == "INPUT_CONTRACT_INVALID"
     assert problem["details"]["issues"][0]["path"] == "actions.mu_knm"
     assert problem["details"]["issues"][0]["code"] == "INPUT_TYPE_INVALID"
+
+
+@pytest.mark.parametrize(
+    ("materials", "path", "code"),
+    [
+        ({"fck_nmm2": 14}, "materials.fck_nmm2", "INPUT_OUT_OF_RANGE"),
+        (
+            {"fck_nmm2": 14, "fy_transverse_nmm2": 415},
+            "materials.fck_nmm2",
+            "INPUT_OUT_OF_RANGE",
+        ),
+        (
+            {"fy_transverse_nmm2": None},
+            "materials.fy_transverse_nmm2",
+            "INPUT_TYPE_INVALID",
+        ),
+        (
+            {"fy_transverse_nmm2": 415, "unrecognized": 1},
+            "materials.unrecognized",
+            "EXTRA_FIELD_FORBIDDEN",
+        ),
+    ],
+)
+def test_v2_reports_errors_for_the_supplied_material_variant(
+    client, materials, path, code
+):
+    payload = _payload()
+    payload["materials"].update(materials)
+
+    with pytest.raises(InputContractError) as caught:
+        beam.load(payload)
+
+    response = client.post("/api/v2/design/beam", json=payload)
+    assert response.status_code == 422
+    issues = response.json()["error"]["details"]["issues"]
+    assert issues == [issue.to_dict() for issue in caught.value.issues]
+    assert [(issue["path"], issue["code"]) for issue in issues] == [(path, code)]
 
 
 def test_v2_openapi_exposes_nested_canonical_request(client):
