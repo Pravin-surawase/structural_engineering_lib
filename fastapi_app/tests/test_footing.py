@@ -113,6 +113,21 @@ def test_concentric_footing_without_detailing_is_calculation_pass_and_hold():
     assert data["detailing_hold_reason"]
 
 
+def test_concentric_footing_serializes_transfer_fail_with_depth_hold():
+    payload = _payload()
+    payload.update(effective_depth_offset_B_mm=95.0, dowel_diameter_mm=10.0)
+    response = TestClient(_app()).post(
+        "/api/v1/design/footing/isolated/concentric", json=payload
+    )
+    assert response.status_code == 200
+    result = response.json()["data"]
+    assert result["status"] == result["calculation_status"] == "FAIL"
+    assert result["failed_checks"] == ["load_transfer"]
+    assert result["detailing_status"] == "HOLD"
+    assert result["punching"] is None
+    assert result["depth_candidates"][0]["structural_status"] == "HOLD"
+
+
 def test_concentric_footing_transports_supported_bend_evidence():
     payload = _payload()
     payload.update(

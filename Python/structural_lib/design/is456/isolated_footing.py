@@ -260,6 +260,8 @@ def design(
         "effective_supporting_area_is_approved": e.effective_supporting_area_is_approved,
         "cover_exposure_basis": e.cover_exposure_basis,
         "cover_exposure_basis_is_approved": e.cover_exposure_basis_is_approved,
+        "bend_geometry_source_reference": e.bend_geometry_source_reference,
+        "bend_geometry_source_is_approved": e.bend_geometry_source_is_approved,
         **m.model_dump(mode="python"),
     }
     values["permitted_bottom_bar_diameters_mm"] = tuple(

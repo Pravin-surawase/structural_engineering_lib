@@ -39,6 +39,28 @@ axial load, with an approved allowable soil pressure of 200 kPa. At the fixed
 - calculation, detailing, and aggregate statuses: `PASS`; and
 - JSON serialization of the complete dataclass evidence carrier.
 
+## Independent replay
+
+The [standard-library checker](check_isolated_footing_hand_reference.py)
+compares 27 quantities in each of the accepted baseline and gross-minimum-steel
+cases. It uses the declared service and factored loads separately, computes
+the gross minimum steel, and interpolates the M25 shear table using the
+independently calculated area of the specified Ø12 bar count.
+The rectangular central-band case checks 20 additional quantities, including
+plan dimensions, the short-direction steel split, and the provided bar areas
+in the centre and outer bands. It takes the selected analysis depth of
+570 mm as the input for its hand comparison.
+
+```bash
+footing_replay=$(mktemp /tmp/structlib-isolated-footing.XXXXXX)
+for case in baseline gross-minimum-steel rectangle-central-band; do
+  ./scripts/python_runtime.sh Python/examples/isolated_footing_reference.py \
+    --case "$case" > "$footing_replay"
+  ./scripts/python_runtime.sh docs/verification/check_isolated_footing_hand_reference.py \
+    --case "$case" --replay "$footing_replay"
+done
+```
+
 ## Retained boundaries
 
 Eccentric, partial-contact, and moment-transfer cases remain held, as do

@@ -8722,6 +8722,24 @@
                 "title": "Cover Exposure Basis Is Approved",
                 "type": "boolean"
               },
+              "bend_geometry_source_reference": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bend Geometry Source Reference"
+              },
+              "bend_geometry_source_is_approved": {
+                "default": false,
+                "title": "Bend Geometry Source Is Approved",
+                "type": "boolean"
+              },
               "qualified_review_required": {
                 "const": true,
                 "title": "Qualified Review Required",
@@ -8962,6 +8980,32 @@
                 ],
                 "title": "Bottom Bar End Arrangement",
                 "type": "string"
+              },
+              "bend_internal_radius_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bend Internal Radius Mm"
+              },
+              "extension_after_bend_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Extension After Bend Mm"
               }
             },
             "required": [
@@ -9020,7 +9064,7 @@
         "title": "IsolatedFootingInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "0ce58465ff9a1a450a0228a936244fb67e14536b01b5dac7fad586ef78d57e0f",
+      "request_schema_sha256": "ae0635f0908af0384758dc2ee4d8390bf14c4b798c8fe610fa5b4f021f8c1477",
       "request_field_contracts": [
         {
           "path": "$",
@@ -9072,6 +9116,27 @@
             "TYPE_AND_FINITE_VALUE",
             "IDENTITY_AND_PROVENANCE",
             "ENUM_AND_TOPOLOGY"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "evidence_review.bend_geometry_source_is_approved",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "evidence_review.bend_geometry_source_reference",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE"
           ],
           "unit": null,
           "zero_allowed": null,
@@ -9388,6 +9453,18 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.bend_internal_radius_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.bottom_bar_end_arrangement",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -9449,6 +9526,18 @@
         },
         {
           "path": "materials_reinforcement.dowel_diameter_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.extension_after_bend_mm",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
             "RANGE_AND_ZERO_POLICY",
@@ -9566,7 +9655,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 47,
+      "request_field_count": 51,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",

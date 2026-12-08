@@ -67,6 +67,8 @@ class IsolatedMaterialsReinforcementV1(StrictPublicModel):
     bottom_bar_end_arrangement: Literal[
         "straight", "bend_90", "u_hook_180", "bend_135", "mechanical"
     ]
+    bend_internal_radius_mm: float | None = Field(default=None, gt=0)
+    extension_after_bend_mm: float | None = Field(default=None, gt=0)
 
 
 class IsolatedEvidenceReviewV1(StrictPublicModel):
@@ -77,6 +79,8 @@ class IsolatedEvidenceReviewV1(StrictPublicModel):
     effective_supporting_area_is_approved: Literal[True]
     cover_exposure_basis: str = Field(min_length=1)
     cover_exposure_basis_is_approved: Literal[True]
+    bend_geometry_source_reference: str | None = Field(default=None, min_length=1)
+    bend_geometry_source_is_approved: bool = False
     qualified_review_required: Literal[True]
 
 

@@ -244,6 +244,25 @@ Saved mappings default `schema_version` to `"regular-interior-flat-slab-input/v1
 """
 
 
+_ISOLATED_FOOTING_INPUT_GROUPS = """### Request groups and defaults
+
+`isolated_footing.input` takes five keyword-only groups as typed models or
+mappings. A full saved mapping defaults `schema_version` to
+`"concentric-isolated-footing-input/v1"`.
+
+| Group | Fields |
+| --- | --- |
+| `identity_source` identity | Supply `identity.family_id` and `identity.case_id` (1–80 characters). Its optional `member_id`, `story` and `source_reference` default to `None`. Member and storey allow 1–80 characters and source reference allows 1–240. |
+| `identity_source` inputs | Supply `service_load_combination_id`, `factored_load_combination_id` and `allowable_soil_pressure_source_reference`. Set `service_load_basis` to `includes_footing_self_weight_and_overburden`. Set `service_load_origin` and `allowable_soil_pressure_origin` to `provided`, `assumed` or `verified`. An otherwise passing result with an assumed basis retains a HOLD. |
+| `geometry_topology` | Supply `footing_type` as `ISOLATED_SQUARE` or `ISOLATED_RECTANGULAR`. Supply positive `column_length_mm`, `column_width_mm`, `thickness_increment_mm`, `effective_depth_offset_length_mm` and `effective_depth_offset_width_mm`. Supply `minimum_overall_thickness_mm` and `maximum_overall_thickness_mm` at least 150 mm, with maximum at least minimum. Subtract each offset from the overall thickness to get effective depth. Unequal analysis depths are held. |
+| `actions` | Supply positive `service_axial_load_kn` and `factored_axial_load_kn` for the declared combinations, and `allowable_soil_pressure_kpa` for bearing. The service load sizes the plan and the factored load governs structural checks. The caller supplies allowable pressure consistent with its load basis. |
+| `materials_reinforcement` transfer | Supply `footing_concrete_fck_nmm2` from 15 to 40, positive `column_concrete_fck_nmm2` and `steel_fy_nmm2`, positive integer `dowel_count`, and positive `dowel_diameter_mm` and `column_longitudinal_bar_diameter_mm`. Supply the available lengths `available_dowel_development_length_into_footing_mm` and `available_dowel_development_length_into_column_mm`, and `dowel_bar_type` as `deformed` or `plain`. |
+| `materials_reinforcement` bottom steel | Supply positive `nominal_cover_mm` and `nominal_max_aggregate_size_mm`, different `lower_bottom_bar_direction` and `upper_bottom_bar_direction` from `L` and `B`, a nonempty `permitted_bottom_bar_diameters_mm` list of integers, and `footing_bottom_bar_type` as `deformed` or `plain`. Supply `bottom_bar_end_arrangement` from `straight`, `bend_90`, `u_hook_180`, `bend_135` or `mechanical`. The last two retain detailing HOLD. For a supported bend or hook, supply positive `bend_internal_radius_mm` and `extension_after_bend_mm`, which default to `None`. |
+| `evidence_review` | Supply `allowable_soil_pressure_is_externally_approved=True`, positive `effective_supporting_area_mm2`, `effective_supporting_area_basis="largest_frustum_1v_2h"`, and `effective_supporting_area_origin` from `provided`, `assumed` or `verified`. Supply `effective_supporting_area_is_approved=True`, nonempty `cover_exposure_basis`, `cover_exposure_basis_is_approved=True` and `qualified_review_required=True`. For a supported bend or hook, supply `bend_geometry_source_reference` and `bend_geometry_source_is_approved=True`. Their defaults are `None` and `False`. |
+
+"""
+
+
 def _page(workflow: Any, recipe: Any) -> str:
     alias = workflow.module.rsplit(".", 1)[-1]
     payload = json.dumps(recipe.payload, indent=4, sort_keys=True, allow_nan=False)
@@ -555,6 +574,72 @@ choices as booleans. The conservative effective depth applies to both flexure
 directions and the punching perimeter. The result records concrete-only
 punching, which may fail independently of reinforcement and reviewed span/depth.
 See the [HAND-01 arithmetic and replay](../../verification/india-2-flat-family-acceptance-evidence.md#independent-benchmark-replay).
+
+"""
+    elif workflow.journey_id == "is456.isolated-footing.concentric/v1":
+        last_updated = "2026-12-08"
+        input_groups = _ISOLATED_FOOTING_INPUT_GROUPS
+        engineering_failure = """## Review outcomes and bent bars
+
+Start from the copy-paste recipe above. The first variant demonstrates an
+evaluated transfer failure alongside a HOLD for unequal effective depths.
+The second supplies explicit evidence for a bounded 90-degree bend.
+
+```python
+held_depth = json.loads(request_json)
+held_depth["geometry_topology"]["effective_depth_offset_width_mm"] = 95.0
+held_depth["materials_reinforcement"]["dowel_diameter_mm"] = 10.0
+failed = isolated_footing.design(isolated_footing.load(held_depth))
+assert failed.engineering_status.value == "FAIL"
+assert failed.calculation.failed_checks == ("load_transfer",)
+assert failed.calculation.depth_candidates[0].structural_status == "HOLD"
+
+bent = json.loads(request_json)
+bent["materials_reinforcement"]["bottom_bar_end_arrangement"] = "bend_90"
+held_bend = isolated_footing.design(isolated_footing.load(bent))
+assert held_bend.engineering_status.value == "HOLD"
+
+bent["materials_reinforcement"].update(
+    bend_internal_radius_mm=24.0,
+    extension_after_bend_mm=144.0,
+)
+bent["evidence_review"].update(
+    bend_geometry_source_reference="example-only:reviewed-bend",
+    bend_geometry_source_is_approved=True,
+)
+checked = isolated_footing.design(isolated_footing.load_json(json.dumps(bent)))
+assert checked.engineering_status.value == "PASS"
+lower = checked.calculation.detailing.lower
+assert lower.end_anchorage.arrangement == "bend_90"
+assert lower.total_bar_length_mm > lower.straight_bar_length_mm
+```
+
+The radius and extension apply to the supplied example only. The owner checks
+each direction for anchorage and bounded constructability using the selected
+bars. The result retains qualified review.
+
+"""
+        transport_notes = """The flat request at
+`/api/v1/design/footing/isolated/concentric` uses finite JSON numbers,
+strict integer bar counts and explicit JSON Boolean review fields. It uses
+`service_axial_load_kN`, `factored_axial_load_kN`, `allowable_soil_pressure_kPa`,
+`effective_supporting_area_A1_mm2`, `column_L_mm`, `column_B_mm`,
+`effective_depth_offset_L_mm` and `effective_depth_offset_B_mm` for the
+corresponding grouped fields above. The scalar Python and HTTP interfaces
+allow a strength-only request. With the detailing inputs omitted they can
+return calculation PASS and aggregate HOLD. Both default `dowel_bar_type`
+to `deformed`.
+
+Use the [independent square-footing checks](../../verification/india-1c-isolated-footing-workflow-evidence.md#independent-replay)
+for the bearing, flexure, provided-steel shear, punching and transfer examples.
+
+::: structural_lib.services.footing_api
+    options:
+      show_root_heading: false
+      show_signature_annotations: true
+      members:
+        - ConcentricIsolatedFootingInput
+        - design_concentric_isolated_footing_is456
 
 """
     return f'''---

@@ -686,6 +686,8 @@ def design_concentric_isolated_footing_is456(
     provenance = _provenance(request, load_transfer)
     assumption_hold_reasons = _assumption_hold_reasons(request)
     depth_values = _depth_values(request)
+    bearing_failures = () if bearing.is_safe else ("bearing",)
+    transfer_failures = () if load_transfer.is_safe else ("load_transfer",)
 
     if not math.isclose(
         request.effective_depth_offset_L_mm,
@@ -693,6 +695,7 @@ def design_concentric_isolated_footing_is456(
         rel_tol=0.0,
         abs_tol=1e-9,
     ):
+        known_failures = bearing_failures + transfer_failures
         held_candidates = tuple(
             FootingDepthCandidate(
                 overall_thickness_mm=overall,
@@ -707,8 +710,8 @@ def design_concentric_isolated_footing_is456(
         )
         return ConcentricIsolatedFootingResult(
             case_id=request.case_id,
-            status="HOLD",
-            calculation_status="NOT_EVALUATED",
+            status="FAIL" if known_failures else "HOLD",
+            calculation_status="FAIL" if known_failures else "NOT_EVALUATED",
             detailing_status="HOLD",
             detailing_hold_reason=_DETAILING_NOT_EVALUATED_REASON,
             qualified_review_required=True,
@@ -731,7 +734,7 @@ def design_concentric_isolated_footing_is456(
             detailing=None,
             reinforcement_demands=(),
             pt_passed_to_one_way_shear_percent={},
-            failed_checks=(),
+            failed_checks=known_failures,
             hold_reasons=(
                 "DIRECTIONAL_EFFECTIVE_DEPTH_NOT_SUPPORTED_BY_CURRENT_CORE",
                 _DETAILING_NOT_EVALUATED_REASON,
@@ -836,13 +839,10 @@ def design_concentric_isolated_footing_is456(
         and _PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE in candidate.reasons
         for candidate in candidates
     )
-    failed_checks: list[str] = []
-    if not bearing.is_safe:
-        failed_checks.append("bearing")
+    failed_checks = list(bearing_failures)
     if selected_overall is None and not held_for_punching:
         failed_checks.append("depth_selection")
-    if not load_transfer.is_safe:
-        failed_checks.append("load_transfer")
+    failed_checks.extend(transfer_failures)
     calculation_status: Literal["PASS", "FAIL", "NOT_EVALUATED"]
     if failed_checks:
         calculation_status = "FAIL"
