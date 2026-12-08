@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-28
+last_updated: 2026-12-08
 doc_type: guide
 complexity: intermediate
 tags: [canonical-api, family-facades, lib-pro-012-r0]
@@ -108,6 +108,36 @@ except InputContractError as error:
     print([issue.to_dict() for issue in error.issues])
 ```
 
+## Compare serviceability HOLD, a shorter span and inadequate steel
+
+The published load example passes the represented strength checks and has a
+basic span-to-depth ratio above 20. For a separate illustrative geometry,
+reduce the upper effective landing segment to 550 mm while preserving the
+other inputs. The represented checks pass at that shorter span. On the
+original geometry, changing main bar spacing to 250 mm fails the steel
+check while the span-to-depth comparison still requires review.
+
+```python
+from math import isclose
+
+assert result.engineering_status.value == "HOLD"
+assert result.calculation.status.value == "REVIEW_REQUIRED"
+assert isclose(result.calculation.actions.maximum_factored_moment_knm_per_m, 68.049, abs_tol=1e-5)
+shorter = json.loads(request_json)
+shorter["geometry_topology"]["upper_landing_effective_length_mm"] = 550.0
+checked = staircase.design(staircase.load(shorter))
+assert checked.engineering_status.value == "PASS"
+assert checked.calculation.qualified_review_required
+
+under_reinforced = json.loads(request_json)
+under_reinforced["materials_reinforcement"]["main_bar_spacing_mm"] = 250.0
+failed = staircase.design(staircase.load(under_reinforced))
+assert failed.calculation_status.value == "COMPLETED"
+assert failed.engineering_status.value == "FAIL"
+assert not failed.calculation.design.is_strength_and_detailing_satisfied
+assert failed.calculation.design.actual_span_to_depth_ratio > 20.0
+```
+
 ## Python API
 
 Typed request groups are exported from `structural_lib.design.is456.staircase` alongside the
@@ -126,7 +156,92 @@ and group imports require its matching build rather than an older published whee
         - load_json
         - design
 
+### Request fields and defaults
+
+`staircase.input` takes five required keyword-only groups. Each group accepts
+the typed model or a mapping. Use `load` or `load_json` to read the complete
+request, including the optional `schema_version`. Review flags with a
+single allowed value still require explicit caller input. The current model
+schema supplies the types, unit labels, allowed values and defaults below.
+The calculation owner also checks compatibility among those fields.
+
+| Field | Accepted values | If omitted |
+| --- | --- | --- |
+| `schema_version` | `'straight-flight-staircase-input/v1'` | `'straight-flight-staircase-input/v1'` |
+| `identity_source.identity.family_id` | string (minimum length 1, maximum length 80) | Required |
+| `identity_source.identity.case_id` | string (minimum length 1, maximum length 80) | Required |
+| `identity_source.identity.member_id` | string (minimum length 1, maximum length 80) or `None` | `None` |
+| `identity_source.identity.story` | string (minimum length 1, maximum length 80) or `None` | `None` |
+| `identity_source.identity.source_reference` | string (minimum length 1, maximum length 240) or `None` | `None` |
+| `identity_source.load_basis_reference` | string (minimum length 1) | Required |
+| `geometry_topology.lower_landing_effective_length_mm` | number (> 0), mm | Required |
+| `geometry_topology.going_mm` | number (> 0), mm | Required |
+| `geometry_topology.upper_landing_effective_length_mm` | number (> 0), mm | Required |
+| `geometry_topology.flight_width_mm` | number (> 0), mm | Required |
+| `geometry_topology.riser_mm` | number (> 0), mm | Required |
+| `geometry_topology.tread_mm` | number (> 0), mm | Required |
+| `geometry_topology.waist_thickness_mm` | number (> 0), mm | Required |
+| `geometry_topology.landing_thickness_mm` | number (> 0), mm | Required |
+| `geometry_topology.support_case` | `'landings_span_with_flight'` | Required |
+| `geometry_topology.span_direction` | `'longitudinal'` | Required |
+| `geometry_topology.landings_collinear` | `True` | Required |
+| `geometry_topology.has_stringer_beams` | `False` | Required |
+| `geometry_topology.is_cast_in_situ_solid` | `True` | Required |
+| `actions.lower_landing_superimposed_service_load_kn_per_m2` | number (≥ 0), kN/m2 | Required |
+| `actions.flight_superimposed_service_load_kn_per_m2` | number (≥ 0), kN/m2 | Required |
+| `actions.upper_landing_superimposed_service_load_kn_per_m2` | number (≥ 0), kN/m2 | Required |
+| `actions.lower_landing_load_share` | number (> 0, ≤ 1), dimensionless | Required |
+| `actions.upper_landing_load_share` | number (> 0, ≤ 1), dimensionless | Required |
+| `actions.concrete_unit_weight_kn_per_m3` | number (> 0), dimensionless | Required |
+| `actions.ultimate_load_factor` | number (> 0), dimensionless | Required |
+| `materials_reinforcement.effective_depth_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.fck_nmm2` | number (≥ 20, ≤ 40), N/mm2 | Required |
+| `materials_reinforcement.fy_nmm2` | `250`, `415`, `500`, N/mm2 | Required |
+| `materials_reinforcement.main_bar_diameter_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.main_bar_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.distribution_bar_diameter_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.distribution_bar_spacing_mm` | number (> 0), mm | Required |
+| `evidence_review.qualified_review_required` | `True` | Required |
+
+Run this block after the copy-paste recipe to rebuild the same request.
+
+```python
+rebuilt = staircase.input(
+    identity_source=request.identity_source,
+    geometry_topology=request.geometry_topology,
+    actions=request.actions,
+    materials_reinforcement=request.materials_reinforcement,
+    evidence_review=request.evidence_review,
+)
+assert rebuilt == request
+```
+
 ## Compatibility and evidence
+
+Submit a flat request at `/api/v1/design/staircase/straight-flight`
+with `case_id`, `load_basis_reference` and the other fields without their
+Python group names. The flat and scalar service names for the material
+grades are `fck_n_per_mm2` and `fy_n_per_mm2`. Their defaults are
+`support_case="landings_span_with_flight"`, `span_direction="longitudinal"`,
+`landings_collinear=True`, `has_stringer_beams=False` and
+`is_cast_in_situ_solid=True`. The grouped request requires the supported
+geometry choices explicitly.
+
+Supply landing and going lengths along the horizontal projection, waist
+thickness normal to the soffit, actual effective depth and one common load
+factor. The calculation adds concrete self-weight to each caller-supplied
+superimposed service load. Each landing share multiplies that landing's full
+service load before factoring. Actions include full-width reactions in kN
+and design moments and shear per metre. Development-length layout, direct
+deflection, crack width and alternate supports require separate checks.
+
+The HTTP route accepts finite JSON numbers and exact booleans. It returns
+`data.status="REVIEW_REQUIRED"` for the example above. The grouped facade
+expresses that outcome as engineering `HOLD`. Both return `FAIL` for valid
+strength or detailing inadequacy. Unsupported topology and invalid fields
+return HTTP 422.
+
+See the [worked independent comparisons](../../verification/wall-staircase-reference-replay.md#straight-flight-staircase).
 
 - Maintained calculation owner: `structural_lib.services.staircase_api.design_straight_flight_staircase_is456`
 - Result consumer: `to_dict() -> finite JSON + structural-result-envelope/v2`

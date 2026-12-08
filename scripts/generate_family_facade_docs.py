@@ -646,7 +646,11 @@ for the bearing, flexure, provided-steel shear, punching and transfer examples.
         "is456.strap-footing.property-line/v1",
     ):
         last_updated = "2026-12-08"
-        input_groups = _footing_system_input_groups(workflow.request_type, alias)
+        input_groups = _five_group_input_reference(
+            workflow.request_type,
+            alias,
+            notes=_FOOTING_SYSTEM_INPUT_NOTES,
+        )
         engineering_failure = f"""## Gross bearing failure
 
 Starting from the passing example, reduce the allowable gross service bearing
@@ -665,6 +669,14 @@ assert failed.calculation.qualified_review_required
 
 """
         transport_notes = _FOOTING_SYSTEM_TRANSPORT[alias]
+    elif workflow.journey_id in (
+        "is456.wall.braced-axial/v1",
+        "is456.staircase.straight-flight/v1",
+    ):
+        last_updated = "2026-12-08"
+        input_groups = _five_group_input_reference(workflow.request_type, alias)
+        engineering_failure = _WALL_STAIRCASE_EXAMPLES[alias]
+        transport_notes = _WALL_STAIRCASE_TRANSPORT[alias]
     return f'''---
 owner: Main Agent
 status: active
@@ -857,7 +869,7 @@ construction clearances.
 }
 
 
-def _footing_field_rows(
+def _request_field_rows(
     node: Mapping[str, Any],
     root: Mapping[str, Any],
     units: Mapping[str, str | None],
@@ -878,7 +890,7 @@ def _footing_field_rows(
         path = f"{prefix}.{name}" if prefix else name
         field = _resolve(child, root)
         if "properties" in field:
-            rows.extend(_footing_field_rows(child, root, units, path))
+            rows.extend(_request_field_rows(child, root, units, path))
             continue
         choices = field.get("enum", [field["const"]] if "const" in field else [])
         accepted = ", ".join(f"`{value!r}`" for value in choices)
@@ -899,11 +911,24 @@ def _footing_field_rows(
     return rows
 
 
-def _footing_system_input_groups(request_path: str, alias: str) -> str:
+_FOOTING_SYSTEM_INPUT_NOTES = """HTTP input uses finite JSON numbers, integer bar counts and explicit
+booleans. A checked bearing failure returns HTTP 200 with `data.status="FAIL"`.
+Invalid types, missing review evidence or an unsupported configuration
+return HTTP 422.
+
+See the [independent worked examples](../../verification/footing-system-reference-replay.md)
+for pressure, equilibrium, strength and scope-refusal replay commands.
+
+"""
+
+
+def _five_group_input_reference(
+    request_path: str, alias: str, *, notes: str = ""
+) -> str:
     request_type = _request_type(request_path)
     schema = request_type.model_json_schema(mode="validation")
     units = {contract.path: contract.unit for contract in request_type.field_contracts}
-    rows = "\n".join(_footing_field_rows(schema, schema, units))
+    rows = "\n".join(_request_field_rows(schema, schema, units))
     return f"""### Request fields and defaults
 
 `{alias}.input` takes five required keyword-only groups. Each group accepts
@@ -930,15 +955,119 @@ rebuilt = {alias}.input(
 assert rebuilt == request
 ```
 
-HTTP input uses finite JSON numbers, integer bar counts and explicit
-booleans. A checked bearing failure returns HTTP 200 with `data.status="FAIL"`.
-Invalid types, missing review evidence or an unsupported configuration
+{notes}"""
+
+
+_WALL_STAIRCASE_EXAMPLES = {
+    "wall": """## Check the benchmark and increase the axial load
+
+The 150 mm wall in the recipe has an effective height of 2,250 mm and
+a full-wall capacity of 2,736 kN. Raising only the factored load to 3,000 kN
+produces a completed axial failure.
+
+```python
+from math import isclose
+
+assert result.engineering_status.value == "PASS"
+assert isclose(result.calculation.axial.total_axial_capacity_kn, 2736.0)
+assert isclose(result.calculation.axial.axial_demand_kn_per_m, 500.0)
+overload = json.loads(request_json)
+overload["actions"]["factored_axial_load_kn"] = 3000.0
+failed = wall.design(wall.load(overload))
+assert failed.calculation_status.value == "COMPLETED"
+assert failed.engineering_status.value == "FAIL"
+assert failed.calculation.axial.status.value == "FAIL"
+assert failed.calculation.qualified_review_required
+```
+
+""",
+    "staircase": """## Compare serviceability HOLD, a shorter span and inadequate steel
+
+The published load example passes the represented strength checks and has a
+basic span-to-depth ratio above 20. For a separate illustrative geometry,
+reduce the upper effective landing segment to 550 mm while preserving the
+other inputs. The represented checks pass at that shorter span. On the
+original geometry, changing main bar spacing to 250 mm fails the steel
+check while the span-to-depth comparison still requires review.
+
+```python
+from math import isclose
+
+assert result.engineering_status.value == "HOLD"
+assert result.calculation.status.value == "REVIEW_REQUIRED"
+assert isclose(result.calculation.actions.maximum_factored_moment_knm_per_m, 68.049, abs_tol=1e-5)
+shorter = json.loads(request_json)
+shorter["geometry_topology"]["upper_landing_effective_length_mm"] = 550.0
+checked = staircase.design(staircase.load(shorter))
+assert checked.engineering_status.value == "PASS"
+assert checked.calculation.qualified_review_required
+
+under_reinforced = json.loads(request_json)
+under_reinforced["materials_reinforcement"]["main_bar_spacing_mm"] = 250.0
+failed = staircase.design(staircase.load(under_reinforced))
+assert failed.calculation_status.value == "COMPLETED"
+assert failed.engineering_status.value == "FAIL"
+assert not failed.calculation.design.is_strength_and_detailing_satisfied
+assert failed.calculation.design.actual_span_to_depth_ratio > 20.0
+```
+
+""",
+}
+
+
+_WALL_STAIRCASE_TRANSPORT = {
+    "wall": """Submit a flat request at `/api/v1/design/wall/braced-axial`. Use
+`case_id` in place of the grouped identity and include the bracing, action
+and reinforcement reference strings. The flat and scalar service interfaces
+default `rotation_restraint` to `restrained_both_ends`, `reinforcement_kind`
+to `deformed_415_or_greater` and the four bracing confirmations to `True`.
+Populate each confirmation from the project evidence. The grouped request
+requires those choices explicitly. Each interface returns qualified review.
+
+Supply one braced wall under positive factored vertical compression with
+the actual transverse eccentricity magnitude and one grid of supplied
+reinforcement. The axial check uses the lesser effective height contribution
+and requires a height-to-thickness ratio of at most 30. The reduced steel
+ratios for deformed bars and welded wire fabric require diameters up to 16 mm.
+The bounded detailing check flags a vertical steel ratio above 1% as a
+failure with transverse enclosure required. The global load path, shear,
+applied moments, openings, two-grid walls and seismic detailing require
+separate checks.
+
+The HTTP route accepts finite JSON numbers and exact booleans. Valid
+inadequacy returns HTTP 200 with `data.status="FAIL"`. Unsupported geometry,
+unconfirmed prerequisites or invalid fields return HTTP 422.
+
+See the [worked independent comparisons](../../verification/wall-staircase-reference-replay.md#braced-wall).
+
+""",
+    "staircase": """Submit a flat request at `/api/v1/design/staircase/straight-flight`
+with `case_id`, `load_basis_reference` and the other fields without their
+Python group names. The flat and scalar service names for the material
+grades are `fck_n_per_mm2` and `fy_n_per_mm2`. Their defaults are
+`support_case="landings_span_with_flight"`, `span_direction="longitudinal"`,
+`landings_collinear=True`, `has_stringer_beams=False` and
+`is_cast_in_situ_solid=True`. The grouped request requires the supported
+geometry choices explicitly.
+
+Supply landing and going lengths along the horizontal projection, waist
+thickness normal to the soffit, actual effective depth and one common load
+factor. The calculation adds concrete self-weight to each caller-supplied
+superimposed service load. Each landing share multiplies that landing's full
+service load before factoring. Actions include full-width reactions in kN
+and design moments and shear per metre. Development-length layout, direct
+deflection, crack width and alternate supports require separate checks.
+
+The HTTP route accepts finite JSON numbers and exact booleans. It returns
+`data.status="REVIEW_REQUIRED"` for the example above. The grouped facade
+expresses that outcome as engineering `HOLD`. Both return `FAIL` for valid
+strength or detailing inadequacy. Unsupported topology and invalid fields
 return HTTP 422.
 
-See the [independent worked examples](../../verification/footing-system-reference-replay.md)
-for pressure, equilibrium, strength and scope-refusal replay commands.
+See the [worked independent comparisons](../../verification/wall-staircase-reference-replay.md#straight-flight-staircase).
 
-"""
+""",
+}
 
 
 def _enum_rows(

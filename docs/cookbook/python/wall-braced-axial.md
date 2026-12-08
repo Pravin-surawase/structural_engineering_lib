@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-28
+last_updated: 2026-12-08
 doc_type: guide
 complexity: intermediate
 tags: [canonical-api, family-facades, lib-pro-012-r0]
@@ -100,6 +100,27 @@ except InputContractError as error:
     print([issue.to_dict() for issue in error.issues])
 ```
 
+## Check the benchmark and increase the axial load
+
+The 150 mm wall in the recipe has an effective height of 2,250 mm and
+a full-wall capacity of 2,736 kN. Raising only the factored load to 3,000 kN
+produces a completed axial failure.
+
+```python
+from math import isclose
+
+assert result.engineering_status.value == "PASS"
+assert isclose(result.calculation.axial.total_axial_capacity_kn, 2736.0)
+assert isclose(result.calculation.axial.axial_demand_kn_per_m, 500.0)
+overload = json.loads(request_json)
+overload["actions"]["factored_axial_load_kn"] = 3000.0
+failed = wall.design(wall.load(overload))
+assert failed.calculation_status.value == "COMPLETED"
+assert failed.engineering_status.value == "FAIL"
+assert failed.calculation.axial.status.value == "FAIL"
+assert failed.calculation.qualified_review_required
+```
+
 ## Python API
 
 Typed request groups are exported from `structural_lib.design.is456.wall` alongside the
@@ -118,7 +139,83 @@ and group imports require its matching build rather than an older published whee
         - load_json
         - design
 
+### Request fields and defaults
+
+`wall.input` takes five required keyword-only groups. Each group accepts
+the typed model or a mapping. Use `load` or `load_json` to read the complete
+request, including the optional `schema_version`. Review flags with a
+single allowed value still require explicit caller input. The current model
+schema supplies the types, unit labels, allowed values and defaults below.
+The calculation owner also checks compatibility among those fields.
+
+| Field | Accepted values | If omitted |
+| --- | --- | --- |
+| `schema_version` | `'braced-wall-input/v1'` | `'braced-wall-input/v1'` |
+| `identity_source.identity.family_id` | string (minimum length 1, maximum length 80) | Required |
+| `identity_source.identity.case_id` | string (minimum length 1, maximum length 80) | Required |
+| `identity_source.identity.member_id` | string (minimum length 1, maximum length 80) or `None` | `None` |
+| `identity_source.identity.story` | string (minimum length 1, maximum length 80) or `None` | `None` |
+| `identity_source.identity.source_reference` | string (minimum length 1, maximum length 240) or `None` | `None` |
+| `identity_source.bracing_basis_reference` | string (minimum length 1) | Required |
+| `geometry_topology.unsupported_height_mm` | number (> 0), mm | Required |
+| `geometry_topology.lateral_restraint_spacing_mm` | number (> 0), mm | Required |
+| `geometry_topology.wall_length_mm` | number (> 0), mm | Required |
+| `geometry_topology.wall_thickness_mm` | number (≥ 100, ≤ 200), mm | Required |
+| `geometry_topology.rotation_restraint` | `'restrained_both_ends'`, `'not_restrained_both_ends'` | Required |
+| `geometry_topology.bracing_elements_in_two_directions` | `True` | Required |
+| `geometry_topology.lateral_forces_resisted_by_bracing_system` | `True` | Required |
+| `geometry_topology.diaphragm_transfer_confirmed` | `True` | Required |
+| `geometry_topology.lateral_connection_capacity_confirmed` | `True` | Required |
+| `actions.factored_axial_load_kn` | number (> 0), kN | Required |
+| `actions.supplied_eccentricity_mm` | number (≥ 0), mm | Required |
+| `actions.action_basis_reference` | string (minimum length 1) | Required |
+| `materials_reinforcement.concrete_grade_nmm2` | `20`, `25`, `30`, `35`, `40`, `45`, `50`, `55`, `60`, N/mm2 | Required |
+| `materials_reinforcement.vertical_bar_diameter_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.vertical_bar_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.horizontal_bar_diameter_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.horizontal_bar_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.reinforcement_kind` | `'deformed_415_or_greater'`, `'other_bars'`, `'welded_wire_fabric'` | Required |
+| `evidence_review.reinforcement_basis_reference` | string (minimum length 1) | Required |
+| `evidence_review.qualified_review_required` | `True` | Required |
+
+Run this block after the copy-paste recipe to rebuild the same request.
+
+```python
+rebuilt = wall.input(
+    identity_source=request.identity_source,
+    geometry_topology=request.geometry_topology,
+    actions=request.actions,
+    materials_reinforcement=request.materials_reinforcement,
+    evidence_review=request.evidence_review,
+)
+assert rebuilt == request
+```
+
 ## Compatibility and evidence
+
+Submit a flat request at `/api/v1/design/wall/braced-axial`. Use
+`case_id` in place of the grouped identity and include the bracing, action
+and reinforcement reference strings. The flat and scalar service interfaces
+default `rotation_restraint` to `restrained_both_ends`, `reinforcement_kind`
+to `deformed_415_or_greater` and the four bracing confirmations to `True`.
+Populate each confirmation from the project evidence. The grouped request
+requires those choices explicitly. Each interface returns qualified review.
+
+Supply one braced wall under positive factored vertical compression with
+the actual transverse eccentricity magnitude and one grid of supplied
+reinforcement. The axial check uses the lesser effective height contribution
+and requires a height-to-thickness ratio of at most 30. The reduced steel
+ratios for deformed bars and welded wire fabric require diameters up to 16 mm.
+The bounded detailing check flags a vertical steel ratio above 1% as a
+failure with transverse enclosure required. The global load path, shear,
+applied moments, openings, two-grid walls and seismic detailing require
+separate checks.
+
+The HTTP route accepts finite JSON numbers and exact booleans. Valid
+inadequacy returns HTTP 200 with `data.status="FAIL"`. Unsupported geometry,
+unconfirmed prerequisites or invalid fields return HTTP 422.
+
+See the [worked independent comparisons](../../verification/wall-staircase-reference-replay.md#braced-wall).
 
 - Maintained calculation owner: `structural_lib.services.wall_api.design_braced_wall_is456`
 - Result consumer: `to_dict() -> finite JSON + structural-result-envelope/v2`
