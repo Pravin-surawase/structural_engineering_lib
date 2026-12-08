@@ -71,6 +71,12 @@ compression development length and 24 bar diameters. Bars larger than 36 mm do
 not qualify for a lap in this profile. Every splice also carries its percentage,
 stagger group, and prohibited-zone comparison. A mechanical splice qualifies
 only when both qualification and installation references are present.
+The native Excel-DNA check measures lap length where all named bar paths
+overlap inside the declared zone. For example, when the zone spans 2,500 to
+3,500 mm but a named bar starts at 3,000 mm, the checked length is 500 mm.
+For a qualified coupler, `lap_permitted_for_diameter` describes whether those
+diameters would be eligible for a lap. The coupler itself uses its qualification
+and installation evidence.
 
 Empty splice/curtailment lists are a valid continuous-bar case only when every
 actual bar covers the requested member interval and each role supplies the
@@ -83,9 +89,9 @@ operation reconstructs the remaining steel area from those continuing bars.
 Its anchorage result must identify AO11, while shear-at-cutoff and extra-link
 evidence must identify the shear-check operation; an unrelated passing result
 cannot satisfy either dependency. Extra-link evidence is conditional on the
-explicit `extra_links_required` decision. The operation deliberately accepts the
-required extension as a reviewed criterion rather than inventing a cutoff rule
-from missing project or code context.
+explicit `extra_links_required` decision. The cutoff end must match the named
+bar path in the declared direction. The native operation checks the largest of
+the supplied required extension, the effective depth, and 12 bar diameters.
 
 ## Seismic beam detailing
 

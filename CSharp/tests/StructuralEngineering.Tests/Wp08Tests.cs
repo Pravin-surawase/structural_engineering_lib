@@ -485,6 +485,48 @@ public sealed class Wp08Tests
         Assert.Equal("DOMAIN.CANDIDATE_IDENTITY", result.Diagnostics[0].Code);
     }
 
+    [Theory]
+    [InlineData("currency", "OBJECTIVE.COST_CURRENCY_MISMATCH")]
+    [InlineData("rate_revision", "OBJECTIVE.COST_BASIS_MISMATCH")]
+    [InlineData("unit_rate", "OBJECTIVE.COST_BASIS_MISMATCH")]
+    public void CostRankingHoldsIncomparableEstimates(string difference, string expectedReason)
+    {
+        var domainRequest = Domain(longitudinal: [Longitudinal("L1", 3), Longitudinal("L2", 4)]);
+        var candidates = CandidateDomainOperations.Build(domainRequest).Outputs!.Candidates;
+        var line = new CostLine("concrete", CostCategory.Material, CostBasis.ConcreteVolumeM3,
+            "Concrete", "quantity", "1.00", "m3", "100.00", "100.00");
+        var first = Evaluation(candidates[0].CandidateId, cost: 1500,
+            adjustCost: cost => cost with { Lines = [line] });
+        var second = Evaluation(candidates[1].CandidateId, cost: 12,
+            adjustCost: cost => difference switch
+            {
+                "currency" => cost with { Currency = "USD", Lines = [line] },
+                "rate_revision" => cost with { RateProfileRevisionId = "rates-revision-r2", Lines = [line] },
+                _ => cost with { Lines = [line with { UnitRateDecimal = "12.00" }] }
+            });
+
+        var ranked = Rank(domainRequest, [first, second]).Outputs!;
+        Assert.Equal(SearchTerminalState.EvidenceIncomplete, ranked.TerminalState);
+        Assert.Empty(ranked.RankedCandidates);
+        Assert.Null(ranked.SelectedCandidateId);
+        Assert.All(ranked.EvaluationRecords, record => Assert.Contains(expectedReason, record.ReasonCodes));
+    }
+
+    [Fact]
+    public void CostRankingUsesExactDecimalBeforeCandidateIdTieBreaker()
+    {
+        var domainRequest = Domain(longitudinal: [Longitudinal("L1", 3), Longitudinal("L2", 4)]);
+        var candidates = CandidateDomainOperations.Build(domainRequest).Outputs!.Candidates;
+        var first = Evaluation(candidates[0].CandidateId,
+            adjustCost: cost => cost with { TotalDecimal = "1000000000000000.01" });
+        var second = Evaluation(candidates[1].CandidateId,
+            adjustCost: cost => cost with { TotalDecimal = "1000000000000000.00" });
+
+        var ranked = Rank(domainRequest, [first, second]).Outputs!;
+        Assert.Equal(SearchTerminalState.CompleteEnumeration, ranked.TerminalState);
+        Assert.Equal(second.CandidateId, ranked.SelectedCandidateId);
+    }
+
     private static ResultEnvelope<CandidateRankingOutput> Rank(
         DiscreteCandidateDomain domainRequest,
         IReadOnlyList<CandidateEvaluation> evaluations,
@@ -603,7 +645,8 @@ public sealed class Wp08Tests
         double cost = 1000,
         double utilization = 0.8,
         string analysisRevisionId = "analysis-r1",
-        CandidateReanalysisEvidence? reanalysis = null)
+        CandidateReanalysisEvidence? reanalysis = null,
+        Func<ConstructionCostOutput, ConstructionCostOutput>? adjustCost = null)
     {
         var member = Member(
             candidateId,
@@ -621,6 +664,7 @@ public sealed class Wp08Tests
             "structural.construction_quantities.calculate/v1",
             EngineeringState.Pass);
         var costOutput = Cost(candidateId, quantityEnvelope.ResultId, cost);
+        if (adjustCost is not null) costOutput = adjustCost(costOutput);
         var costEnvelope = Envelope(
             costOutput,
             "structural.construction_cost.estimate/v1",
