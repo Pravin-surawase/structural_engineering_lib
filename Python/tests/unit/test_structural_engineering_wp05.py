@@ -1188,3 +1188,36 @@ def test_arrangement_checks_obstacles_against_link_segments() -> None:
         item["reinforcement_kind"] == "link_segment" and not item["passed"]
         for item in result.outputs["obstacle_checks"]
     )
+
+
+@pytest.mark.parametrize(("inset_mm", "expected"), [(27, "pass"), (39, "fail")])
+def test_arrangement_checks_obstacles_against_rounded_link_bends(
+    inset_mm: float, expected: str
+) -> None:
+    opposite_x = 300 - inset_mm
+    opposite_y = 500 - inset_mm
+    positions = (
+        (inset_mm, inset_mm),
+        (opposite_x, inset_mm),
+        (opposite_x, opposite_y),
+        (inset_mm, opposite_y),
+    )
+    # The bend is centred 29 + 16 + 4 mm from either face.
+    expected_distance = abs(sqrt(2) * (49 - inset_mm) - 20)
+    for part_index, (x_mm, y_mm) in enumerate(positions, start=5):
+        result = check_reinforcement_arrangement(
+            _arrangement_request(
+                obstacles=(CircularObstacle("SLEEVE", x_mm, y_mm, 10, 0),)
+            )
+        )
+
+        assert result.engineering == expected
+        bend = next(
+            item
+            for item in result.outputs["obstacle_checks"]
+            if item["reinforcement_kind"] == "link_bend"
+            and item["segment_index"] == part_index
+        )
+        assert bend["centre_distance_mm"] == pytest.approx(expected_distance)
+        assert bend["required_distance_mm"] == 9
+        assert bend["passed"] is (expected == "pass")

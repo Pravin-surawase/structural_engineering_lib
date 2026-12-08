@@ -153,6 +153,13 @@ Supply the bar sections and cages that are present at the named station.
 The result includes checks for cover, rounded cage enclosure, steel
 spacing, obstacles, and the declared placement opening.
 
+Obstacle checks use the link's steel centreline. The bend centreline radius is
+the internal bend radius plus half the link diameter. The results list the
+tangent straights as `link_segment` with indices 1–4 (top, right, bottom, left)
+and the bends as `link_bend` with indices 5–8 (top-left clockwise). The
+centreline must clear the obstacle radius, the steel radius and the required
+clearance.
+
 | Request fields | Meaning |
 | --- | --- |
 | `profile_id`, `member_id`, `station_id`, `reinforcement_revision_id` | Identify the check, section and current bar revision. |
@@ -187,6 +194,18 @@ request = beam.ReinforcementArrangementCheckRequest(
 result = beam.check_reinforcement_arrangement(request)
 assert result.engineering == "pass"
 assert result.outputs["link_checks"][0]["surface_covers_mm"]["left"] == 25
+
+sleeve = beam.CircularObstacle("sleeve-1", 39, 39, 10, 0)
+clash = beam.check_reinforcement_arrangement(replace(request, obstacles=(sleeve,)))
+assert clash.engineering == "fail"
+assert any(
+    item["reinforcement_kind"] == "link_bend" and not item["passed"]
+    for item in clash.outputs["obstacle_checks"]
+)
+clear = replace(sleeve, x_from_left_mm=27, y_from_top_mm=27)
+assert beam.check_reinforcement_arrangement(
+    replace(request, obstacles=(clear,))
+).engineering == "pass"
 
 missing_sequence = replace(request, placement_opening=None)
 assert beam.check_reinforcement_arrangement(missing_sequence).engineering == "not_evaluated"

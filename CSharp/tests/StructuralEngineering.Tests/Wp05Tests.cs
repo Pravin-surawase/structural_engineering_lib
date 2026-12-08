@@ -225,6 +225,36 @@ public class Wp05Tests
     }
 
     [Theory]
+    [InlineData(27, EngineeringState.Pass)]
+    [InlineData(39, EngineeringState.Fail)]
+    public void ArrangementChecksObstaclesAgainstRoundedLinkBends(double insetMm, EngineeringState expected)
+    {
+        var corners = new[] { (insetMm, insetMm), (300 - insetMm, insetMm),
+            (300 - insetMm, 500 - insetMm), (insetMm, 500 - insetMm) };
+        var expectedDistance = Math.Abs(Math.Sqrt(2) * (49 - insetMm) - 20);
+        for (var index = 0; index < corners.Length; index++)
+        {
+            var (x, y) = corners[index];
+            var result = Detailing.CheckReinforcementArrangement(new(
+                "IS456-WP05", "B1", "SPAN-1@MID", "reinforcement:R1", 300, 500, 25, 20,
+                [Bar("T1", ReinforcementRole.TopLongitudinal, 60, 60, 16),
+                 Bar("T2", ReinforcementRole.TopLongitudinal, 240, 60, 16),
+                 Bar("B1", ReinforcementRole.BottomLongitudinal, 60, 440, 16),
+                 Bar("B2", ReinforcementRole.BottomLongitudinal, 240, 440, 16)],
+                [new("L1", 8, 29, 271, 29, 471, 16, true)],
+                [ReinforcementRole.TopLongitudinal, ReinforcementRole.BottomLongitudinal],
+                10, [new("SLEEVE", x, y, 10, 0)]));
+
+            Assert.Equal(expected, result.Engineering);
+            var bend = Assert.Single(result.Outputs!.ObstacleChecks, item =>
+                item.ReinforcementKind == "link_bend" && item.SegmentIndex == index + 5);
+            Assert.Equal(expectedDistance, bend.CentreDistanceMm, 10);
+            Assert.Equal(9, bend.RequiredDistanceMm);
+            Assert.Equal(expected == EngineeringState.Pass, bend.Passed);
+        }
+    }
+
+    [Theory]
     [InlineData(16, 41, EngineeringState.Fail)]
     [InlineData(16, 43.34314575050762, EngineeringState.Pass)]
     [InlineData(16, 44, EngineeringState.Pass)]
