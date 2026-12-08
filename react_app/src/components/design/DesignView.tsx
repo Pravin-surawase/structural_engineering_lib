@@ -296,7 +296,7 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
           </AccordionSection>
 
           <AccordionSection title="Materials">
-            <DropdownField label="Concrete" value={inputs.fck} onChange={(v) => actions.updateInputs({ fck: v })} options={[20, 25, 30, 35, 40, 45, 50]} format={(v) => `M${v}`} />
+            <DropdownField label="Concrete" value={inputs.fck} onChange={(v) => actions.updateInputs({ fck: v })} options={[15, 20, 25, 30, 35, 40]} format={(v) => `M${v}`} />
             <DropdownField label="Steel" value={inputs.fy} onChange={(v) => actions.updateInputs({ fy: v })} options={[415, 500, 550]} format={(v) => `Fe${v}`} />
           </AccordionSection>
 

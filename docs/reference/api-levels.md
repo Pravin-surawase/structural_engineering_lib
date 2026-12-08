@@ -166,3 +166,11 @@ formulas or migrate working callers unnecessarily. The machine-readable
 `/openapi.json` for the exact transport schema. Retained V1 routes may have
 separate field names and response wrappers. A successful HTTP request can
 contain an engineering failure; inspect the result status, not just HTTP 200.
+
+The retained HTTP and WebSocket beam design paths also return evaluated shear
+fields when applied shear is zero. Their `shear_capacity` is the calculated
+section resistance in kN with the proposed vertical stirrup area and spacing.
+The field is `null` when the shear check fails or the response includes combined
+torsion. The worked design supplies required reinforcement and still requires
+qualified review. The rectangular V1 design paths admit M15 through M40
+concrete for the Table 19 shear check.

@@ -16,7 +16,13 @@ from structural_lib.services.beam_api import design_beam_is456
 
 @pytest.mark.parametrize(
     "moment,shear,status",
-    [(150, 75, "PASS"), (150, 150, "PASS"), (150, 300, "FAIL"), (2000, 75, "FAIL")],
+    [
+        (0, 0, "PASS"),
+        (150, 75, "PASS"),
+        (150, 150, "PASS"),
+        (150, 300, "FAIL"),
+        (2000, 75, "FAIL"),
+    ],
 )
 def test_http_websocket_share_actual_quantities_depth_status_and_identity(
     client, moment, shear, status
@@ -48,6 +54,14 @@ def test_http_websocket_share_actual_quantities_depth_status_and_identity(
         == http["evidence"]["calculation_identity"]
     )
     assert actual["shear"]["asv_required_unit"] == "mm²/mm"
+    if shear == 0:
+        assert actual["shear"]["tau_v"] == 0.0
+        assert actual["shear"]["tau_c"] == pytest.approx(0.304)
+        assert actual["shear"]["stirrup_spacing"] == 300.0
+        assert actual["governing_utilization"] == 0.0
+        # M25 Table 19 at p = 0.17%, width 300 mm and effective depth 457 mm.
+        # Concrete resistance and the candidate 100 mm² links at 300 mm.
+        assert actual["shear"]["shear_capacity"] == pytest.approx(96.67835)
     if moment == 150 and shear == 75:
         assert actual["shear"]["asv_required"] == pytest.approx(0.012500891274277579)
     if moment == 150 and shear == 150:
@@ -60,6 +74,8 @@ def test_http_websocket_share_actual_quantities_depth_status_and_identity(
     if moment == 2000:
         assert actual["governing_utilization"] is None
         assert actual["unavailable_utilizations"]
+    if shear == 300:
+        assert actual["shear"]["shear_capacity"] is None
     json.dumps(actual, allow_nan=False)
 
 
@@ -86,6 +102,7 @@ def test_uncapped_finite_quantity_is_preserved_by_compatibility_projection():
         {"torsion": 100},
         {"effective_depth": 200},
         {"moment": True},
+        {"fck": 41},
         {"cover": 25, "clear_cover": 40},
     ],
 )

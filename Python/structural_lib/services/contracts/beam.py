@@ -167,7 +167,7 @@ class BeamCalculationBasisV1(StrictPublicModel):
 
     d_dash_mm: float = Field(gt=0)
     asv_mm2: float = Field(gt=0)
-    pt_percent: float | None = Field(default=None, gt=0)
+    pt_percent: float | None = Field(default=None, ge=0.15, le=3.0)
     ast_mm2_for_shear: float | None = Field(default=None, gt=0)
 
 

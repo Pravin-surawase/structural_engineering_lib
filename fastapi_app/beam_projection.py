@@ -1,7 +1,7 @@
 """One compatibility projection for HTTP and WebSocket beam results.
 
-This module converts units and transports an already calculated result. It
-does not select engineering inputs, recompute capacities or grant approval.
+This module transports an already calculated result and projects quantities
+from its design inputs and selected design spacing.
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from structural_lib.codes.is456.beam.shear import shear_reinforcement_component_kn
 from structural_lib.services.api import ComplianceCaseResult
 from structural_lib.services.evidence import (
     build_beam_evidence_envelope,
@@ -43,7 +44,9 @@ def project_beam_design_result(
     payload = to_transport_value(result)
     depth = float(evidence_inputs["d_mm"])
     width = float(evidence_inputs["b_mm"])
-    fy = float(evidence_inputs["fy_nmm2"])
+    fy = float(
+        result.design_inputs.get("fy_transverse_nmm2", evidence_inputs["fy_nmm2"])
+    )
     flexure = result.flexure
     shear = result.shear
     evidence = build_beam_evidence_envelope(
@@ -58,7 +61,7 @@ def project_beam_design_result(
     )
 
     shear_output = None
-    if (result.Vu_kn > 0 or result.Tu_knm > 0) and shear:
+    if shear is not None:
         # Vus is kN; the response is Asv/s in mm²/mm, not a bar area in mm².
         asv_per_spacing = (
             shear.Vus * 1000 / (0.87 * min(fy, 415.0) * depth) if shear.Vus > 0 else 0.0
@@ -67,18 +70,29 @@ def project_beam_design_result(
         if result.torsion is not None:
             asv_per_spacing = result.torsion.Asv_total
             spacing = result.torsion.stirrup_spacing
+        capacity = None
+        asv = result.design_inputs.get("asv_mm2")
+        if shear.is_safe and spacing > 0 and result.torsion is None and asv is not None:
+            link_capacity = shear_reinforcement_component_kn(
+                area_mm2=float(asv),
+                fy_nmm2=fy,
+                d_mm=depth,
+                angle_deg=90.0,
+                spacing_mm=spacing,
+            )
+            stress_to_force = width * depth / 1000.0
+            capacity = min(
+                shear.tau_c * stress_to_force + link_capacity,
+                shear.tau_c_max * stress_to_force,
+            )
         shear_output = ShearResult(
             tau_v=shear.tau_v,
             tau_c=shear.tau_c,
             tau_c_max=shear.tau_c_max,
             asv_required=asv_per_spacing,
             stirrup_spacing=spacing,
-            sv_max=300.0,
-            shear_capacity=(
-                shear.tau_c * width * depth / 1000 + shear.Vus
-                if shear.Vus > 0
-                else result.Vu_kn
-            ),
+            sv_max=min(0.75 * depth, 300.0),
+            shear_capacity=capacity,
         )
 
     warnings = []

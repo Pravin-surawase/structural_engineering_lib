@@ -54,7 +54,7 @@ export interface ShearResult {
   asv_required_unit: 'mm²/mm';
   stirrup_spacing: number;
   sv_max: number;
-  shear_capacity: number;
+  shear_capacity: number | null;
 }
 
 export interface DeflectionCheckResult {

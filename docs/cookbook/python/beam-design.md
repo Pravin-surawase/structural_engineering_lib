@@ -99,6 +99,99 @@ assert failed.to_dict()["envelope"]["overall_status"] == "FAIL"
 This is valid intake and a completed calculation. It must not be represented as
 an exception, HTTP failure, or professional acceptance.
 
+## Rectangular strength benchmarks
+
+Run the following example using this guide's matching source build or wheel.
+It compares the facade with independently calculated values for one singly
+reinforced and one doubly reinforced case. Both are synthetic checks at a
+single section with prescribed factored actions and a stated shear-steel
+basis. The failure controls apply excessive shear, put the compression bar
+centroid at the limiting neutral axis, and supply an area that gives a steel
+percentage outside Table 19. The last case has no evaluated shear utilization.
+
+In the singly reinforced case the required tension steel is about
+683.22 mm² and the shear contribution required from vertical reinforcement is
+13.60 kN. Read `result.calculation.flexure` and `result.calculation.shear`
+for the intermediate values. The reported shear utilization is the nominal
+shear stress divided by the Table 20 stress limit. The shear check status and
+issue codes also account for other limits, including required link spacing.
+The example covers required reinforcement and retains the qualified-review
+requirement.
+
+```python
+"""Replay two synthetic IS 456 strength benchmarks and three failure controls."""
+
+from math import isclose
+
+from structural_lib.design.is456 import beam
+
+
+def main() -> None:
+    """Compare the public beam facade with independently calculated targets."""
+    inputs = {
+        "member_id": "B-S03",
+        "story": "L1",
+        "case_id": "ULS",
+        "span_mm": None,
+        "b_mm": 300,
+        "D_mm": 500,
+        "d_mm": 450,
+        "d_dash_mm": 43,
+        "fck_nmm2": 25,
+        "fy_nmm2": 500,
+        "fy_transverse_nmm2": 415,
+        "mu_knm": 120,
+        "vu_kn": 100,
+        "asv_mm2": 100,
+        "pt_percent": 1.0,
+    }
+    single = beam.design(beam.input(**inputs))
+    assert single.engineering_status.value == "PASS"
+    assert single.qualified_review_required
+    assert isclose(single.calculation.flexure.Ast_required, 683.2176592509274)
+    assert isclose(single.calculation.flexure.xu, 110.0739562126494)
+    assert isclose(single.calculation.shear.tau_v, 0.7407407407407407)
+    assert isclose(single.calculation.shear.tau_c, 0.64)
+    assert isclose(single.calculation.shear.Vus, 13.6)
+
+    double_inputs = dict(inputs, case_id="ULS-D", mu_knm=250, d_dash_mm=150)
+    double = beam.design(beam.input(**double_inputs))
+    assert double.engineering_status.value == "PASS"
+    assert isclose(double.calculation.flexure.Ast_required, 1645.6380536398467)
+    assert isclose(double.calculation.flexure.Asc_required, 850.3015316572981)
+
+    high_shear = beam.check(beam.input(**dict(inputs, vu_kn=450)))
+    assert high_shear.engineering_status.value == "FAIL"
+    assert [error.code for error in high_shear.calculation.shear.errors] == [
+        "E_SHEAR_001",
+    ]
+
+    bad_compression_depth = beam.check(beam.input(**dict(double_inputs, d_dash_mm=207)))
+    assert bad_compression_depth.engineering_status.value == "FAIL"
+    assert [
+        error.code for error in bad_compression_depth.calculation.flexure.errors
+    ] == [
+        "E_FLEXURE_004",
+    ]
+
+    outside_table = beam.check(
+        beam.input(**dict(inputs, pt_percent=None, ast_mm2_for_shear=4100))
+    )
+    assert outside_table.engineering_status.value == "FAIL"
+    assert outside_table.calculation.shear.errors[0].code == "E_SHEAR_006"
+    assert outside_table.to_dict()["calculation"]["utilizations"]["shear"] is None
+
+    print("Both benchmark calculations and all three failure controls matched.")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+[IIT Kharagpur flexure derivation](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l4.pdf) ·
+[IIT Kharagpur shear equations and concrete tables](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m6l13.pdf) ·
+[Expert flexure and shear reference](../../reference/api.md#rectangular-strength-inputs)
+
 ## Python API
 
 Typed request groups are exported from `structural_lib.design.is456.beam` alongside the

@@ -454,6 +454,8 @@ def design_beam_is456(
     d_mm: float | None,
     fck_nmm2: float,
     fy_nmm2: float,
+    fy_transverse_nmm2: float | None = None,
+    torsion_corner_bar_centres_mm: tuple[float, float] | None = None,
     d_dash_mm: float | None = None,
     asv_mm2: float = 100.0,
     pt_percent: float | None = None,
@@ -463,9 +465,29 @@ def design_beam_is456(
     tu_knm: float = 0.0,
     cover_mm: float | None = None,
     stirrup_dia_mm: float = 8.0,
-    effective_depth_basis: EffectiveDepthBasisV1 | None = None,
+    effective_depth_basis: (
+        EffectiveDepthBasisV1 | CentroidCoverDepthBasisV1 | None
+    ) = None,
 ) -> ComplianceCaseResult
 ```
+
+Required inputs are `units`, the section dimensions `b_mm`, `D_mm` and
+`d_mm`, factored actions `mu_knm` and `vu_kn`, and grades `fck_nmm2` and
+`fy_nmm2`. Use IS 456 units of mm, N/mm², kN and kN·m. The optional inputs
+in the retained signature have the following meanings.
+
+| Input | Meaning and default |
+|---|---|
+| `case_id` | Identifier of the supplied action case. Defaults to `"CASE-1"`. |
+| `effective_depth_basis` | Defaults to `None` with an explicit depth. With `d_mm=None`, use a cover and bar-size basis or a centroid-cover basis. |
+| `fy_transverse_nmm2` | Stirrup grade in N/mm². The default `None` uses the longitudinal grade. |
+| `d_dash_mm` | Depth in mm to the compression steel centroid. With no torsion, the default uses 50 mm for explicit depth, or `D_mm - d_mm` after resolving a supplied depth basis. Torsion requires an explicit value. |
+| `asv_mm2` | Total area of stirrup legs in mm². Defaults to 100 mm² in this retained route. |
+| `pt_percent`, `ast_mm2_for_shear` | Percentage or area in mm² of continuing longitudinal tension steel. Both default to `None`, which uses the flexure-required tension steel. When both are supplied, they must agree. |
+| `deflection_params`, `crack_width_params` | Legacy dictionaries for the corresponding serviceability checks. Each defaults to `None`. |
+| `tu_knm` | Factored torsion in kN·m. Defaults to zero. |
+| `cover_mm`, `stirrup_dia_mm` | Clear cover and closed-stirrup diameter in mm for torsion. They default to `None` and 8 mm respectively. Positive torsion requires clear cover. |
+| `torsion_corner_bar_centres_mm` | Optional horizontal and vertical distances in mm between corner bar centres for torsion. See the [torsion guide](../cookbook/python/torsion-design.md). |
 
 `ComplianceCaseResult.result_envelope` is the canonical PASS/FAIL/HOLD carrier;
 `is_ok` remains a compatibility boolean.
@@ -1818,6 +1840,23 @@ and select compatible spacing; caller choices are not silently changed.
 
 ## 2. Flexure Module (`M06_Flexure` / `flexure.py`)
 
+### Rectangular strength inputs
+
+For the rectangular helpers in sections 2.1–2.4, `b` is the section width,
+`d` the effective depth, `d_total` the overall depth, and `d_dash` the
+compression steel depth. These dimensions use mm. `fck` and `fy` use N/mm².
+`mu_knm` is the factored bending moment in kN·m. The rectangular calculations
+use its magnitude. The sign and the tension face belong to the caller's
+section model.
+
+Use `calculate_mu_lim` for the singly reinforced limit and
+`calculate_ast_required` for raw tension steel below that limit. The latter
+leaves minimum and maximum steel checks to the caller. The design helpers
+apply the steel limits and return `FlexureResult.is_safe` and structured
+`errors`. In a doubly reinforced design, the compression steel has to lie
+inside the limiting compression zone. See the
+[runnable strength benchmarks](../cookbook/python/beam-design.md#rectangular-strength-benchmarks).
+
 ### 2.1 Calculate Limiting Moment (`Mu_Lim`)
 Calculates the maximum moment a singly reinforced section can resist.
 
@@ -1879,15 +1918,15 @@ def design_doubly_reinforced(
 **Return Type (`FlexureResult`):**
 | Field | Type | Description |
 |-------|------|-------------|
-| `mu_lim` | float | Limiting moment capacity (kN·m) |
-| `ast_required` | float | Required tension steel area (mm²) |
-| `asc_required` | float | Required compression steel area (mm²) |
-| `pt_provided` | float | Percentage of tension steel provided |
-| `section_type` | Enum | `UNDER_REINFORCED`, `BALANCED`, `OVER_REINFORCED` |
+| `Mu_lim` | float | Limiting moment for singly reinforced design (kN·m) |
+| `Ast_required` | float | Required tension steel area (mm²) |
+| `Asc_required` | float | Required compression steel area (mm²) |
+| `pt_provided` | float | Percentage corresponding to the calculated tension steel area |
+| `section_type` | Enum | Classification. The doubly reinforced result retains the legacy `OVER_REINFORCED` label. Read `is_safe` for the design outcome. |
 | `xu` | float | Actual neutral axis depth (mm) |
 | `xu_max` | float | Max neutral axis depth (mm) |
 | `is_safe` | bool | True if design is valid |
-| `error_message` | str | Details if unsafe |
+| `errors` | list | Structured validation and design issues |
 
 ---
 
@@ -1945,7 +1984,9 @@ def calculate_effective_flange_width(
 ## 3. Shear Module (`M07_Shear` / `shear.py`)
 
 ### 3.1 Calculate Nominal Shear Stress (`Tv`)
-Calculates $\tau_v = \frac{V_u}{bd}$.
+Returns `1000 * abs(vu_kn) / (b * d)` in N/mm². The factored shear is in kN
+and both dimensions are in mm. The dimensions must be positive. An input
+that is a boolean, non-finite or non-numeric raises `ValueError`.
 
 **Python:**
 ```python
@@ -1957,9 +1998,21 @@ def calculate_tv(
 ```
 
 ### 3.2 Design Shear Reinforcement
-Performs shear design: checks $\tau_v$ vs $\tau_{c,max}$, gets $\tau_c$ (Table 19), computes $V_{us}$ and stirrup spacing with code limits.
-- Table 19 policy: clamp pt to 0.15–3.0%; use nearest lower concrete grade column (no fck interpolation).
-- Table 20: if $\tau_v > \tau_{c,max}$, section is inadequate.
+The rectangular vertical-stirrup check evaluates the concrete stress limit,
+required stirrup contribution, and practical spacing. `vu_kn` is the
+factored shear in kN. `b` and `d` are the width and effective depth in mm.
+`fck` is the concrete strength and `fy` is the stirrup yield strength in
+N/mm². `asv` is the total area of active stirrup legs in mm². `pt` is the
+continuing longitudinal tension steel percentage for Table 19.
+
+- The supported Table 19 domain is 15–40 N/mm² and 0.15–3.0% steel. The
+  public check rejects values outside that domain and interpolates steel
+  percentages in the nearest lower concrete grade column.
+- The link strength used in the calculation is capped at 415 N/mm².
+  A nominal stress above the Table 20 limit returns an unsafe result.
+- `av_mm` defaults to `None`. Supply a positive distance in mm from the
+  support face to the nearest edge of a concentrated load when the
+  near-support enhancement applies.
 
 **Python:**
 ```python
@@ -1970,20 +2023,21 @@ def design_shear(
     fck: float,
     fy: float,
     asv: float,
-    pt: float
+    pt: float,
+    av_mm: float | None = None
 ) -> ShearResult
 ```
 
 **Return Type (`ShearResult`):**
 | Field | Type | Description |
 |-------|------|-------------|
-| `tv` | float | Nominal shear stress (N/mm²) |
-| `tc` | float | Design shear strength of concrete (N/mm²) |
-| `tc_max` | float | Max shear stress limit (N/mm²) |
-| `vus` | float | Shear to be resisted by stirrups (kN) |
+| `tau_v` | float | Nominal shear stress (N/mm²) |
+| `tau_c` | float | Design shear strength of concrete (N/mm²) |
+| `tau_c_max` | float | Maximum shear stress limit (N/mm²) |
+| `Vus` | float | Required shear contribution from stirrups (kN) |
 | `spacing` | float | Governing stirrup spacing (mm) |
-| `is_safe` | bool | True if $\tau_v \le \tau_{c,max}$ |
-| `remarks` | str | Design status (e.g., "Shear reinforcement required") |
+| `is_safe` | bool | Outcome of the evaluated shear and spacing checks |
+| `errors` | tuple | Structured issues. Inspect the severity and code. |
 
 ---
 
@@ -2000,7 +2054,9 @@ Enhanced design shear strength for sections close to supports.
 
 **Returns:** `float` — Enhanced shear strength τc' (N/mm²)
 
-**Reference:** IS 456 Cl 40.3 — `τc' = (2d/av) × τc`, subject to `τc' ≤ τc,max`
+The helper uses IS 456 Cl 40.5.1 and caps the enhanced stress at the Table 20
+limit. The caller checks the support-face stress and anchorage conditions
+before applying the enhancement. [IS 456 near-support provisions](https://wriddodoti.gov.np/uploads/blog/20230331071217_IS-456-with-all-ammendments.pdf#page=75)
 
 **Usage:**
 ```python
@@ -2645,21 +2701,18 @@ Based on moment sign:
 ```python
 from structural_lib.flexure import design_singly_reinforced
 
-# Design a beam for 150 kNm moment
+# Evaluate required steel at a factored moment of 100 kN·m
 result = design_singly_reinforced(
     b=230,
     d=450,
     d_total=500,
-    mu_knm=150.0,
+    mu_knm=100.0,
     fck=25,
     fy=500
 )
 
-if result.is_safe:
-    print(f"Ast Required: {result.ast_required:.2f} mm²")
-    print(f"Pt Provided: {result.pt_provided:.2f}%")
-else:
-    print(f"Design Failed: {result.error_message}")
+assert result.is_safe
+print(f"Required tension steel {result.Ast_required:.2f} mm²")
 ```
 
 ---
@@ -4905,10 +4958,10 @@ from structural_lib.codes.is456.beam.flexure import design_singly_reinforced
 from structural_lib.codes.is456.beam.shear import design_shear
 
 # Just flexure design
-flexure = design_singly_reinforced(b_mm=300, d_mm=450, mu_knm=150, fck=25, fy=500)
+flexure = design_singly_reinforced(b=300, d=450, d_total=500, mu_knm=120, fck=25, fy=500)
 
 # Just shear check
-shear = design_shear(b_mm=300, d_mm=450, vu_kn=100, fck=25, fy=500)
+shear = design_shear(vu_kn=100, b=300, d=450, fck=25, fy=415, asv=100, pt=1.0)
 ```
 
 **Use when:** You need a specific IS 456 calculation without the full pipeline.

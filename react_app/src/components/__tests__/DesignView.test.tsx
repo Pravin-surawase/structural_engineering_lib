@@ -158,6 +158,14 @@ describe('DesignView', () => {
     expect(screen.getByTestId('viewport-3d')).toBeInTheDocument();
   });
 
+  it('offers the concrete grades supported by the beam shear tables', () => {
+    render(React.createElement(DesignView));
+    const concrete = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Concrete' });
+    expect(Array.from(concrete.options, (option) => Number(option.value))).toEqual(
+      [15, 20, 25, 30, 35, 40],
+    );
+  });
+
   it('keeps one primary design action and common inputs visible', () => {
     render(React.createElement(DesignView));
     expect(screen.getAllByRole('button', { name: 'Design beam' })).toHaveLength(1);

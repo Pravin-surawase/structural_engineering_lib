@@ -198,7 +198,8 @@
               "pt_percent": {
                 "anyOf": [
                   {
-                    "exclusiveMinimum": 0,
+                    "maximum": 3.0,
+                    "minimum": 0.15,
                     "type": "number"
                   },
                   {
@@ -798,7 +799,7 @@
         "title": "BeamDesignInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "a93ff5c4422faff58e01c6b6484d8c35645051e0b77a962b888391b8e7bd49ad",
+      "request_schema_sha256": "c7400d39dd46e106f5e969f3b763183fd812bc00faf250d58d74c6a86a9b829d",
       "request_field_contracts": [
         {
           "path": "$",

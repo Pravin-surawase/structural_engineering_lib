@@ -373,8 +373,9 @@ def design(request: BeamDesignInputV1) -> BeamDesignResultV1:
     Returns
     -------
     BeamDesignResultV1
-        Typed calculation and orthogonal result envelope. Engineering
-        inadequacy is returned as ``FAIL`` rather than raised as intake error.
+        Required reinforcement, intermediate check values, and the separate
+        intake, calculation, engineering and qualified-review statuses.
+        An inadequate evaluated section returns engineering ``FAIL``.
 
     Raises
     ------
@@ -398,9 +399,10 @@ def design(request: BeamDesignInputV1) -> BeamDesignResultV1:
 
     Limitations
     -----------
-    The request supplies factored actions. This operation does not generate
-    loads or professional acceptance and supports only its declared rectangular
-    strength and bounded serviceability scope.
+    The caller supplies factored actions and geometry. The calculation returns
+    required reinforcement within the rectangular-beam profile and evaluates
+    the bounded serviceability checks when supplied. Use ``check_supplied`` to
+    evaluate a specific reinforcement layout. Results require qualified review.
 
     Provenance
     ----------
@@ -544,9 +546,16 @@ def check(request: BeamDesignInputV1) -> BeamDesignResultV1:
     Examples
     --------
     >>> from structural_lib.design.is456 import beam
-    >>> inspectable = beam.check
-    >>> inspectable is beam.design
-    False
+    >>> request = beam.input(
+    ...     member_id="B1", story="L1", case_id="ULS", span_mm=None,
+    ...     b_mm=300, D_mm=500, d_mm=450, d_dash_mm=43, fck_nmm2=25,
+    ...     fy_nmm2=500, mu_knm=120, vu_kn=450, asv_mm2=100, pt_percent=1.0,
+    ... )
+    >>> result = beam.check(request)
+    >>> result.engineering_status.value
+    'FAIL'
+    >>> result.calculation.shear.errors[0].code
+    'E_SHEAR_001'
 
     Limitations
     -----------

@@ -202,8 +202,10 @@ def _page(workflow: Any, recipe: Any) -> str:
         )
     engineering_failure = ""
     beam_input_api = ""
+    beam_strength_example = ""
     if workflow.journey_id == "is456.beam.design/v1":
         members = tuple(name for name in members if name != "input")
+        beam_strength_example = _beam_strength_example()
         beam_input_api = """::: structural_lib.design.is456.beam.input
     options:
       docstring_style: google
@@ -308,7 +310,7 @@ except InputContractError as error:
     print([issue.to_dict() for issue in error.issues])
 ```
 
-{engineering_failure}{related_workflow}## Python API
+{engineering_failure}{beam_strength_example}{related_workflow}## Python API
 
 Typed request groups are exported from `{workflow.module}` alongside the
 operations below. Mapping inputs remain supported for JSON/HTTP callers.
@@ -647,6 +649,40 @@ dictionary and preserve `correlation_id`. See the
 Replay these examples with a local build of source package version
 `{PROJECT_VERSION}`. Results require qualified review.
 '''
+
+
+def _beam_strength_example() -> str:
+    example = (PYTHON_ROOT / "examples/rectangular_beam_strength.py").read_text(
+        encoding="utf-8"
+    )
+    return f"""## Rectangular strength benchmarks
+
+Run the following example using this guide's matching source build or wheel.
+It compares the facade with independently calculated values for one singly
+reinforced and one doubly reinforced case. Both are synthetic checks at a
+single section with prescribed factored actions and a stated shear-steel
+basis. The failure controls apply excessive shear, put the compression bar
+centroid at the limiting neutral axis, and supply an area that gives a steel
+percentage outside Table 19. The last case has no evaluated shear utilization.
+
+In the singly reinforced case the required tension steel is about
+683.22 mm² and the shear contribution required from vertical reinforcement is
+13.60 kN. Read `result.calculation.flexure` and `result.calculation.shear`
+for the intermediate values. The reported shear utilization is the nominal
+shear stress divided by the Table 20 stress limit. The shear check status and
+issue codes also account for other limits, including required link spacing.
+The example covers required reinforcement and retains the qualified-review
+requirement.
+
+```python
+{example.rstrip()}
+```
+
+[IIT Kharagpur flexure derivation](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l4.pdf) ·
+[IIT Kharagpur shear equations and concrete tables](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m6l13.pdf) ·
+[Expert flexure and shear reference](../../reference/api.md#rectangular-strength-inputs)
+
+"""
 
 
 def _beam_input_groups() -> str:

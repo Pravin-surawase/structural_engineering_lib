@@ -308,7 +308,9 @@ class WSDesignParams(BaseModel):
     depth: float = Field(..., ge=150, le=3000, description="Overall beam depth in mm")
     moment: float = Field(..., ge=0, description="Factored moment Mu in kN·m")
     shear: float = Field(..., ge=0, description="Factored shear Vu in kN")
-    fck: float = Field(..., ge=15, le=80, description="Concrete strength fck in N/mm²")
+    fck: float = Field(
+        ..., ge=15, le=40, description="Concrete strength fck in N/mm² (M15 to M40)"
+    )
     fy: float = Field(
         ..., ge=250, le=550, description="Steel yield strength fy in N/mm²"
     )

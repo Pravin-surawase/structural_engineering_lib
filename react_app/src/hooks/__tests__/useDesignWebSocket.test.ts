@@ -72,6 +72,7 @@ describe('normalizeWebSocketDesignResult', () => {
     expect(result.flexure.moment_capacity).toBe(140);
     expect(result.shear?.tau_v).toBe(0.7);
     expect(result.shear?.stirrup_spacing).toBe(250);
+    expect(result.shear?.shear_capacity).toBeNull();
   });
 
   it('requires canonical HTTP for torsion or serviceability inputs', () => {

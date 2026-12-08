@@ -1512,14 +1512,14 @@ def enhanced_shear_strength_is456(
     d_mm: float,
     av_mm: float,
 ) -> float:
-    """Enhanced design shear strength for sections close to supports (IS 456 Cl 40.3).
+    """Enhanced design shear strength for sections close to supports (IS 456 Cl 40.5.1).
 
     When a concentrated load is applied within 2d of the face of a support,
     the design shear strength τc may be enhanced to τc' = (2d/av) × τc,
     subject to τc' ≤ τc,max.
 
-    NOTE: This enhancement applies ONLY to concentrated loads, NOT distributed loads.
-    The caller is responsible for determining load type.
+    The caller must establish concentrated-load applicability, check shear
+    stress at the support face, and verify the anchorage provisions of Cl 40.5.
 
     Args:
         fck_nmm2: Characteristic concrete strength (N/mm²).
@@ -1533,9 +1533,10 @@ def enhanced_shear_strength_is456(
 
     Raises:
         DimensionError: If d_mm ≤ 0 or av_mm ≤ 0.
+        ValueError: If an input is not finite or the Table 19 domain is exceeded.
 
     References:
-        IS 456:2000, Cl. 40.3
+        IS 456:2000, Cl. 40.5.1
 
     Examples:
         >>> tau_c_enhanced = enhanced_shear_strength_is456(
@@ -1545,7 +1546,7 @@ def enhanced_shear_strength_is456(
         ...     av_mm=300.0
         ... )
         >>> print(f"Enhanced τc: {tau_c_enhanced:.3f} N/mm²")
-        Enhanced τc: 0.880 N/mm²
+        Enhanced τc: 1.470 N/mm²
     """
     # Unit plausibility guards (catch common mistakes)
     _validate_plausibility(

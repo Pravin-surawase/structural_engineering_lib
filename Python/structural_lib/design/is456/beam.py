@@ -334,9 +334,10 @@ def input(  # noqa: A001 - frozen public facade spelling
             magnitude. Pass `TOP` or `BOTTOM`. The default `None` leaves the
             face unstated on the request. Canonical detailing uses `BOTTOM`
             when the face is unstated.
-        pt_percent: Positive longitudinal tension-steel percentage used for the concrete
-            shear-strength lookup. Defaults to `None`. When neither shear-steel
-            input is supplied, design uses the flexure-required steel.
+        pt_percent: Longitudinal tension-steel percentage for the concrete
+            shear-strength lookup. Supply 0.15 to 3.0 inclusive, or leave the
+            default `None`. When neither shear-steel input is supplied, design
+            uses the flexure-required steel.
         ast_mm2_for_shear: Positive longitudinal tension-steel area in mm² for the same lookup.
             Defaults to `None`. If both inputs are supplied, they must agree with
             `pt = 100 * Ast / (b * d)` (relative tolerance 1e-9, absolute area

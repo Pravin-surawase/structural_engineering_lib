@@ -124,6 +124,20 @@ def test_v2_reports_errors_for_the_supplied_material_variant(
     assert [(issue["path"], issue["code"]) for issue in issues] == [(path, code)]
 
 
+@pytest.mark.parametrize("percentage", [0.14, 3.01])
+def test_v2_rejects_explicit_shear_percentage_outside_table_19(client, percentage):
+    payload = _payload()
+    payload["calculation_basis"]["pt_percent"] = percentage
+
+    response = client.post("/api/v2/design/beam", json=payload)
+
+    assert response.status_code == 422
+    issues = response.json()["error"]["details"]["issues"]
+    assert [(issue["path"], issue["code"]) for issue in issues] == [
+        ("calculation_basis.pt_percent", "INPUT_OUT_OF_RANGE"),
+    ]
+
+
 def test_v2_openapi_exposes_nested_canonical_request(client):
     schema = client.get("/openapi.json").json()
     operation = schema["paths"]["/api/v2/design/beam"]["post"]
