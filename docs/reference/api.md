@@ -797,6 +797,77 @@ receives `calculate_bar_spacing()` output. It subtracts the bar diameter and
 checks the resulting clear distance. Neither function rounds the engineering
 spacing before the compliance decision.
 
+
+#### Direct supplied-reinforcement inputs
+
+All arguments to `evaluate_supplied_beam_reinforcement_v1` are keyword-only.
+The arguments below that accept `None` must still be supplied explicitly.
+
+| Arguments | Meaning |
+|---|---|
+| `ast_required_mm2`, `asc_required_mm2` | Design tension and compression demand in mm². Use zero when the design requires no compression steel. |
+| `b_mm`, `D_mm`, `d_design_mm`, `d_dash_design_mm` | Section width, overall depth, design effective depth and design compression centroid depth, in mm. Compression depth accepts `None`. |
+| `cover_mm`, `stirrup_dia_mm` | Clear cover and stirrup diameter in mm. |
+| `fck_nmm2`, `fy_nmm2`, `vu_kn` | Concrete and steel strengths in N/mm² and factored shear magnitude in kN. |
+| `support_width_start_mm`, `support_width_end_mm`, `support_width_source_reference` | Supports widths in mm with a source reference. Use `None` for unknown values. |
+| `selection` | Explicit `BeamReinforcementSelectionConstraintsV1` used for the preliminary recommendation and spacing/depth checks. |
+| `supplied` | An exact `SuppliedBeamReinforcementV1` arrangement or `None` when it has yet to be supplied. |
+
+`LongitudinalBarLayersV1(diameter_mm, bars_per_layer,
+vertical_center_spacings_mm=())` uses one diameter per face group. The
+bar-count and spacing inputs are tuples. Supply one centre spacing in
+mm for every gap between layers. The record provides `count`,
+`layers` and `area_provided_mm2`.
+
+`BeamReinforcementSelectionConstraintsV1` requires
+`permitted_diameters_mm` (strictly increasing), `maximum_layers`,
+`maximum_bars_per_layer`, `nominal_max_aggregate_size_mm`,
+`effective_depth_tolerance_mm`, `objective` and `source_reference`.
+Choose `"min_area"`, `"min_bar_count"` or `"max_spacing"`.
+
+`SuppliedBeamReinforcementV1` requires `tension`,
+`compression_or_hanger`, `bar_type` (`"deformed"` or `"plain"`),
+`has_standard_bend_at_start`, `has_standard_bend_at_end` and
+`source_reference`. The returned `BeamReinforcementEvaluationV1`
+exposes the checked arrangement, preliminary recommendation, issues,
+clause references and provenance. Its `to_dict()` form retains the
+qualified-review requirement.
+
+```python
+from structural_lib import (
+    BeamReinforcementSelectionConstraintsV1,
+    LongitudinalBarLayersV1,
+    SuppliedBeamReinforcementV1,
+    evaluate_supplied_beam_reinforcement_v1,
+)
+
+selection = BeamReinforcementSelectionConstraintsV1(
+    permitted_diameters_mm=(12.0, 16.0, 20.0), maximum_layers=2,
+    maximum_bars_per_layer=8, nominal_max_aggregate_size_mm=20,
+    effective_depth_tolerance_mm=5, objective="min_area",
+    source_reference="Example selection basis",
+)
+provided = SuppliedBeamReinforcementV1(
+    tension=LongitudinalBarLayersV1(diameter_mm=16, bars_per_layer=(4,)),
+    compression_or_hanger=LongitudinalBarLayersV1(diameter_mm=12, bars_per_layer=(2,)),
+    bar_type="deformed", has_standard_bend_at_start=True,
+    has_standard_bend_at_end=True, source_reference="Example bar schedule",
+)
+inputs = {
+    "ast_required_mm2": 700, "asc_required_mm2": 0,
+    "b_mm": 300, "D_mm": 500, "d_design_mm": 459, "d_dash_design_mm": None,
+    "cover_mm": 25, "stirrup_dia_mm": 8, "fck_nmm2": 25, "fy_nmm2": 415, "vu_kn": 60,
+    "support_width_start_mm": 1600, "support_width_end_mm": 1600,
+    "support_width_source_reference": "Example support dimensions", "selection": selection,
+}
+result = evaluate_supplied_beam_reinforcement_v1(**inputs, supplied=provided)
+assert result.status == "PASS" and result.to_dict()["qualified_review_required"]
+assert evaluate_supplied_beam_reinforcement_v1(**inputs, supplied=None).status == "HOLD"
+```
+
+For candidate budgets and fixed-demand comparisons, see the
+[project candidate search reference](../library/reference/wp08-beam-optimization.md#project-candidate-search-projections).
+
 ### 1A.4.1 Structured Input Classes (v0.17.0+)
 
 Professional input dataclasses for type-safe, validated beam design inputs.

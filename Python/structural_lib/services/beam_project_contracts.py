@@ -166,7 +166,12 @@ class ProjectBeamCriteriaDraftV1(StrictPublicModel):
         )
         if len(ids) != len(set(ids)):
             raise ValueError("criteria scenario IDs must be unique")
-        if self.serviceability_mandatory and not self.service_scenarios:
+        if (
+            self.serviceability_mandatory
+            and "SERVICEABILITY" not in self.mandatory_checks
+        ):
+            raise ValueError("mandatory serviceability must appear in mandatory_checks")
+        if "SERVICEABILITY" in self.mandatory_checks and not self.service_scenarios:
             raise ValueError("mandatory serviceability requires service scenarios")
         for values, name in (
             (self.source_references, "source_references"),
