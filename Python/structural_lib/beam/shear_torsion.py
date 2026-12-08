@@ -8,7 +8,7 @@ from enum import StrEnum
 
 from structural_lib.codes.is456 import tables
 from structural_lib.codes.is456.beam.torsion import calculate_torsion_stirrup_area
-from structural_lib.core.validation import validate_finite_reals
+from structural_lib.core.validation import validate_finite_real, validate_finite_reals
 
 from .flexure import (
     FlexuralCapacityRequest,
@@ -83,9 +83,25 @@ class ShearDemand:
 
 
 @dataclass(frozen=True)
+class CutoffShearScope:
+    """Current member, action, and reinforcement identities for cutoff shear."""
+
+    member_id: str
+    physical_span_id: str
+    demand_revision_id: str
+    reinforcement_revision_id: str
+    cutoff_id: str
+    bar_id: str
+    station_id: str
+    station_x_mm: float
+    action_row_id: str
+
+
+@dataclass(frozen=True)
 class ShearCheckRequest:
     capacities: tuple[ShearCapacityRequest, ...]
     demands: tuple[ShearDemand, ...]
+    cutoff_scope: CutoffShearScope | None = None
 
 
 @dataclass(frozen=True)
@@ -429,9 +445,39 @@ def check_shear(request: ShearCheckRequest) -> OperationResult:
                     "Specify ShearAxis.V2 or ShearAxis.V3.",
                 )
             )
+    scope = request.cutoff_scope
+    if scope is not None and (
+        not isinstance(scope, CutoffShearScope)
+        or not all(
+            (
+                scope.member_id,
+                scope.physical_span_id,
+                scope.demand_revision_id,
+                scope.reinforcement_revision_id,
+                scope.cutoff_id,
+                scope.bar_id,
+                scope.station_id,
+                scope.action_row_id,
+            )
+        )
+        or validate_finite_real(scope.station_x_mm, "cutoff_scope.station_x_mm")
+        or len(request.demands) != 1
+        or request.demands[0].station_id != scope.station_id
+    ):
+        issues.append(
+            _diagnostic(
+                SHEAR_CHECK_OPERATION,
+                "SHEAR.CUTOFF_SCOPE",
+                "A cutoff shear scope requires current identities and one demand for its station.",
+                "cutoff_scope",
+                "Supply the cutoff scope and the named station demand.",
+            )
+        )
     if issues:
         return rejected_result(SHEAR_CHECK_OPERATION, {}, issues, provenance=provenance)
     inputs = effective_inputs(capacities=request.capacities, demands=request.demands)
+    if scope is not None:
+        inputs.update(effective_inputs(cutoff_scope=scope))
     if not request.capacities or not request.demands:
         return rejected_result(
             SHEAR_CHECK_OPERATION,

@@ -286,8 +286,10 @@ separate acceptance cases. [IS 456 clauses 26.2.5 and 26.3](https://wriddodoti.g
 
 ### Direct lap and curtailment arguments
 
-`beam.check_laps_and_curtailment(request)` takes one
-`beam.LapCurtailmentCheckRequest` and returns an `OperationResult`.
+`beam.check_laps_and_curtailment(request, *, source_results=())` takes one
+`beam.LapCurtailmentCheckRequest` and returns an `OperationResult`. Supply
+the original anchorage and shear `OperationResult` records in the
+keyword-only `source_results` tuple when checking a cutoff.
 Pass the project-specific station actions, path dimensions and revision
 identities explicitly.
 
@@ -315,16 +317,103 @@ default to `None`. A coupler-only check requires both references.
 station and actual endpoint in mm, a direction, the demand station ID,
 the required extension in mm, continuing bar IDs, qualifying anchorage
 and shear-cutoff references, and the `extra_links_required` Boolean.
-`extra_links_check` defaults to `None` and is required when extra links
-are required. The chosen bar must end at the declared physical endpoint
-in the specified direction. The checked extension is at least the largest
-of the supplied requirement, effective depth and twelve bar diameters.
-Use current checks for the same termination, actions and reinforcement.
+`extra_links_check` defaults to `None`. A cutoff with
+`extra_links_required=True` remains partial pending verification of the
+excess link area, pitch and extent. The direct route evaluates the ordinary
+two-thirds shear criterion in Clause 26.2.3.2(a).
+[IS 456 Clauses 26.2.3.1 and 26.2.3.2](https://www.cracindia.in/admin/uploads/IS-456.pdf#page=57)
 
 The two spliced pieces, one independent continuing bottom bar and the
 top paths form the inventory in this runnable teaching example.
 [Python example source](../../../Python/examples/beam_checks_workflow.py)
 
+### Run a direct cutoff with bound checks
+
+Use a straight `AnchoragePath` at the theoretical cutoff station. Set its
+`critical_section_id` to the cutoff ID and bind its original result to the
+member and reinforcement revision. Use a separate `StationSteelDemand` at
+the physical termination station. Its demand and capacity are in N,
+and its required continuing steel area is in mm².
+
+Build `ShearCheckRequest(capacities, demands, cutoff_scope=None)` with one
+V2 capacity and one demand for this use. Its optional `cutoff_scope`
+records the member, span, demand revision, reinforcement revision, cutoff,
+bar, station ID and coordinate, and action row. The shear basis uses the
+continuing reinforcement at that station. Use kN for `ShearDemand.shear_kn`.
+Copy source IDs and states with `QualifiedCheckReference.from_result` and
+pass both original results. An unrelated station or revision gives
+`CURTAILMENT.SOURCE_UNBOUND` and `engineering="not_evaluated"`.
+
+```python
+from structural_lib import beam
+
+profile = "ordinary-cutoff"
+member, span = "B1", "span-1"
+analysis, reinforcement = "ULS-r1", "bars-r1"
+cutoff_id, station_id, action_id = "CUT-1", "at-5000", "ULS-5000"
+direction = beam.AnchorageDirection.INCREASING_X
+face = beam.ReinforcementRole.BOTTOM_LONGITUDINAL
+fy, fck, depth = 415, 20, 450
+surface = beam.BarSurface.DEFORMED
+bars = (
+    beam.LongitudinalBarPath("C", "C", face, 20, 1, 60, 450, 0, 5000, 0.87 * fy),
+    beam.LongitudinalBarPath("R1", "R1", face, 20, 1, 150, 450, 0, 6000, 0.87 * fy),
+    beam.LongitudinalBarPath("R2", "R2", face, 20, 1, 240, 450, 0, 6000, 0.87 * fy),
+)
+development = beam.DevelopmentLengthRequest(
+    profile, 20, 0.87 * fy, fy, fck, surface, beam.StressState.TENSION,
+)
+anchor_path = beam.AnchoragePath(
+    bar_id="C",
+    critical_section_id=cutoff_id,
+    location=beam.AnchorageLocation.DISCONTINUITY,
+    direction=direction,
+    path_start_x_mm=0,
+    path_end_x_mm=5000,
+    critical_section_x_mm=4000,
+    support_id=None,
+    support_near_face_x_mm=None,
+    support_centre_x_mm=None,
+    bends=(),
+    bend_schedule_reference=None,
+    development=development,
+)
+anchorage = beam.check_anchorage(
+    beam.AnchorageCheckRequest(profile, member, reinforcement, (anchor_path,))
+)
+axis = beam.ShearAxis.V2
+links = beam.TransverseLink("L8", 8, 2, 2, 200, 415, True, 240, 390)
+capacity_input = beam.ShearCapacityRequest(
+    profile, axis, 300, depth, fck, sum(bar.area_mm2 for bar in bars[1:]), links,
+)
+scope = beam.CutoffShearScope(
+    member, span, analysis, reinforcement, cutoff_id, "C", station_id, 5000, action_id,
+)
+shear = beam.check_shear(
+    beam.ShearCheckRequest(
+        (capacity_input,), (beam.ShearDemand(station_id, axis, 60),), cutoff_scope=scope,
+    )
+)
+capacity_n = shear.outputs["checks"][0]["capacity_kn"] * 1000
+station = beam.StationSteelDemand(station_id, 5000, face, 600, 60_000, capacity_n, action_id)
+cutoff = beam.CurtailmentDetail(
+    cutoff_id, "C", 4000, 5000, direction, station_id, 600, ("R1", "R2"),
+    beam.QualifiedCheckReference.from_result(anchorage),
+    beam.QualifiedCheckReference.from_result(shear),
+    extra_links_required=False,
+)
+request = beam.LapCurtailmentCheckRequest(
+    profile, member, span, analysis, reinforcement, 0, 6000, depth, fck, fy,
+    surface, bars, (station,), (), (cutoff,),
+)
+result = beam.check_laps_and_curtailment(request, source_results=(anchorage, shear))
+assert result.engineering == "pass"
+assert result.outputs["curtailment_checks"][0]["actual_extension_mm"] == 1000
+
+unbound = beam.check_laps_and_curtailment(request, source_results=(anchorage,))
+assert unbound.engineering == "not_evaluated"
+assert unbound.diagnostics[0].code == "CURTAILMENT.SOURCE_UNBOUND"
+```
 
 ## Check a separated lap in the multilayer rectangle
 

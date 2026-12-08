@@ -24,8 +24,11 @@ from .semantics import (
     effective_inputs,
     not_applicable_result,
     not_evaluated_result,
+    partial_result,
     rejected_result,
 )
+from .shear_torsion import CODE_DATA_REVISION as SHEAR_CODE_DATA_REVISION
+from .shear_torsion import SHEAR_CHECK_OPERATION, CutoffShearScope, ShearAxis
 
 DEVELOPMENT_LENGTH_OPERATION = "is456.reinforcement.development_length/v1"
 ANCHORAGE_CHECK_OPERATION = "is456.beam.anchorage.check/v1"
@@ -144,6 +147,19 @@ class QualifiedCheckReference:
     engineering: EngineeringState
     completeness: CompletenessState
     freshness: FreshnessState
+
+    @classmethod
+    def from_result(cls, result: OperationResult) -> QualifiedCheckReference:
+        """Project the operation identity and engineering states of a source result."""
+        return cls(
+            result.operation_semantic_id,
+            result.result_id,
+            result.execution,
+            result.applicability,
+            result.engineering,
+            result.completeness,
+            result.freshness,
+        )
 
     def qualifies(self) -> bool:
         return (
@@ -1061,24 +1077,188 @@ def _lap_station_count(
     return worst
 
 
-def check_laps_and_curtailment(
+def _cutoff_source(
+    reference: QualifiedCheckReference,
+    operation: str,
+    revision: str,
+    sources: dict[str, OperationResult],
+) -> OperationResult | None:
+    source = sources.get(reference.result_id)
+    if (
+        source is None
+        or reference != QualifiedCheckReference.from_result(source)
+        or source.operation_semantic_id != operation
+        or source.provenance.code_data_revision_id != revision
+        or source.execution is not ExecutionState.COMPLETED
+        or source.applicability is not ApplicabilityState.APPLICABLE
+        or source.completeness is not CompletenessState.COMPLETE_FOR_SCOPE
+        or source.freshness is not FreshnessState.CURRENT
+        or source.engineering not in (EngineeringState.PASS, EngineeringState.FAIL)
+    ):
+        return None
+    try:
+        canonical = completed_result(
+            operation,
+            source.effective_inputs,
+            source.outputs,
+            engineering=source.engineering,
+            diagnostics=source.diagnostics,
+            provenance=source.provenance,
+        )
+    except (TypeError, ValueError):
+        return None
+    if (
+        source.schema_version != canonical.schema_version
+        or source.normalized_input_id != canonical.normalized_input_id
+        or source.calculation_id != canonical.calculation_id
+        or source.result_id != canonical.result_id
+    ):
+        return None
+    return source
+
+
+def _cutoff_anchorage_ok(
     request: LapCurtailmentCheckRequest,
-) -> OperationResult:
-    """Check the supplied bar paths, lap schedule, and termination evidence."""
-    has_laps = any(splice.kind is SpliceKind.LAP for splice in request.splices)
-    provenance = _provenance(
-        (
-            "is456-lap-curtailment-evidence-check-wp05-v3"
-            if has_laps or request.curtailments
-            else "is456-lap-curtailment-evidence-check-wp05-v2"
+    cutoff: CurtailmentDetail,
+    bar: LongitudinalBarPath,
+    sources: dict[str, OperationResult],
+) -> bool | None:
+    source = _cutoff_source(
+        cutoff.anchorage_check,
+        ANCHORAGE_CHECK_OPERATION,
+        request.code_data_revision_id,
+        sources,
+    )
+    if source is None:
+        return None
+
+    expected_path = AnchoragePath(
+        bar_id=bar.bar_id,
+        critical_section_id=cutoff.cutoff_id,
+        location=AnchorageLocation.DISCONTINUITY,
+        direction=cutoff.direction,
+        path_start_x_mm=bar.start_station_mm,
+        path_end_x_mm=bar.end_station_mm,
+        critical_section_x_mm=cutoff.theoretical_cutoff_x_mm,
+        support_id=None,
+        support_near_face_x_mm=None,
+        support_centre_x_mm=None,
+        bends=(),
+        bend_schedule_reference=None,
+        development=DevelopmentLengthRequest(
+            request.profile_id,
+            bar.diameter_mm,
+            bar.design_stress_n_per_mm2,
+            request.steel_yield_strength_n_per_mm2,
+            request.concrete_grade_n_per_mm2,
+            request.bar_surface,
+            StressState.TENSION,
+            bar.bundle_size,
+            request.code_data_revision_id,
         ),
+    )
+    expected = AnchorageCheckRequest(
+        request.profile_id,
+        request.member_id,
+        request.reinforcement_revision_id,
+        (expected_path,),
         request.code_data_revision_id,
     )
+    if source.effective_inputs != effective_inputs(request=expected):
+        return None
+    return source.engineering is EngineeringState.PASS
+
+
+def _cutoff_shear_ok(
+    request: LapCurtailmentCheckRequest,
+    cutoff: CurtailmentDetail,
+    demand: StationSteelDemand,
+    continuing_area_mm2: float,
+    sources: dict[str, OperationResult],
+) -> bool | None:
+    source = _cutoff_source(
+        cutoff.shear_cutoff_check,
+        SHEAR_CHECK_OPERATION,
+        SHEAR_CODE_DATA_REVISION,
+        sources,
+    )
+    if source is None or not math.isclose(
+        demand.station_x_mm, cutoff.actual_end_x_mm, rel_tol=0, abs_tol=1e-9
+    ):
+        return None
+    scope = CutoffShearScope(
+        request.member_id,
+        request.physical_span_id,
+        request.demand_revision_id,
+        request.reinforcement_revision_id,
+        cutoff.cutoff_id,
+        cutoff.bar_id,
+        demand.station_id,
+        demand.station_x_mm,
+        demand.action_row_id,
+    )
+    if (
+        source.effective_inputs.get("cutoff_scope")
+        != effective_inputs(cutoff_scope=scope)["cutoff_scope"]
+    ):
+        return None
+    capacities = source.effective_inputs.get("capacities", {}).get("value", ())
+    checks = source.outputs.get("checks", ())
+    if len(capacities) != 1 or len(checks) != 1:
+        return None
+    (capacity,) = capacities
+    (checked,) = checks
+    if (
+        capacity["profile_id"] != request.profile_id
+        or capacity["axis"] != ShearAxis.V2
+        or capacity["effective_depth_mm"] != request.effective_depth_mm
+        or capacity["concrete_strength_n_per_mm2"] != request.concrete_grade_n_per_mm2
+        or not math.isclose(
+            capacity["longitudinal_tension_area_mm2"],
+            continuing_area_mm2,
+            rel_tol=0,
+            abs_tol=1e-9,
+        )
+        or checked["station_id"] != demand.station_id
+        or checked["axis"] != ShearAxis.V2
+        or not math.isclose(
+            abs(checked["signed_demand_kn"]) * 1000,
+            demand.shear_demand_n,
+            rel_tol=0,
+            abs_tol=1e-6,
+        )
+        or not math.isclose(
+            checked["capacity_kn"] * 1000,
+            demand.shear_capacity_n,
+            rel_tol=0,
+            abs_tol=1e-6,
+        )
+    ):
+        return None
+    return source.engineering is EngineeringState.PASS
+
+
+def check_laps_and_curtailment(
+    request: LapCurtailmentCheckRequest,
+    *,
+    source_results: tuple[OperationResult, ...] = (),
+) -> OperationResult:
+    """Check bar paths and laps, and trace terminations to their source checks."""
+    has_laps = any(splice.kind is SpliceKind.LAP for splice in request.splices)
+    method = "is456-lap-curtailment-evidence-check-wp05-v2"
+    if request.curtailments:
+        method = "is456-lap-curtailment-evidence-check-wp05-v4"
+    elif has_laps:
+        method = "is456-lap-curtailment-evidence-check-wp05-v3"
+    provenance = _provenance(method, request.code_data_revision_id)
+    sources = {source.result_id: source for source in source_results}
     try:
         inputs = effective_inputs(request=request)
         if not request.lap_bar_runs:
             # Preserve the canonical request when no run inventory was supplied.
             inputs["request"]["value"].pop("lap_bar_runs")
+        if request.curtailments and sources:
+            inputs.update(effective_inputs(source_result_ids=tuple(sorted(sources))))
     except ValueError:
         return rejected_result(
             LAP_CURTAILMENT_CHECK_OPERATION,
@@ -1420,6 +1600,7 @@ def check_laps_and_curtailment(
             )
 
     curtailment_checks: list[dict[str, object]] = []
+    held_diagnostics: list[Diagnostic] = []
     for cutoff in request.curtailments:
         if (
             cutoff.bar_id not in bar_by_id
@@ -1489,6 +1670,21 @@ def check_laps_and_curtailment(
             12 * terminated_bar.diameter_mm,
         )
         demand = demand_by_id[cutoff.demand_station_id]
+        if demand.role is not terminated_bar.role:
+            return rejected_result(
+                LAP_CURTAILMENT_CHECK_OPERATION,
+                inputs,
+                (
+                    _diagnostic(
+                        LAP_CURTAILMENT_CHECK_OPERATION,
+                        "CURTAILMENT.DEMAND_ROLE_MISMATCH",
+                        "The termination demand must cover the same reinforcement role as the terminated bar.",
+                        f"curtailments[{cutoff.cutoff_id}].demand_station_id",
+                        "Select the current demand for the terminated bar's reinforcement role.",
+                    ),
+                ),
+                provenance=provenance,
+            )
         terminated_run = run_by_bar[cutoff.bar_id] if run_by_bar else cutoff.bar_id
         area_by_run = {}
         for bar_id in cutoff.continuing_bar_ids:
@@ -1503,31 +1699,29 @@ def check_laps_and_curtailment(
         continuing_area = math.fsum(area_by_run.values())
         extension_ok = actual_extension + 1e-9 >= required_extension
         remaining_steel_ok = continuing_area + 1e-9 >= demand.required_area_mm2
-        anchorage_ok = _qualifies_as(
-            cutoff.anchorage_check,
-            ANCHORAGE_CHECK_OPERATION,
+        anchorage_ok = _cutoff_anchorage_ok(request, cutoff, terminated_bar, sources)
+        shear_ok = _cutoff_shear_ok(
+            request,
+            cutoff,
+            demand,
+            continuing_area,
+            sources,
         )
-        shear_ok = _qualifies_as(
-            cutoff.shear_cutoff_check,
-            "is456.beam.shear.check/v1",
+        # Clause 26.2.3.2(a). An explicitly requested excess-links basis
+        # requires its own physical evidence for (b).
+        shear_limit_n = 2 / 3 * demand.shear_capacity_n
+        if shear_ok is True and not cutoff.extra_links_required:
+            shear_ok = demand.shear_demand_n <= shear_limit_n + 1e-6
+        extra_links_ok = None if cutoff.extra_links_required else True
+        checks = (
+            extension_ok,
+            remaining_steel_ok,
+            anchorage_ok,
+            shear_ok,
+            extra_links_ok,
         )
-        extra_links_ok = not cutoff.extra_links_required or (
-            cutoff.extra_links_check is not None
-            and _qualifies_as(
-                cutoff.extra_links_check,
-                "is456.beam.shear.check/v1",
-            )
-        )
-        passed = all(
-            (
-                extension_ok,
-                remaining_steel_ok,
-                anchorage_ok,
-                shear_ok,
-                extra_links_ok,
-            )
-        )
-        if not passed:
+        passed = all(checks)
+        if False in checks:
             diagnostics.append(
                 _diagnostic(
                     LAP_CURTAILMENT_CHECK_OPERATION,
@@ -1535,6 +1729,26 @@ def check_laps_and_curtailment(
                     "The actual termination fails extension, remaining-steel, anchorage, shear-at-cutoff, or extra-link evidence.",
                     f"curtailments[{cutoff.cutoff_id}]",
                     "Revise the termination or supply passing current detailing checks.",
+                )
+            )
+        if anchorage_ok is None or shear_ok is None:
+            held_diagnostics.append(
+                _diagnostic(
+                    LAP_CURTAILMENT_CHECK_OPERATION,
+                    "CURTAILMENT.SOURCE_UNBOUND",
+                    "The cutoff needs original anchorage and shear results for its current geometry, reinforcement, and termination action.",
+                    f"curtailments[{cutoff.cutoff_id}]",
+                    "Pass matching anchorage and scoped shear results in source_results.",
+                )
+            )
+        if extra_links_ok is None:
+            held_diagnostics.append(
+                _diagnostic(
+                    LAP_CURTAILMENT_CHECK_OPERATION,
+                    "CURTAILMENT.EXTRA_LINK_DETAIL_REQUIRED",
+                    "An extra-link cutoff requires the installed reinforcement over the termination region.",
+                    f"curtailments[{cutoff.cutoff_id}].extra_links_check",
+                    "Review the excess link area, pitch and extent under the selected cutoff criterion.",
                 )
             )
         curtailment_checks.append(
@@ -1554,6 +1768,9 @@ def check_laps_and_curtailment(
                 "anchorage_ok": anchorage_ok,
                 "shear_cutoff_result_id": cutoff.shear_cutoff_check.result_id,
                 "shear_cutoff_ok": shear_ok,
+                "two_thirds_shear_limit_n": (
+                    shear_limit_n if not cutoff.extra_links_required else None
+                ),
                 "extra_links_required": cutoff.extra_links_required,
                 "extra_links_result_id": (
                     cutoff.extra_links_check.result_id
@@ -1565,21 +1782,30 @@ def check_laps_and_curtailment(
             }
         )
 
-    passed = not diagnostics
+    passed = not diagnostics and not held_diagnostics
+    outputs = {
+        "member_id": request.member_id,
+        "physical_span_id": request.physical_span_id,
+        "demand_revision_id": request.demand_revision_id,
+        "reinforcement_revision_id": request.reinforcement_revision_id,
+        "splice_checks": splice_checks,
+        "curtailment_checks": curtailment_checks,
+        "passed": passed,
+    }
+    if held_diagnostics and not diagnostics:
+        return partial_result(
+            LAP_CURTAILMENT_CHECK_OPERATION,
+            inputs,
+            outputs,
+            held_diagnostics,
+            provenance=provenance,
+        )
     return completed_result(
         LAP_CURTAILMENT_CHECK_OPERATION,
         inputs,
-        {
-            "member_id": request.member_id,
-            "physical_span_id": request.physical_span_id,
-            "demand_revision_id": request.demand_revision_id,
-            "reinforcement_revision_id": request.reinforcement_revision_id,
-            "splice_checks": splice_checks,
-            "curtailment_checks": curtailment_checks,
-            "passed": passed,
-        },
+        outputs,
         engineering=EngineeringState.PASS if passed else EngineeringState.FAIL,
-        diagnostics=diagnostics,
+        diagnostics=(*diagnostics, *held_diagnostics),
         provenance=provenance,
     )
 

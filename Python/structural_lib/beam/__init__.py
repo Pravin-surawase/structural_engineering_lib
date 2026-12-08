@@ -158,6 +158,7 @@ from .serviceability import (
 from .shear_torsion import (
     ActionBasis,
     ConcurrentActionRow,
+    CutoffShearScope,
     ShearAxis,
     ShearCapacityRequest,
     ShearCheckRequest,
@@ -256,6 +257,7 @@ __all__ = [
     "CrackWidthCheckRequest",
     "CrackWidthLimitRequest",
     "CurtailmentDetail",
+    "CutoffShearScope",
     "CheckScope",
     "DependentJointCheck",
     "DesignCheckRule",
