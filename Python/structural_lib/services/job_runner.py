@@ -19,6 +19,9 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import shutil
+import tempfile
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -28,6 +31,14 @@ from structural_lib.codes.is456 import compliance
 from structural_lib.core.data_types import JobSpec
 
 from . import beam_pipeline
+
+_JOB_OUTPUT_LOCK = ".structlib-job-publication"
+_JOB_INPUT = "inputs/job.json"
+_JOB_CSV = "design/compliance_summary.csv"
+
+
+class _JobOutputRecoveryError(OSError):
+    """Preserve staged and previous bytes when a replacement cannot be rolled back."""
 
 
 def load_job_json(path: str | Path) -> JobSpec:
@@ -129,10 +140,6 @@ def load_job_spec(path: str | Path) -> JobSpec:
     }
 
 
-def _ensure_dir(path: Path) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-
-
 def _write_json(path: Path, payload: Any) -> None:
     path.write_text(
         json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
@@ -161,6 +168,109 @@ def _write_csv(
             w.writerow({k: _fmt_cell(r.get(k)) for k in fieldnames})
 
 
+def _assert_job_output_available(out_root: Path) -> None:
+    if (out_root / _JOB_OUTPUT_LOCK).exists():
+        raise ValueError(
+            f"Job output publication is active or interrupted in {out_root}."
+        )
+
+
+def _publish_job_files(out_root: Path, staging: Path, files: list[str]) -> None:
+    staged = staging / "new"
+    previous = staging / "previous"
+    for name in files:
+        target = out_root / name
+        if target.is_symlink() or (target.exists() and not target.is_file()):
+            raise ValueError(f"Job output must be a regular file: {target}")
+        if target.exists():
+            # Preserve the old writer's refusal to overwrite a read-only file.
+            with target.open("r+b"):
+                pass
+            backup = previous / name
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(target, backup)
+            shutil.copymode(target, staged / name)
+            with backup.open("r+b") as stream:
+                os.fsync(stream.fileno())
+        with (staged / name).open("r+b") as stream:
+            os.fsync(stream.fileno())
+
+    try:
+        for name in files:
+            (staged / name).replace(out_root / name)
+    except BaseException:
+        try:
+            for name in reversed(files):
+                if (staged / name).exists():
+                    continue
+                target = out_root / name
+                backup = previous / name
+                if backup.exists():
+                    backup.replace(target)
+                else:
+                    target.unlink()
+        except BaseException as rollback_error:
+            raise _JobOutputRecoveryError(
+                f"Job output publication could not be restored. "
+                f"Retained recovery files in {staging}."
+            ) from rollback_error
+        raise
+
+
+def _write_job_outputs(
+    out_root: Path,
+    json_outputs: Mapping[str, Any],
+    rows: list[dict[str, Any]],
+    fieldnames: list[str],
+    *,
+    job_input_id: str,
+) -> None:
+    out_root.mkdir(parents=True, exist_ok=True)
+    lock_path = out_root / _JOB_OUTPUT_LOCK
+    try:
+        lock = lock_path.open("x", encoding="utf-8")
+    except FileExistsError as exc:
+        raise ValueError(
+            f"Job output publication is active or interrupted in {out_root}."
+        ) from exc
+
+    staging: Path | None = None
+    recovery_required = False
+    try:
+        with lock:
+            staging = Path(tempfile.mkdtemp(prefix=".structlib-job-", dir=out_root))
+            lock.write(staging.name + "\n")
+        default_input = out_root / _JOB_INPUT
+        if _JOB_INPUT not in json_outputs and default_input.exists():
+            existing_input_id = semantic_hash(
+                "job_input_id", load_job_json(default_input)
+            )
+            if existing_input_id != job_input_id:
+                raise ValueError(
+                    "copy_inputs=False would leave a different inputs/job.json. "
+                    "Use a fresh output directory or copy the current input."
+                )
+
+        for directory in ("inputs", "parsed", "design", "deliverables", "logs"):
+            (out_root / directory).mkdir(exist_ok=True)
+        for name, payload in json_outputs.items():
+            staged_file = staging / "new" / name
+            staged_file.parent.mkdir(parents=True, exist_ok=True)
+            _write_json(staged_file, payload)
+        _write_csv(staging / "new" / _JOB_CSV, rows, fieldnames)
+        _publish_job_files(out_root, staging, [*json_outputs, _JOB_CSV])
+    except _JobOutputRecoveryError:
+        recovery_required = True
+        raise
+    finally:
+        if not recovery_required:
+            try:
+                if staging is not None:
+                    shutil.rmtree(staging)
+            finally:
+                lock_path.unlink()
+
+
 def run_job_is456(
     *,
     job: JobSpec,
@@ -168,6 +278,10 @@ def run_job_is456(
     copy_inputs: bool = True,
 ) -> dict[str, Any]:
     """Run a single-beam IS456 job and write outputs.
+
+    Copy the input snapshot by default. With copy_inputs=False, an existing
+    input snapshot must match the job. The writer stages the new outputs and
+    restores prior files if publication fails.
 
     Returns a small run summary (useful for callers/tests).
     """
@@ -235,13 +349,14 @@ def run_job_is456(
     )
 
     # Canonical machine output
+    job_input_id = semantic_hash("job_input_id", job)
     design_results = compliance.report_to_dict(report)
     design_results["job"] = {
         "job_id": job_id,
         "schema_version": schema_version,
         "code": code,
         "units": units,
-        "job_input_id": semantic_hash("job_input_id", job),
+        "job_input_id": job_input_id,
     }
     # Keep the existing CSV columns while sharing JSON's ratio projection.
     rows = []
@@ -282,23 +397,21 @@ def run_job_is456(
         "remarks",
     ]
 
-    # Only replace inputs after calculation has succeeded and the matching
-    # results are ready. A rejected rerun must leave the previous job intact.
     out_root = Path(out_dir)
-    inputs_dir = out_root / "inputs"
-    parsed_dir = out_root / "parsed"
-    design_dir = out_root / "design"
-    deliverables_dir = out_root / "deliverables"
-    logs_dir = out_root / "logs"
-    for directory in (inputs_dir, parsed_dir, design_dir, deliverables_dir, logs_dir):
-        _ensure_dir(directory)
-
+    json_outputs = {
+        "parsed/beam.json": beam,
+        "parsed/cases.json": cases,
+        "design/design_results.json": design_results,
+    }
     if copy_inputs:
-        _write_json(inputs_dir / "job.json", job)
-    _write_json(parsed_dir / "beam.json", beam)
-    _write_json(parsed_dir / "cases.json", cases)
-    _write_json(design_dir / "design_results.json", design_results)
-    _write_csv(design_dir / "compliance_summary.csv", rows, fieldnames)
+        json_outputs[_JOB_INPUT] = job
+    _write_job_outputs(
+        out_root,
+        json_outputs,
+        rows,
+        fieldnames,
+        job_input_id=job_input_id,
+    )
 
     # Small return summary
     return {

@@ -1745,6 +1745,68 @@ assert accepted["status"] == "COMPLETED"
 assert accepted["export"]["qualified_review_required"]
 ```
 
+
+### 1A.9 Persisted beam jobs
+
+The Python job runner and `python -m structural_lib job JOB -o OUTPUT`
+check one rectangular IS 456 beam against the load cases in a schema-1
+job. The job requires `schema_version=1`, a nonempty `job_id`,
+`code="IS456"`, `units="IS456"`, a `beam` object and a `cases` array.
+
+| Object | Required fields | Optional fields and defaults |
+|---|---|---|
+| `beam` | `b_mm`, `D_mm`, `d_mm`, `fck_nmm2`, `fy_nmm2` | `d_dash_mm=50.0` is compression steel depth in mm. `asv_mm2=100.0` is the shear-reinforcement area. `pt_percent=None` uses the design's longitudinal reinforcement percentage. `deflection_defaults=None` and `crack_width_defaults=None` accept the matching serviceability parameter mappings. |
+| each entry in `cases` | Unique `case_id`, factored `mu_knm` in kN·m and `vu_kn` in kN | See the case-specific serviceability fields under [Check beam compliance](#1a2-multi-case-compliance-check_beam_is456) when the job needs those checks. |
+
+Import the first four operations from `structural_lib.services.job_runner`
+and the paired reader from `structural_lib.services.report`.
+
+| Operation | Arguments and defaults | Return value |
+|---|---|---|
+| `load_job_json(path)` | Required JSON path | Original job mapping. |
+| `load_job_spec(path)` | Required JSON path | Job envelope with normalized schema and units. Beam design validation happens when the job runs. |
+| `run_job(job_path=…, out_dir=…)` | Required keyword-only path to the JSON job and output directory | Run summary including the job ID, governing case, utilization and case count. |
+| `run_job_is456(job=…, out_dir=…, copy_inputs=True)` | Required keyword-only job mapping and output directory. `copy_inputs` controls retention of a copy at `inputs/job.json`. | Same run summary. With `copy_inputs=False`, a pre-existing input snapshot can be reused when it matches the job's input fingerprint. A different snapshot raises `ValueError`. |
+| `load_report_data(output_dir, *, job_path=None, results_path=None)` | Required output directory. Optional override paths default to `inputs/job.json` and `design/design_results.json` under that directory. | Paired report data. The saved job ID and input fingerprint bind the job to the results when present. |
+
+A successful job writes `parsed/beam.json`, `parsed/cases.json`,
+`design/design_results.json` and `design/compliance_summary.csv`, plus
+`inputs/job.json` when copying is enabled. It stages the new files before
+replacing them. The writer restores the previous generated files if a
+replacement fails and rollback completes. A publication that is active
+or needs recovery blocks other job writers and paired report readers.
+An incomplete rollback retains recovery files and reports their location.
+
+```python
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from structural_lib.services.job_runner import run_job, run_job_is456
+from structural_lib.services.report import load_report_data
+
+job = {
+    "schema_version": 1, "job_id": "B1-check", "code": "IS456", "units": "IS456",
+    "beam": {"b_mm": 300, "D_mm": 500, "d_mm": 450, "fck_nmm2": 25, "fy_nmm2": 500},
+    "cases": [{"case_id": "ULS", "mu_knm": 100, "vu_kn": 50}],
+}
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    job_path = root / "job.json"
+    job_path.write_text(json.dumps(job), encoding="utf-8")
+    summary = run_job(job_path=job_path, out_dir=root / "with-input")
+    assert summary["governing_case_id"] == "ULS"
+    assert load_report_data(root / "with-input").job_id == "B1-check"
+
+    out = root / "no-copy"
+    run_job_is456(job=job, out_dir=out, copy_inputs=False)
+    assert load_report_data(out, job_path=job_path).governing_case_id == "ULS"
+```
+
+When using a job folder without a copied input, pass the original job
+with `report OUTPUT --job JOB` or `critical OUTPUT --job JOB`. The
+reader verifies that the original input matches the results.
+
 ---
 
 ## 1B. Load Analysis (BMD/SFD)
