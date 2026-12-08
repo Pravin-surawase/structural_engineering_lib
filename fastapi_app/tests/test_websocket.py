@@ -214,9 +214,9 @@ class TestWebSocketDesign:
             response = websocket.receive_json()
 
             # Should complete in under 100ms (target for V3)
-            assert response["latency_ms"] < 100, (
-                f"Latency {response['latency_ms']}ms exceeds 100ms target"
-            )
+            assert (
+                response["latency_ms"] < 100
+            ), f"Latency {response['latency_ms']}ms exceeds 100ms target"
 
     def test_websocket_design_beam_rejects_empty_params(self):
         """No calculation may run from implicit engineering defaults."""
