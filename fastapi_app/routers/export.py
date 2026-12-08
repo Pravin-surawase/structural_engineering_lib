@@ -11,7 +11,7 @@ import io
 import json
 import math
 import re
-from typing import Annotated, Optional
+from typing import Annotated, Any, Optional
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import StreamingResponse
@@ -23,6 +23,30 @@ from fastapi_app.workbench_beam import (
     checked_layout_or,
     replay_checked_workbench,
 )
+
+
+def _download_response(*media_types: str) -> dict[int, dict[str, Any]]:
+    return {
+        200: {
+            "description": "Download the generated export.",
+            "headers": {
+                "Content-Disposition": {
+                    "description": "Attachment with the generated filename.",
+                    "schema": {"type": "string"},
+                }
+            },
+            "content": {
+                media_type: {
+                    "schema": (
+                        {"type": "object", "additionalProperties": True}
+                        if media_type == "application/json"
+                        else {"type": "string", "format": "binary"}
+                    )
+                }
+                for media_type in media_types
+            },
+        }
+    }
 
 
 def sanitize_filename(name: str) -> str:
@@ -225,6 +249,7 @@ def _run_detailing(req: ExportBeamRequest):
         "authoritative checked cage; the legacy parameter shape is an unchecked preview."
     ),
     response_class=StreamingResponse,
+    responses=_download_response("text/csv"),
 )
 async def export_bbs(
     request: Annotated[
@@ -296,6 +321,7 @@ async def export_bbs(
         "authoritative checked cage; the legacy parameter shape is an unchecked preview."
     ),
     response_class=StreamingResponse,
+    responses=_download_response("application/octet-stream"),
 )
 async def export_dxf(
     request: Annotated[
@@ -348,8 +374,9 @@ async def export_dxf(
 @router.post(
     "/report",
     summary="Export Design Report",
-    description="Generate a design report in HTML or JSON format.",
+    description="Generate a design report in HTML or JSON, or a PDF for a legacy request.",
     response_class=StreamingResponse,
+    responses=_download_response("text/html", "application/json", "application/pdf"),
 )
 async def export_report(
     request: Annotated[
@@ -730,6 +757,7 @@ def _checked_summary_row(checked: WorkbenchBeamExportRequest) -> BatchBeamRow:
     summary="Export Building Summary Report",
     description="Generate a summary report for all beams in a building (HTML, PDF, or CSV).",
     response_class=StreamingResponse,
+    responses=_download_response("text/csv", "text/html", "application/pdf"),
 )
 async def export_building_summary(
     request: WorkbenchBatchExportRequest | BatchExportRequest,

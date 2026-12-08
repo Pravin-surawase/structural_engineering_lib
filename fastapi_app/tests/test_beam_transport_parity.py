@@ -7,7 +7,10 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from fastapi_app.beam_projection import project_beam_design_result
-from fastapi_app.routers.websocket import beam_design_websocket_schema_v1
+from fastapi_app.routers.websocket import (
+    beam_check_websocket_schema_v2,
+    beam_design_websocket_schema_v1,
+)
 from fastapi_app.tests.conftest import unwrap
 from fastapi_app.tests.test_websocket import _design_params, _ws_path
 from structural_lib.services.batch import design_project_beams_v1
@@ -151,6 +154,26 @@ def test_ws_legacy_numeric_strings_and_cover_alias_are_declared_and_supported(cl
     with client.websocket_connect(_ws_path("s3-alias")) as ws:
         ws.send_json(message)
         assert ws.receive_json()["type"] == "design_result"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"type":"check_beam","params":{"schema_version":"beam-supplied-check/v2",'
+        '"schema_version":"beam-supplied-check/v2"}}',
+        '{"params":{"mu_knm":NaN},"type":"check_beam"}',
+    ],
+)
+def test_rejected_check_frames_use_v2_terminal_error_contract(client, raw):
+    with client.websocket_connect(_ws_path("v2-json")) as ws:
+        ws.send_text(raw)
+        failure = ws.receive_json()
+        assert failure["schema_version"] == "beam-supplied-check-error/v2"
+        assert failure["terminal_status"] == "ERROR"
+        assert failure["correlation_id"] is None
+        Draft202012Validator(beam_check_websocket_schema_v2()).validate(failure)
+        ws.send_json({"type": "ping"})
+        assert ws.receive_json()["type"] == "pong"
 
 
 def test_overloaded_batch_is_strict_json_on_service_stream_and_polling(client):

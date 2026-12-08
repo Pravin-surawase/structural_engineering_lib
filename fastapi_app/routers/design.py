@@ -348,16 +348,13 @@ async def design_beam_torsion(
     try:
         from structural_lib.services.api import design_torsion
 
-        d = request.effective_depth
-        assert d is not None
-
         result = design_torsion(
             tu_knm=request.torsion,
             vu_kn=request.shear,
             mu_knm=request.moment,
             b=request.width,
             D=request.depth,
-            d=d,
+            d=request.effective_depth,
             fck=request.fck,
             fy=request.fy,
             cover=request.clear_cover,

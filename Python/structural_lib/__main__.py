@@ -365,6 +365,35 @@ def cmd_design(args: argparse.Namespace) -> int:
         return 1
 
     try:
+        output_path = Path(args.output) if args.output else None
+        summary_path = None
+        if args.summary is not None:
+            summary_dir = output_path.parent if output_path else Path.cwd()
+            summary_path = (
+                Path(args.summary)
+                if args.summary
+                else summary_dir / "design_summary.csv"
+            )
+        insights_path = (
+            output_path.with_stem(output_path.stem + "_insights")
+            if args.insights and output_path
+            else None
+        )
+        output_paths = [
+            path
+            for path in (output_path, summary_path, insights_path)
+            if path is not None
+        ]
+        destinations = {path.resolve() for path in output_paths}
+        inputs = {input_path.resolve()}
+        if args.crack_width_params:
+            inputs.add(Path(args.crack_width_params).resolve())
+        if destinations & inputs or len(destinations) != len(output_paths):
+            _print_error(
+                "Use distinct paths for design inputs, results, summary and insights."
+            )
+            return 2
+
         # Load beam data
         print(f"Loading beam data from {input_path}...", file=sys.stderr)
 
@@ -486,8 +515,7 @@ def cmd_design(args: argparse.Namespace) -> int:
             }
 
         # Write output
-        if args.output:
-            output_path = Path(args.output)
+        if output_path is not None:
             output_path.parent.mkdir(parents=True, exist_ok=True)
 
             with output_path.open("w", encoding="utf-8") as f:
@@ -496,8 +524,7 @@ def cmd_design(args: argparse.Namespace) -> int:
             print(f"Design results written to {output_path}", file=sys.stderr)
 
             # Write insights output if available
-            if insights_output:
-                insights_path = output_path.with_stem(output_path.stem + "_insights")
+            if insights_output and insights_path is not None:
                 with insights_path.open("w", encoding="utf-8") as f:
                     json.dump(insights_output, f, indent=2)
                 print(f"Insights written to {insights_path}", file=sys.stderr)
@@ -516,15 +543,7 @@ def cmd_design(args: argparse.Namespace) -> int:
                     file=sys.stderr,
                 )
 
-        if args.summary is not None:
-            if args.summary == "":
-                if args.output:
-                    summary_path = Path(args.output).with_name("design_summary.csv")
-                else:
-                    summary_path = Path("design_summary.csv")
-            else:
-                summary_path = Path(args.summary)
-
+        if summary_path is not None:
             rows = []
             for res in results:
                 rows.append(
@@ -1043,8 +1062,7 @@ def cmd_job(args: argparse.Namespace) -> int:
     """
     Run complete job from JSON specification.
 
-    Executes a full job including design calculations, BBS generation,
-    and optional DXF drawing generation.
+    Checks one beam across the supplied load cases and retains JSON and CSV.
     """
     input_path = Path(args.input)
 

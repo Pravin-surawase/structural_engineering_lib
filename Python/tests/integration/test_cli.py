@@ -906,6 +906,28 @@ def test_design_with_deflection(sample_csv_file, tmp_path):
     assert svc["deflection_ok"] is not None
 
 
+@pytest.mark.parametrize("collision", ["input", "summary", "insights"])
+def test_design_rejects_overlapping_paths(sample_csv_file, tmp_path, capsys, collision):
+    output = tmp_path / "design.json"
+    output.write_text("earlier result", encoding="utf-8")
+    source = sample_csv_file.read_bytes()
+    command = ["design", str(sample_csv_file)]
+    if collision == "input":
+        command += ["-o", str(sample_csv_file)]
+    elif collision == "summary":
+        command += ["-o", str(output), "--summary", str(output)]
+    else:
+        insights = tmp_path / "design_insights.json"
+        command += ["-o", str(output), "--insights", "--summary", str(insights)]
+
+    assert cli_main.main(command) == 2
+    captured = capsys.readouterr()
+    assert "Use distinct paths" in captured.err
+    assert not captured.out
+    assert sample_csv_file.read_bytes() == source
+    assert output.read_text(encoding="utf-8") == "earlier result"
+
+
 def test_design_summary_csv(sample_csv_file, tmp_path):
     """Summary CSV should be written when requested."""
     output_file = tmp_path / "results.json"
@@ -1474,6 +1496,31 @@ def test_job_execution(sample_job_file, tmp_path):
     assert len(csv_files) > 0 or len(json_files) > 0
 
 
+def test_failed_job_rerun_preserves_the_previous_inputs_and_results(
+    sample_job_file, tmp_path, capsys
+):
+    output_dir = tmp_path / "job_output"
+    assert cli_main.main(["job", str(sample_job_file), "-o", str(output_dir)]) == 0
+    original = {
+        path.relative_to(output_dir): path.read_bytes()
+        for path in output_dir.rglob("*")
+        if path.is_file()
+    }
+    invalid_job = json.loads(sample_job_file.read_text(encoding="utf-8"))
+    invalid_job["job_id"] = "rejected-rerun"
+    invalid_job["beam"]["b_mm"] = None
+    invalid_file = tmp_path / "invalid_job.json"
+    invalid_file.write_text(json.dumps(invalid_job), encoding="utf-8")
+
+    assert cli_main.main(["job", str(invalid_file), "-o", str(output_dir)]) == 1
+    assert {name: (output_dir / name).read_bytes() for name in original} == original
+    capsys.readouterr()
+    assert cli_main.main(["report", str(output_dir)]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["job_id"] != invalid_job["job_id"]
+    assert payload["beam"]["b_mm"] is not None
+
+
 def test_validate_job_auto(sample_job_file):
     """Validate job.json with auto detection."""
     rc = cli_main.main(["validate", str(sample_job_file)])
@@ -1608,6 +1655,29 @@ def test_report_default_format_is_json(sample_job_output_dir, capsys):
     # Should be valid JSON (default format)
     output = json.loads(captured.out)
     assert isinstance(output, dict)
+
+
+@pytest.mark.parametrize("command", ["report", "critical"])
+def test_job_readers_reject_a_different_input_with_the_same_id(
+    command, sample_job_output_dir, tmp_path, capsys
+):
+    source = sample_job_output_dir / "inputs" / "job.json"
+    job = json.loads(source.read_text(encoding="utf-8"))
+    override = tmp_path / "override.json"
+    override.write_text(json.dumps(job), encoding="utf-8")
+    command_args = [command, str(sample_job_output_dir), "--job", str(override)]
+    assert cli_main.main(command_args) == 0
+    capsys.readouterr()
+
+    job["beam"]["b_mm"] = 23
+    override.write_text(json.dumps(job), encoding="utf-8")
+    target = tmp_path / "report-output"
+    target.write_text("earlier report", encoding="utf-8")
+    assert cli_main.main([*command_args, "-o", str(target)]) == 1
+    captured = capsys.readouterr()
+    assert "Job inputs do not match" in captured.err
+    assert not captured.out
+    assert target.read_text(encoding="utf-8") == "earlier report"
 
 
 # =============================================================================

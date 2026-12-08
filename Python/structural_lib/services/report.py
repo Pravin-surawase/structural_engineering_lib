@@ -42,6 +42,7 @@ from dataclasses import field as _field
 from pathlib import Path
 from typing import Any
 
+from structural_lib.beam.semantics import semantic_hash
 from structural_lib.codes.is13920 import beam as ductile
 from structural_lib.core.data_types import BeamGeometry, DesignSectionType, LoadCase
 from structural_lib.core.result_contract import OverallStatus
@@ -390,7 +391,7 @@ def load_report_data(
 
     Raises:
         FileNotFoundError: If required files are missing
-        ValueError: If files are malformed
+        ValueError: If files are malformed or the job and results disagree
     """
     out_root = Path(output_dir)
 
@@ -438,7 +439,19 @@ def load_report_data(
         raise ValueError("Results file must contain a JSON object")
 
     # Extract job metadata (prefer from results, fallback to job file)
-    job_meta = results.get("job", {})
+    job_meta = _safe_dict(results.get("job"))
+    if (
+        job.get("job_id")
+        and job_meta.get("job_id")
+        and (str(job["job_id"]) != str(job_meta["job_id"]))
+    ):
+        raise ValueError("Job ID does not match the selected design results.")
+    job_input_id = job_meta.get("job_input_id")
+    if "job_input_id" in job_meta and job_input_id != semantic_hash(
+        "job_input_id", job
+    ):
+        raise ValueError("Job inputs do not match the selected design results.")
+
     job_id = str(job_meta.get("job_id", job.get("job_id", "")))
     code = str(job_meta.get("code", job.get("code", "")))
     units = str(job_meta.get("units", job.get("units", "")))
@@ -455,6 +468,7 @@ def load_report_data(
         governing_utilization=_report_utilization(
             results.get("governing_utilization", 0.0)
         ),
+        evidence={"job_input_id": job_input_id} if job_input_id is not None else None,
     )
 
 

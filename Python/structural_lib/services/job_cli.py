@@ -13,6 +13,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
+
+from structural_lib.core.errors import InputContractError
 
 from . import api, beam_pipeline, job_runner
 
@@ -131,21 +134,28 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "suggest":
-        # Design the beam first using design_single_beam
-        design = beam_pipeline.design_single_beam(
-            units=args.units,
-            beam_id="CLI-BEAM",
-            story="CLI",
-            b_mm=args.b,
-            D_mm=args.D,
-            d_mm=args.d,
-            cover_mm=args.cover,
-            span_mm=args.span,
-            mu_knm=args.mu,
-            vu_kn=args.vu,
-            fck_nmm2=args.fck,
-            fy_nmm2=args.fy,
-        )
+        try:
+            design = beam_pipeline.design_single_beam(
+                units=args.units,
+                beam_id="CLI-BEAM",
+                story="CLI",
+                b_mm=args.b,
+                D_mm=args.D,
+                d_mm=args.d,
+                cover_mm=args.cover,
+                span_mm=args.span,
+                mu_knm=args.mu,
+                vu_kn=args.vu,
+                fck_nmm2=args.fck,
+                fy_nmm2=args.fy,
+            )
+        except InputContractError as exc:
+            for issue in exc.issues:
+                print(
+                    f"Error [{issue.code}] {issue.path}: {issue.message}",
+                    file=sys.stderr,
+                )
+            return 1
 
         # Get suggestions
         suggestions = api.suggest_beam_design_improvements(

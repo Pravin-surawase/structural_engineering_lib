@@ -31099,37 +31099,25 @@
             "type": "number"
           },
           "corner_bar_centres_mm": {
-            "anyOf": [
+            "description": "Width and depth between corner bar centres, in that order (mm).",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
               {
-                "maxItems": 2,
-                "minItems": 2,
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
-                ],
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Corner Bar Centres Mm"
-          },
-          "d_opposite_mm": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
                 "type": "number"
               },
               {
-                "type": "null"
+                "type": "number"
               }
             ],
-            "title": "D Opposite Mm"
+            "title": "Corner Bar Centres Mm",
+            "type": "array"
+          },
+          "d_opposite_mm": {
+            "description": "Effective depth to the opposite reinforcement face (mm).",
+            "exclusiveMinimum": 0.0,
+            "title": "D Opposite Mm",
+            "type": "number"
           },
           "depth": {
             "description": "Overall beam depth D (mm)",
@@ -31144,17 +31132,10 @@
             "type": "number"
           },
           "effective_depth": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Explicit effective depth d (mm), required for torsion.",
-            "title": "Effective Depth"
+            "description": "Effective depth to the tension reinforcement centreline (mm).",
+            "exclusiveMinimum": 0.0,
+            "title": "Effective Depth",
+            "type": "number"
           },
           "fck": {
             "default": 25.0,
@@ -31250,7 +31231,10 @@
           "width",
           "depth",
           "torsion",
-          "moment"
+          "moment",
+          "effective_depth",
+          "corner_bar_centres_mm",
+          "d_opposite_mm"
         ],
         "title": "TorsionDesignRequest",
         "type": "object"
@@ -39375,7 +39359,23 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response"
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Download the generated export.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Attachment with the generated filename.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -39498,7 +39498,35 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response"
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Download the generated export.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Attachment with the generated filename.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -39621,7 +39649,23 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response"
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Download the generated export.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Attachment with the generated filename.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -39722,7 +39766,7 @@
     },
     "/api/v1/export/report": {
       "post": {
-        "description": "Generate a design report in HTML or JSON format.",
+        "description": "Generate a design report in HTML or JSON, or a PDF for a legacy request.",
         "operationId": "export_report_api_v1_export_report_post",
         "requestBody": {
           "content": {
@@ -39744,7 +39788,35 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Download the generated export.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Attachment with the generated filename.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
