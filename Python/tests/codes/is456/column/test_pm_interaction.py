@@ -311,6 +311,14 @@ class TestPMInteractionCurveErrors:
         with pytest.raises(ValueError):
             pm_interaction_curve(**STD, n_points=5)
 
+    def test_requires_real_section_inputs_and_integer_sampling_count(self):
+        with pytest.raises(DimensionError, match="d_prime_mm"):
+            pm_interaction_curve(**(STD | {"d_prime_mm": True}))
+        with pytest.raises(MaterialError, match="fck"):
+            pm_interaction_curve(**(STD | {"fck": True}))
+        with pytest.raises(ValueError, match="n_points must be an integer"):
+            pm_interaction_curve(**STD, n_points=30.5)
+
     def test_asc_zero(self):
         """Asc_mm2=0 -> DimensionError."""
         with pytest.raises(DimensionError):

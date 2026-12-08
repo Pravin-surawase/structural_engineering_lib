@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 import warnings as _warnings_mod
+from numbers import Integral
 
 from structural_lib.codes.is456.column._common import (
     _require_column_steel_ratio,
@@ -588,14 +589,24 @@ def pm_interaction_curve(
         - Does not include slenderness effects; the envelope is for
           the cross-section only—P-delta amplification for slender
           columns must be applied externally (Cl. 39.7).
-        - Tension (negative Pu) region is not generated; the curve
-          covers compression members only.
+        - The low-depth samples can have negative axial force around
+          the zero-axial crossing. They do not define a complete tension envelope.
         - Valid for fck ≤ 80 N/mm² and fy ≤ 550 N/mm² (IS 456 scope).
     """
     # ===========================================================
     # 1. Input validation
     # ===========================================================
     warnings: list[str] = []
+
+    for name, value in (
+        ("b_mm", b_mm),
+        ("D_mm", D_mm),
+        ("Asc_mm2", Asc_mm2),
+        ("d_prime_mm", d_prime_mm),
+    ):
+        _require_finite_column_value(name, value, DimensionError, "Cl. 39.5")
+    for name, value in (("fck", fck), ("fy", fy)):
+        _require_finite_column_value(name, value, MaterialError, "Cl. 39.5")
 
     # --- Dimensions ---
     if b_mm <= 0:
@@ -652,8 +663,13 @@ def pm_interaction_curve(
     _require_column_steel_ratio(Ag_mm2, Asc_mm2)
 
     # --- n_points ---
-    if n_points < 10:
-        raise ValueError(f"n_points must be >= 10, got {n_points}")
+    if (
+        isinstance(n_points, bool)
+        or not isinstance(n_points, Integral)
+        or n_points < 10
+    ):
+        raise ValueError(f"n_points must be an integer >= 10, got {n_points}")
+    n_points = int(n_points)
 
     # ===========================================================
     # 2. Generate P-M interaction envelope

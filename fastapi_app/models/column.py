@@ -371,7 +371,7 @@ class ColumnUniaxialResponse(BaseModel):
 class PMInteractionRequest(BaseModel):
     """Request model for P-M interaction curve generation."""
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, strict=True, allow_inf_nan=False)
 
     b_mm: float = Field(
         ...,

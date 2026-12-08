@@ -306,9 +306,9 @@ def design_column_axial_is456(
             of Ag_mm2.
 
     Returns:
-        Dictionary with:
+        ColumnAxialResult with:
             - Pu_kN: Axial load capacity (kN)
-            - steel_ratio: Asc/Ag (percentage)
+            - steel_ratio: Asc/Ag as a fraction
             - warnings: List of non-fatal applicability warnings
 
     Raises:
@@ -530,8 +530,8 @@ def pm_interaction_curve_is456(
         n_points: Number of points on the curve (default 50, min 10).
 
     Returns:
-        dict with keys:
-            points: list of {"Pu_kN": float, "Mu_kNm": float} dicts
+        PMInteractionResult with:
+            points: tuple of (Pu_kN, Mu_kNm) pairs
             Pu_0_kN: Pure axial capacity (kN)
             Mu_0_kNm: Pure bending capacity (kN·m)
             Pu_bal_kN: Balanced point axial load (kN)
@@ -543,7 +543,7 @@ def pm_interaction_curve_is456(
     Raises:
         DimensionError: If geometric dimensions are invalid.
         MaterialError: If material properties are out of range.
-        ValueError: If n_points < 10.
+        ValueError: If n_points is not an integer of at least 10.
 
     Example:
         >>> result = pm_interaction_curve_is456(
@@ -622,11 +622,11 @@ def biaxial_bending_check_is456(
             symmetrically placed.
         d_prime_mm: Distance from face to steel centroid (mm).
             Must be > 0 and < min(b_mm, D_mm)/2.
-        l_unsupported_mm: Unsupported length (mm) for slenderness warning.
-            If None, slenderness is checked using le_mm only.
+        l_unsupported_mm: Unsupported length (mm) for minimum eccentricity
+            about both axes. The default None skips the eccentricity check.
 
     Returns:
-        Dictionary with:
+        ColumnBiaxialResult with:
             - Pu_kN: Applied axial load (kN)
             - Mux_kNm: Applied moment about x-axis (kN·m)
             - Muy_kNm: Applied moment about y-axis (kN·m)
