@@ -331,26 +331,44 @@ design-to-detailing checks continue to verify that separately.
 
 ### Batch Design with the Canonical Project Schema
 
+Supply each member as a mapping or as a `ProjectBeamDesignInputV1`. The
+`design_project_beams_v1(beams, *, units="IS456")` function returns a
+`ProjectBeamBatchResultV1` with member dispositions and a batch summary.
+Provide `schema_version`, a unique `member_id`, `b_mm`, `D_mm`,
+`mu_knm`, `vu_kn`, `fck_nmm2` and `fy_nmm2`. Every member also needs
+one effective-depth source. Give `d_mm` directly or supply
+`effective_depth_basis` with `clear_cover_mm`, `stirrup_diameter_mm` and
+`tension_bar_diameter_mm`. Optional `source_metadata` carries source facts as
+a mapping. The contract keeps both depth fields visible when rejecting a
+conflict. Blocked members stay in the result alongside evaluated members.
+
 ```python
 from structural_lib.services.batch import design_project_beams_v1
-
-batch = design_project_beams_v1(
-    [
-        {
-            "schema_version": "project-beam-design/v1",
-            "member_id": "B1",
-            "b_mm": 300,
-            "D_mm": 500,
-            "d_mm": 442,
-            "mu_knm": 150,
-            "vu_kn": 100,
-            "fck_nmm2": 25,
-            "fy_nmm2": 500,
-        }
-    ]
+from structural_lib.services.project_beam import (
+    EffectiveDepthBasisV1,
+    ProjectBeamDesignInputV1,
 )
-print(batch.summary.to_dict())
-print(batch.members[0].calculation["flexure"]["ast_required"])
+
+base = {
+    "schema_version": "project-beam-design/v1",
+    "member_id": "B1",
+    "b_mm": 300,
+    "D_mm": 500,
+    "d_mm": 442,
+    "mu_knm": 100,
+    "vu_kn": 50,
+    "fck_nmm2": 25,
+    "fy_nmm2": 500,
+}
+conflict = ProjectBeamDesignInputV1(
+    **{**base, "member_id": "B2"},
+    effective_depth_basis=EffectiveDepthBasisV1(40, 8, 20),
+)
+batch = design_project_beams_v1([base, conflict]).to_dict()
+assert batch["members"][0]["overall_status"] == "PASS"
+assert batch["members"][1]["overall_status"] == "BLOCKED"
+assert batch["members"][1]["issues"][0]["code"] == "PROJECT_BEAM_DEPTH_CONFLICT"
+print(batch["summary"])
 ```
 
 ### Run the Full Pipeline (design → detail → BBS → report)

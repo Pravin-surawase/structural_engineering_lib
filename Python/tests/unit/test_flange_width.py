@@ -17,6 +17,18 @@ def test_effective_flange_width_t_code_limit():
     assert bf == pytest.approx(2020.0, rel=0.0, abs=1e-6)
 
 
+def test_effective_flange_width_rejects_nonfinite_zero_moment_distance():
+    with pytest.raises(ValueError, match="span_mm must be a finite real number"):
+        flexure.calculate_effective_flange_width(
+            bw_mm=300,
+            span_mm=float("nan"),
+            df_mm=120,
+            flange_overhang_left_mm=300,
+            flange_overhang_right_mm=300,
+            beam_type="T",
+        )
+
+
 def test_effective_flange_width_l_geometry_limit():
     bf = flexure.calculate_effective_flange_width(
         bw_mm=300.0,

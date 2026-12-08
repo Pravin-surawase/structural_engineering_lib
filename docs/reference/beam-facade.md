@@ -31,6 +31,12 @@ Source package version: `0.32.1`
 | `load_continuous` | `structural_lib.design.is456.beam.load_continuous(value: 'Mapping[str, object] \| str \| bytes \| BeamContinuousCheckRequestV1') -> 'BeamContinuousCheckRequestV1'` | Parse a strict supplied two-span beam request. |
 | `check_continuous` | `structural_lib.design.is456.beam.check_continuous(request: 'BeamContinuousCheckRequestV1') -> 'BeamContinuousCheckResultV1'` | Check signed flexure, shear and straight anchorage on a two-span beam. |
 | `render_continuous_html` | `structural_lib.design.is456.beam.render_continuous_html(result: 'BeamContinuousCheckResultV1') -> 'str'` | Render the checked rows, governing cases and limits in a review report. |
+| `load_continuous_detailing` | `structural_lib.design.is456.beam.load_continuous_detailing(value: 'Mapping[str, object] \| str \| bytes \| BeamContinuousDetailingInputV1') -> 'BeamContinuousDetailingInputV1'` | Load a two-span rectangular, T or L web cage and its ordinary link detail. |
+| `check_continuous_detailing` | `structural_lib.design.is456.beam.check_continuous_detailing(request: 'BeamContinuousDetailingInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'` | Check and schedule continuous straight bars and ordinary closed links. |
+| `recheck_continuous_bar_edit` | `structural_lib.design.is456.beam.recheck_continuous_bar_edit(current: 'BeamContinuousDetailingInputV1', previous: 'CanonicalFamilyResultV1[dict[str, Any]]', edit: 'BeamBarEditV1', *, analysis_basis: "Literal['fixed_supplied_actions', 'reinforcement_dependent_stiffness']") -> 'CanonicalFamilyResultV1[dict[str, Any]]'` | Apply and check one physical bar edit against the current result. |
+| `render_continuous_detailing_html` | `structural_lib.design.is456.beam.render_continuous_detailing_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 \| None' = None) -> 'str'` | Render the checked continuous detail and schedule. |
+| `render_continuous_detailing_svg` | `structural_lib.design.is456.beam.render_continuous_detailing_svg(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 \| None' = None) -> 'str \| None'` | Project checked bars and link levels onto a review drawing. |
+| `render_continuous_detailing_bbs_csv` | `structural_lib.design.is456.beam.render_continuous_detailing_bbs_csv(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 \| None' = None) -> 'str \| None'` | Serialize the checked BBS and preserve its input and path identities. |
 | `load_cantilever` | `structural_lib.design.is456.beam.load_cantilever(value: 'Mapping[str, object] \| str \| bytes \| BeamCantileverCheckRequestV1') -> 'BeamCantileverCheckRequestV1'` | Parse a strict supplied-action cantilever request. |
 | `check_cantilever` | `structural_lib.design.is456.beam.check_cantilever(request: 'BeamCantileverCheckRequestV1') -> 'BeamCantileverCheckResultV1'` | Check signed flexure, shear and straight fixed-face anchorage. |
 | `render_cantilever_html` | `structural_lib.design.is456.beam.render_cantilever_html(result: 'BeamCantileverCheckResultV1') -> 'str'` | Render the checked cantilever result and its input identity. |
@@ -44,6 +50,7 @@ Source package version: `0.32.1`
 |---|---|---|---|
 | Required design/detailing | `BeamDesignInputV1` | `BeamDesignResultV1`, `BeamDetailingResultV1`, `BeamDesignAndDetailResultV1`, `BeamBBSResultV1` | `InputContractError` / `input-issue/v1`; calculation errors remain distinct |
 | Two-span supplied actions | `BeamContinuousCheckRequestV1` | `BeamContinuousCheckResultV1` and a bound HTML report | `InputContractError` / `input-issue/v1` |
+| Two-span detailed cage | `BeamContinuousDetailingInputV1` with optional physical geometry | Revision-bound calculation, HTML and eligible SVG and BBS | `InputContractError` / `input-issue/v1`; geometry and action evidence can hold checked outputs |
 | Cantilever supplied actions | `BeamCantileverCheckRequestV1` | `BeamCantileverCheckResultV1` and a bound HTML report | `InputContractError` / `input-issue/v1` |
 | Signed section and multilayer steel | `BeamSectionCheckRequestV1` | `BeamSectionCheckResultV1` and a bound HTML report | `InputContractError` / `input-issue/v1` |
 | Supplied reinforcement | `BeamSuppliedCheckRequestV2` | `BeamSuppliedCheckResultV2` with `PASS`/`FAIL`/`HOLD` | Same Python issue boundary; REST 422 problem; WebSocket terminal `ERROR` |
@@ -60,6 +67,7 @@ are also in `/openapi.json`; WebSocket uses the checked-in
 - [Beam input parameters and design examples](../cookbook/python/beam-design.md#python-api)
 - [Supplied check valid, invalid, `FAIL`, and `HOLD`](../cookbook/python/beam-supplied-check.md)
 - [Two-span continuous beam, concurrent rows and review report](../cookbook/python/continuous-beam-check.md)
+- [Two-span layer, flange, haunch and checked detailing outputs](../cookbook/python/beam-continuous-detailing.md)
 - [Cantilever fixed-face checks and support evidence](../cookbook/python/cantilever-beam-check.md)
 - [Signed beam-section request and checked faces](../cookbook/python/signed-beam-section-check.md)
 - [Direct supplied-section flexure and shear operations](../cookbook/python/beam-section-closure.md)
@@ -546,6 +554,48 @@ The report preserves the bounded disposition and qualified-review status.
 Provenance
 ----------
 Reads the exact result and input identity without recalculating any row.
+### `load_continuous_detailing`
+
+```python
+load_continuous_detailing(value: 'Mapping[str, object] | str | bytes | BeamContinuousDetailingInputV1') -> 'BeamContinuousDetailingInputV1'
+```
+
+[Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
+### `check_continuous_detailing`
+
+```python
+check_continuous_detailing(request: 'BeamContinuousDetailingInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'
+```
+
+[Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
+### `recheck_continuous_bar_edit`
+
+```python
+recheck_continuous_bar_edit(current: 'BeamContinuousDetailingInputV1', previous: 'CanonicalFamilyResultV1[dict[str, Any]]', edit: 'BeamBarEditV1', *, analysis_basis: "Literal['fixed_supplied_actions', 'reinforcement_dependent_stiffness']") -> 'CanonicalFamilyResultV1[dict[str, Any]]'
+```
+
+[Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
+### `render_continuous_detailing_html`
+
+```python
+render_continuous_detailing_html(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 | None' = None) -> 'str'
+```
+
+[Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
+### `render_continuous_detailing_svg`
+
+```python
+render_continuous_detailing_svg(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 | None' = None) -> 'str | None'
+```
+
+[Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
+### `render_continuous_detailing_bbs_csv`
+
+```python
+render_continuous_detailing_bbs_csv(result: 'CanonicalFamilyResultV1[dict[str, Any]]', *, current: 'BeamContinuousDetailingInputV1 | None' = None) -> 'str | None'
+```
+
+[Read the argument reference and run the detailing examples](../cookbook/python/beam-continuous-detailing.md#request-and-output-reference).
 ### `load_cantilever`
 
 ```python

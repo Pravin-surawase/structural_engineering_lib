@@ -146,6 +146,42 @@ print(f"Asc: {result.asc_required:.1f} mm²")
 
 ### Flanged Beam (T-Beam)
 
+Use `calculate_effective_flange_width` with the web width `bw_mm`,
+zero-moment-point distance `span_mm`, flange thickness `df_mm` and each
+physical overhang in mm. For `beam_type`, use `BeamType.FLANGED_T` or
+`BeamType.FLANGED_L`, or the aliases `"T"` and `"L"`. The rectangular
+option requires zero overhangs. All six arguments are required.
+
+`calculate_mu_lim_flanged(bw, bf, d, Df, fck, fy)` takes the effective
+width `bf` and the other section dimensions in mm, with strengths in N/mm².
+It returns the limiting sagging moment in kN·m. Supply a positive flange
+thickness and a width at least as large as the web.
+
+`calculate_effective_depth_multilayer(D_mm, layers)` takes the overall depth
+and a list of `(diameter_mm, count, centre_from_bottom_mm)` tuples. Each
+layer has a positive diameter and integer bar count, and its centre must
+lie within the section depth. The return is the distance from the top to the
+area-weighted centroid in mm. Check bar fit and cover in the detailed workflow.
+
+```python
+from math import isclose
+from structural_lib.codes.is456.beam import flexure
+
+bf = flexure.calculate_effective_flange_width(
+    bw_mm=300, span_mm=6000, df_mm=150,
+    flange_overhang_left_mm=300, flange_overhang_right_mm=300,
+    beam_type="T",
+)
+assert bf == 900
+limiting_moment = flexure.calculate_mu_lim_flanged(300, bf, 500, 150, 25, 500)
+assert isclose(limiting_moment, 637.2054, abs_tol=1e-9)
+
+depth = flexure.calculate_effective_depth_multilayer(
+    500, [(20, 4, 60), (20, 2, 110)]
+)
+assert isclose(depth, 423.3333333333333, abs_tol=1e-9)
+```
+
 Use `flexure.design_flanged_beam(bw, bf, d, Df, d_total, mu_knm, fck, fy, d_dash=50.0)`
 for flange compression in sagging. Give the web width `bw`, effective flange
 width `bf`, effective depth `d`, flange thickness `Df`, overall depth

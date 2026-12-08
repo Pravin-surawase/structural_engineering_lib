@@ -210,6 +210,33 @@ def test_flange_admission_never_waives_missing_or_unsupported_provision(
     assert b.check_t_flange_participation(request).engineering == "not_evaluated"
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("integrally_cast", "false"),
+        ("integrally_cast", 1),
+        ("adjacent_clear_distance_left_mm", float("nan")),
+        ("adjacent_clear_distance_right_mm", 10**400),
+        ("strip.main_top_depth_mm", float("inf")),
+    ],
+)
+def test_flange_rejects_unusable_physical_evidence(main_workflow, field, value):
+    request = main_workflow.flange_request
+    if field.startswith("strip."):
+        strip = replace(request.strip, main_top_depth_mm=value)
+        request = replace(request, strip=strip)
+    else:
+        request = replace(request, **{field: value})
+
+    rejected = b.check_t_flange_participation(request)
+
+    assert rejected.execution == "rejected_input"
+    assert rejected.engineering == "not_evaluated"
+    assert [(item.code, item.field_or_location) for item in rejected.diagnostics] == [
+        ("T_FLANGE.INPUT", field)
+    ]
+
+
 def test_actual_insufficient_flange_main_steel_fails_without_software_error(
     main_workflow,
 ):

@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-13
+last_updated: 2026-12-08
 doc_type: guide
 complexity: advanced
 tags: [beam, detailing, anchorage, bbs, is456]
@@ -16,6 +16,9 @@ its ordinary two-hook path and a fabrication source reference.
 
 Run the [worked example](../../../Python/examples/beam_continuous_detailing.py)
 with the [frozen cases](../../verification/library-029-beam05-member-detailing.json).
+Use a clean environment with the StructLib 0.32.1 wheel built from the same
+source as this guide. Check the package version and location with
+`python -m structural_lib install-preflight`.
 
 ```bash
 python beam_continuous_detailing.py --reference library-029-beam05-member-detailing.json \
@@ -39,6 +42,36 @@ SVG are available. The report, drawing and BBS use the same input hash,
 and the schedule identifies its resolved path result. The short-anchor
 case gives FAIL and the missing link detail gives HOLD. Both still produce
 an HTML review report.
+
+## Request and output reference
+
+| Operation | Arguments and return |
+| --- | --- |
+| `beam.load_continuous_detailing(value)` | A mapping, JSON text, UTF-8 bytes or `BeamContinuousDetailingInputV1` returns the validated request. Invalid input raises `InputContractError`. |
+| `beam.check_continuous_detailing(request)` | Takes that validated request and returns a result bound to its member, analysis and reinforcement revisions. Read `envelope`, `calculation` and `issues` before using an output. |
+| `beam.recheck_continuous_bar_edit(current, previous, edit, *, analysis_basis)` | Takes a current request, its last checked result, and a `BeamBarEditV1`. Use `fixed_supplied_actions` or `reinforcement_dependent_stiffness`. The edit returns an edited input with a new reinforcement revision and an updated or held result. |
+| `beam.render_continuous_detailing_html(result, *, current=None)` | Returns HTML, including diagnostics for FAIL and HOLD. With `current=None` the renderer uses the result's own freshness status. Give `current` when exporting from an editable session to compare it with the input bound to the result. |
+| `beam.render_continuous_detailing_svg(result, *, current=None)` | Returns an SVG only when the checked paths and BBS are eligible. Matching `current` binds the drawing to the editable request. A stale or held result returns `None`. |
+| `beam.render_continuous_detailing_bbs_csv(result, *, current=None)` | Returns CSV for the same eligible result. The CSV retains member input and resolved path identities. Stale or held results return `None`. |
+
+The request schema defaults to `is456-beam-continuous-detailing-input/v1`.
+Dimensions and placement tolerances use mm unless a field specifies other units.
+
+| Request field | Contract |
+| --- | --- |
+| `identity` | Required `family_id` and `case_id`. Give `member_id` matching the nested member. `story` and `source_reference` default to null. |
+| `member` | Required ordinary continuous or layered continuous request with current actions and actual bar coordinates. See the [shared station fields](signed-beam-section-check.md#request-fields-shared-by-station-checks). The layered request uses the `is456-layered-continuous-beam-check/v1` schema, accepts an optional `flange` and requires `tu_knm` on every action row. |
+| `link_detail`, `stock_length_mm` | The link detail defaults to null. For a checked drawing and BBS supply `first_station_mm`, `last_station_mm`, `internal_bend_radius_mm`, `hook_vertex_leg_mm`, `hook_plane_offset_mm`, and `source_reference`. Its optional `restraint_link` takes `left_centre_x_mm`, `right_centre_x_mm` and `station_offset_mm`. Stock length is required and must be greater than 0 and at most 18,000 mm. |
+| `cutoff`, `lap` | Both default to null. A cutoff has `bar_id`, `theoretical_station_id` and `termination_station_id`. A lap has `bar_id`, `partner_bar_id`, `partner_x_from_left_mm`, `start_station_id`, `middle_station_id`, `end_station_id` and `placement_reference`. |
+| `placement_envelope`, `link_zones` | Default to `"not_requested"`. See the [placement-tolerance](#check-the-declared-placement-envelope) and [varied-link](#check-varied-link-pitches-in-a-rectangular-cage) examples for the supported combinations. |
+| `haunch`, `physical_flange`, `layered_cage` | Each defaults to `"not_requested"`. Submit the physical model for the selected profile. The following examples give the required geometry, evidence and held outcomes for each. |
+
+The example's `--reference` defaults to the repository fixture and
+`--case` to `continuous`. Use `--input` for a complete request JSON and a
+fresh `--output-dir` for artifacts. Without an output directory only JSON is
+printed. Add `--edit-bar` with `--edit-diameter-mm` to recheck a bar. Set
+`--edit-centre-mm` to move its lateral centre or omit it to keep the original
+centre. `--stiffness-dependent` makes that edit hold until analysis is refreshed.
 
 This example uses the original rectangular schema and its review elevation.
 The route also accepts prismatic web cages with actual layers and optional
@@ -389,6 +422,18 @@ Top corner bars remain straight. The two bottom bars follow 1:6
 ramps with four rounded bends. The checked section uses the resolved
 bar ordinate and a signed shear correction at each slope.
 
+| `haunch` field | Required contents |
+| --- | --- |
+| `outline` | 2–30 ordered points, each with `station_mm` and `depth_mm`. |
+| `bottom_bar_path` | 2–30 ordered bar nodes, each with `node_id`, `station_mm`, `y_mm`, and optional `radius_mm` (null by default). Give the centreline bend radius at each interior turn. |
+| `links` | 1–300 individual links with a unique `station_mm`, `bottom_axis_mm`, `bar_mark`, and `purpose` of `shear` or `bend`. |
+| `bend_restraint` | Defaults to null and holds the supported check if omitted. Supply `node_id` and `link_stations_mm` for each bend, with up to two dedicated link stations per node. |
+| Construction and source | Give `minimum_cover_mm` greater than 0 and at most 100, `maximum_seat_gap_mm` from 0 to 2, and the `source_reference`. |
+
+Use four uninterrupted corner bars and the ordinary closed-link detail. Bind
+the shared straight-bar extents to the supporting member and supply the
+regular shear grid as well as the dedicated bend links.
+
 At 3,300 mm the U2 shear is −60.026 kN. The slope correction reduces
 the absolute design shear by 8.012 kN. Two dedicated links per bend
 provide 36.297 kN per side against a 22.543 kN demand for each bottom
@@ -408,6 +453,28 @@ bend evidence and stale actions hold. Each control withholds the
 checked drawing and BBS.
 [Independent haunch replay](../../verification/check_library_030_beam05_haunch_reference.py)
 
+Use the same fixture copied beside your script to inspect both the passing
+detail and a held request in Python.
+
+```python
+import json
+from pathlib import Path
+from structural_lib.design.is456 import beam
+
+cases = json.loads(Path("library-030-beam05-haunch.json").read_text())["cases"]
+request = beam.load_continuous_detailing(cases["haunch"]["request"])
+result = beam.check_continuous_detailing(request)
+assert result.engineering_status.value == "PASS"
+assert beam.render_continuous_detailing_svg(result, current=request)
+assert beam.render_continuous_detailing_bbs_csv(result, current=request)
+
+incomplete = beam.load_continuous_detailing(cases["missing_bend_evidence"]["request"])
+held = beam.check_continuous_detailing(incomplete)
+assert held.engineering_status.value == "HOLD"
+assert any(issue.code == "BEAM.HAUNCH_BASIS_HELD" for issue in held.issues)
+assert beam.render_continuous_detailing_bbs_csv(held, current=incomplete) is None
+```
+
 ## Check an ordinary T beam with physical flange reinforcement
 
 ```bash
@@ -423,6 +490,20 @@ within a 400 mm hogging distribution width. Their shallow closed links
 have overlapping hooks in separate planes. The web keeps its four seated corner bars and
 separate shear links. Stagger the web links, flange links and slab main
 bars on the grids shown in the support plan.
+
+| `physical_flange` field | Required contents |
+| --- | --- |
+| Revisions | Give `geometry_revision`, `analysis_revision` and `reinforcement_revision`. The analysis and reinforcement revisions must match the member, and the strip geometry revision must match this physical flange. |
+| `flange_bars` | Two straight outboard bars, each with `bar_id`, `mark`, `face="top"`, `x_from_left_mm`, `y_from_top_mm`, `diameter_mm`, `start_mm` and `end_mm`. |
+| `flange_links` | Give `mark`, `first_station_mm`, `last_station_mm`, `spacing_mm`, `left_axis_mm`, `right_axis_mm`, `top_axis_mm`, `bottom_axis_mm`, `diameter_mm`, `internal_bend_radius_mm` and `hook_vertex_leg_mm`. `closing_hook_vertex_leg_mm` and `hook_plane_offset_mm` default to null. The supported physical closure needs both hooks in separate planes. |
+| `placement` | Give `maximum_assembly_translation_per_axis_mm`, `minimum_compaction_access_mm`, `web_cover_mm`, `flange_link_cover_mm` and `slab_cover_mm`. |
+| `slab_strip` | Declare null when the evidence is unavailable, leading to HOLD. A complete strip needs `geometry_revision`, three `transverse_support_x_mm` coordinates and widths in `transverse_support_widths_mm`, two `transverse_edge_x_mm` coordinates, `width_between_stations_mm`, `main` and `distribution` reinforcement, and the current `combinations`. |
+| `slab_strip.main` | Give its slab `owner`, `top_axis_mm`, `bottom_axis_mm`, strictly increasing `stations_mm`, two `x_ends_mm` and `diameter_mm`. |
+| `slab_strip.distribution` | Give its `owner`, `top_axis_mm`, `bottom_axis_mm`, strictly increasing `x_axes_mm`, two `end_stations_mm` and `diameter_mm`. |
+| `slab_strip.combinations` | Defaults to null and holds the check without current action proof. For each ULS combination give `combination_id`, `beam_udl_kn_per_m`, `slab_udl_kn_per_m2` and `other_beam_line_load_kn_per_m`. |
+
+The example adapts the compact frozen fixture to the public request. To pass
+a standalone request through `--input`, use the canonical nested fields above.
 
 U2:B1 governs with −128.00 kN·m and −160.00 kN. The adverse hogging
 and web shear capacities are 166.83 kN·m and 185.05 kN. The two
@@ -527,6 +608,17 @@ request. It carries the placement dimensions and tolerances, the physical
 cross-tie and the current unfactored service load. Call
 `recheck_continuous_bar_edit` using the checked base and the applicable
 analysis basis. Render using the returned edited request.
+
+`BeamBarEditV1` requires the existing `bar_id` and a `diameter_mm` from
+8 through 40. `x_from_left_mm` defaults to null, which keeps the supplied
+original centre. Give `analysis_basis="reinforcement_dependent_stiffness"`
+when the bar change requires analysis refresh.
+
+| `layered_cage` field | Required contents for the checked edit |
+| --- | --- |
+| `placement` | Defaults to null and holds the placement check. Give `source_reference`, `form_opening_width_mm`, `form_opening_height_mm`, `required_cover_mm`, and `consolidation_access_diameter_mm`. Give `bar_axis_tolerance_mm`, `bar_end_tolerance_mm`, `cage_location_tolerance_mm`, `link_bound_tolerance_mm`, `link_station_tolerance_mm`, `bend_radius_tolerance_mm`, `bar_diameter_allowance_mm`, `link_diameter_allowance_mm`, `closed_hook_plane_offset_tolerance_mm`, `cross_tie_hook_tail_tolerance_mm` and `cross_tie_maximum_hook_angle_deg`. |
+| `cross_tie` | Defaults to null. Where restraint is needed, supply the pair of `restrained_bar_ids`, `diameter_mm`, `station_offset_mm`, `internal_bend_radius_mm`, `hook_angle_deg=135`, `hook_tail_mm`, `straight_leg_side` (`left` or `right`), and `source_reference`. |
+| `service` | Defaults to null. Provide `uniform_load_kn_per_m`, `analysis_revision` and `source_reference` for the bounded unfactored service rerun. |
 
 ```bash
 ./scripts/python_runtime.sh Python/examples/beam_layered_cage_edit.py \

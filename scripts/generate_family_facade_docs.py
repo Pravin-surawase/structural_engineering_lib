@@ -828,6 +828,12 @@ def _beam_reference() -> str:
         "load_continuous",
         "check_continuous",
         "render_continuous_html",
+        "load_continuous_detailing",
+        "check_continuous_detailing",
+        "recheck_continuous_bar_edit",
+        "render_continuous_detailing_html",
+        "render_continuous_detailing_svg",
+        "render_continuous_detailing_bbs_csv",
         "load_cantilever",
         "check_cantilever",
         "render_cantilever_html",
@@ -846,12 +852,17 @@ def _beam_reference() -> str:
             f"| `{name}` | `structural_lib.design.is456.beam.{name}{table_signature}` | "
             f"{summary} |"
         )
-        description = (
-            "[Read the argument reference and run the examples]"
-            "(../cookbook/python/beam-design.md#structural_lib.design.is456.beam.input)."
-            if name == "input"
-            else inspect.getdoc(value)
-        )
+        description = inspect.getdoc(value)
+        if name == "input":
+            description = (
+                "[Read the argument reference and run the examples]"
+                "(../cookbook/python/beam-design.md#structural_lib.design.is456.beam.input)."
+            )
+        elif "continuous_detailing" in name or name == "recheck_continuous_bar_edit":
+            description = (
+                "[Read the argument reference and run the detailing examples]"
+                "(../cookbook/python/beam-continuous-detailing.md#request-and-output-reference)."
+            )
         sections.append(
             f"### `{name}`\n\n```python\n{name}{signature}\n```\n\n{description}"
         )
@@ -884,6 +895,7 @@ Source package version: `{PROJECT_VERSION}`
 |---|---|---|---|
 | Required design/detailing | `BeamDesignInputV1` | `BeamDesignResultV1`, `BeamDetailingResultV1`, `BeamDesignAndDetailResultV1`, `BeamBBSResultV1` | `InputContractError` / `input-issue/v1`; calculation errors remain distinct |
 | Two-span supplied actions | `BeamContinuousCheckRequestV1` | `BeamContinuousCheckResultV1` and a bound HTML report | `InputContractError` / `input-issue/v1` |
+| Two-span detailed cage | `BeamContinuousDetailingInputV1` with optional physical geometry | Revision-bound calculation, HTML and eligible SVG and BBS | `InputContractError` / `input-issue/v1`; geometry and action evidence can hold checked outputs |
 | Cantilever supplied actions | `BeamCantileverCheckRequestV1` | `BeamCantileverCheckResultV1` and a bound HTML report | `InputContractError` / `input-issue/v1` |
 | Signed section and multilayer steel | `BeamSectionCheckRequestV1` | `BeamSectionCheckResultV1` and a bound HTML report | `InputContractError` / `input-issue/v1` |
 | Supplied reinforcement | `BeamSuppliedCheckRequestV2` | `BeamSuppliedCheckResultV2` with `PASS`/`FAIL`/`HOLD` | Same Python issue boundary; REST 422 problem; WebSocket terminal `ERROR` |
@@ -900,6 +912,7 @@ are also in `/openapi.json`; WebSocket uses the checked-in
 - [Beam input parameters and design examples](../cookbook/python/beam-design.md#python-api)
 - [Supplied check valid, invalid, `FAIL`, and `HOLD`](../cookbook/python/beam-supplied-check.md)
 - [Two-span continuous beam, concurrent rows and review report](../cookbook/python/continuous-beam-check.md)
+- [Two-span layer, flange, haunch and checked detailing outputs](../cookbook/python/beam-continuous-detailing.md)
 - [Cantilever fixed-face checks and support evidence](../cookbook/python/cantilever-beam-check.md)
 - [Signed beam-section request and checked faces](../cookbook/python/signed-beam-section-check.md)
 - [Direct supplied-section flexure and shear operations](../cookbook/python/beam-section-closure.md)

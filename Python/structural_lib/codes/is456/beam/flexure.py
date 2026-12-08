@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
+from numbers import Integral
 
 from structural_lib.codes.is456 import materials
 from structural_lib.codes.is456.common.stress_blocks import (
@@ -160,11 +161,12 @@ def calculate_effective_flange_width(
 
     Args:
         bw_mm: Web width (mm).
-        span_mm: Effective span (mm).
+        span_mm: Distance between zero-moment points (mm).
         df_mm: Flange thickness (mm).
         flange_overhang_left_mm: Flange overhang beyond web on left (mm).
         flange_overhang_right_mm: Flange overhang beyond web on right (mm).
-        beam_type: BeamType.FLANGED_T, BeamType.FLANGED_L, or string alias ("T", "L").
+        beam_type: BeamType.FLANGED_T or BeamType.FLANGED_L, or aliases such
+            as "T" and "L". A rectangular section is allowed with zero overhangs.
 
     Returns:
         Effective flange width (mm).
@@ -176,9 +178,20 @@ def calculate_effective_flange_width(
         - The effective width is min(geometric width, code limit).
 
     Raises:
-        DimensionError: If dimensions are invalid
-        ConfigurationError: If beam_type is not supported
+        ValueError: If an input is not a finite real number.
+        DimensionError: If dimensions are invalid.
+        ConfigurationError: If beam_type is unsupported or a rectangular
+            section has overhangs.
     """
+    for name, value in (
+        ("bw_mm", bw_mm),
+        ("span_mm", span_mm),
+        ("df_mm", df_mm),
+        ("flange_overhang_left_mm", flange_overhang_left_mm),
+        ("flange_overhang_right_mm", flange_overhang_right_mm),
+    ):
+        require_finite_real(value, name)
+
     if bw_mm <= 0 or span_mm <= 0 or df_mm <= 0:
         raise DimensionError(
             "Web width (bw_mm), span (span_mm), and flange thickness (df_mm) must all be > 0. "
@@ -721,6 +734,12 @@ def calculate_mu_lim_flanged(
     Notes:
         Uses web contribution + flange contribution per IS 456 Cl. 23.1.2.
 
+    Raises:
+        ValueError: If inputs are non-finite or the flange thickness is nonpositive.
+        DimensionError: If either width or the effective depth is nonpositive,
+            or the effective flange is narrower than the web.
+        MaterialError: If material strengths are nonpositive.
+
     Limitations:
         - T-beam and L-beam sections only; for rectangular sections use
           ``calculate_mu_lim`` (Cl. 38.1).
@@ -731,6 +750,17 @@ def calculate_mu_lim_flanged(
         - Does not include axial load interaction (Cl. 39.5).
         - Valid for fck ≤ 80 N/mm² (IS 456 scope).
     """
+    for name, value in (("bw", bw), ("bf", bf), ("d", d), ("Df", Df), ("fy", fy)):
+        require_finite_real(value, name)
+    if Df <= 0:
+        raise ValueError("Df must be > 0.")
+    if bw <= 0 or bf < bw:
+        raise DimensionError(
+            "Require positive web width and flange width at least as wide as the web.",
+            details={"bw": bw, "bf": bf},
+            clause_ref="Annex G-2",
+        )
+    mu_web_knm = calculate_mu_lim(bw, d, fck, fy)
     xu_max = materials.get_xu_max_d(fy) * d
 
     if xu_max <= Df:
@@ -745,10 +775,6 @@ def calculate_mu_lim_flanged(
         # yf should not exceed Df
         if yf > Df:
             yf = Df
-
-    # Web contribution (same as rectangular beam of width bw)
-    # Mu_web = 0.36 * fck * bw * xu_max * (d - 0.42 * xu_max)
-    mu_web_knm = calculate_mu_lim(bw, d, fck, fy)
 
     # Flange contribution
     # C_flange = 0.45 * fck * (bf - bw) * yf
@@ -1114,19 +1140,33 @@ def calculate_effective_depth_multilayer(
     Args:
         D_mm: Overall beam depth (mm).
         layers: List of (bar_dia_mm, count, distance_from_bottom_mm) tuples.
+            Each layer has a positive diameter, a positive integer count,
+            and a centre from the bottom at or above zero and below D_mm.
 
     Returns:
         Effective depth (mm).
 
     Raises:
-        ValueError: If layers is empty or d ≤ 0.
+        ValueError: If the overall depth or a layer is invalid.
     """
+    if require_finite_real(D_mm, "D_mm") <= 0:
+        raise ValueError("D_mm must be > 0.")
     if not layers:
         raise ValueError("At least one rebar layer required")
 
     total_area = 0.0
     weighted_dist = 0.0
     for bar_dia, count, dist in layers:
+        if require_finite_real(bar_dia, "bar_dia_mm") <= 0:
+            raise ValueError("bar_dia_mm must be > 0.")
+        if isinstance(count, bool) or not isinstance(count, Integral) or count <= 0:
+            raise ValueError(
+                "Total reinforcement area must be positive. Each layer needs a positive integer count."
+            )
+        if not 0 <= require_finite_real(dist, "distance_from_bottom_mm") < D_mm:
+            raise ValueError(
+                "Effective depth must be positive. Each layer centre must be within the section depth."
+            )
         # IS 456: area of circular bar = π/4 × d²
         area = count * math.pi / 4 * bar_dia**2
         total_area += area

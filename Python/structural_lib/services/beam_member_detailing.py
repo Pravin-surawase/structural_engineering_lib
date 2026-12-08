@@ -2852,18 +2852,24 @@ def _required_result(result: CanonicalFamilyResultV1[dict[str, Any]]) -> None:
         raise TypeError("result must be a checked continuous beam detailing result")
 
 
-def _matches_current(
+def _matches_input(
     result: CanonicalFamilyResultV1[dict[str, Any]],
     current: BeamContinuousDetailingInputV1 | None,
 ) -> bool:
     if current is None:
-        return result.envelope.freshness_status is FreshnessStatus.CURRENT
+        return True
     require_request_type(current, BeamContinuousDetailingInputV1)
     identity = result.envelope.result_identity
+    return identity is not None and identity.input_hash == _input_hash(current)
+
+
+def _matches_current(
+    result: CanonicalFamilyResultV1[dict[str, Any]],
+    current: BeamContinuousDetailingInputV1 | None,
+) -> bool:
     return (
-        result.envelope.freshness_status is FreshnessStatus.CURRENT
-        and identity is not None
-        and identity.input_hash == _input_hash(current)
+        _matches_input(result, current)
+        and result.envelope.freshness_status is FreshnessStatus.CURRENT
     )
 
 
@@ -3526,13 +3532,16 @@ def render_continuous_detailing_html(
     """
     _required_result(result)
     identity = result.envelope.result_identity
-    current_match = _matches_current(result, current)
     svg = render_continuous_detailing_svg(result, current=current) or ""
     bbs = render_continuous_detailing_bbs_csv(result, current=current)
     if "physical_flange" in result.calculation:
         return render_physical_flange_report(
-            result, drawing=svg, schedule=bbs, current=current_match
+            result,
+            drawing=svg,
+            schedule=bbs,
+            input_matches=_matches_input(result, current),
         )
+    current_match = _matches_current(result, current)
     strength = result.calculation["strength"]
     governance = "".join(
         f"<li>{html.escape(check)} · {html.escape(row)}</li>"

@@ -155,9 +155,28 @@ def render_physical_flange_report(
     *,
     drawing: str = "",
     schedule: str | None = None,
-    current: bool = True,
+    input_matches: bool = True,
 ) -> str:
     """Report placement, development and actual strip actions from the checked result."""
+    envelope = result.envelope
+    stamp = envelope.result_identity
+    assert stamp is not None
+    status = envelope.overall_status.value if input_matches else "STALE"
+    freshness = envelope.freshness_status.value if input_matches else "STALE"
+    qualification = envelope.review_status.value.replace("_", " ").capitalize()
+    header = (
+        f"<h1>Physical T-flange review · {_escape(result.identity.member_id)}</h1>"
+        f"<p>{_escape(status)} · {_escape(qualification)}</p>"
+        f"<p>Freshness {_escape(freshness)} · Input <code>{_escape(stamp.input_hash)}</code></p>"
+    )
+    if not input_matches:
+        return (
+            '<!doctype html><html lang="en"><meta charset="utf-8">'
+            f"<title>Physical T-flange review</title>{header}"
+            "<p>The checked result belongs to a different input. Recheck the current input.</p>"
+            "<p>Checked schedule withheld.</p></html>"
+        )
+
     assembly = result.calculation["physical_flange"]
     details = assembly["engineering"]
     basis, geometry, strip, strength = (
@@ -167,8 +186,6 @@ def render_physical_flange_report(
         f"<li>{_escape(i.code)} · {_escape(i.message)}</li>"
         for i in result.envelope.issues
     )
-    stamp = result.envelope.result_identity
-    assert stamp is not None
     anchored = "".join(
         f'<tr><th>{_escape(row["bar_id"])}</th><td>{row["available_after_tolerance_mm"]:.3f}</td>'
         f'<td>{row["required_development_mm"]:.3f}</td><td>{row["beyond_zero_moment_mm"]:.3f}</td>'
@@ -250,7 +267,6 @@ def render_physical_flange_report(
     return f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Physical T-flange review</title>
 <style>body{{font:16px system-ui;margin:2rem;color:#172033}} table{{border-collapse:collapse;width:100%;margin:1rem 0}}
 th,td{{padding:.4rem .65rem;border-bottom:1px solid #d4dbe6;text-align:left}} svg{{width:100%;max-width:1200px}}</style>
-<h1>Physical T-flange review · {_escape(result.identity.member_id)}</h1>
-<p>{_escape(result.envelope.engineering_status.value) if current else "STALE"} · Input <code>{_escape(stamp.input_hash)}</code></p>
+{header}<p>Engineering {_escape(envelope.engineering_status.value)} · Calculation {_escape(envelope.calculation_status.value)}</p>
 <ul>{issues}</ul>{band}{top}{_check_rows(result.calculation["strength"])}{anchorage}{slab}{fit}
 {drawing}<h2>Bar bending schedule</h2>{cut_list}</html>"""

@@ -40,11 +40,14 @@ def validate_finite_real(value: object, field_name: str) -> list[DesignError]:
     Python.  A stable structured error lets result-returning calculation
     functions fail closed without serializing NaN or infinity.
     """
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, Real)
-        or not math.isfinite(value)
-    ):
+    finite = False
+    if not isinstance(value, bool) and isinstance(value, Real):
+        try:
+            finite = math.isfinite(value)
+        except OverflowError:
+            # A Python integer may be too large to enter the float calculation.
+            pass
+    if not finite:
         return [
             DesignError(
                 code="E_INPUT_017",

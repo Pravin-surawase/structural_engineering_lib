@@ -132,13 +132,7 @@ def _inputs(request: FlexuralCapacityRequest) -> dict[str, dict[str, object]]:
 def _numeric_issues(operation: str, values: dict[str, object]) -> list[Diagnostic]:
     issues: list[Diagnostic] = []
     for field, value in values.items():
-        try:
-            invalid = not isinstance(value, (int, float)) or bool(
-                validate_finite_real(value, field)
-            )
-        except OverflowError:
-            invalid = True
-        if invalid:
+        if not isinstance(value, (int, float)) or validate_finite_real(value, field):
             issues.append(
                 _diagnostic(
                     operation,

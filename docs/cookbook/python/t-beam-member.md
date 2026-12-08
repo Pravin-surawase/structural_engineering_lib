@@ -71,6 +71,25 @@ bound the owned flange strip, and Cl. 23.1.2 gives
 An isolated T requires its different source basis; missing adjacency is HOLD.
 Do not substitute code effective span 5500 for the actual `l0=6000`.
 
+`check_t_flange_participation(request)` consumes a
+`TFlangeParticipationRequest` and returns an `OperationResult` with the
+effective compression width and local slab-strip checks. It takes the
+checked `action_basis`, `adjacent_clear_distance_left_mm`,
+`adjacent_clear_distance_right_mm`, `integrally_cast`,
+`monolithic_reference`, `slab_main_direction` and `strip`. The participating
+flange needs `integrally_cast=True`, a source reference and
+`slab_main_direction="perpendicular_to_beam"`. `None` records missing
+evidence. A string or numeric cast flag is rejected at `integrally_cast`.
+
+The `TFlangeStripRequest` supplies `owner_id`, `parent_geometry_revision_id`,
+`reference`, `nominal_cover_mm`, `main_spacing_mm`,
+`distribution_spacing_mm`, `main_top_depth_mm`, `main_bottom_depth_mm`,
+`distribution_top_depth_mm`, `distribution_bottom_depth_mm`, the actual
+`paths` in a `BarPathRequest` and its `transverse_analysis` in a
+`BeamLineRequest`. The strip retains its own owner and binds the current
+physical flange revision. The worked example writes the complete request
+and schema under `requests/` and `schemas/`.
+
 M25 concrete, uncoated Fe415 steel and `Es=200000 N/mm²` are explicit.
 The mild-exposure OPC mix is 320 kg/m³ cement, water/cement 0.50 and 20 mm
 maximum aggregate. Beam nominal cover is 25 mm; the separately owned slab

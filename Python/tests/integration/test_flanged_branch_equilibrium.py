@@ -43,6 +43,11 @@ def service_inputs(case):
     }
 
 
+def test_flange_limiting_capacity_rejects_negative_flange_thickness():
+    with pytest.raises(ValueError, match="Df must be > 0"):
+        calculate_mu_lim_flanged(bw=300, bf=800, d=500, Df=-25, fck=25, fy=500)
+
+
 @pytest.mark.parametrize("case", _REFERENCE["cases"], ids=lambda c: c["id"])
 def test_flange_state_matches_independent_force_and_moment(case):
     section, expected = case["inputs"], case["expected"]
@@ -113,6 +118,7 @@ def test_rounded_branch_gap_cannot_be_reported_as_a_converged_safe_design(case):
         ("mu_knm", -256.49463375, "FLANGED_MOMENT_SCOPE_HOLD"),
         ("mu_knm", float("inf"), "E_INPUT_017"),
         ("mu_knm", 1e308, "E_INPUT_017"),
+        ("mu_knm", 10**400, "E_INPUT_017"),
         ("Df", float("nan"), "E_INPUT_017"),
         ("fck", 81.0, "E_INPUT_018"),
         ("fy", 600.0, "E_INPUT_019"),
