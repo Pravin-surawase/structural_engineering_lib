@@ -354,8 +354,6 @@ async def import_csv(
                 detail=f"File too large. Maximum size: {max_size // (1024 * 1024)}MB",
             )
 
-        text = content.decode("utf-8-sig")
-
         import os
         import tempfile
 
@@ -364,10 +362,8 @@ async def import_csv(
             parse_single_csv_lossless,
         )
 
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".csv", delete=False, encoding="utf-8"
-        ) as strict_tmp:
-            strict_tmp.write(text)
+        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as strict_tmp:
+            strict_tmp.write(content)
             strict_path = strict_tmp.name
         try:
             import_result = parse_single_csv_lossless(
@@ -496,19 +492,12 @@ async def import_dual_csv(
                 detail=f"Forces file too large. Maximum size: {max_size // (1024 * 1024)}MB",
             )
 
-        geometry_text = geometry_content.decode("utf-8-sig")
-        forces_text = forces_content.decode("utf-8-sig")
-
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".csv", delete=False, encoding="utf-8"
-        ) as geom_tmp:
-            geom_tmp.write(geometry_text)
+        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as geom_tmp:
+            geom_tmp.write(geometry_content)
             geometry_path = geom_tmp.name
 
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".csv", delete=False, encoding="utf-8"
-        ) as force_tmp:
-            force_tmp.write(forces_text)
+        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as force_tmp:
+            force_tmp.write(forces_content)
             forces_path = force_tmp.name
 
         try:
@@ -769,8 +758,8 @@ async def get_supported_formats():
                     "indicators": ["UniqueName", "Story", "M3", "V2", "Output Case"],
                     "columns": {
                         "required": ["Label", "Story"],
-                        "forces": ["M3", "V2"],
-                        "geometry": ["XI", "YI", "ZI", "XJ", "YJ", "ZJ"],
+                        "forces": ["Output Case", "Station", "M3", "V2"],
+                        "geometry": ["SectionName", "XI", "YI", "ZI", "XJ", "YJ", "ZJ"],
                     },
                 },
                 {
@@ -778,8 +767,16 @@ async def get_supported_formats():
                     "description": "CSI SAFE slab strip forces",
                     "indicators": ["Strip", "SpanName", "M22", "V23"],
                     "columns": {
-                        "required": ["Strip/SpanName"],
-                        "forces": ["M22", "V23"],
+                        "required": ["Strip/SpanName", "Story"],
+                        "forces": ["LoadCombo", "Position", "M22", "V23"],
+                        "geometry": [
+                            "StartX",
+                            "StartY",
+                            "EndX",
+                            "EndY",
+                            "Width",
+                            "Depth",
+                        ],
                     },
                 },
                 {
@@ -788,7 +785,8 @@ async def get_supported_formats():
                     "indicators": ["Member", "My", "Fy", "Dist"],
                     "columns": {
                         "required": ["Member"],
-                        "forces": ["My", "Fy"],
+                        "forces": ["LC", "Dist", "My", "Fy"],
+                        "geometry": ["X1", "Y1", "X2", "Y2", "Width", "Depth"],
                     },
                 },
                 {
@@ -796,10 +794,23 @@ async def get_supported_formats():
                     "description": "Generic/Excel beam schedule",
                     "indicators": ["beam_id", "BeamID", "Mu", "Vu"],
                     "columns": {
-                        "required": ["beam_id/BeamID"],
-                        "optional": ["b_mm", "D_mm", "Mu", "Vu", "fck", "fy"],
+                        "required": [
+                            "beam_id/BeamID",
+                            "b_mm",
+                            "D_mm",
+                            "span_mm",
+                            "mu_knm",
+                            "vu_kn",
+                            "fck",
+                            "fy",
+                            "cover_mm",
+                        ],
+                        "optional": ["story", "d_mm", "Load Case"],
                     },
-                    "example": "beam_id,b_mm,D_mm,mu_knm,vu_kn,fck,fy\nB1,300,500,150,80,25,500",
+                    "example": (
+                        "beam_id,b_mm,D_mm,span_mm,mu_knm,vu_kn,fck,fy,cover_mm\n"
+                        "B1,300,500,6000,150,80,25,500,40"
+                    ),
                 },
             ],
             "auto_detection": True,

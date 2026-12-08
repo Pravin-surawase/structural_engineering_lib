@@ -221,7 +221,7 @@ class ETABSAdapter(InputAdapter):
             return False
 
         try:
-            with open(path, encoding="utf-8-sig") as f:
+            with open(path, encoding="utf-8-sig", newline="") as f:
                 reader = csv.reader(f)
                 headers = next(reader, [])
 
@@ -250,11 +250,11 @@ class ETABSAdapter(InputAdapter):
             Actual column name found, or None
         """
         possible_names = mapping.get(field, [])
-        header_lower = {h.lower(): h for h in headers}
+        header_lower = {h.strip().casefold(): h for h in headers}
 
         for name in possible_names:
-            if name.lower() in header_lower:
-                return header_lower[name.lower()]
+            if name.casefold() in header_lower:
+                return header_lower[name.casefold()]
 
         return None
 
@@ -317,6 +317,7 @@ class ETABSAdapter(InputAdapter):
                 fck_mpa=fck,
                 fy_mpa=defaults.fy_mpa,
                 cover_mm=defaults.cover_mm,
+                stirrup_dia_mm=defaults.stirrup_dia_mm,
             )
 
         # Try simpler "widthxdepth" pattern
@@ -333,6 +334,7 @@ class ETABSAdapter(InputAdapter):
                 fck_mpa=defaults.fck_mpa,
                 fy_mpa=defaults.fy_mpa,
                 cover_mm=defaults.cover_mm,
+                stirrup_dia_mm=defaults.stirrup_dia_mm,
             )
 
         raise ValueError(
@@ -365,7 +367,7 @@ class ETABSAdapter(InputAdapter):
         defaults = defaults or DesignDefaults()  # type: ignore[call-arg]
         beams: list[BeamGeometry] = []
 
-        with open(path, encoding="utf-8-sig") as f:
+        with open(path, encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
             headers = reader.fieldnames or []
             column_map = self._build_column_map(headers, self.GEOMETRY_COLUMNS)
@@ -512,7 +514,7 @@ class ETABSAdapter(InputAdapter):
         # Collect envelope values per beam/case
         envelopes: dict[tuple[str, str, str], dict[str, Any]] = {}
 
-        with open(path, encoding="utf-8-sig") as f:
+        with open(path, encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
             headers = reader.fieldnames or []
             column_map = self._build_column_map(headers, self.FORCES_COLUMNS)
@@ -878,7 +880,7 @@ class SAFEAdapter(InputAdapter):
             return False
 
         try:
-            with open(path, encoding="utf-8-sig") as f:
+            with open(path, encoding="utf-8-sig", newline="") as f:
                 reader = csv.reader(f)
                 headers = next(reader, [])
 
@@ -902,13 +904,13 @@ class SAFEAdapter(InputAdapter):
         Returns:
             Dictionary mapping internal names to actual column names
         """
-        headers_lower = {h.lower().strip(): h for h in headers}
+        headers_lower = {h.strip().casefold(): h for h in headers}
         result: dict[str, str] = {}
 
         for internal_name, possible_names in mappings.items():
             for name in possible_names:
-                if name.lower() in headers_lower:
-                    result[internal_name] = headers_lower[name.lower()]
+                if name.casefold() in headers_lower:
+                    result[internal_name] = headers_lower[name.casefold()]
                     break
 
         return result
@@ -937,7 +939,7 @@ class SAFEAdapter(InputAdapter):
         defaults = defaults or DesignDefaults()  # type: ignore[call-arg]
         beams: list[BeamGeometry] = []
 
-        with open(path, encoding="utf-8-sig") as f:
+        with open(path, encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
             headers = reader.fieldnames or []
             column_map = self._build_column_map(headers, self.GEOMETRY_COLUMNS)
@@ -1008,6 +1010,7 @@ class SAFEAdapter(InputAdapter):
                             else defaults.fy_mpa
                         ),
                         cover_mm=defaults.cover_mm,
+                        stirrup_dia_mm=defaults.stirrup_dia_mm,
                     )
 
                     try:
@@ -1059,7 +1062,7 @@ class SAFEAdapter(InputAdapter):
 
         envelopes: dict[tuple[str, str, str], dict[str, Any]] = {}
 
-        with open(path, encoding="utf-8-sig") as f:
+        with open(path, encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
             headers = reader.fieldnames or []
             column_map = self._build_column_map(headers, self.FORCES_COLUMNS)
@@ -1092,7 +1095,9 @@ class SAFEAdapter(InputAdapter):
                     story = row.get(story_col, "").strip() if story_col else ""
 
                     if is_envelope:
-                        case_id = "Envelope"
+                        case_col = column_map.get("case_id")
+                        case_id = (row.get(case_col) or "").strip() if case_col else ""
+                        case_id = case_id or "Envelope"
 
                         mu_col = column_map.get("mu_max")
                         vu_col = column_map.get("vu_max")
@@ -1262,7 +1267,7 @@ class STAADAdapter(InputAdapter):
 
         # Check for STAAD-specific columns
         try:
-            with open(path, encoding="utf-8-sig") as f:
+            with open(path, encoding="utf-8-sig", newline="") as f:
                 reader = csv.reader(f)
                 headers = next(reader, [])
                 headers_lower = [h.lower().strip() for h in headers]
@@ -1310,12 +1315,12 @@ class STAADAdapter(InputAdapter):
             Dict mapping internal names to actual header names
         """
         column_map = {}
-        headers_lower = {h.lower(): h for h in headers}
+        headers_lower = {h.strip().casefold(): h for h in headers}
 
         for internal_name, aliases in column_spec.items():
             for alias in aliases:
-                if alias.lower() in headers_lower:
-                    column_map[internal_name] = headers_lower[alias.lower()]
+                if alias.casefold() in headers_lower:
+                    column_map[internal_name] = headers_lower[alias.casefold()]
                     break
 
         return column_map
@@ -1349,7 +1354,7 @@ class STAADAdapter(InputAdapter):
 
         beams: list[BeamGeometry] = []
 
-        with open(path, encoding="utf-8-sig") as f:
+        with open(path, encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
             headers = reader.fieldnames or []
             column_map = self._build_column_map(headers, self.GEOMETRY_COLUMNS)
@@ -1438,6 +1443,7 @@ class STAADAdapter(InputAdapter):
                             else defaults.fy_mpa
                         ),
                         cover_mm=defaults.cover_mm,
+                        stirrup_dia_mm=defaults.stirrup_dia_mm,
                     )
 
                     # Build full ID (append story only if explicitly provided in CSV)
@@ -1493,13 +1499,13 @@ class STAADAdapter(InputAdapter):
 
         envelopes: dict[tuple[str, str], dict[str, Any]] = {}
 
-        with open(path, encoding="utf-8-sig") as f:
+        with open(path, encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
             headers = reader.fieldnames or []
             column_map = self._build_column_map(headers, self.FORCES_COLUMNS)
 
             # Detect format
-            is_envelope = "mu_max" in column_map or "vu_max" in column_map
+            is_envelope = bool({"mu_max", "mu_min", "vu_max"} & column_map.keys())
             is_station_data = "m3" in column_map and "v2" in column_map
 
             if is_envelope:
@@ -1533,11 +1539,12 @@ class STAADAdapter(InputAdapter):
                         case_id = "Default"
 
                     if is_envelope:
-                        # Pre-computed envelope format
-                        mu_col = column_map.get("mu_max")
+                        # Source extrema can govern in either bending direction.
+                        mu = max(
+                            abs(float(row.get(column_map.get(field, ""), 0) or 0))
+                            for field in ("mu_max", "mu_min")
+                        )
                         vu_col = column_map.get("vu_max")
-
-                        mu = abs(float(row.get(mu_col, 0) or 0)) if mu_col else 0.0
                         vu = abs(float(row.get(vu_col, 0) or 0)) if vu_col else 0.0
 
                         key = (beam_id, case_id)
@@ -1780,7 +1787,7 @@ class GenericCSVAdapter(InputAdapter):
             return False
 
         try:
-            with open(path, encoding="utf-8-sig") as f:
+            with open(path, encoding="utf-8-sig", newline="") as f:
                 reader = csv.reader(f)
                 headers = next(reader, [])
                 headers_lower = [h.lower().strip() for h in headers]
@@ -1829,28 +1836,27 @@ class GenericCSVAdapter(InputAdapter):
         situations like both 'D (mm)' and 'd (mm)' being present.
         """
         column_map = {}
-        headers_set = set(headers)
+        headers_by_name = {header.strip(): header for header in headers}
         # A header owned by an exact alias must not also supply another field
         # through case folding (a lone D must never become an explicit d).
-        exact_headers = {
-            header
-            for aliases in column_spec.values()
-            for header in headers
-            if header in aliases
+        exact_aliases = {alias for aliases in column_spec.values() for alias in aliases}
+        headers_lower = {
+            name.casefold(): header
+            for name, header in headers_by_name.items()
+            if name not in exact_aliases
         }
-        headers_lower = {h.lower(): h for h in headers if h not in exact_headers}
 
         for internal_name, aliases in column_spec.items():
             # First pass: try exact match
             for alias in aliases:
-                if alias in headers_set:
-                    column_map[internal_name] = alias
+                if alias in headers_by_name:
+                    column_map[internal_name] = headers_by_name[alias]
                     break
             else:
                 # Second pass: case-insensitive match
                 for alias in aliases:
-                    if alias.lower() in headers_lower:
-                        column_map[internal_name] = headers_lower[alias.lower()]
+                    if alias.casefold() in headers_lower:
+                        column_map[internal_name] = headers_lower[alias.casefold()]
                         break
 
         return column_map
@@ -1907,7 +1913,7 @@ class GenericCSVAdapter(InputAdapter):
 
         beams: list[BeamGeometry] = []
 
-        with open(path, encoding="utf-8-sig") as f:
+        with open(path, encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
             headers = reader.fieldnames or []
             column_map = self._build_column_map(headers, self.GEOMETRY_COLUMNS)
@@ -2004,6 +2010,7 @@ class GenericCSVAdapter(InputAdapter):
                             if cover_col
                             else defaults.cover_mm
                         ),
+                        stirrup_dia_mm=defaults.stirrup_dia_mm,
                     )
 
                     # Build full ID
@@ -2060,7 +2067,7 @@ class GenericCSVAdapter(InputAdapter):
 
         forces: list[BeamForces] = []
 
-        with open(path, encoding="utf-8-sig") as f:
+        with open(path, encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
             headers = reader.fieldnames or []
             column_map = self._build_column_map(headers, self.FORCES_COLUMNS)

@@ -16,7 +16,7 @@ import { useImportedBeamsStore } from "../store/importedBeamsStore";
 import { applyMaterialOverrides, type MaterialOverrides } from "../utils/materialOverrides";
 import { toast } from "../components/ui/Toast";
 import type { BeamCSVRow } from '../types/csv';
-import { unwrapResponse } from '../api/client';
+import { readProblemMessage, unwrapResponse } from '../api/client';
 
 import { API_BASE_URL } from '../config';
 
@@ -140,8 +140,7 @@ async function importCSVFile(
   }
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: response.statusText }));
-    throw new Error(`Import failed: ${error.detail || response.status}`);
+    throw new Error(`Import failed: ${await readProblemMessage(response)}`);
   }
 
   return response.json().then(unwrapResponse<CSVImportResponse>);
@@ -185,8 +184,7 @@ async function importCSVText(
   }
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: response.statusText }));
-    throw new Error(`Import failed: ${error.detail || response.status}`);
+    throw new Error(`Import failed: ${await readProblemMessage(response)}`);
   }
 
   return response.json().then(unwrapResponse<CSVImportResponse>);
@@ -238,8 +236,7 @@ async function importDualCSVFiles(
   }
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: response.statusText }));
-    throw new Error(`Dual CSV import failed: ${error.detail || response.status}`);
+    throw new Error(`Dual CSV import failed: ${await readProblemMessage(response)}`);
   }
 
   return response.json().then(unwrapResponse<DualCSVImportResponse>);

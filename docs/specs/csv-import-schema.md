@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-09-27
+last_updated: 2026-12-08
 doc_type: spec
 complexity: intermediate
 tags: []
@@ -14,7 +14,7 @@ tags: []
 **Status:** Active
 **Importance:** High
 **Created:** 2026-01-20
-**Last Updated:** 2026-09-27
+**Last Updated:** 2026-12-08
 **Related Tasks:** TASK-CSV-01, TASK-CSV-02, TASK-3D-002
 
 ---
@@ -167,6 +167,10 @@ merged = merge_forces_and_geometry(envelopes, frames)
 ### 2. SAFE Format
 
 SAFE exports slab strip forces similarly to ETABS.
+For strict paired intake, provide the same strip and story in both files.
+Geometry requires the two endpoint XY coordinates in metres, width and depth
+in mm. Supply both Z endpoints in metres for non-planar geometry. If both Z
+columns are omitted, the represented strip lies in the XY plane.
 
 #### Column Mapping
 
@@ -178,14 +182,34 @@ SAFE exports slab strip forces similarly to ETABS.
 | `V23` | v2 | Shear in 23 plane |
 | `Position` | station | Location along strip |
 
-#### Example SAFE CSV
+#### Example SAFE paired CSV
 
 ```csv
-Strip,SpanName,LoadCombo,Position,M22,V23
-Strip1-A,Span1,1.5DL+1.5LL,0,0,-85.2
-Strip1-A,Span1,1.5DL+1.5LL,1500,120.5,0
-Strip1-A,Span1,1.5DL+1.5LL,3000,0,85.2
+Strip,Story,StartX,StartY,EndX,EndY,Width,Depth
+Strip1-A,Slab,0,0,3,0,1000,200
 ```
+
+```csv
+Strip,Story,LoadCombo,Position,M22,V23
+Strip1-A,Slab,1.5DL+1.5LL,0,0,-85.2
+Strip1-A,Slab,1.5DL+1.5LL,1500,120.5,0
+Strip1-A,Slab,1.5DL+1.5LL,3000,0,85.2
+```
+
+Use either station forces with a case and station or source extrema
+`Mu_max` and `Vu_max`. A supplied load combination is retained. An extrema
+file without a combination uses the label `Envelope`.
+
+### STAAD.Pro paired CSV
+
+Provide a geometry table with `Member,X1,Y1,X2,Y2,Width,Depth` and an
+actions table with `Member,LC,Dist,My,Fy`. Endpoints are in metres, section
+dimensions in mm, moments in kN·m and shears in kN. The same planar rule
+applies when both Z endpoint columns are absent. For precomputed extrema,
+supply `Fy_max` and either `My_max` or `My_min` (or both). When both moment
+extrema are supplied, the larger absolute value governs. The ledger keeps the
+original signed quantities. Files using a different length or force basis
+need conversion before intake.
 
 ---
 
@@ -221,6 +245,10 @@ must not be used for geometry-dependent design or checked exports. Malformed
 supplied spans reject instead of silently becoming 5 m.
 
 `story`, exposure, support, and notes may be retained when present.
+If a load-case column is omitted, the generic batch labels the force record
+`Design`. A supplied load-case column requires a nonblank name in each row.
+Paired files match the beam ID and story pair even when different pairs
+would spell the same underscore-joined display ID.
 Optional explicit effective depth is a calculation input: `d_mm`, `d (mm)`, `d`,
 `eff_d`, `effective_depth_mm` and `Effective Depth` map to `SectionProperties.d_mm`.
 Its `effective_depth_mm` property uses that value when supplied; otherwise it
@@ -232,7 +260,9 @@ accepted batch.
 Exact aliases distinguish `D_mm`/`d_mm`, `D (mm)`/`d (mm)` and `D`/`d`. A lone
 overall-depth column never becomes effective depth through case-insensitive
 matching. Repeated headers and multiple aliases for the same field remain
-errors. Keep unambiguous column names when changing capitalization.
+errors. Surrounding whitespace is ignored for matching, and the ledger retains
+the original header text. Keep unambiguous column names when changing
+capitalization.
 
 The file, text and dual-file API previews expose supplied `d_mm`, and the React
 workspace preserves it through save/restore into project-beam design. Saved
@@ -290,10 +320,11 @@ trial-compatible acquisition matrix and the manual-export fallback.
 
 ### File Validation
 
-1. **Encoding:** UTF-8 or UTF-8 with BOM; decoding failure blocks.
+1. **Encoding:** Use UTF-8 or UTF-8 with BOM. Invalid bytes or malformed CSV quoting block with an issue at the affected source artifact.
 2. **Header required:** the first row must contain recognized headers.
 3. **Data required:** header-only inputs block.
-4. **Conservation:** every physical row is accepted or blocked and appears in the ledger.
+4. **Conservation:** every parsed data record is accepted or blocked and appears in the ledger. `source_row_number` is the one-based starting line in the file. A quoted cell spanning lines retains its line breaks. When the parser cannot establish record boundaries, the blocked ledger preserves the source artifact hash and the parse issue.
+5. **Artifact identity:** SHA-256 covers the captured input bytes, including any BOM and line endings. Adapter selection, ledger construction and calculation input extraction use those same captured files.
 
 ### Data Validation
 
@@ -323,6 +354,77 @@ trial-compatible acquisition matrix and the manual-export fallback.
 
 ### Python API
 
+Use `structural_lib.services.imports` for the strict CSV intake functions.
+
+| Call | Arguments and defaults | Result |
+| --- | --- | --- |
+| `parse_single_csv_lossless` | `combined_csv` path. Keyword-only `format_hint=None`, `defaults=None`, `artifact_name=None`. | `LosslessImportResultV1` for one source. |
+| `parse_dual_csv_lossless` | `geometry_csv` and `forces_csv` paths. Keyword-only `format_hint=None`, `defaults=None`, `geometry_artifact_name=None`, `forces_artifact_name=None`. | `LosslessImportResultV1` for paired sources. |
+| `build_import_design_defaults` | Required keyword arguments `fck_mpa`, `fy_mpa`, `cover_mm`, `stirrup_dia_mm`. | Explicit project material, cover and stirrup basis. |
+| `parse_dual_csv` | `geometry_csv` and `forces_csv` paths. Keyword-only `format_hint=None`, `defaults=None`. | Compatibility return `(batch, warnings)`, or `LosslessImportBlockedError` with the typed `result`. |
+| `merge_geometry_forces` | `geometry_list` and `forces_list` iterables. | Matched pairs in geometry order. Duplicate canonical IDs raise `ValueError`. |
+| `validate_import` | `batch` with canonical beam and force records. | Validation report with unmatched counts and errors. |
+
+`format_hint` accepts `auto`, `generic`, `etabs`, `safe`, or `staad`.
+`None` and `auto` both require one uniquely detected format. For example,
+select `generic` for a known generic schedule when shared header names make
+auto detection ambiguous. Generic rows carry their required material and
+cover values. Other profiles require explicit `defaults`. Artifact names
+default to the input filenames and affect display metadata only.
+
+```python
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from structural_lib.services.imports import (
+    parse_dual_csv_lossless,
+    parse_single_csv_lossless,
+    validate_import,
+)
+
+with TemporaryDirectory() as folder:
+    combined = Path(folder) / "beams.csv"
+    source = (
+        b"beam_id,b_mm,D_mm, d_mm ,Span (m),fck,fy,cover_mm,mu_knm,vu_kn,Load Case\n"
+        b"B1,300,500,410,6,30,500,40,-150,-80,ULS\n"
+    )
+    combined.write_bytes(source)
+    single = parse_single_csv_lossless(combined, format_hint="generic")
+    assert single.status.value == "ACCEPTED"
+    assert single.ledger.geometry_artifact.sha256 == sha256(source).hexdigest()
+    assert single.batch is not None
+    beam = single.batch.beams[0]
+    force = single.batch.forces[0]
+    assert (beam.section.d_mm, beam.length_m) == (410, 6)
+    assert (force.load_case, force.mu_knm, force.vu_kn) == ("ULS", 150, 80)
+
+    geometry = Path(folder) / "geometry.csv"
+    actions = Path(folder) / "actions.csv"
+    geometry.write_text(
+        "beam_id,b_mm,D_mm,d_mm,span_mm,fck,fy,cover_mm\n"
+        "B1,300,500,410,6000,30,500,40\n",
+        encoding="utf-8",
+    )
+    actions.write_text(
+        "beam_id,mu_knm,vu_kn,Load Case\nB1,-150,-80,ULS\n", encoding="utf-8"
+    )
+    paired = parse_dual_csv_lossless(geometry, actions, format_hint="generic")
+    assert paired.batch is not None
+    assert validate_import(paired.batch).ok
+    assert paired.batch.beams == single.batch.beams
+    assert paired.batch.forces == single.batch.forces
+
+    actions.write_text(
+        "beam_id,mu_knm,vu_kn,Load Case\nB1,150,NaN,ULS\n", encoding="utf-8"
+    )
+    blocked = parse_dual_csv_lossless(geometry, actions, format_hint="generic")
+    assert blocked.batch is None
+    assert blocked.issues[0].path == "forces.rows[2].vu_kn"
+```
+
+For an ETABS pair with explicit project material values, use the named adapter.
+
 ```python
 from structural_lib.core.models import DesignDefaults
 from structural_lib.services.imports import (
@@ -346,9 +448,37 @@ assert result.ledger.totals.source_rows == (
 )
 ```
 
-UI transports must present the same ledger/result. They may not calculate from a
-blocked result, replace malformed cells with zero, or report a partial row count
-as a successful import.
+### API and workbench
+
+`GET /api/v1/import/formats` lists the recognized profiles and a runnable
+generic example. `POST /api/v1/import/csv` accepts multipart `file`.
+`POST /api/v1/import/dual-csv` accepts multipart `geometry_file` and
+`forces_file`. Both require `fck_mpa`, `fy_mpa`, `cover_mm`,
+`stirrup_diameter_mm`, and `tension_bar_diameter_mm` as positive form
+numbers. Use a whole-number stirrup diameter. Query `format_hint` defaults
+to `auto`. The deprecated `/api/v1/import/csv/text` takes `csv_text` and
+the same numeric fields in the query. Its source is the UTF-8 encoding of
+that text.
+
+Successful responses include normalized beam records and a source ledger.
+Blocked input returns HTTP 422 with `error.details.issues` and its ledger.
+The workbench shows the first actionable issue and its source path. Its
+material settings also apply to the resulting project beams.
+
+### Prepared Excel workbooks
+
+Use the `xlsx` package extra for prepared-floor intake. The supported
+`load_prepared_floor_v1(path, *, source_format)` values are `csv`, `xlsx`,
+and `json`, with a matching file extension. The workbook must contain the
+exact prepared `Beams` worksheet headers. Its accepted records retain the
+original workbook hash, worksheet name and worksheet row. Formulas, Excel
+errors and undeclared columns block with source details. The named
+`project_etabs_worksheet_v1(path, *, worksheet)` adapter projects literal
+Excel cells to CSV for ETABS table intake. The paired ETABS snapshot and
+floor review apply their own acceptance checks.
+
+[Run the prepared CSV and XLSX examples](../guides/review-one-floor.md) ·
+[ETABS snapshot requirements](../guides/etabs-exported-snapshot-v1.md)
 
 ---
 

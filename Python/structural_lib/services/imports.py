@@ -11,7 +11,10 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
 from typing import Any, Literal
 
 from structural_lib.core.data_types import ValidationReport
@@ -410,28 +413,47 @@ def _required_fields(
                 "cover_mm",
                 "span_mm",
             }
-        return {"beam_id"}
+        required = {
+            "beam_id",
+            "width_mm",
+            "depth_mm",
+            "point1_x",
+            "point1_y",
+            "point2_x",
+            "point2_y",
+        }
+        if isinstance(adapter, SAFEAdapter):
+            required.add("story")
+        if available & {"point1_z", "point2_z"}:
+            required |= {"point1_z", "point2_z"}
+        return required | (available & {"fck_mpa", "fy_mpa"})
     if isinstance(adapter, GenericCSVAdapter):
-        return {"beam_id", "mu_knm", "vu_kn"}
-    if isinstance(adapter, ETABSAdapter) and {"m3", "v2"}.issubset(available):
-        return {"beam_id", "case_id", "station", "m3", "v2"}
-    if {"m3", "v2"}.issubset(available):
-        return {"beam_id", "m3", "v2"}
-    if "mu_max" in available or "vu_max" in available:
+        return {"beam_id", "mu_knm", "vu_kn"} | (available & {"load_case"})
+    required = {"beam_id"}
+    if isinstance(adapter, SAFEAdapter):
+        required.add("story")
+    envelope = available & {"mu_max", "mu_min", "vu_max"}
+    if envelope:
+        moment = envelope & {"mu_max", "mu_min"}
         return (
-            {"beam_id"}
-            | ({"mu_max"} if "mu_max" in available else set())
-            | ({"vu_max"} if "vu_max" in available else set())
+            required | {"vu_max"} | (moment or {"mu_max"}) | (available & {"case_id"})
         )
-    return {"beam_id", "m3", "v2"}
+    return required | {"case_id", "station", "m3", "v2"} | (available & {"p"})
 
 
-def _read_rows(path: Path) -> tuple[bytes, list[str], list[list[str]]]:
-    raw = path.read_bytes()
-    parsed = list(csv.reader(raw.decode("utf-8-sig").splitlines()))
-    if not parsed:
-        return raw, [], []
-    return raw, [value.strip() for value in parsed[0]], parsed[1:]
+def _read_rows(raw: bytes) -> tuple[list[str], list[tuple[int, list[str]]]]:
+    reader = csv.reader(StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
+    row_number = 1
+    rows = []
+    try:
+        headers = next(reader, [])
+        row_number = reader.line_num + 1
+        for row in reader:
+            rows.append((row_number, row))
+            row_number = reader.line_num + 1
+    except csv.Error as exc:
+        raise csv.Error(f"Malformed CSV starting at line {row_number}: {exc}") from exc
+    return headers, rows
 
 
 def _source_member_id(values: dict[str, str]) -> str:
@@ -457,7 +479,7 @@ def _source_record_id(
     return f"{member_id}:{suffix}" if suffix else member_id
 
 
-def _etabs_member_identity(row: ImportRowLedgerV1) -> tuple[str, str]:
+def _row_member_identity(row: ImportRowLedgerV1) -> tuple[str, str]:
     values = {
         field.canonical_field: field.raw_value.strip()
         for field in row.fields
@@ -483,7 +505,7 @@ def _etabs_station_identity(
         ),
         None,
     )
-    member, story = _etabs_member_identity(row)
+    member, story = _row_member_identity(row)
     case = values.get("case_id", "")
     if member and case and isinstance(station, float) and math.isfinite(station):
         return member, story, case, station
@@ -498,14 +520,28 @@ def _artifact_ledger(
     artifact_name: str | None = None,
 ) -> tuple[ImportArtifactV1, list[ImportRowLedgerV1], list[ImportIssueV1]]:
     path = Path(path_value)
-    raw, headers, physical_rows = _read_rows(path)
+    raw = path.read_bytes()
+    issues: list[ImportIssueV1] = []
+    try:
+        headers, physical_rows = _read_rows(raw)
+    except (UnicodeDecodeError, csv.Error) as exc:
+        headers, physical_rows = [], []
+        issues.append(
+            ImportIssueV1(
+                code=ImportIssueCode.ADAPTER_PARSE_ERROR,
+                path=f"{role}.source",
+                message=f"Expected a well-formed UTF-8 CSV: {exc}",
+                artifact_role=role,
+            )
+        )
     artifact = ImportArtifactV1(
         name=artifact_name or path.name,
         sha256=sha256(raw).hexdigest(),
         headers=tuple(headers),
         source_rows=len(physical_rows),
     )
-    issues: list[ImportIssueV1] = []
+    if issues:
+        return artifact, [], issues
     if not headers:
         issues.append(
             ImportIssueV1(
@@ -536,7 +572,7 @@ def _artifact_ledger(
                         for index, header in enumerate(headers)
                     ),
                 )
-                for row_number, row in enumerate(physical_rows, start=2)
+                for row_number, row in physical_rows
             ],
             issues,
         )
@@ -547,9 +583,9 @@ def _artifact_ledger(
     header_block_codes: set[ImportIssueCode] = set()
     header_groups: dict[str, list[int]] = defaultdict(list)
     for index, header in enumerate(headers):
-        header_groups[header.casefold()].append(index)
+        header_groups[header.strip().casefold()].append(index)
     for index, header in enumerate(headers):
-        group = header_groups[header.casefold()]
+        group = header_groups[header.strip().casefold()]
         # Structural D and d are different exact aliases. Case variants are
         # only distinct when every header resolves to a different known field.
         group_fields = {canonical[position] for position in group}
@@ -573,32 +609,28 @@ def _artifact_ledger(
         )
 
     available = {field for field in canonical if field is not None}
-    if (
-        role == "forces"
-        and isinstance(adapter, ETABSAdapter)
-        and adapter.classify_force_columns(
-            {
-                field: header
-                for field, header in zip(canonical, headers, strict=True)
-                if field
-            }
-        )
-        == "mixed"
-    ):
+    mixed_force_formats = (
+        role in {"forces", "combined"}
+        and bool(available & {"m3", "v2"})
+        and bool(available & {"mu_max", "mu_min", "vu_max"})
+    )
+    if mixed_force_formats:
         header_block_codes.add(ImportIssueCode.CONFLICTING_HEADER)
         issues.append(
             ImportIssueV1(
                 code=ImportIssueCode.CONFLICTING_HEADER,
                 path="forces.headers",
                 message=(
-                    "Conflicting ETABS force formats: raw station components and "
+                    f"Conflicting {adapter.name} force formats: raw station components and "
                     "precomputed extrema must be supplied in separate artifacts. "
                     f"Source headers: {headers}"
                 ),
                 artifact_role=role,
             )
         )
-    required = _required_fields(adapter, role, available)
+    required = (
+        set() if mixed_force_formats else _required_fields(adapter, role, available)
+    )
     for field in sorted(required - available):
         header_block_codes.add(ImportIssueCode.MISSING_REQUIRED_HEADER)
         issues.append(
@@ -611,7 +643,7 @@ def _artifact_ledger(
         )
 
     rows: list[ImportRowLedgerV1] = []
-    for source_row_number, physical_row in enumerate(physical_rows, start=2):
+    for source_row_number, physical_row in physical_rows:
         values: dict[str, str] = {}
         row_codes = set(header_block_codes)
         fields: list[ImportFieldLedgerV1] = []
@@ -803,11 +835,11 @@ def _artifact_ledger(
     return artifact, rows, issues
 
 
-def _check_etabs_source_ids(
+def _check_dual_source_ids(
     geometry_rows: list[ImportRowLedgerV1],
     force_rows: list[ImportRowLedgerV1],
 ) -> list[ImportIssueV1]:
-    """Reject conflicting IDs on physical force rows before station reduction."""
+    """Verify the exact source identity underneath each shared adapter member ID."""
     geometry_by_id = {
         row.source_record_id: row
         for row in geometry_rows
@@ -840,11 +872,11 @@ def _check_etabs_source_ids(
                 f"Force source ID {force_id!r} conflicts with geometry "
                 f"source ID {geometry_id!r} for member {member_id!r}"
             )
-        elif _etabs_member_identity(row) != _etabs_member_identity(geometry_row):
+        elif _row_member_identity(row) != _row_member_identity(geometry_row):
             field_name = "beam_id"
             message = (
                 f"Joined member ID {member_id!r} aliases different label/story pairs: "
-                f"forces {_etabs_member_identity(row)!r}, geometry {_etabs_member_identity(geometry_row)!r}"
+                f"forces {_row_member_identity(row)!r}, geometry {_row_member_identity(geometry_row)!r}"
             )
         else:
             continue
@@ -873,6 +905,25 @@ def parse_single_csv_lossless(
 ) -> LosslessImportResultV1:
     """Parse one combined geometry/actions artifact with physical-row accounting."""
 
+    source = Path(combined_csv)
+    with TemporaryDirectory(prefix="structlib-csv-") as scratch:
+        snapshot = Path(scratch) / source.name
+        copyfile(source, snapshot)
+        return _parse_single_csv_snapshot(
+            snapshot,
+            format_hint=format_hint,
+            defaults=defaults,
+            artifact_name=artifact_name,
+        )
+
+
+def _parse_single_csv_snapshot(
+    combined_csv: Path,
+    *,
+    format_hint: str | None,
+    defaults: DesignDefaults | None,
+    artifact_name: str | None,
+) -> LosslessImportResultV1:
     adapter, selection, selection_issues = _select_adapter_with_evidence(
         geometry_csv=combined_csv,
         forces_csv=combined_csv,
@@ -1041,6 +1092,32 @@ def parse_dual_csv_lossless(
 ) -> LosslessImportResultV1:
     """Parse two CSV artifacts only when every design-bearing record is safe."""
 
+    geometry_source = Path(geometry_csv)
+    forces_source = Path(forces_csv)
+    with TemporaryDirectory(prefix="structlib-csv-") as scratch:
+        geometry_snapshot = Path(scratch) / f"geometry{geometry_source.suffix}"
+        forces_snapshot = Path(scratch) / f"forces{forces_source.suffix}"
+        copyfile(geometry_source, geometry_snapshot)
+        copyfile(forces_source, forces_snapshot)
+        return _parse_dual_csv_snapshots(
+            geometry_snapshot,
+            forces_snapshot,
+            format_hint=format_hint,
+            defaults=defaults,
+            geometry_artifact_name=geometry_artifact_name or geometry_source.name,
+            forces_artifact_name=forces_artifact_name or forces_source.name,
+        )
+
+
+def _parse_dual_csv_snapshots(
+    geometry_csv: Path,
+    forces_csv: Path,
+    *,
+    format_hint: str | None,
+    defaults: DesignDefaults | None,
+    geometry_artifact_name: str,
+    forces_artifact_name: str,
+) -> LosslessImportResultV1:
     adapter, selection, selection_issues = _select_adapter_with_evidence(
         geometry_csv=geometry_csv,
         forces_csv=forces_csv,
@@ -1059,8 +1136,8 @@ def parse_dual_csv_lossless(
         artifact_name=forces_artifact_name,
     )
     issues = list(selection_issues) + geometry_issues + force_issues
-    if isinstance(adapter, ETABSAdapter) and not issues:
-        issues.extend(_check_etabs_source_ids(geometry_rows, force_rows))
+    if adapter is not None and not issues:
+        issues.extend(_check_dual_source_ids(geometry_rows, force_rows))
     rows = geometry_rows + force_rows
     batch: BeamBatchInput | None = None
     beams: list[BeamGeometry] = []

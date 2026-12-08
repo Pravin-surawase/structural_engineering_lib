@@ -142,8 +142,40 @@ describe('useCSVFileImport', () => {
     result.current.importFile(file, 'generic', explicitBasis);
 
     await waitFor(() => {
-      expect(mockSetError).toHaveBeenCalled();
+      expect(mockSetError).toHaveBeenCalledWith('Import failed: Invalid CSV format');
     });
+  });
+
+  it.each(['file', 'text', 'dual'] as const)('shows the source issue from a blocked %s import', async (transport) => {
+    const role = transport === 'dual' ? 'forces' : 'combined';
+    const problem = {
+      success: false,
+      error: {
+        message: 'Request validation failed',
+        details: {
+          issues: [{
+            code: 'import.non_finite_number',
+            path: `${role}.rows[4].vu_kn`,
+            message: 'Field vu_kn must be finite',
+          }],
+        },
+      },
+    };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(problem), { status: 422 }),
+    );
+    const { result } = renderHook(() => ({
+      file: useCSVFileImport(), text: useCSVTextImport(), dual: useDualCSVImport(),
+    }), { wrapper: createWrapper() });
+    const file = new File(['source'], 'beams.csv', { type: 'text/csv' });
+    if (transport === 'file') result.current.file.importFile(file, 'generic', explicitBasis);
+    else if (transport === 'text') result.current.text.importText('source', 'generic', explicitBasis);
+    else result.current.dual.importFiles(file, file, 'generic', explicitBasis);
+
+    await waitFor(() => expect(result.current[transport].error?.message).toContain(
+      `import.non_finite_number · ${role}.rows[4].vu_kn · Field vu_kn must be finite`,
+    ));
+    expect(mockSetBeams).not.toHaveBeenCalled();
   });
 
   it('handles wrapped response and extracts beams correctly (regression: envelope mismatch)', async () => {
