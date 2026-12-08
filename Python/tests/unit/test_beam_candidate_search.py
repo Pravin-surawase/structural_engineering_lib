@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
+from structural_lib.services.beam_audit import canonical_beam_action_row_sha256_v1
 from structural_lib.services.beam_candidate_evaluator import (
     BeamCandidateDefinitionDraftV2,
     build_beam_candidate_definition_v2,
@@ -225,6 +226,36 @@ def test_no_feasible_claim_requires_complete_failed_enumeration() -> None:
     assert result.budget.enumeration_complete is True
     assert result.infeasible_claimed is True
     assert result.optimality_claimed is result.pareto_complete is False
+    assert result.cost_ranked == result.pareto_front == ()
+
+
+def test_failed_shear_section_remains_visible_without_a_utilization() -> None:
+    criteria, catalogue, base = _candidate()
+    row = base.action_row.model_copy(update={"v2_kn": 1000.0})
+    row = row.model_copy(
+        update={"row_sha256": canonical_beam_action_row_sha256_v1(row)}
+    )
+    draft = BeamCandidateDefinitionDraftV2.model_validate(
+        base.model_dump(mode="python", exclude={"schema_version", "candidate_sha256"})
+    )
+    candidate = build_beam_candidate_definition_v2(
+        draft.model_copy(
+            update={"candidate_id": "candidate:shear-over-limit", "action_row": row}
+        ),
+        criteria=criteria,
+        catalogue=catalogue,
+    )
+    result = _search(
+        criteria, catalogue, _domain(criteria, catalogue, (candidate,)), maximum=1
+    )
+
+    (evaluation,) = result.evaluations
+    (projection,) = result.direct
+    assert projection.verdict == "FAIL"
+    assert projection.maximum_utilization is None
+    assert projection.evaluation_sha256 == evaluation.evaluation_sha256
+    assert evaluation.supplied_check["shear"]["utilization"] is None
+    assert result.budget.terminal_state == "NO_FEASIBLE_CANDIDATE"
     assert result.cost_ranked == result.pareto_front == ()
 
 

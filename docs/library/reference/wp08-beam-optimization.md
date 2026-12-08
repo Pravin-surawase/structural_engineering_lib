@@ -122,6 +122,24 @@ The exact wire records and cross-language fixtures are in
 `contracts/structural-engineering/schemas/wp08.schema.json` and
 `contracts/structural-engineering/conformance/wp08-vectors.json`.
 
+## Project candidate search projections
+
+`search_beam_candidates_v1(request, *, criteria, catalogue)` in
+`structural_lib.services.beam_candidate_search` evaluates the bounded
+project candidate domain. The `BeamCandidateSearchRequestV1` contains
+`search_id`, a checked `domain`, and positive
+`maximum_generated_candidates` and `maximum_evaluated_candidates`.
+Its `schema_version` defaults to `"beam-candidate-search-request/v1"`.
+The criteria limits can reduce either request bound.
+
+Inspect `budget.terminal_state` before using `cost_ranked` or
+`pareto_front`. The `direct` ledger includes failed and held checks with
+their evaluation IDs. When a section shear failure prevents a utilization
+calculation, its `maximum_utilization` is `None` (`null` in JSON).
+The direct ledger retains the failure even when the ranked sets are empty.
+The same field is unavailable if the flexural demand was unevaluated or
+positive required reinforcement has zero provided area.
+
 ## Run a real Python caller
 
 Install the current source build and run the maintained example:

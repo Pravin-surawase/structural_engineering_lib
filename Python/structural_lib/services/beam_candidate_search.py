@@ -201,7 +201,7 @@ class BeamCandidateProjectionV1(StrictPublicModel):
     steel_mass_kg: float = Field(gt=0)
     total_cost: float = Field(ge=0)
     congestion_score: float = Field(gt=0)
-    maximum_utilization: float = Field(ge=0)
+    maximum_utilization: float | None = Field(ge=0)
     bar_mark_count: int = Field(ge=3)
 
 
@@ -296,14 +296,21 @@ def build_beam_candidate_search_domain_v1(
     )
 
 
-def _maximum_utilization(result: BeamCandidateEvaluationResultV2) -> float:
-    longitudinal = result.supplied_check["longitudinal"]
-    checks = longitudinal["checks"]
-    ratios: list[float] = [float(result.supplied_check["shear"]["utilization"])]
+def _maximum_utilization(result: BeamCandidateEvaluationResultV2) -> float | None:
+    shear = result.supplied_check["shear"]["utilization"]
+    if shear is None:
+        return None
+    checks = result.supplied_check["longitudinal"]["checks"]
+    if checks.get("flexural_demand_evaluated") is False:
+        return None
+    ratios = [float(shear)]
     for name in ("tension_area", "compression_area"):
         required = float(checks[name]["required_mm2"])
         provided = float(checks[name]["provided_mm2"])
-        ratios.append(required / provided if provided > 0 else float("inf"))
+        if provided > 0:
+            ratios.append(required / provided)
+        elif required > 0:
+            return None
     return max(ratios)
 
 
@@ -338,7 +345,8 @@ def _tie_key(
     values: list[float | int | str] = []
     for tie_break in criteria.tie_breaks:
         if tie_break == "LOWER_UTILIZATION":
-            values.append(_maximum_utilization(result))
+            utilization = _maximum_utilization(result)
+            values.append(float("inf") if utilization is None else utilization)
         elif tie_break == "FEWER_BAR_MARKS":
             values.append(result.composition.bar_mark_count)
         else:
