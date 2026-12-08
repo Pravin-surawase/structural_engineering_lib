@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from structural_lib.core.errors import InputIssueV1
 from structural_lib.core.models import (
     BeamBatchInput,
     BeamBatchResult,
@@ -20,6 +21,14 @@ from structural_lib.core.models import (
     Point3D,
     SectionProperties,
 )
+from structural_lib.core.result_contract import (
+    CalculationStatus,
+    EngineeringStatus,
+    FreshnessStatus,
+    IntakeStatus,
+    StructuralResultEnvelopeV2,
+)
+from structural_lib.design.is456 import beam
 from structural_lib.services.serialization import (
     cache_exists,
     generate_all_schemas,
@@ -50,6 +59,44 @@ def test_transport_normalizer_recurses_through_enums_and_tuples() -> None:
         "status": DesignStatus.PASS.value,
         "nested": [1, {"values": [2, 3]}],
     }
+
+
+def test_transport_normalizer_preserves_versioned_error_and_result_fields() -> None:
+    issue = InputIssueV1("INPUT_TYPE_INVALID", "actions.vu_kn", "Use a real number")
+    envelope = StructuralResultEnvelopeV2(
+        intake_status=IntakeStatus.VALID,
+        calculation_status=CalculationStatus.COMPLETED,
+        engineering_status=EngineeringStatus.PASS,
+        freshness_status=FreshnessStatus.STALE,
+    )
+
+    wire = to_transport_value({"result_envelope": envelope, "input_issue": issue})
+
+    assert wire["result_envelope"] == envelope.to_dict()
+    assert wire["result_envelope"]["overall_status"] == "STALE"
+    assert wire["result_envelope"]["qualified_review_required"] is True
+    assert wire["input_issue"] == issue.to_dict()
+
+
+def test_transport_normalizer_preserves_canonical_beam_identity() -> None:
+    request = beam.input(
+        member_id="B1",
+        story="L1",
+        case_id="ULS",
+        span_mm=None,
+        b_mm=300,
+        D_mm=500,
+        d_mm=457,
+        fck_nmm2=25,
+        fy_nmm2=500,
+        mu_knm=100,
+        vu_kn=75,
+        d_dash_mm=43,
+        asv_mm2=100,
+    )
+    result = beam.design(request)
+
+    assert to_transport_value(result) == result.to_dict()
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])

@@ -7,6 +7,14 @@ from dataclasses import replace
 
 import pytest
 
+from structural_lib.core.result_contract import (
+    CalculationStatus,
+    EngineeringStatus,
+    FreshnessStatus,
+    IntakeStatus,
+    StructuralResultEnvelopeV2,
+)
+from structural_lib.services.api import design_beam_is456
 from structural_lib.services.evidence import (
     BEAM_EVIDENCE_SCHEMA_VERSION,
     build_beam_evidence_envelope,
@@ -77,6 +85,19 @@ def test_beam_evidence_hash_changes_for_relevant_input() -> None:
 
     assert baseline["normalized_input_hash"] != changed["normalized_input_hash"]
     assert baseline["calculation_identity"] != changed["calculation_identity"]
+
+
+def test_beam_result_evidence_normalizes_equivalent_unit_labels() -> None:
+    inputs = _beam_inputs()
+    baseline = design_beam_is456(**inputs).to_dict()["result_envelope"][
+        "result_identity"
+    ]
+
+    for label in (" is 456 ", "mm-kN-kNm-Nmm2", "mm,kN,kN-m,N/mm2"):
+        result = design_beam_is456(**{**inputs, "units": label})
+
+        assert result.design_inputs["units"] == label
+        assert result.to_dict()["result_envelope"]["result_identity"] == baseline
 
 
 def test_beam_evidence_v2_binds_torsion_and_enabled_serviceability() -> None:
@@ -270,3 +291,40 @@ def test_beam_report_exports_evidence_without_approval_claim() -> None:
     assert json_payload["evidence"] == evidence
     assert "Evidence Identity" in html_payload
     assert "not professional design approval" in html_payload
+
+
+@pytest.mark.parametrize(
+    ("engineering", "freshness", "overall"),
+    [
+        (EngineeringStatus.PASS, FreshnessStatus.STALE, "STALE"),
+        (EngineeringStatus.HOLD, FreshnessStatus.CURRENT, "HOLD"),
+    ],
+)
+def test_beam_report_displays_aggregate_status_from_envelope(
+    engineering: EngineeringStatus, freshness: FreshnessStatus, overall: str
+) -> None:
+    envelope = StructuralResultEnvelopeV2(
+        intake_status=IntakeStatus.VALID,
+        calculation_status=CalculationStatus.COMPLETED,
+        engineering_status=engineering,
+        freshness_status=freshness,
+    ).to_dict()
+    data = ReportData(
+        job_id="B1",
+        code="IS456",
+        units="IS456",
+        beam={"b_mm": 300.0, "D_mm": 500.0, "d_mm": 457.0},
+        cases=[],
+        results={},
+        is_ok=True,
+        governing_utilization=0.95,
+        result_envelope=envelope,
+    )
+
+    assert json.loads(export_json(data))["result_envelope"] == envelope
+    html = export_html(data)
+    assert (
+        f'<strong>Status:</strong> <span class="status-warn">{overall}</span>' in html
+    )
+    assert f"<strong>Evidence freshness:</strong> {freshness.value}" in html
+    assert "Near limit" not in html

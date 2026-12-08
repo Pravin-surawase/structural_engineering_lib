@@ -395,6 +395,7 @@ def report_evidence_rows(projection: dict[str, Any]) -> list[tuple[str, str]]:
                 "review_status",
                 "qualified_review_required",
                 "freshness_status",
+                "overall_status",
                 "issues",
             )
         },
