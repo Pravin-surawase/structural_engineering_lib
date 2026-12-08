@@ -873,7 +873,8 @@ describe('API Response Contract — unwrap enforcement', () => {
     );
   });
 
-  it('checkSuppliedBeam() preserves V2 correlation and terminal status', async () => {
+  it.each(['PASS', 'FAIL'] as const)(
+    'checkSuppliedBeam() preserves V2 correlation and %s status', async (status) => {
     const request = {
       schema_version: 'beam-supplied-check/v2',
       correlation_id: 'REACT-B1-ULS',
@@ -903,13 +904,36 @@ describe('API Response Contract — unwrap enforcement', () => {
         source_reference: 'Project bar catalogue',
       },
     } satisfies BeamSuppliedCheckRequestV2;
-    mockFetch({ success: true, data: suppliedCheckResult(request) });
+    const evaluated = suppliedCheckResult(request);
+    const response = status === 'PASS' ? evaluated : {
+      ...evaluated,
+      status,
+      shear: {
+        ...evaluated.shear,
+        status,
+        section_shear_is_adequate: false,
+        required_Vus_kn: null,
+        concrete_capacity_kn: null,
+        total_capacity_kn: null,
+        maximum_permitted_spacing_mm: null,
+        spacing_is_adequate: null,
+        capacity_is_adequate: null,
+        utilization: null,
+      },
+      result_envelope: {
+        ...evaluated.result_envelope,
+        engineering_status: status,
+        overall_status: status,
+      },
+    };
+    mockFetch({ success: true, data: response });
 
     const result = await checkSuppliedBeam(request);
 
     expect(result.correlation_id).toBe('REACT-B1-ULS');
-    expect(result.status).toBe('PASS');
-    expect(result.result_envelope.overall_status).toBe('PASS');
+    expect(result.status).toBe(status);
+    expect(result.result_envelope.overall_status).toBe(status);
+    expect(result.shear.total_capacity_kn).toBe(status === 'PASS' ? 186 : null);
   });
 
   it('checkSuppliedBeam() rejects an incomplete V2 result projection', async () => {

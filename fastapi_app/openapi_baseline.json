@@ -7199,8 +7199,15 @@
         "description": "Exact supplied stirrup area/spacing result.",
         "properties": {
           "capacity_is_adequate": {
-            "title": "Capacity Is Adequate",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Is Adequate"
           },
           "clause_refs": {
             "additionalProperties": {
@@ -7210,8 +7217,15 @@
             "type": "object"
           },
           "concrete_capacity_kn": {
-            "title": "Concrete Capacity Kn",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concrete Capacity Kn"
           },
           "issues": {
             "items": {
@@ -7224,8 +7238,15 @@
             "type": "array"
           },
           "maximum_permitted_spacing_mm": {
-            "title": "Maximum Permitted Spacing Mm",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum Permitted Spacing Mm"
           },
           "provided_asv_mm2": {
             "title": "Provided Asv Mm2",
@@ -7240,8 +7261,15 @@
             "type": "number"
           },
           "required_Vus_kn": {
-            "title": "Required Vus Kn",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Vus Kn"
           },
           "schema_version": {
             "const": "beam-supplied-shear-check/v2",
@@ -7253,8 +7281,15 @@
             "type": "boolean"
           },
           "spacing_is_adequate": {
-            "title": "Spacing Is Adequate",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spacing Is Adequate"
           },
           "status": {
             "enum": [
@@ -7265,12 +7300,26 @@
             "type": "string"
           },
           "total_capacity_kn": {
-            "title": "Total Capacity Kn",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Capacity Kn"
           },
           "utilization": {
-            "title": "Utilization",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utilization"
           }
         },
         "required": [

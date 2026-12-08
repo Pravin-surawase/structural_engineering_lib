@@ -681,17 +681,17 @@ class BeamSuppliedShearResponseV2(BaseModel):
 
     schema_version: Literal["beam-supplied-shear-check/v2"]
     status: Literal["PASS", "FAIL"]
-    required_vus_kn: float = Field(alias="required_Vus_kn")
-    concrete_capacity_kn: float
+    required_vus_kn: float | None = Field(alias="required_Vus_kn")
+    concrete_capacity_kn: float | None
     provided_stirrup_capacity_kn: float
-    total_capacity_kn: float
+    total_capacity_kn: float | None
     provided_asv_mm2: float
     provided_spacing_mm: float
-    maximum_permitted_spacing_mm: float
-    spacing_is_adequate: bool
-    capacity_is_adequate: bool
+    maximum_permitted_spacing_mm: float | None
+    spacing_is_adequate: bool | None
+    capacity_is_adequate: bool | None
     section_shear_is_adequate: bool
-    utilization: float
+    utilization: float | None
     issues: list[dict[str, str]]
     clause_refs: dict[str, str]
 

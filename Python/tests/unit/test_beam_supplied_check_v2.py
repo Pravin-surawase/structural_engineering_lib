@@ -212,6 +212,57 @@ def test_supplied_stirrup_spacing_changes_the_shear_result() -> None:
     )
 
 
+def test_supplied_link_capacity_is_capped_by_the_concrete_section() -> None:
+    payload = _payload()
+    reinforcement, section = payload["reinforcement"], payload["section"]
+    assert isinstance(reinforcement, dict) and isinstance(section, dict)
+    reinforcement.update(
+        stirrup_legs=4, stirrup_diameter_mm=16.0, stirrup_spacing_mm=75.0
+    )
+    section["effective_depth_basis"]["stirrup_diameter_mm"] = 16.0
+    result = _check(payload)
+
+    assert result.status == "PASS"
+    cap_kn = 3.1 * 300.0 * 434.0 / 1000.0
+    assert result.shear.provided_stirrup_capacity_kn > cap_kn
+    assert result.shear.total_capacity_kn == pytest.approx(cap_kn)
+    assert result.shear.utilization == pytest.approx(60.0 / cap_kn)
+
+
+@pytest.mark.parametrize(
+    ("outside_table", "issue_code", "path"),
+    [
+        (False, "BEAM_SECTION_SHEAR_CAPACITY_EXCEEDED", "actions.vu_kn"),
+        (True, "E_SHEAR_006", "reinforcement.tension"),
+    ],
+)
+def test_unavailable_shear_does_not_report_a_link_verdict(
+    outside_table: bool, issue_code: str, path: str
+) -> None:
+    payload = _payload()
+    reinforcement, actions = payload["reinforcement"], payload["actions"]
+    assert isinstance(reinforcement, dict) and isinstance(actions, dict)
+    if outside_table:
+        reinforcement["tension"]["bars_per_layer"] = [8]
+        reinforcement["tension"]["diameter_mm"] = 32.0
+        section = payload["section"]
+        assert isinstance(section, dict)
+        section["effective_depth_basis"]["tension_bar_diameter_mm"] = 32.0
+        payload["selection"]["permitted_diameters_mm"] = [12.0, 20.0, 25.0, 32.0]
+    else:
+        actions["vu_kn"] = 450.0
+    result = _check(payload)
+
+    assert result.shear.status == "FAIL"
+    assert result.shear.total_capacity_kn is None
+    assert result.shear.required_vus_kn is None
+    assert result.shear.spacing_is_adequate is None
+    assert result.shear.capacity_is_adequate is None
+    assert [(issue["code"], issue["path"]) for issue in result.shear.issues] == [
+        (issue_code, path)
+    ]
+
+
 def test_excessive_supplied_compression_area_changes_canonical_verdict() -> None:
     payload = _payload()
     payload["section"]["b_mm"] = 500.0

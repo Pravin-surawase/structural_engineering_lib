@@ -259,19 +259,29 @@ class TestWebSocketDesign:
             assert response["data"]["status"] == "PASS"
             assert response["data"]["effective_depth_resolution"]["d_mm"] == 442.0
 
-    @pytest.mark.parametrize("status", ["PASS", "HOLD", "FAIL"])
-    def test_websocket_check_beam_matches_rest_result_exactly(self, status):
+    @pytest.mark.parametrize(
+        ("case", "status"),
+        [
+            ("ordinary", "PASS"),
+            ("top bars", "HOLD"),
+            ("compression depth", "FAIL"),
+            ("section shear", "FAIL"),
+        ],
+    )
+    def test_websocket_check_beam_matches_rest_result_exactly(self, case, status):
         """REST and WebSocket project the same V2 service result."""
 
         client = TestClient(app)
         params = _check_params()
-        if status == "HOLD":
+        if case == "top bars":
             params["actions"]["primary_tension_face"] = "TOP"
-        elif status == "FAIL":
+        elif case == "compression depth":
             params["actions"]["mu_knm"] = 220.0
             params["reinforcement"]["compression_or_hanger"].update(
                 bars_per_layer=[2, 2], vertical_center_spacings_mm=[334.0]
             )
+        elif case == "section shear":
+            params["actions"]["vu_kn"] = 450.0
         rest = client.post("/api/v1/design/beam/check", json=params)
         assert rest.status_code == 200
         assert rest.json()["data"]["status"] == status

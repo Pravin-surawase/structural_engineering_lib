@@ -604,6 +604,14 @@ contains the flexure issue and sets `flexural_demand_evaluated` to false.
 Read the supplied areas from the reinforcement groups in this branch. The
 legacy numeric demand fields carry zero placeholders for the unevaluated areas.
 
+`shear.provided_stirrup_capacity_kn` is the raw contribution from the
+submitted vertical links. `shear.total_capacity_kn` caps the sum of the
+concrete and link contributions at the Table 20 concrete section limit.
+If the section shear exceeds that limit or the tension percentage lies
+outside Table 19, concrete and total capacities, required link force,
+spacing limit, link verdicts and utilization are null. The result still
+reports the supplied links and the decisive issue.
+
 Support acceptance uses unrounded development length. The M40-and-above bond
 value is used by the shared anchorage helpers for M40 and higher grades. The
 canonical V2 beam request still admits M20–M40 only; this correction does not
@@ -669,6 +677,13 @@ failed_payload["reinforcement"]["stirrup_spacing_mm"] = 300.0
 failed = beam.check_supplied(beam.load_supplied_check(failed_payload))
 assert failed.status == "FAIL"
 assert failed.shear.spacing_is_adequate is False
+
+overloaded = copy.deepcopy(payload)
+overloaded["actions"]["vu_kn"] = 450.0
+section_failure = beam.check_supplied(beam.load_supplied_check(overloaded))
+assert section_failure.status == "FAIL"
+assert section_failure.shear.total_capacity_kn is None
+assert section_failure.shear.spacing_is_adequate is None
 
 few_bars = copy.deepcopy(payload)
 few_bars["reinforcement"]["tension"]["bars_per_layer"] = [2]

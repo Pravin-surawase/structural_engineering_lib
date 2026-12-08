@@ -332,7 +332,8 @@ def render_section_catalogue_html(
     Returns
     -------
     str
-        HTML report with evaluation rows and the same input identity.
+        HTML report with evaluation rows, terminal state, freshness and the same
+        input identity.
 
     Raises
     ------
@@ -372,10 +373,12 @@ def render_section_catalogue_html(
     return f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Beam section catalogue</title>
 <h1>Beam section catalogue · {html.escape(result.identity.case_id)}</h1>
-<p>{result.engineering_status.value} · Qualified review required</p>
-<p>Input identity <code>{identity.input_hash if identity else ''}</code></p>
-<p>Checked {data['evaluated_count']} of {data['catalogue_count']}. Selected
-{html.escape(data['selected_id'] or 'none')}.</p>
+<p>{result.envelope.overall_status.value} · Qualified review required</p>
+<p>Terminal state <code>{html.escape(data["terminal_state"])}</code>.
+Evidence freshness <code>{result.envelope.freshness_status.value}</code>.</p>
+<p>Input identity <code>{identity.input_hash if identity else ""}</code></p>
+<p>Checked {data["evaluated_count"]} of {data["catalogue_count"]}. Selected
+{html.escape(data["selected_id"] or "none")}.</p>
 <table><thead><tr><th>Candidate</th><th>Status</th><th>Bottom steel (mm²)</th>
 <th>Governing supplied row</th></tr></thead><tbody>{rows}</tbody></table>
 <ul>{issues}{limits}</ul></html>"""

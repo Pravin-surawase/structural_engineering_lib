@@ -264,13 +264,17 @@ export interface BeamSuppliedCheckResultV2 {
   shear: {
     schema_version: 'beam-supplied-shear-check/v2';
     status: 'PASS' | 'FAIL';
-    required_Vus_kn: number;
+    required_Vus_kn: number | null;
+    concrete_capacity_kn: number | null;
+    provided_stirrup_capacity_kn: number;
+    total_capacity_kn: number | null;
     provided_asv_mm2: number;
     provided_spacing_mm: number;
-    maximum_permitted_spacing_mm: number;
-    spacing_is_adequate: boolean;
-    capacity_is_adequate: boolean;
+    maximum_permitted_spacing_mm: number | null;
+    spacing_is_adequate: boolean | null;
+    capacity_is_adequate: boolean | null;
     section_shear_is_adequate: boolean;
+    utilization: number | null;
     issues: Array<{ code: string; path: string; message: string }>;
   } & Record<string, unknown>;
   result_envelope: StructuralResultEnvelope;
@@ -398,9 +402,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function hasFiniteNumberFields(
   value: Record<string, unknown>,
   fields: readonly string[],
+  allowNull = false,
 ): boolean {
   return fields.every(
-    (field) => typeof value[field] === 'number' && Number.isFinite(value[field]),
+    (field) => (allowNull && value[field] === null)
+      || (typeof value[field] === 'number' && Number.isFinite(value[field])),
   );
 }
 
@@ -618,17 +624,17 @@ export function parseBeamSuppliedCheckResult(
     || shear.schema_version !== 'beam-supplied-shear-check/v2'
     || !['PASS', 'FAIL'].includes(String(shear.status))
     || !hasFiniteNumberFields(shear, [
-      'required_Vus_kn',
-      'concrete_capacity_kn',
-      'provided_stirrup_capacity_kn',
-      'total_capacity_kn',
-      'provided_asv_mm2',
-      'provided_spacing_mm',
-      'maximum_permitted_spacing_mm',
-      'utilization',
+      'provided_stirrup_capacity_kn', 'provided_asv_mm2', 'provided_spacing_mm',
     ])
-    || !['spacing_is_adequate', 'capacity_is_adequate', 'section_shear_is_adequate']
-      .every((field) => typeof shear[field] === 'boolean')
+    || typeof shear.section_shear_is_adequate !== 'boolean'
+    || !hasFiniteNumberFields(shear, [
+      'required_Vus_kn', 'concrete_capacity_kn', 'total_capacity_kn',
+      'maximum_permitted_spacing_mm', 'utilization',
+    ], shear.status === 'FAIL' && !shear.section_shear_is_adequate)
+    || !['spacing_is_adequate', 'capacity_is_adequate'].every(
+      (field) => typeof shear[field] === 'boolean'
+        || (shear[field] === null && shear.status === 'FAIL' && !shear.section_shear_is_adequate),
+    )
     || !isIssueArray(shear.issues, true)
     || !isStringMap(shear.clause_refs)
     || !isStringArray(value.limitations)
