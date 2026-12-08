@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-28
+last_updated: 2026-12-08
 doc_type: guide
 complexity: intermediate
 tags: [canonical-api, family-facades, lib-pro-012-r0]
@@ -106,16 +106,60 @@ operations below. Mapping inputs remain supported for JSON/HTTP callers.
 This reference follows the current source; JSON loaders, newly added builders,
 and group imports require its matching build rather than an older published wheel.
 
+::: structural_lib.design.is456.beam.input
+    options:
+      docstring_style: google
+      show_source: false
+
 ::: structural_lib.design.is456.beam
     options:
       docstring_style: numpy
       show_root_heading: false
       show_signature_annotations: true
       members:
-        - input
         - load
         - load_json
         - design
+
+## Beam input groups
+
+### Single-layer depth
+
+`beam.EffectiveDepthBasisRequestV1` takes three positive values in mm:
+`clear_cover_mm` to the outside of the stirrup, `stirrup_diameter_mm`, and
+`tension_bar_diameter_mm`. The depth is the overall depth less the sum of
+clear cover, stirrup diameter and half the tension bar diameter.
+
+### Centroid-cover depth
+
+`beam.CentroidCoverDepthRequestV1` takes positive `centroid_cover_mm` from
+the tension face to the longitudinal-steel centroid. The depth is the overall
+depth less the centroid cover. With detailing, this cover must agree with the
+selected single-layer bar geometry.
+
+### Detailing options
+
+| Field in `beam.BeamDetailingOptionsV1` | Intake rule |
+|---|---|
+| `standard` | `IS456` or `IS13920` |
+| `clear_cover_mm` | Positive and less than overall depth |
+| `tension_bar_diameter_mm`, `compression_bar_diameter_mm` | One of 8, 10, 12, 16, 20, 25, 32 mm |
+| `side_face_bar_diameter_mm` | Same permitted diameters. Defaults to `None`. |
+| `nominal_top_steel_ratio` | Positive ratio at most 1 |
+| `stirrup_diameter_mm` | 6 to 16 mm inclusive |
+| `stirrup_legs` | Integer from 2 to 6. Positive torsion requires 2. |
+| `stirrup_spacing_support_mm`, `stirrup_spacing_mid_mm` | Positive spacing in mm. Design checks determine adequacy. |
+
+### Serviceability evidence
+
+Use the complete `beam.BeamServiceabilityChecksV1` example above. Its
+`basis` binds a service case, station, tension face and source references to
+the section. `deflection` requires the effective span, support condition and
+supported span/depth modification factors. `crack_width` requires the
+exposure limit and the supplied service strain and geometry for Annex F.
+The [field decisions and request schemas](../../reference/api-classification.json)
+give the typed details under `family_facade_workflows`. A strength-only input
+without this group carries no evaluated serviceability result.
 
 ## Compatibility and evidence
 

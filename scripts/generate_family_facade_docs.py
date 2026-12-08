@@ -200,9 +200,16 @@ def _page(workflow: Any, recipe: Any) -> str:
             "For supplied column shear, tie zones, end development and schedules, see the "
             "[column member detailing guide](column-member-detailing.md).\n\n"
         )
-    api_members = "\n".join(f"        - {name}" for name in members)
     engineering_failure = ""
+    beam_input_api = ""
     if workflow.journey_id == "is456.beam.design/v1":
+        members = tuple(name for name in members if name != "input")
+        beam_input_api = """::: structural_lib.design.is456.beam.input
+    options:
+      docstring_style: google
+      show_source: false
+
+"""
         engineering_failure = """## Engineering `FAIL` example
 ```python
 failed_payload = dict(payload)
@@ -216,7 +223,12 @@ This is valid intake and a completed calculation. It must not be represented as
 an exception, HTTP failure, or professional acceptance.
 
 """
+    api_members = "\n".join(f"        - {name}" for name in members)
     last_updated = "2026-08-28"
+    beam_input_groups = ""
+    if workflow.journey_id == "is456.beam.design/v1":
+        last_updated = "2026-12-08"
+        beam_input_groups = _beam_input_groups()
     rerun_note = ""
     corrected_example = ""
     replay_guidance = (
@@ -303,7 +315,7 @@ operations below. Mapping inputs remain supported for JSON/HTTP callers.
 This reference follows the current source; JSON loaders, newly added builders,
 and group imports require its matching build rather than an older published wheel.
 
-::: {workflow.module}
+{beam_input_api}::: {workflow.module}
     options:
       docstring_style: numpy
       show_root_heading: false
@@ -311,7 +323,7 @@ and group imports require its matching build rather than an older published whee
       members:
 {api_members}
 
-## Compatibility and evidence
+{beam_input_groups}## Compatibility and evidence
 
 - Maintained calculation owner: `{workflow.compatibility_owner}`
 - Result consumer: `{workflow.consumer_contract}`
@@ -637,6 +649,50 @@ Replay these examples with a local build of source package version
 '''
 
 
+def _beam_input_groups() -> str:
+    return """## Beam input groups
+
+### Single-layer depth
+
+`beam.EffectiveDepthBasisRequestV1` takes three positive values in mm:
+`clear_cover_mm` to the outside of the stirrup, `stirrup_diameter_mm`, and
+`tension_bar_diameter_mm`. The depth is the overall depth less the sum of
+clear cover, stirrup diameter and half the tension bar diameter.
+
+### Centroid-cover depth
+
+`beam.CentroidCoverDepthRequestV1` takes positive `centroid_cover_mm` from
+the tension face to the longitudinal-steel centroid. The depth is the overall
+depth less the centroid cover. With detailing, this cover must agree with the
+selected single-layer bar geometry.
+
+### Detailing options
+
+| Field in `beam.BeamDetailingOptionsV1` | Intake rule |
+|---|---|
+| `standard` | `IS456` or `IS13920` |
+| `clear_cover_mm` | Positive and less than overall depth |
+| `tension_bar_diameter_mm`, `compression_bar_diameter_mm` | One of 8, 10, 12, 16, 20, 25, 32 mm |
+| `side_face_bar_diameter_mm` | Same permitted diameters. Defaults to `None`. |
+| `nominal_top_steel_ratio` | Positive ratio at most 1 |
+| `stirrup_diameter_mm` | 6 to 16 mm inclusive |
+| `stirrup_legs` | Integer from 2 to 6. Positive torsion requires 2. |
+| `stirrup_spacing_support_mm`, `stirrup_spacing_mid_mm` | Positive spacing in mm. Design checks determine adequacy. |
+
+### Serviceability evidence
+
+Use the complete `beam.BeamServiceabilityChecksV1` example above. Its
+`basis` binds a service case, station, tension face and source references to
+the section. `deflection` requires the effective span, support condition and
+supported span/depth modification factors. `crack_width` requires the
+exposure limit and the supplied service strain and geometry for Annex F.
+The [field decisions and request schemas](../../reference/api-classification.json)
+give the typed details under `family_facade_workflows`. A strength-only input
+without this group carries no evaluated serviceability result.
+
+"""
+
+
 def _beam_reference() -> str:
     module = importlib.import_module("structural_lib.design.is456.beam")
     operations = (
@@ -670,15 +726,19 @@ def _beam_reference() -> str:
             f"| `{name}` | `structural_lib.design.is456.beam.{name}{table_signature}` | "
             f"{summary} |"
         )
+        description = (
+            "[Read the argument reference and run the examples]"
+            "(../cookbook/python/beam-design.md#structural_lib.design.is456.beam.input)."
+            if name == "input"
+            else inspect.getdoc(value)
+        )
         sections.append(
-            f"### `{name}`\n\n"
-            f"```python\n{name}{signature}\n```\n\n"
-            f"{inspect.getdoc(value)}"
+            f"### `{name}`\n\n```python\n{name}{signature}\n```\n\n{description}"
         )
     return f"""---
 owner: Main Agent
 status: active
-last_updated: 2026-09-01
+last_updated: 2026-12-08
 doc_type: reference
 complexity: advanced
 tags: [beam, canonical-api, exact-signatures, lib-pro-015-d1]
@@ -717,7 +777,7 @@ are also in `/openapi.json`; WebSocket uses the checked-in
 
 ## Examples and migration
 
-- [Design valid, invalid, and engineering `FAIL`](../cookbook/python/beam-design.md)
+- [Beam input parameters and design examples](../cookbook/python/beam-design.md#python-api)
 - [Supplied check valid, invalid, `FAIL`, and `HOLD`](../cookbook/python/beam-supplied-check.md)
 - [Two-span continuous beam, concurrent rows and review report](../cookbook/python/continuous-beam-check.md)
 - [Flat V1 supplied-check migration](../migration/beam-supplied-check-v2.md)

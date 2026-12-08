@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-09-01
+last_updated: 2026-12-08
 doc_type: reference
 complexity: advanced
 tags: [beam, canonical-api, exact-signatures, lib-pro-015-d1]
@@ -19,7 +19,7 @@ Source package version: `0.32.1`
 
 | Operation | Exact live signature | Purpose |
 |---|---|---|
-| `input` | `structural_lib.design.is456.beam.input(*, member_id: 'str', story: 'str', case_id: 'str', span_mm: 'float', b_mm: 'float', D_mm: 'float', fck_nmm2: 'float', fy_nmm2: 'float', fy_transverse_nmm2: 'float \| None' = None, mu_knm: 'float', vu_kn: 'float', d_dash_mm: 'float', asv_mm2: 'float', d_mm: 'float \| None' = None, effective_depth_basis: 'EffectiveDepthBasisRequestV1 \| CentroidCoverDepthRequestV1 \| None' = None, tu_knm: 'float' = 0.0, primary_tension_face: "Literal['TOP', 'BOTTOM'] \| None" = None, pt_percent: 'float \| None' = None, ast_mm2_for_shear: 'float \| None' = None, detailing: 'BeamDetailingOptionsV1 \| None' = None, serviceability: 'BeamServiceabilityV1 \| BeamServiceabilityChecksV1 \| None' = None, source_provenance: 'str \| None' = None) -> 'BeamDesignInputV1'` | Build one strict rectangular-beam design request. |
+| `input` | `structural_lib.design.is456.beam.input(*, member_id: 'str', story: 'str', case_id: 'str', span_mm: 'float \| None', b_mm: 'float', D_mm: 'float', fck_nmm2: 'float', fy_nmm2: 'float', fy_transverse_nmm2: 'float \| None' = None, mu_knm: 'float', vu_kn: 'float', d_dash_mm: 'float', asv_mm2: 'float', d_mm: 'float \| None' = None, effective_depth_basis: 'EffectiveDepthBasisRequestV1 \| CentroidCoverDepthRequestV1 \| None' = None, tu_knm: 'float' = 0.0, primary_tension_face: "Literal['TOP', 'BOTTOM'] \| None" = None, pt_percent: 'float \| None' = None, ast_mm2_for_shear: 'float \| None' = None, detailing: 'BeamDetailingOptionsV1 \| None' = None, serviceability: 'BeamServiceabilityV1 \| BeamServiceabilityChecksV1 \| None' = None, source_provenance: 'str \| None' = None) -> 'BeamDesignInputV1'` | Build one strict rectangular-beam design request. |
 | `load` | `structural_lib.design.is456.beam.load(value: 'Mapping[str, object] \| BeamDesignInputV1') -> 'BeamDesignInputV1'` | Parse nested Python or decoded JSON into a canonical beam request. |
 | `design` | `structural_lib.design.is456.beam.design(request: 'BeamDesignInputV1') -> 'BeamDesignResultV1'` | Run the canonical rectangular-beam design journey. |
 | `check` | `structural_lib.design.is456.beam.check(request: 'BeamDesignInputV1') -> 'BeamDesignResultV1'` | Evaluate a canonical request without converting failure into an exception. |
@@ -57,7 +57,7 @@ are also in `/openapi.json`; WebSocket uses the checked-in
 
 ## Examples and migration
 
-- [Design valid, invalid, and engineering `FAIL`](../cookbook/python/beam-design.md)
+- [Beam input parameters and design examples](../cookbook/python/beam-design.md#python-api)
 - [Supplied check valid, invalid, `FAIL`, and `HOLD`](../cookbook/python/beam-supplied-check.md)
 - [Two-span continuous beam, concurrent rows and review report](../cookbook/python/continuous-beam-check.md)
 - [Flat V1 supplied-check migration](../migration/beam-supplied-check-v2.md)
@@ -77,73 +77,10 @@ result; facade functions contain no independent formula.
 ### `input`
 
 ```python
-input(*, member_id: 'str', story: 'str', case_id: 'str', span_mm: 'float', b_mm: 'float', D_mm: 'float', fck_nmm2: 'float', fy_nmm2: 'float', fy_transverse_nmm2: 'float | None' = None, mu_knm: 'float', vu_kn: 'float', d_dash_mm: 'float', asv_mm2: 'float', d_mm: 'float | None' = None, effective_depth_basis: 'EffectiveDepthBasisRequestV1 | CentroidCoverDepthRequestV1 | None' = None, tu_knm: 'float' = 0.0, primary_tension_face: "Literal['TOP', 'BOTTOM'] | None" = None, pt_percent: 'float | None' = None, ast_mm2_for_shear: 'float | None' = None, detailing: 'BeamDetailingOptionsV1 | None' = None, serviceability: 'BeamServiceabilityV1 | BeamServiceabilityChecksV1 | None' = None, source_provenance: 'str | None' = None) -> 'BeamDesignInputV1'
+input(*, member_id: 'str', story: 'str', case_id: 'str', span_mm: 'float | None', b_mm: 'float', D_mm: 'float', fck_nmm2: 'float', fy_nmm2: 'float', fy_transverse_nmm2: 'float | None' = None, mu_knm: 'float', vu_kn: 'float', d_dash_mm: 'float', asv_mm2: 'float', d_mm: 'float | None' = None, effective_depth_basis: 'EffectiveDepthBasisRequestV1 | CentroidCoverDepthRequestV1 | None' = None, tu_knm: 'float' = 0.0, primary_tension_face: "Literal['TOP', 'BOTTOM'] | None" = None, pt_percent: 'float | None' = None, ast_mm2_for_shear: 'float | None' = None, detailing: 'BeamDetailingOptionsV1 | None' = None, serviceability: 'BeamServiceabilityV1 | BeamServiceabilityChecksV1 | None' = None, source_provenance: 'str | None' = None) -> 'BeamDesignInputV1'
 ```
 
-Build one strict rectangular-beam design request.
-
-Parameters
-----------
-member_id, story, case_id : str
-    Caller-owned member and action-case identity.
-span_mm, b_mm, D_mm : float
-    Span, section width, and overall depth in millimetres.
-fck_nmm2, fy_nmm2, fy_transverse_nmm2 : float
-    Concrete, longitudinal-steel, and optional transverse-steel strengths.
-mu_knm, vu_kn, tu_knm : float
-    Caller-supplied factored bending, shear, and torsion actions.
-d_dash_mm, asv_mm2 : float
-    Compression-steel depth and transverse-reinforcement area basis.
-d_mm : float, optional
-    Explicit effective depth; mutually exclusive with ``effective_depth_basis``.
-effective_depth_basis : EffectiveDepthBasisRequestV1 or CentroidCoverDepthRequestV1, optional
-    Complete typed basis used by the shared effective-depth owner.
-primary_tension_face : {"TOP", "BOTTOM"}, optional
-    Physical tension face required for signed/torsional workflows.
-pt_percent, ast_mm2_for_shear : float, optional
-    Longitudinal steel for the concrete shear-strength lookup: supply its
-    percentage or area in mm². With neither, use flexure-required steel.
-    If both are supplied, they must agree with ``pt = 100 * Ast / (b * d)``
-    (relative tolerance 1e-9, absolute area tolerance 1e-6 mm²). Generated
-    detailing must supply at least this area; these inputs do not select bars.
-detailing : BeamDetailingOptionsV1, optional
-    Complete caller-selected detailing choices.
-serviceability : BeamServiceabilityV1 or BeamServiceabilityChecksV1, optional
-    Versioned bounded serviceability evidence.
-source_provenance : str, optional
-    Caller-owned source reference for the request.
-
-Returns
--------
-BeamDesignInputV1
-    Immutable, strictly validated canonical request.
-
-Raises
-------
-InputContractError
-    If a field or cross-field relationship violates the public contract.
-
-Examples
---------
->>> from structural_lib.design.is456 import beam
->>> request = beam.input(
-...     member_id="B1", story="L1", case_id="ULS-1", span_mm=5000,
-...     b_mm=300, D_mm=500, d_mm=442, fck_nmm2=25, fy_nmm2=500,
-...     mu_knm=100, vu_kn=60, d_dash_mm=58, asv_mm2=100.53,
-...     source_provenance="reviewed schedule B1",
-... )
->>> request.schema_version
-'beam-design-input/v1'
-
-Limitations
------------
-This builder does not generate loads, infer project criteria, or approve a
-section. Complex evidence remains in the named typed groups.
-
-Provenance
-----------
-Field validation is owned by ``BeamDesignInputV1`` and is shared with the
-canonical CLI and REST V2 journey.
+[Read the argument reference and run the examples](../cookbook/python/beam-design.md#structural_lib.design.is456.beam.input).
 ### `load`
 
 ```python

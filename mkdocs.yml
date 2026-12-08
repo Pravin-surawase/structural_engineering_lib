@@ -134,6 +134,7 @@ nav:
     - Insights (experimental): getting-started/insights-guide.md
   - Reference:
     - API Reference: reference/api.md
+    - Beam Design API and Examples: cookbook/python/beam-design.md
     - Family Facade Contracts: reference/family-facade-contracts.md
     - Family Facade Cookbook: cookbook/python/family-facades.md
     - IS 456 Formulas: reference/is456-formulas.md
