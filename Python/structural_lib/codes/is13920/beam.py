@@ -21,6 +21,7 @@ from structural_lib.core.errors import (
     E_DUCTILE_002,
     E_DUCTILE_003,
     E_INPUT_002,
+    E_INPUT_003,
     E_INPUT_004,
     E_INPUT_005,
     E_INPUT_011,
@@ -113,9 +114,9 @@ def get_min_tension_steel_percentage(fck: float, fy: float) -> float:
     Raises:
         ValueError: If fck or fy are non-positive.
     """
-    if not math.isfinite(fck) or fck <= 0:
+    if validate_finite_reals(fck=fck) or fck <= 0:
         raise ValueError(f"Concrete strength fck must be positive, got {fck}")
-    if not math.isfinite(fy) or fy <= 0:
+    if validate_finite_reals(fy=fy) or fy <= 0:
         raise ValueError(f"Steel yield strength fy must be positive, got {fy}")
     rho = 0.24 * math.sqrt(fck) / fy
     return rho * 100.0
@@ -138,9 +139,12 @@ def calculate_confinement_spacing(d: float, min_long_bar_dia: float) -> float:
     2. 6 * db_min (smallest longitudinal bar diameter)
     3. 100 mm
     """
-    if not math.isfinite(d) or d <= 0:
+    if validate_finite_reals(d=d) or d <= 0:
         raise ValueError(f"Effective depth d must be positive and finite, got {d}")
-    if not math.isfinite(min_long_bar_dia) or min_long_bar_dia <= 0:
+    if (
+        validate_finite_reals(min_long_bar_dia=min_long_bar_dia)
+        or min_long_bar_dia <= 0
+    ):
         raise ValueError(
             "Minimum longitudinal bar diameter must be positive and finite, "
             f"got {min_long_bar_dia}"
@@ -195,11 +199,14 @@ def check_beam_ductility(
     input_errors = []
     if d <= 0:
         input_errors.append(E_INPUT_002)
+    elif d >= D:
+        input_errors.append(E_INPUT_003)
     if min_long_bar_dia <= 0:
         input_errors.append(E_INPUT_011)
     if input_errors:
-        failed_fields = [e.field for e in input_errors if e.field]
-        error_message = f"Invalid input: {', '.join(failed_fields)} must be > 0."
+        error_message = (
+            "Invalid input. " + ". ".join(error.message for error in input_errors) + "."
+        )
         return DuctileBeamResult(
             is_geometry_valid=False,
             min_pt=0.0,

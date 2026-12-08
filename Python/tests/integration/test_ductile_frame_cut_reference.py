@@ -7,6 +7,8 @@ import hashlib
 import io
 import json
 import math
+import runpy
+import sys
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -35,6 +37,89 @@ def _source() -> dict:
 
 def _fixture() -> dict:
     return json.loads(FIXTURE.read_bytes())
+
+
+@pytest.mark.parametrize(
+    ("development_mm", "status"), [(1400.0, "HOLD"), (800.0, "FAIL")]
+)
+def test_equilibrated_actions_outside_one_joint_profile_keep_other_check(
+    development_mm, status
+):
+    data = _source()
+    combination = data["required_combinations"]["X+"][0]
+    columns = data["actions"][combination]["columns"]
+    # A common axial force traverses J2 without changing its equilibrium or bending.
+    for end, compression_sign in (("upper", 1), ("lower", -1)):
+        leg = columns[f"C-J2-{end}"]
+        leg["near_face"]["force_kn"][2] += compression_sign * 10_000
+        leg["boundary_face"]["force_kn"][2] -= compression_sign * 10_000
+    data["joint_geometry"]["J1"]["beam_uninterrupted_development_mm"] = development_mm
+    request = frame.load_frame(data)
+
+    result = frame.check_frame(request)
+
+    assert result.status == status
+    calculation = result.calculation
+    assert calculation["source_balances"][combination]["pass"]
+    assert calculation["joints"]["J2"]["status"] == "HOLD"
+    assert calculation["joints"]["J1"]["status"] == (
+        "FAIL" if status == "FAIL" else "PASS"
+    )
+    assert calculation["joint_intake_issues"]["J2"][0]["path"] == (
+        "directions.X+.0.upper_axial_compression_kn"
+    )
+    assert list(calculation["joint_input_hashes"]) == ["J1"]
+    assert result.issues[0].code == "FRAME.JOINT_ACTIONS_OUTSIDE_PROFILE"
+    assert frame.render_frame_svg(result, current=request) is None
+    assert frame.render_frame_bbs_csv(result, current=request) is None
+
+
+@pytest.mark.parametrize(
+    ("example", "drawing"),
+    [("ductile_interior_joint.py", "joint.svg"), ("ductile_frame_cut.py", "frame.svg")],
+)
+def test_cli_rejected_request_replaces_previous_pass_evidence(
+    example, drawing, tmp_path, monkeypatch
+):
+    script = VERIFY.parents[1] / "Python/examples" / example
+    if drawing == "frame.svg":
+        request = _source()
+    else:
+        reference = VERIFY / "library-030-duct01-interior-joint.json"
+        request = json.loads(reference.read_bytes())["request"]
+        request["applicability_reference"] = "Test fixture review basis"
+    input_path = tmp_path / "request.json"
+    input_path.write_text(json.dumps(request), encoding="utf-8")
+    output = tmp_path / "review"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [str(script), "--request", str(input_path), "--output-dir", str(output)],
+    )
+    with pytest.raises(SystemExit) as completed:
+        runpy.run_path(str(script), run_name="__main__")
+    assert completed.value.code == 0
+    assert all(
+        (output / name).is_file() for name in (drawing, "bbs.csv", "report.html")
+    )
+    assert (
+        json.loads((output / "result.json").read_bytes())["envelope"][
+            "engineering_status"
+        ]
+        == "PASS"
+    )
+    (output / "notes.txt").write_text("Keep these notes.", encoding="utf-8")
+    input_path.write_text('{"schema_version": "invalid"}', encoding="utf-8")
+
+    with pytest.raises(SystemExit) as rejected:
+        runpy.run_path(str(script), run_name="__main__")
+
+    assert rejected.value.code == 2
+    assert {path.name for path in output.iterdir()} == {"notes.txt", "result.json"}
+    assert (
+        json.loads((output / "result.json").read_bytes())["code"]
+        == "INPUT_CONTRACT_INVALID"
+    )
 
 
 def _compare(actual, expected, path="calculation"):

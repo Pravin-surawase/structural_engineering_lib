@@ -14,7 +14,7 @@ All dimensions in mm, forces in kN, moments in kN·m, stresses in N/mm².
 
 from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # =============================================================================
 # 1. Ductility Check (IS 13920)
@@ -23,6 +23,8 @@ from pydantic import BaseModel, Field, model_validator
 
 class DuctilityCheckRequest(BaseModel):
     """Request for IS 13920 beam ductility check."""
+
+    model_config = ConfigDict(strict=True)
 
     b: float = Field(..., gt=0, le=2000, description="Beam width (mm)")
     D: float = Field(..., gt=0, le=3000, description="Overall depth (mm)")

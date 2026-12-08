@@ -11,6 +11,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
+from structural_lib.core.errors import InputContractError
 from structural_lib.design.is13920 import joint
 from structural_lib.services.bbs import calculate_bar_weight
 
@@ -47,6 +48,21 @@ def _match(actual, expected, path="calculation"):
         assert math.isclose(actual, expected, rel_tol=1e-8, abs_tol=1e-6), path
     else:
         assert actual == expected, path
+
+
+def test_exterior_zero_axial_force_requires_a_numeric_value(reference):
+    request = _request(reference).model_dump(mode="json")
+    action = request["directions"]["X+"][0]
+    action["beam_axial_kn"] = 0.0
+    assert joint.load_joint(json.dumps(request)).directions["X+"][0].beam_axial_kn == 0
+
+    action["beam_axial_kn"] = False
+    with pytest.raises(InputContractError) as error:
+        joint.load_joint(json.dumps(request))
+
+    assert [issue.path for issue in error.value.issues] == [
+        "directions.X+.0.beam_axial_kn"
+    ]
 
 
 def test_exterior_strength_detail_and_artifacts(reference):

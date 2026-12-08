@@ -19,6 +19,7 @@ from structural_lib.codes.is13920.project03_frame_cage import (
     resolve_shared_beam,
 )
 from structural_lib.codes.is13920.project03_member_strength import check_project_members
+from structural_lib.core.errors import InputContractError
 from structural_lib.core.result_contract import (
     CalculationStatus,
     EngineeringStatus,
@@ -72,6 +73,10 @@ _ISSUES = {
     "joint_acceptance": (
         "joint_geometry",
         "Both local joint checks must pass on the current source rows.",
+    ),
+    "joint_actions_outside_profile": (
+        "actions",
+        "The supplied frame actions produce local joint inputs outside the admitted profile.",
     ),
     "shared_beam_strength": (
         "shared_beam.strength",
@@ -321,15 +326,24 @@ def check_frame(request: DuctileFrameRequestV1) -> DuctileFrameResultV1:
             request, EngineeringStatus.FAIL, data, ("frame_source_equilibrium",)
         )
 
-    inputs, joints, joint_hashes = {}, {}, {}
+    inputs: dict[str, dict[str, Any]] = {}
+    joints: dict[str, dict[str, Any]] = {}
+    joint_hashes: dict[str, str] = {}
+    joint_intake_issues: dict[str, list[dict[str, Any]]] = {}
     for key, geometry in raw["joint_geometry"].items():
-        local_request = load_joint(
-            {
-                **geometry,
-                "applicability_reference": request.applicability_reference,
-                "directions": mapped[key],
-            }
-        )
+        try:
+            local_request = load_joint(
+                {
+                    **geometry,
+                    "applicability_reference": request.applicability_reference,
+                    "directions": mapped[key],
+                }
+            )
+        except InputContractError as exc:
+            reason = "joint_actions_outside_profile"
+            joints[key] = {"status": "HOLD", "reason": reason}
+            joint_intake_issues[key] = [issue.to_dict() for issue in exc.issues]
+            continue
         result = check_joint(local_request)
         inputs[key] = local_request.model_dump(mode="json")
         joints[key] = result.calculation
@@ -337,6 +351,8 @@ def check_frame(request: DuctileFrameRequestV1) -> DuctileFrameResultV1:
     data.update(
         joint_action_requests=inputs, joints=joints, joint_input_hashes=joint_hashes
     )
+    if joint_intake_issues:
+        data["joint_intake_issues"] = joint_intake_issues
     failed = [name for name, joint in joints.items() if joint["status"] != "PASS"]
     if failed:
         data["failed_joints"] = failed
@@ -353,7 +369,12 @@ def check_frame(request: DuctileFrameRequestV1) -> DuctileFrameResultV1:
             if any(joints[name]["status"] == "FAIL" for name in failed)
             else EngineeringStatus.HOLD
         )
-        return _result(request, status, data, ("joint_acceptance",))
+        joint_reasons = []
+        if joint_intake_issues:
+            joint_reasons.append("joint_actions_outside_profile")
+        if any(name not in joint_intake_issues for name in failed):
+            joint_reasons.append("joint_acceptance")
+        return _result(request, status, data, tuple(joint_reasons))
 
     try:
         shared = resolve_shared_beam(inputs, joints, detail)

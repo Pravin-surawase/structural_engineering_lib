@@ -30,6 +30,22 @@ def client():
 class TestDuctilityRequirements:
     """Tests for the bounded IS 13920 beam requirements transport."""
 
+    @pytest.mark.parametrize("depth", [True, "450.0"])
+    def test_route_requires_a_numeric_effective_depth(self, client, depth):
+        response = client.post(
+            "/api/v1/design/beam/ductility-check",
+            json={
+                "b": 250.0,
+                "D": 500.0,
+                "d": depth,
+                "fck": 25.0,
+                "fy": 500.0,
+                "min_long_bar_dia": 12.0,
+            },
+        )
+
+        assert response.status_code == 422
+
     def test_route_preserves_amended_requirement_and_contract_truth(self, client):
         response = client.post(
             "/api/v1/design/beam/ductility-check",

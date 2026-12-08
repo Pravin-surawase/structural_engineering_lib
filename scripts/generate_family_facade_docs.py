@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate or check the 13-family public cookbook and reference."""
+"""Generate or check the public family cookbook and API references."""
 
 from __future__ import annotations
 
@@ -801,6 +801,8 @@ result consumption.
 The two non-PASS recipes are intentional valid-input evidence. An engineering
 `FAIL` or review `HOLD` is not invalid intake.
 
+For IS 13920, use the [ductile joint and frame-cut guide](ductile-interior-joint.md).
+
 See [family facade contracts](../../reference/family-facade-contracts.md) for
 generated signatures, schema identities, units, enums, structured issues, and
 status guidance. Replay all pages against an exact wheel with:
@@ -1183,6 +1185,105 @@ def _enum_rows(
     if values is None:
         return []
     return [(prefix, ", ".join(f"`{value}`" for value in values))]
+
+
+def _ductile_field_value(field: Mapping[str, Any]) -> str:
+    if "$ref" in field:
+        return f"`{field['$ref'].rsplit('/', 1)[-1]}`"
+    if "anyOf" in field:
+        return " or ".join(_ductile_field_value(item) for item in field["anyOf"])
+    if "const" in field:
+        return f"`{field['const']!r}`"
+    if "enum" in field:
+        return ", ".join(f"`{item!r}`" for item in field["enum"])
+    kind = field["type"]
+    if kind == "object":
+        key_schema = {"type": "string", **field.get("propertyNames", {})}
+        values = field.get("additionalProperties")
+        if values is None:
+            pattern, values = next(iter(field["patternProperties"].items()))
+            key_schema["pattern"] = pattern
+        kind = f"mapping from {_ductile_field_value(key_schema)} to {_ductile_field_value(values)}"
+    elif kind == "array":
+        if "prefixItems" in field:
+            items = [_ductile_field_value(item) for item in field["prefixItems"]]
+            kind = (
+                f"array of {items[0]}"
+                if len(set(items)) == 1
+                else "array of " + ", then ".join(items)
+            )
+        else:
+            kind = f"array of {_ductile_field_value(field['items'])}"
+    elif kind == "null":
+        return "`None`"
+    bounds = {
+        "exclusiveMinimum": "> {}",
+        "minimum": "≥ {}",
+        "exclusiveMaximum": "< {}",
+        "maximum": "≤ {}",
+        "minLength": "length ≥ {}",
+        "maxLength": "length ≤ {}",
+        "minItems": "at least {} entries",
+        "maxItems": "at most {} entries",
+        "maxProperties": "at most {} keys",
+    }
+    limits = [label.format(field[key]) for key, label in bounds.items() if key in field]
+    if field.get("pattern") == r"\S":
+        limits.append("contains non-whitespace")
+    return f"{kind} ({', '.join(limits)})" if limits else kind
+
+
+def _ductile_reference() -> str:
+    from structural_lib.services.contracts import ductile_frame, ductile_joint
+
+    root = ductile_frame.DuctileFrameRequestV1
+    schema = root.model_json_schema(mode="validation")
+    definitions = {root.__name__: schema, **schema["$defs"]}
+    sections = []
+    for name, definition in definitions.items():
+        model = getattr(ductile_frame, name, None) or getattr(ductile_joint, name)
+        rows = []
+        for field_name, field in definition["properties"].items():
+            info = model.model_fields[field_name]
+            default = (
+                "Required"
+                if info.is_required()
+                else f"`{info.get_default(call_default_factory=True)!r}`"
+            )
+            value = _ductile_field_value(field)
+            rows.append(f"| `{field_name}` | {value} | {default} |")
+        sections.append(
+            f"## `{name}`\n\n{definition['description']}\n\n"
+            "| Field | Accepted values | If omitted |\n| --- | --- | --- |\n"
+            + "\n".join(rows)
+        )
+    body = "\n\n".join(sections)
+    return f"""---
+owner: Main Agent
+status: active
+last_updated: 2026-12-08
+doc_type: reference
+complexity: advanced
+tags: [is13920, joint, ductile-frame, field-contracts]
+---
+
+# IS 13920 joint and frame request fields
+
+Source package version `{PROJECT_VERSION}`. The tables come from the strict
+request models used by `joint.load_joint` and `frame.load_frame`. A type
+name in a table identifies a nested request model on this page. Numeric
+units are given by the field suffix. The cross-field rules also check the
+permitted geometry, action combinations, cage and source revisions.
+
+The defaults are for Python requests. For JSON, use `null` for `None`,
+`true` for `True` and `false` for `False`. A required field that accepts
+`None` must be present even when its value is null. Omitting evidence
+that defaults to `None` can leave the calculation held.
+
+[Python functions, supported profiles and runnable examples](../cookbook/python/ductile-interior-joint.md)
+
+{body}
+"""
 
 
 def _reference(workflows: tuple[Any, ...]) -> str:
@@ -1739,6 +1840,7 @@ def build_outputs() -> dict[Path, str]:
         beam_namespace
     )
     outputs[Path("docs/reference/beam-facade.md")] = _beam_reference()
+    outputs[Path("docs/reference/ductile-workflow-contracts.md")] = _ductile_reference()
     return outputs
 
 

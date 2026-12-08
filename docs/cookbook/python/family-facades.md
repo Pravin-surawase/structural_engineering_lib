@@ -33,6 +33,8 @@ result consumption.
 The two non-PASS recipes are intentional valid-input evidence. An engineering
 `FAIL` or review `HOLD` is not invalid intake.
 
+For IS 13920, use the [ductile joint and frame-cut guide](ductile-interior-joint.md).
+
 See [family facade contracts](../../reference/family-facade-contracts.md) for
 generated signatures, schema identities, units, enums, structured issues, and
 status guidance. Replay all pages against an exact wheel with:

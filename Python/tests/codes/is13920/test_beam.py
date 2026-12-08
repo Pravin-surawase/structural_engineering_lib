@@ -98,8 +98,10 @@ class TestFiniteIntake:
         [
             (get_min_tension_steel_percentage, (float("nan"), 500.0)),
             (get_min_tension_steel_percentage, (25.0, float("inf"))),
+            (get_min_tension_steel_percentage, (True, 500.0)),
             (calculate_confinement_spacing, (float("nan"), 12.0)),
             (calculate_confinement_spacing, (450.0, float("inf"))),
+            (calculate_confinement_spacing, (450.0, True)),
         ],
     )
     def test_direct_requirement_calculators_reject_nonfinite_inputs(
@@ -110,6 +112,14 @@ class TestFiniteIntake:
 
 
 class TestRequirementVersusComplianceTruth:
+    @pytest.mark.parametrize("depth", [500.0, 600.0])
+    def test_effective_depth_must_fit_inside_the_section(self, depth: float) -> None:
+        result = _check(d=depth)
+
+        assert not result.is_geometry_valid
+        assert result.errors[0].code == "E_INPUT_003"
+        assert result.confinement_spacing == 0.0
+
     def test_result_does_not_claim_reinforcement_compliance(self) -> None:
         result = _check()
 
