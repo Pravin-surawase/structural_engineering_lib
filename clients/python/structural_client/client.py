@@ -241,7 +241,9 @@ class StructuralDesignClient:
                 or physical["input_hash"] != identity.get("input_hash")
                 or checks.get("has_known_failure") is not False
             ):
-                raise RuntimeError("Supplied beam PASS lacks matching physical flexure evidence")
+                raise RuntimeError(
+                    "Supplied beam PASS lacks matching physical flexure evidence"
+                )
         return data
 
     def calculate_geometry(
