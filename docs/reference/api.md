@@ -206,6 +206,18 @@ surface: `api.GravityWorkflowRequestV1`, `api.GravityWorkflowResultV1`,
 `api.ComposedWorkflowCapability` record without treating discoverability as
 tool approval.
 
+Use `api.summarize_gravity_workflow_v1(request, result)` with the workflow
+result or its calculation book. Check `failed_ids` alongside
+`outstanding_member_ids` even when `overall_status` is `HOLD`. A component
+can have a known failure and still need more evidence.
+
+For a simply supported beam with full-span bottom bars, supply
+`api.GravityPhysicalAnchorageV1` in `GravityBeamDesignBasisV1.physical_anchorage`.
+Provide both `api.GravitySupportFaceV1` records and the individual
+`api.GravityAnchorageBarV1` paths. Use `api.GravityAnchorageBendV1` for a
+referenced 90-degree end detail. Omitting the physical basis keeps the
+[default width screen](../specs/building-gravity-v1.md#choose-the-beam-anchorage-method).
+
 `api.GravityPracticalActionV1` accepts only caller-assigned full-span wall/beam
 line, beam point, and supported slab-area actions. Source identity/reference,
 DL/LL case, exact units, destination, magnitude, station where applicable, and

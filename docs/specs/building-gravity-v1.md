@@ -228,7 +228,7 @@ divided by shear. A bend flag can affect that screen. It cannot establish
 an actual bar path. All ten original hall screens still fail.
 
 To check physical paths instead, use the
-[runnable B1 example](../../Python/examples/gravity_support_paths.py).
+[runnable B1 example](https://github.com/Pravin-surawase/structural_engineering_lib/blob/ef41bf31f0a9788cc210e908dd05c6255dce676f/Python/examples/gravity_support_paths.py).
 The caller selects this method by supplying `GravityPhysicalAnchorageV1`.
 The library runs only the selected method and never substitutes a passing
 screen for missing or failed paths.
