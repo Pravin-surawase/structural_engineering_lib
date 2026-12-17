@@ -49,11 +49,23 @@ not transport-only values.
 
 ### Recheck earlier supplied results
 
-The updated source retains the V2 request and result names. The published
-`0.32.1` wheel and earlier area-only results lack the required physical
-decision. A matching schema name alone cannot establish that the calculation
-ran. Keep the original report and inputs, then follow these steps with a
-verified build.
+The V2 request and result names are unchanged. Identify the build that
+produced a stored result using its archive hash or source revision. A version
+or schema name alone cannot establish that the physical calculation ran.
+
+The following synthetic controls reproduced incorrect results on the listed
+published wheels. The ranges cover the actual releases tested through
+`0.32.1`. They identify calculations to revisit, without predicting the
+outcome for any particular project.
+
+| Published wheels tested | Observed result | What to rerun |
+| --- | --- | --- |
+| `0.25.0` through `0.32.1` (13 wheels) | Four 25 mm tension bars passed the supplied check despite exceeding the limiting neutral-axis depth. A matching reinforcement choice also entered the cost ranking. | Rerun V2 supplied checks and candidate searches. Rebuild shortlists, selections and dependent reports. |
+| `0.24.0a1`, `0.24.0` and the same 13 later wheels | Gravity reported PASS on both beams with two layers of five 16 mm bars. The section exceeded the depth limit. | Rerun gravity beam components and rebuild calculation books, including those with an overall HOLD. |
+| `0.25.0` through `0.32.1` | Top tension passed without evaluated anchorage. A separate high-link case reported 1,762.35 kN against a 403.62 kN section cap. Both totals passed the 60 kN demand. | Recheck top-tension support evidence and recalculate shear capacity and utilization even when the original verdict was PASS. |
+
+Keep the original report and inputs, then follow these steps with a build
+verified against the affected cases.
 
 1. Replay the original action, section, layer spacings, cover, support evidence
    and source revisions. If those inputs cannot be recovered, keep the result

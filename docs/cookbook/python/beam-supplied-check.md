@@ -203,6 +203,8 @@ except InputContractError as error:
     issue = error.issues[0]
     assert issue.code == "CROSS_FIELD_CONTRACT_INVALID"
     assert issue.path == "section"
+else:
+    raise AssertionError("Missing effective depth must be rejected")
 ```
 
 ## Engineering `FAIL`
