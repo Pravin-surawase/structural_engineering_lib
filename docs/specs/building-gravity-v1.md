@@ -217,9 +217,52 @@ Use the evaluation's `provenance.action_id` to find the exact action in
 `actions`. The calculation book retains the component's failure issues even
 when another component holds the building. Gravity V1 still uses a supplied
 shear design basis and makes no claim about the installed link spacing.
-Square-column support widths may be
-resolved from the accepted physical model. Ambiguous or non-square support
-orientation remains `HOLD` rather than selecting a hidden dimension.
+Square-column support widths come from the accepted physical model.
+Ambiguous or non-square support orientation remains `HOLD`.
+
+### Choose the beam anchorage method
+
+With no `physical_anchorage` on the beam design basis, V1 retains the
+conservative width screen. It assigns zero credit to moment resistance
+divided by shear. A bend flag can affect that screen. It cannot establish
+an actual bar path. All ten original hall screens still fail.
+
+To check physical paths instead, use the
+[runnable B1 example](../../Python/examples/gravity_support_paths.py).
+The caller selects this method by supplying `GravityPhysicalAnchorageV1`.
+The library runs only the selected method and never substitutes a passing
+screen for missing or failed paths.
+
+1. Match `beam_id`, the factored `action_id` and the reviewed schedule's
+   `supplied_reinforcement_source_reference` to `reinforcement_revision`.
+   Take `input_hash` from the corresponding `checks.physical_flexure`.
+   Reconcile the revision with the source drawing before reusing evidence.
+   Keep the separate path drawing reference in `source_reference`. The
+   design basis hash includes the paths. The flexure input hash excludes
+   them so the submitted paths can refer to that calculation.
+2. Use the beam's start node as zero and the end node as positive span in mm.
+   Enter the support column IDs, near faces and centres. Provide the actual
+   extent of every full-span bottom bar. IDs such as `bottom-2-3` mean the
+   third bar in the second layer counted from the tension face. The example
+   uses the same 300 mm square supports as the original hall.
+3. Select `STRAIGHT` or the shared upward `BEND_90` detail at each end.
+   For a bend, give the tangent station, bend ID, angle, internal radius,
+   vertical extension and schedule reference. The model checks the envelope
+   and credits the bend through the existing anchorage calculation. It does
+   not qualify the bend schedule, cage fit, laps or joint detailing.
+4. Inspect `start_anchorage` and `end_anchorage` separately. Both identify
+   the factored action, the end's own ledger reactions and the checks per
+   bar. Under this conservative full-span profile, every submitted tension
+   bar must meet the straight extension and development criteria. A known
+   deficit is retained if the other end is unresolved. Missing bars, a
+   stale identity, unverified geometry, top tension, zero shear or a point
+   load directly on the support prevent a physical PASS.
+
+The example's eight 20 mm bars give PASS for B1 with 275 mm extension.
+Reducing the start extension to 250 mm gives FAIL. The check reuses
+`beam.detailing.check_anchorage` and the supplied section resistance.
+Both examples leave B2 and F1 through F4 on HOLD. These are synthetic
+checks for automation and require qualified review.
 
 ## Exact member actions
 

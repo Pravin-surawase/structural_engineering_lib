@@ -375,6 +375,48 @@ def evaluate_supplied_beam_reinforcement_v1(
     flexure decision on a supplied rectangular beam.
     """
 
+    return _evaluate_reinforcement(
+        use_width_screen=True,
+        ast_required_mm2=ast_required_mm2,
+        asc_required_mm2=asc_required_mm2,
+        b_mm=b_mm,
+        D_mm=D_mm,
+        d_design_mm=d_design_mm,
+        d_dash_design_mm=d_dash_design_mm,
+        cover_mm=cover_mm,
+        stirrup_dia_mm=stirrup_dia_mm,
+        fck_nmm2=fck_nmm2,
+        fy_nmm2=fy_nmm2,
+        vu_kn=vu_kn,
+        support_width_start_mm=support_width_start_mm,
+        support_width_end_mm=support_width_end_mm,
+        support_width_source_reference=support_width_source_reference,
+        selection=selection,
+        supplied=supplied,
+    )
+
+
+def _evaluate_reinforcement(
+    *,
+    use_width_screen: bool,
+    ast_required_mm2: float,
+    asc_required_mm2: float,
+    b_mm: float,
+    D_mm: float,
+    d_design_mm: float,
+    d_dash_design_mm: float | None,
+    cover_mm: float,
+    stirrup_dia_mm: float,
+    fck_nmm2: float,
+    fy_nmm2: float,
+    vu_kn: float,
+    support_width_start_mm: float | None,
+    support_width_end_mm: float | None,
+    support_width_source_reference: str | None,
+    selection: BeamReinforcementSelectionConstraintsV1,
+    supplied: SuppliedBeamReinforcementV1 | None,
+) -> BeamReinforcementEvaluationV1:
+    """Evaluate bar groups before composing the selected support method."""
     if not isinstance(selection, BeamReinforcementSelectionConstraintsV1):
         raise TypeError("selection must be BeamReinforcementSelectionConstraintsV1")
     if supplied is not None and not isinstance(supplied, SuppliedBeamReinforcementV1):
@@ -437,7 +479,11 @@ def evaluate_supplied_beam_reinforcement_v1(
     limitations = (
         "Rectangular, non-bundled bars of one diameter per tension/top group only.",
         "No curtailment, lap location, joint congestion, construction sequence, or seismic capacity-design claim.",
-        "Anchorage uses the maintained conservative simple-support check with zero M1/V enhancement.",
+        (
+            "Anchorage uses the maintained conservative simple-support check with zero M1/V enhancement."
+            if use_width_screen
+            else "Physical anchorage checks the submitted bottom bar paths. No cage fit or joint approval."
+        ),
         "Qualified structural-engineering review remains required.",
     )
     clause_refs = {
@@ -541,7 +587,7 @@ def evaluate_supplied_beam_reinforcement_v1(
     )
     start_anchorage: AnchorageCheckResult | None = None
     end_anchorage: AnchorageCheckResult | None = None
-    if support_complete:
+    if use_width_screen and support_complete:
         assert support_width_start_mm is not None
         assert support_width_end_mm is not None
         start_anchorage = check_anchorage_at_simple_support(
@@ -637,7 +683,7 @@ def evaluate_supplied_beam_reinforcement_v1(
                 "Tension and top reinforcement groups do not retain the required clear vertical separation.",
             )
         )
-    if not support_complete:
+    if use_width_screen and not support_complete:
         issues.append(
             _issue(
                 "BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED",
@@ -661,7 +707,7 @@ def evaluate_supplied_beam_reinforcement_v1(
             )
 
     status: ReinforcementStatus
-    if not support_complete or not compression_depth_complete:
+    if (use_width_screen and not support_complete) or not compression_depth_complete:
         status = "HOLD"
     elif issues:
         status = "FAIL"

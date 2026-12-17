@@ -49,6 +49,7 @@ from structural_lib.services.footing_api import (
     ConcentricIsolatedFootingInput,
     design_concentric_isolated_footing_is456,
 )
+from structural_lib.services.gravity_anchorage import _with_physical_anchorage
 from structural_lib.services.gravity_loads import (
     GravityBalanceBoundaryV1,
     GravityLedgerEntryV1,
@@ -208,7 +209,7 @@ def _beam_support_widths(
     *,
     members: tuple[GravityMemberV1, ...],
     sections: Mapping[str, object],
-) -> tuple[float | None, float | None, str | None]:
+) -> tuple[float | None, float | None, str | None, tuple[str, ...]]:
     """Resolve unambiguous square-column support widths from the physical model."""
 
     widths: list[float] = []
@@ -220,7 +221,7 @@ def _beam_support_widths(
             if item.kind is GravityMemberKindV1.COLUMN and item.end_node_id == node_id
         )
         if len(supporting_columns) != 1:
-            return None, None, None
+            return None, None, None, ()
         column = supporting_columns[0]
         section = sections[column.section_id]
         width_mm = getattr(section, "width_mm", None)
@@ -230,13 +231,14 @@ def _beam_support_widths(
             or depth_mm is None
             or not math.isclose(width_mm, depth_mm, rel_tol=0.0, abs_tol=1e-9)
         ):
-            return None, None, None
+            return None, None, None, ()
         widths.append(float(width_mm))
         column_ids.append(column.id)
     return (
         widths[0],
         widths[1],
         "BuildingModelV1 square column sections at beam ends: " + ", ".join(column_ids),
+        tuple(column_ids),
     )
 
 
@@ -260,7 +262,8 @@ def _gravity_beam_identity(
             **identity,
             "action": action.model_dump(mode="json"),
             "beam_basis": basis.model_dump(
-                mode="json", exclude={"effective_depth_source_reference"}
+                mode="json",
+                exclude={"effective_depth_source_reference", "physical_anchorage"},
             ),
         }
     )
@@ -1130,7 +1133,7 @@ def run_gravity_workflow_v1(
                                 reinforcement_basis.supplied_reinforcement_source_reference
                             ),
                         )
-                    support_start_mm, support_end_mm, support_source = (
+                    support_start_mm, support_end_mm, support_source, support_ids = (
                         _beam_support_widths(
                             member,
                             members=request.building.members,
@@ -1169,7 +1172,31 @@ def run_gravity_workflow_v1(
                         support_width_source_reference=support_source,
                         selection=selection,
                         supplied=supplied,
+                        use_width_screen=beam_basis.physical_anchorage is None,
                     )
+                    if (
+                        supplied is not None
+                        and beam_basis.physical_anchorage is not None
+                    ):
+                        evaluation = _with_physical_anchorage(
+                            evaluation,
+                            evidence=beam_basis.physical_anchorage,
+                            basis=beam_basis,
+                            member=member,
+                            supplied=supplied,
+                            action=component_action,
+                            ledger=ledger,
+                            factors=_factor_map(
+                                request, component_action.combination_id
+                            ),
+                            support_ids=support_ids,
+                            start_width=support_start_mm,
+                            end_width=support_end_mm,
+                            span_mm=_member_length_mm(member, nodes),
+                            cover_mm=cover_mm,
+                            depth_mm=depth_mm,
+                            fck_nmm2=material.fck_nmm2,
+                        )
                     if supplied is not None:
                         evaluation = replace(
                             evaluation, provenance={**evaluation.provenance, **identity}

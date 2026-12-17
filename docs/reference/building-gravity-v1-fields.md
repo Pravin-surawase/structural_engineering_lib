@@ -72,6 +72,28 @@ Raw-source accounting; order is provenance, not canonical-model identity.
 | `canonical_id` | string (length ≥ 1, length ≤ 128) or `None` | `null` |
 | `reason` | string (length ≥ 1, length ≤ 512) or `None` | `null` |
 
+## `GravityAnchorageBarV1`
+
+Actual straight extent, ending at the tangent where a bend exists.
+
+| Field | Accepted values | If omitted (JSON) |
+| --- | --- | --- |
+| `bar_id` | string | Required |
+| `start_x_mm` | number | Required |
+| `end_x_mm` | number | Required |
+
+## `GravityAnchorageBendV1`
+
+One upward 90-degree bend, with a referenced fabrication detail.
+
+| Field | Accepted values | If omitted (JSON) |
+| --- | --- | --- |
+| `bend_id` | string | Required |
+| `angle_degrees` | `90` | Required |
+| `internal_radius_mm` | number (> 0) | Required |
+| `vertical_extension_mm` | number (> 0) | Required |
+| `schedule_reference` | string (length ≥ 1, length ≤ 512, contains non-whitespace) | Required |
+
 ## `GravityApprovedExclusionV1`
 
 | Field | Accepted values | If omitted (JSON) |
@@ -95,6 +117,7 @@ Raw-source accounting; order is provenance, not canonical-model identity.
 | `stirrup_dia_mm` | number (> 0) | `8.0` |
 | `effective_depth_source_reference` | string (length ≥ 1, length ≤ 512) | Required |
 | `reinforcement_basis` | `GravityBeamReinforcementBasisV1` or `None` | `null` |
+| `physical_anchorage` | `GravityPhysicalAnchorageV1` or `None` | `null` |
 
 ## `GravityBeamReinforcementBasisV1`
 
@@ -267,6 +290,23 @@ Exact one-diameter bar layers, ordered from the relevant face inward.
 | `load_path_id` | string (length ≥ 1, length ≤ 128) | Required |
 | `render_id` | string (length ≥ 1, length ≤ 128) | Required |
 
+## `GravityPhysicalAnchorageV1`
+
+Explicit simple-support path selection for a versioned bar schedule.
+
+| Field | Accepted values | If omitted (JSON) |
+| --- | --- | --- |
+| `beam_id` | string | Required |
+| `action_id` | string (length ≥ 1, length ≤ 256) | Required |
+| `input_hash` | string | Required |
+| `reinforcement_revision` | string (length ≥ 1, length ≤ 512, contains non-whitespace) | Required |
+| `source_reference` | string (length ≥ 1, length ≤ 512, contains non-whitespace) | Required |
+| `support_type` | `'SIMPLE_SUPPORT'` | Required |
+| `tension_face` | `'BOTTOM'`, `'TOP'` | Required |
+| `start` | `GravitySupportFaceV1` or `None` | `null` |
+| `end` | `GravitySupportFaceV1` or `None` | `null` |
+| `bars` | array of `GravityAnchorageBarV1` | `[]` |
+
 ## `GravityPracticalActionV1`
 
 One explicit action assigned by the caller to a supported destination.
@@ -324,6 +364,18 @@ One explicit action assigned by the caller to a supported destination.
 | `title` | string (length ≥ 1, length ≤ 256) | Required |
 | `reference` | string (length ≥ 1, length ≤ 512) | Required |
 | `source_hash` | string | Required |
+
+## `GravitySupportFaceV1`
+
+Coordinates on the beam axis, measured from its start node.
+
+| Field | Accepted values | If omitted (JSON) |
+| --- | --- | --- |
+| `support_id` | string | Required |
+| `near_face_x_mm` | number | Required |
+| `centre_x_mm` | number | Required |
+| `anchorage_type` | `'STRAIGHT'`, `'BEND_90'` | Required |
+| `bend` | `GravityAnchorageBendV1` or `None` | `null` |
 
 ## `LoadModelV1`
 

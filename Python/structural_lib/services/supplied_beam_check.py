@@ -35,9 +35,9 @@ from structural_lib.services.beam_reinforcement import (
     LongitudinalBarLayersV1,
     SuppliedBeamReinforcementV1,
     _arrangement_payload,
+    _evaluate_reinforcement,
     _layer_centres_from_face_mm,
     _weighted_centroid_from_face_mm,
-    evaluate_supplied_beam_reinforcement_v1,
 )
 from structural_lib.services.contracts.beam_supplied_check import (
     BEAM_SUPPLIED_CHECK_SCHEMA_VERSION,
@@ -427,6 +427,7 @@ def _evaluate_longitudinal(
     flexure: FlexureResult,
     supplied: SuppliedBeamReinforcementV1 | None,
     compression_centres_mm: tuple[float, ...] | None = None,
+    use_width_screen: bool = True,
 ) -> BeamReinforcementEvaluationV1:
     """Use the same physical layers for design-demand and resistance checks."""
     if not flexure.is_safe and flexure.Ast_required <= 0:
@@ -473,7 +474,8 @@ def _evaluate_longitudinal(
             ),
         )
     else:
-        evaluation = evaluate_supplied_beam_reinforcement_v1(
+        evaluation = _evaluate_reinforcement(
+            use_width_screen=use_width_screen,
             ast_required_mm2=flexure.Ast_required,
             asc_required_mm2=flexure.Asc_required,
             b_mm=b_mm,

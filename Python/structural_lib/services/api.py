@@ -67,10 +67,14 @@ from structural_lib.core.data_types import (  # noqa: F401  # noqa: F401
     VersionInfo,
 )
 from structural_lib.core.gravity_workflow import (  # noqa: F401
+    GravityAnchorageBarV1,
+    GravityAnchorageBendV1,
     GravityBeamDesignBasisV1,
     GravityBeamReinforcementBasisV1,
     GravityLongitudinalBarLayersV1,
+    GravityPhysicalAnchorageV1,
     GravityPracticalActionReconciliationV1,
+    GravitySupportFaceV1,
 )
 from structural_lib.core.inputs import (  # noqa: F401
     BeamGeometryInput,
@@ -558,6 +562,10 @@ __all__ = [
     "LongitudinalBarLayersV1",
     "SuppliedBeamReinforcementV1",
     "evaluate_supplied_beam_reinforcement_v1",
+    "GravityAnchorageBarV1",
+    "GravityAnchorageBendV1",
+    "GravityPhysicalAnchorageV1",
+    "GravitySupportFaceV1",
     "GravityBeamDesignBasisV1",
     "GravityBeamReinforcementBasisV1",
     "GravityLongitudinalBarLayersV1",

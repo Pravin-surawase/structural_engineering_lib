@@ -26,6 +26,7 @@ from structural_lib.core.result_contract import (
     OverallStatus,
     derive_overall_status,
 )
+from structural_lib.services.gravity_anchorage import _bound_support_pass
 from structural_lib.services.gravity_builder import (
     get_gravity_workflow_example_document_v1,
 )
@@ -221,6 +222,12 @@ def _verify_passing_beams(
         ):
             raise ValueError(
                 f"Beam {beam_id} lacks matching physical flexure evidence. Rerun the workflow."
+            )
+        if not _bound_support_pass(
+            checks, basis.physical_anchorage, identity["input_hash"]
+        ):
+            raise ValueError(
+                f"Beam {beam_id} lacks matching anchorage evidence. Rerun the workflow."
             )
 
 

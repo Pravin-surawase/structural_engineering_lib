@@ -24030,8 +24030,8 @@
     {
       "module": "structural_lib",
       "export_classification": "preview",
-      "declared_export_count": 490,
-      "classified_symbol_count": 490,
+      "declared_export_count": 494,
+      "classified_symbol_count": 494,
       "symbols": [
         {
           "name": "AnalysisStateV1",
@@ -27879,6 +27879,44 @@
           }
         },
         {
+          "name": "GravityAnchorageBarV1",
+          "qualified_name": "structural_lib.GravityAnchorageBarV1",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.core.gravity_workflow",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "PUBLIC_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "GravityAnchorageBendV1",
+          "qualified_name": "structural_lib.GravityAnchorageBendV1",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.core.gravity_workflow",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "PUBLIC_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
           "name": "GravityBeamDesignBasisV1",
           "qualified_name": "structural_lib.GravityBeamDesignBasisV1",
           "kind": "class",
@@ -27919,6 +27957,25 @@
         {
           "name": "GravityLongitudinalBarLayersV1",
           "qualified_name": "structural_lib.GravityLongitudinalBarLayersV1",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.core.gravity_workflow",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "PUBLIC_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "GravityPhysicalAnchorageV1",
+          "qualified_name": "structural_lib.GravityPhysicalAnchorageV1",
           "kind": "class",
           "classification": "preview",
           "declared_export": true,
@@ -27999,6 +28056,25 @@
           "classification": "preview",
           "declared_export": true,
           "defined_in": "structural_lib.core.building_gravity",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "PUBLIC_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "GravitySupportFaceV1",
+          "qualified_name": "structural_lib.GravitySupportFaceV1",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.core.gravity_workflow",
           "claim_disposition": "compatibility",
           "documentation": {
             "role": "PUBLIC_CONTRACT",
@@ -33551,8 +33627,8 @@
     {
       "module": "structural_lib.services.api",
       "export_classification": "preview",
-      "declared_export_count": 246,
-      "classified_symbol_count": 246,
+      "declared_export_count": 250,
+      "classified_symbol_count": 250,
       "symbols": [
         {
           "name": "AuditLogEntry",
@@ -34892,6 +34968,44 @@
           }
         },
         {
+          "name": "GravityAnchorageBarV1",
+          "qualified_name": "structural_lib.services.api.GravityAnchorageBarV1",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.core.gravity_workflow",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "PUBLIC_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "GravityAnchorageBendV1",
+          "qualified_name": "structural_lib.services.api.GravityAnchorageBendV1",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.core.gravity_workflow",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "PUBLIC_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
           "name": "GravityBeamDesignBasisV1",
           "qualified_name": "structural_lib.services.api.GravityBeamDesignBasisV1",
           "kind": "class",
@@ -34932,6 +35046,25 @@
         {
           "name": "GravityLongitudinalBarLayersV1",
           "qualified_name": "structural_lib.services.api.GravityLongitudinalBarLayersV1",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.core.gravity_workflow",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "PUBLIC_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "GravityPhysicalAnchorageV1",
+          "qualified_name": "structural_lib.services.api.GravityPhysicalAnchorageV1",
           "kind": "class",
           "classification": "preview",
           "declared_export": true,
@@ -35012,6 +35145,25 @@
           "classification": "preview",
           "declared_export": true,
           "defined_in": "structural_lib.core.building_gravity",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "PUBLIC_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "GravitySupportFaceV1",
+          "qualified_name": "structural_lib.services.api.GravitySupportFaceV1",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.core.gravity_workflow",
           "claim_disposition": "compatibility",
           "documentation": {
             "role": "PUBLIC_CONTRACT",
@@ -38436,8 +38588,8 @@
     {
       "module": "structural_lib.api",
       "export_classification": "compatibility",
-      "declared_export_count": 246,
-      "classified_symbol_count": 246,
+      "declared_export_count": 250,
+      "classified_symbol_count": 250,
       "symbols": [
         {
           "name": "AuditLogEntry",
@@ -39777,6 +39929,44 @@
           }
         },
         {
+          "name": "GravityAnchorageBarV1",
+          "qualified_name": "structural_lib.api.GravityAnchorageBarV1",
+          "kind": "class",
+          "classification": "compatibility",
+          "declared_export": true,
+          "defined_in": "structural_lib.core.gravity_workflow",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "PUBLIC_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "GravityAnchorageBendV1",
+          "qualified_name": "structural_lib.api.GravityAnchorageBendV1",
+          "kind": "class",
+          "classification": "compatibility",
+          "declared_export": true,
+          "defined_in": "structural_lib.core.gravity_workflow",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "PUBLIC_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
           "name": "GravityBeamDesignBasisV1",
           "qualified_name": "structural_lib.api.GravityBeamDesignBasisV1",
           "kind": "class",
@@ -39817,6 +40007,25 @@
         {
           "name": "GravityLongitudinalBarLayersV1",
           "qualified_name": "structural_lib.api.GravityLongitudinalBarLayersV1",
+          "kind": "class",
+          "classification": "compatibility",
+          "declared_export": true,
+          "defined_in": "structural_lib.core.gravity_workflow",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "PUBLIC_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "GravityPhysicalAnchorageV1",
+          "qualified_name": "structural_lib.api.GravityPhysicalAnchorageV1",
           "kind": "class",
           "classification": "compatibility",
           "declared_export": true,
@@ -39897,6 +40106,25 @@
           "classification": "compatibility",
           "declared_export": true,
           "defined_in": "structural_lib.core.building_gravity",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "PUBLIC_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "GravitySupportFaceV1",
+          "qualified_name": "structural_lib.api.GravitySupportFaceV1",
+          "kind": "class",
+          "classification": "compatibility",
+          "declared_export": true,
+          "defined_in": "structural_lib.core.gravity_workflow",
           "claim_disposition": "compatibility",
           "documentation": {
             "role": "PUBLIC_CONTRACT",
