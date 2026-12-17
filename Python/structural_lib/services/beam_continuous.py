@@ -23,6 +23,7 @@ from structural_lib.beam.detailing import (
 from structural_lib.beam.flexure import (
     FlexuralCapacityRequest,
     SectionKind,
+    _flexure_decision,
     flexural_capacity,
 )
 from structural_lib.beam.reinforcement import (
@@ -463,7 +464,10 @@ def _positive_support_web_capacity(
             Face.BOTTOM,
         )
     )
-    return float(web.outputs["capacity_knm"]) if _flexure_provision_ok(web) else None
+    provision = _flexure_decision(web, 0.0)
+    return (
+        provision.capacity_knm if provision is not None and provision.passed else None
+    )
 
 
 def _sections(
@@ -546,20 +550,6 @@ def _shear_sections(
         for face, result in flexure.items()
         if "effective_depth_mm" in result.outputs
     }
-
-
-def _flexure_provision_ok(result: OperationResult) -> bool:
-    if result.engineering != EngineeringState.PASS:
-        return False
-    values = result.outputs
-    tension = float(values["tension_steel_area_mm2"])
-    compression = float(values["compression_steel_area_mm2"])
-    return (
-        float(values["minimum_tension_steel_area_mm2"]) - 1e-9
-        <= tension
-        <= float(values["maximum_tension_steel_area_mm2"]) + 1e-9
-        and compression <= float(values["maximum_compression_steel_area_mm2"]) + 1e-9
-    )
 
 
 def _anchor(
@@ -660,16 +650,18 @@ def _check_row(
             shear, key=lambda item: float(shear[item].outputs["provided_capacity_kn"])
         )
     )
-    m_cap = float(flexure[face].outputs["capacity_knm"])
+    bending = _flexure_decision(flexure[face], action.mu_knm)
+    if bending is None:
+        return BeamContinuousRowResultV1(
+            action, station, kind, diagnostic, section_status="HOLD"
+        )
+    m_cap = bending.capacity_knm
     v_cap = float(shear[shear_face].outputs["provided_capacity_kn"])
-    m_util = abs(action.mu_knm) / m_cap if m_cap > 0 else None
     shear_demand = abs(action.vu_kn) if shear_demand_kn is None else shear_demand_kn
     v_util = shear_demand / v_cap if v_cap > 0 else None
     passed = (
-        _flexure_provision_ok(flexure[face])
+        bending.passed
         and shear[shear_face].engineering == EngineeringState.PASS
-        and m_util is not None
-        and m_util <= 1 + 1e-12
         and v_util is not None
         and v_util <= 1 + 1e-12
     )
@@ -710,7 +702,7 @@ def _check_row(
         diagnostic,
         face if action.mu_knm else None,
         shear_face,
-        m_util,
+        bending.utilization,
         v_util,
         "PASS" if passed else "FAIL",
         anchor,

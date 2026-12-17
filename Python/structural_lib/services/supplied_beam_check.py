@@ -4,10 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
+from structural_lib.beam.flexure import (
+    _BarDepth,
+    _flexural_capacity,
+    _flexure_decision,
+    _RectangularDepthSection,
+)
+from structural_lib.beam.reinforcement import Face
 from structural_lib.codes.is456.beam.shear import (
     _exact_vertical_stirrup_limit_mm,
     shear_reinforcement_component_kn,
@@ -28,6 +34,8 @@ from structural_lib.services.beam_reinforcement import (
     LongitudinalBarLayersV1,
     SuppliedBeamReinforcementV1,
     _arrangement_payload,
+    _layer_centres_from_face_mm,
+    _weighted_centroid_from_face_mm,
     evaluate_supplied_beam_reinforcement_v1,
 )
 from structural_lib.services.contracts.beam_supplied_check import (
@@ -47,22 +55,110 @@ BEAM_SUPPLIED_CHECK_RESULT_SCHEMA_VERSION = "beam-supplied-check-result/v2"
 BeamSuppliedTerminalStatus = Literal["PASS", "FAIL", "HOLD", "ERROR"]
 
 
-def _layer_centroid_from_face_mm(
+def _bar_depths(
     arrangement: LongitudinalBarLayersV1,
-    *,
-    cover_mm: float,
-    stirrup_diameter_mm: float,
-) -> float:
-    centres = [cover_mm + stirrup_diameter_mm + arrangement.diameter_mm / 2.0]
-    for spacing in arrangement.vertical_center_spacings_mm:
-        centres.append(centres[-1] + spacing)
-    return (
-        math.fsum(
-            count * centre
-            for count, centre in zip(arrangement.bars_per_layer, centres, strict=True)
+    centres_mm: tuple[float, ...],
+    face: Face,
+    depth_mm: float,
+) -> tuple[_BarDepth, ...]:
+    """Expand the declared layers inward from their physical face."""
+    return tuple(
+        _BarDepth(
+            bar_id=f"{face.value}-{layer}-{index}",
+            diameter_mm=arrangement.diameter_mm,
+            y_from_top_mm=centre if face is Face.TOP else depth_mm - centre,
+            face=face,
+            layer=layer,
         )
-        / arrangement.count
+        for layer, (count, centre) in enumerate(
+            zip(arrangement.bars_per_layer, centres_mm, strict=True), start=1
+        )
+        for index in range(1, count + 1)
     )
+
+
+def _physical_flexure(
+    request: BeamSuppliedCheckRequestV2,
+    supplied: SuppliedBeamReinforcementV1,
+    compression_centres_mm: tuple[float, ...],
+) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    face = Face(request.actions.primary_tension_face.lower())
+    opposite = Face.BOTTOM if face is Face.TOP else Face.TOP
+    depth_mm = request.section.D_mm
+    tension_centres = _layer_centres_from_face_mm(
+        supplied.tension,
+        cover_mm=request.reinforcement.clear_cover_mm,
+        stirrup_dia_mm=request.reinforcement.stirrup_diameter_mm,
+    )
+    capacity = _flexural_capacity(
+        _RectangularDepthSection(
+            profile_id=request.schema_version,
+            web_width_mm=request.section.b_mm,
+            depth_mm=depth_mm,
+            concrete_strength_n_per_mm2=request.materials.fck_nmm2,
+            steel_yield_strength_n_per_mm2=request.materials.fy_nmm2,
+            bars=_bar_depths(supplied.tension, tension_centres, face, depth_mm)
+            + _bar_depths(
+                supplied.compression_or_hanger,
+                compression_centres_mm,
+                opposite,
+                depth_mm,
+            ),
+            tension_face=face,
+        )
+    )
+    moment = request.actions.mu_knm
+    signed_moment = -moment if face is Face.TOP else moment
+    decision = _flexure_decision(capacity, signed_moment)
+    evidence: dict[str, Any] = {
+        "status": "HOLD" if decision is None else "PASS" if decision.passed else "FAIL",
+        "execution": capacity.execution.value,
+        "applicability": capacity.applicability.value,
+        "tension_face": face.value,
+        "signed_moment_knm": signed_moment,
+        "capacity_result_id": capacity.result_id,
+        "method_revision_id": capacity.provenance.method_revision_id,
+        "code_data_revision_id": capacity.provenance.code_data_revision_id,
+        "source_references": list(capacity.provenance.source_references),
+        "capacity_knm": capacity.outputs.get("capacity_knm"),
+        "effective_depth_mm": capacity.outputs.get("effective_depth_mm"),
+        "compression_steel_depth_mm": capacity.outputs.get(
+            "compression_steel_depth_mm"
+        ),
+        "over_reinforced": capacity.outputs.get("over_reinforced"),
+        "equilibrium_neutral_axis_depth_mm": capacity.outputs.get(
+            "equilibrium_neutral_axis_depth_mm"
+        ),
+        "limiting_neutral_axis_depth_mm": capacity.outputs.get(
+            "limiting_neutral_axis_depth_mm"
+        ),
+        "utilization": decision.utilization if decision else None,
+        "minimum_steel_pass": decision.minimum_steel_pass if decision else None,
+        "maximum_steel_pass": decision.maximum_steel_pass if decision else None,
+        "moment_pass": decision.moment_pass if decision else None,
+    }
+    issues = [
+        {"code": item.code, "path": "reinforcement", "message": item.message}
+        for item in capacity.diagnostics
+    ]
+    if decision is not None:
+        if not decision.minimum_steel_pass or not decision.maximum_steel_pass:
+            issues.append(
+                {
+                    "code": "FLEXURE.STEEL_LIMIT",
+                    "path": "reinforcement",
+                    "message": "The physical section violates a longitudinal steel area limit.",
+                }
+            )
+        if not decision.moment_pass:
+            issues.append(
+                {
+                    "code": "FLEXURE.MOMENT_EXCEEDED",
+                    "path": "actions.mu_knm",
+                    "message": "The factored moment exceeds the supplied section resistance.",
+                }
+            )
+    return evidence, issues
 
 
 def _input_hash(request: BeamSuppliedCheckRequestV2) -> str:
@@ -298,7 +394,7 @@ def _evaluate_longitudinal(
 
     top_tension = request.actions.primary_tension_face == "TOP"
     support_for_anchorage = None if top_tension else support
-    result = evaluate_supplied_beam_reinforcement_v1(
+    return evaluate_supplied_beam_reinforcement_v1(
         ast_required_mm2=flexure.Ast_required,
         asc_required_mm2=flexure.Asc_required,
         b_mm=request.section.b_mm,
@@ -322,11 +418,14 @@ def _evaluate_longitudinal(
         selection=request.selection.to_service(),
         supplied=supplied,
     )
-    if not top_tension:
-        return result
-    return replace(
-        result,
-        issues=(
+
+
+def _longitudinal_issues(
+    request: BeamSuppliedCheckRequestV2, result: BeamReinforcementEvaluationV1
+) -> tuple[dict[str, str], ...]:
+    """Keep support gaps visible even when design demand could not be computed."""
+    if request.actions.primary_tension_face == "TOP":
+        return (
             {
                 "code": "BEAM_TOP_TENSION_ANCHORAGE_NOT_EVALUATED",
                 "path": "actions.primary_tension_face",
@@ -337,8 +436,20 @@ def _evaluate_longitudinal(
                 for issue in result.issues
                 if issue["code"] != "BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED"
             ),
-        ),
-    )
+        )
+    if (
+        request.support is None
+        and result.checks.get("flexural_demand_evaluated") is False
+    ):
+        return (
+            *result.issues,
+            {
+                "code": "BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED",
+                "path": "support",
+                "message": "Both support widths and their source reference are required for anchorage evaluation.",
+            },
+        )
+    return result.issues
 
 
 def check_supplied_beam_v2(
@@ -346,10 +457,9 @@ def check_supplied_beam_v2(
 ) -> BeamSuppliedCheckResultV2:
     """Check exact supplied bars and stirrups for one factored beam case.
 
-    The operation derives no private cover offset. Effective depth comes from
-    exactly one explicit V2 section basis, while actual bar-layer centroids are
-    independently recomputed and compared by the accepted reinforcement
-    evaluator. A software ``PASS`` remains subject to qualified review.
+    The declared depth controls design demand. Physical resistance and the
+    limiting neutral axis use every supplied layer at its actual depth.
+    A software ``PASS`` remains subject to qualified review.
     """
 
     if not isinstance(request, BeamSuppliedCheckRequestV2):
@@ -357,10 +467,13 @@ def check_supplied_beam_v2(
     depth_resolution = request.section.resolve_effective_depth()
     reinforcement = request.reinforcement
     supplied = reinforcement.to_service()
-    compression_centroid_mm = _layer_centroid_from_face_mm(
+    compression_centres_mm = _layer_centres_from_face_mm(
         supplied.compression_or_hanger,
         cover_mm=reinforcement.clear_cover_mm,
-        stirrup_diameter_mm=reinforcement.stirrup_diameter_mm,
+        stirrup_dia_mm=reinforcement.stirrup_diameter_mm,
+    )
+    compression_centroid_mm = _weighted_centroid_from_face_mm(
+        supplied.compression_or_hanger, compression_centres_mm
     )
     report = check_beam_is456(
         units="IS456",
@@ -391,18 +504,38 @@ def check_supplied_beam_v2(
         flexure=calculation.flexure,
         supplied=supplied,
     )
+    physical, physical_issues = _physical_flexure(
+        request, supplied, compression_centres_mm
+    )
+    # A missing support can coexist with a failed area, spacing or section check.
+    longitudinal_failed = (
+        longitudinal.status == "FAIL"
+        or physical["status"] == "FAIL"
+        or any(
+            isinstance(check, dict) and check.get("is_adequate") is False
+            for check in longitudinal.checks.values()
+        )
+    )
+    partial = (
+        longitudinal.status == "HOLD"
+        or physical["status"] == "HOLD"
+        or request.support is None
+        or request.actions.primary_tension_face == "TOP"
+    )
+    longitudinal = replace(
+        longitudinal,
+        status="HOLD" if partial else "FAIL" if longitudinal_failed else "PASS",
+        checks={**longitudinal.checks, "physical_flexure": physical},
+        issues=(*_longitudinal_issues(request, longitudinal), *physical_issues),
+    )
     shear = _evaluate_shear(
         request, d_mm=depth_resolution.d_mm, shear_result=calculation.shear
     )
 
     status: BeamSuppliedTerminalStatus
-    if longitudinal.status == "HOLD":
-        status = "HOLD"
-    elif longitudinal.status == "FAIL" or shear.status == "FAIL":
-        status = "FAIL"
-    else:
-        status = "PASS"
-    engineering_status = EngineeringStatus(status)
+    failed = longitudinal_failed or shear.status == "FAIL"
+    status = "HOLD" if partial else "FAIL" if failed else "PASS"
+    engineering_status = EngineeringStatus.FAIL if failed else EngineeringStatus(status)
     issues = tuple(
         StructuralIssueV1(
             code=issue["code"],
@@ -422,7 +555,7 @@ def check_supplied_beam_v2(
             contract_version=BEAM_SUPPLIED_CHECK_SCHEMA_VERSION,
             library_version=get_runtime_version(),
             input_hash=_input_hash(request),
-            calculation_identity="is456-supplied-rectangular-beam-check/v2",
+            calculation_identity="is456-supplied-rectangular-beam-check/v2-physical-flexure-1",
         ),
     )
     return BeamSuppliedCheckResultV2(
