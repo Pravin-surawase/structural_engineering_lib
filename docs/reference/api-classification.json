@@ -7,7 +7,7 @@
     "new_or_changed_deviations": "FAIL_UNLESS_EXPLICITLY_REVIEWED"
   },
   "claim_surface_matrix_schema_version": "claim-surface-matrix/v1",
-  "generated": "2026-12-08",
+  "generated": "2026-12-17",
   "package_version": "0.32.1",
   "release_channel": "normal",
   "classifications": {
@@ -24030,8 +24030,8 @@
     {
       "module": "structural_lib",
       "export_classification": "preview",
-      "declared_export_count": 489,
-      "classified_symbol_count": 489,
+      "declared_export_count": 490,
+      "classified_symbol_count": 490,
       "symbols": [
         {
           "name": "AnalysisStateV1",
@@ -33220,6 +33220,25 @@
           }
         },
         {
+          "name": "summarize_gravity_workflow_v1",
+          "qualified_name": "structural_lib.summarize_gravity_workflow_v1",
+          "kind": "function",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.services.gravity_calculation_book",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "COMPATIBILITY_OPERATION",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "(request: 'GravityWorkflowRequestV1', result: 'GravityWorkflowResultV1 | GravityCalculationBookV1') -> 'dict[str, Any]'",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
           "name": "testing_strategies",
           "qualified_name": "structural_lib.testing_strategies",
           "kind": "module",
@@ -33532,8 +33551,8 @@
     {
       "module": "structural_lib.services.api",
       "export_classification": "preview",
-      "declared_export_count": 245,
-      "classified_symbol_count": 245,
+      "declared_export_count": 246,
+      "classified_symbol_count": 246,
       "symbols": [
         {
           "name": "AuditLogEntry",
@@ -38219,6 +38238,25 @@
           }
         },
         {
+          "name": "summarize_gravity_workflow_v1",
+          "qualified_name": "structural_lib.services.api.summarize_gravity_workflow_v1",
+          "kind": "function",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.services.gravity_calculation_book",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "COMPATIBILITY_OPERATION",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "(request: 'GravityWorkflowRequestV1', result: 'GravityWorkflowResultV1 | GravityCalculationBookV1') -> 'dict[str, Any]'",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
           "name": "validate_design_results",
           "qualified_name": "structural_lib.services.api.validate_design_results",
           "kind": "function",
@@ -38398,8 +38436,8 @@
     {
       "module": "structural_lib.api",
       "export_classification": "compatibility",
-      "declared_export_count": 245,
-      "classified_symbol_count": 245,
+      "declared_export_count": 246,
+      "classified_symbol_count": 246,
       "symbols": [
         {
           "name": "AuditLogEntry",
@@ -43080,6 +43118,25 @@
             "docstring_sections": [
               "returns"
             ],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "summarize_gravity_workflow_v1",
+          "qualified_name": "structural_lib.api.summarize_gravity_workflow_v1",
+          "kind": "function",
+          "classification": "compatibility",
+          "declared_export": true,
+          "defined_in": "structural_lib.services.gravity_calculation_book",
+          "claim_disposition": "compatibility",
+          "documentation": {
+            "role": "COMPATIBILITY_OPERATION",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "(request: 'GravityWorkflowRequestV1', result: 'GravityWorkflowResultV1 | GravityCalculationBookV1') -> 'dict[str, Any]'",
+            "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
           }

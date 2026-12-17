@@ -326,6 +326,7 @@ if _TYPE_CHECKING:
         size_footing,
         smart_analyze_design,
         suggest_beam_design_improvements,
+        summarize_gravity_workflow_v1,
         validate_design_results,
         validate_etabs_csv,
         validate_job_spec,
@@ -1274,6 +1275,7 @@ __all__ = [
     "get_gravity_workflow_definition_v1",
     "run_gravity_workflow_v1",
     "run_gravity_workflow_with_book_v1",
+    "summarize_gravity_workflow_v1",
     # Property-line strap footing (bounded supported case)
     "design_property_line_strap_footing_is456",
     "PropertyLineStrapFootingDesignInput",

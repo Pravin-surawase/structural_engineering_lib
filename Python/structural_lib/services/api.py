@@ -199,6 +199,7 @@ from structural_lib.services.gravity_calculation_book import (  # noqa: F401
     GravityWorkflowRunBundleV1,
     get_gravity_workflow_definition_v1,
     run_gravity_workflow_with_book_v1,
+    summarize_gravity_workflow_v1,
 )
 from structural_lib.services.gravity_workflow import (  # noqa: F401
     GravityWorkflowRequestV1,
@@ -575,6 +576,7 @@ __all__ = [
     "get_gravity_workflow_definition_v1",
     "run_gravity_workflow_v1",
     "run_gravity_workflow_with_book_v1",
+    "summarize_gravity_workflow_v1",
     # Property-line strap footing (bounded supported case)
     "design_property_line_strap_footing_is456",
     "PropertyLineStrapFootingDesignInput",

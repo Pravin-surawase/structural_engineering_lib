@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,12 +18,22 @@ from structural_lib.core.gravity_workflow import (
     GravityWorkflowRequestV1,
     GravityWorkflowResultV1,
 )
+from structural_lib.core.result_contract import (
+    CalculationStatus,
+    EngineeringStatus,
+    FreshnessStatus,
+    IntakeStatus,
+    OverallStatus,
+    derive_overall_status,
+)
 from structural_lib.services.gravity_builder import (
     get_gravity_workflow_example_document_v1,
 )
 from structural_lib.services.gravity_loads import build_gravity_load_ledger_v1
 from structural_lib.services.gravity_workflow import (
     _gravity_beam_identity,
+    build_component_applicability_matrix_v1,
+    build_gravity_member_actions_v1,
     run_gravity_workflow_v1,
 )
 from structural_lib.services.serialization import to_transport_value
@@ -36,6 +47,7 @@ __all__ = [
     "get_gravity_workflow_definition_v1",
     "render_gravity_calculation_book_markdown_v1",
     "run_gravity_workflow_with_book_v1",
+    "summarize_gravity_workflow_v1",
 ]
 
 
@@ -212,6 +224,190 @@ def _verify_passing_beams(
             )
 
 
+def _component_issues(
+    component: GravityComponentResultV1,
+) -> tuple[dict[str, Any], ...]:
+    return tuple(
+        dict(issue)
+        for issue in component.result_envelope.get("issues", ())
+        if isinstance(issue, dict)
+    )
+
+
+def summarize_gravity_workflow_v1(
+    request: GravityWorkflowRequestV1,
+    result: GravityWorkflowResultV1 | GravityCalculationBookV1,
+) -> dict[str, Any]:
+    """Report current coverage, known failures and gaps without changing the result.
+
+    Each check is a required component/action binding in this workflow. Both
+    footing actions feed one component verdict. A known partial failure also
+    belongs in the outstanding list. No design calculation is repeated.
+    """
+    ledger = build_gravity_load_ledger_v1(request.building, request.loads)
+    expected = build_gravity_member_actions_v1(request, ledger)
+    matrix = build_component_applicability_matrix_v1(request)
+    envelope = result.result_envelope
+    stale = (
+        request.model_hash != result.model_hash
+        or request.load_model_hash != result.load_model_hash
+        or ledger.ledger_hash != result.ledger_hash
+        or request.design_basis_hash != result.design_basis_hash
+        or envelope.get("freshness_status") == FreshnessStatus.STALE
+    )
+    actions = {row.action_id: row for row in result.actions}
+    components = {c.component_id: c for c in result.components}
+    if len(actions) != len(result.actions) or len(components) != len(result.components):
+        raise ValueError(
+            "Ambiguous gravity result with repeated action or component IDs"
+        )
+    missing = [row.action_id for row in expected if row.action_id not in actions]
+    changed = [
+        row.action_id
+        for row in expected
+        if row.action_id in actions and actions[row.action_id] != row
+    ]
+    members: list[dict[str, Any]] = []
+    checks: list[dict[str, Any]] = []
+    for entry in matrix.entries:
+        key = entry.component_id
+        component = components.get(key)
+        evidence = component.result_envelope if component else {}
+        issues = _component_issues(component) if component else ()
+        reasons = list(entry.hold_reasons) + [str(i["code"]) for i in issues]
+        rows = [a for a in expected if a.component_id == key]
+        required = [
+            a.action_id
+            for a in rows
+            if a.state == "FACTORED" or entry.kind is GravityComponentKindV1.FOOTING
+        ]
+        obsolete = stale or evidence.get("freshness_status") == FreshnessStatus.STALE
+        if not component:
+            reasons.append("MISSING_COMPONENT_RESULT")
+        elif (
+            component.kind != entry.kind
+            or component.canonical_function != entry.canonical_function
+        ):
+            obsolete = True
+        if any(a.action_id in changed for a in rows):
+            obsolete = True
+        if obsolete:
+            reasons.append("STALE_RESULT")
+        if any(a.action_id in missing for a in rows):
+            reasons.append("MISSING_ACTION")
+        if component and set(required) != set(component.action_ids):
+            reasons.append("UNBOUND_COMPONENT_ACTION")
+        state = derive_overall_status(
+            IntakeStatus(evidence.get("intake_status", "VALID")),
+            CalculationStatus(evidence.get("calculation_status", "NOT_EVALUATED")),
+            EngineeringStatus(evidence.get("engineering_status", "NOT_EVALUATED")),
+        ).value
+        # A governing design failure can coexist with incomplete supplied bars.
+        reinforcement = (
+            (component.result or {}).get("reinforcement_evaluation")
+            if component
+            else None
+        )
+        if obsolete:
+            state = OverallStatus.STALE.value
+        elif state in (OverallStatus.BLOCKED, OverallStatus.ERROR):
+            reasons.append(state)
+        elif any(
+            code in reasons
+            for code in (
+                "SLAB_COMPONENT_REQUIRES_EFFECTIVE_ASPECT_RATIO_GT_2",
+                "COLUMN_RESTRAINT_OUTSIDE_BRACED_SCOPE",
+            )
+        ):
+            state = "UNSUPPORTED"
+        elif (
+            "MISSING_ACTION" in reasons
+            or "UNBOUND_COMPONENT_ACTION" in reasons
+            or (reinforcement and reinforcement.get("status") == "HOLD")
+        ):
+            state = OverallStatus.HOLD.value
+        elif state in (OverallStatus.PASS, OverallStatus.FAIL) and (
+            not component or component.result is None or entry.hold_reasons
+        ):
+            state = OverallStatus.NOT_EVALUATED.value
+            reasons.append("INCOMPLETE_COMPONENT_RESULT")
+        known_failure = (
+            not obsolete
+            and state not in (OverallStatus.BLOCKED, OverallStatus.ERROR)
+            and (
+                evidence.get("engineering_status") == EngineeringStatus.FAIL
+                or evidence.get("overall_status") == OverallStatus.FAIL
+                or (reinforcement or {}).get("checks", {}).get("has_known_failure")
+                is True
+            )
+        )
+        if known_failure and state == OverallStatus.PASS:
+            state = OverallStatus.HOLD.value
+            reasons.append("INCONSISTENT_COMPONENT_RESULT")
+        resolved = state in (OverallStatus.PASS, OverallStatus.FAIL)
+        if not resolved and not reasons:
+            reasons.append(state)
+        reasons = list(dict.fromkeys(reasons))
+        members.append(
+            {
+                "component_id": key,
+                "kind": entry.kind.value,
+                "status": state,
+                "known_failure": known_failure,
+                "outstanding": not resolved,
+                "issues": list(issues),
+                "reasons": reasons,
+            }
+        )
+        for action_id in required:
+            checks.append(
+                {
+                    "check_id": action_id,
+                    "component_id": key,
+                    "evaluated": resolved,
+                    "reasons": reasons,
+                }
+            )
+
+    def ids(field: str) -> list[str]:
+        return [m["component_id"] for m in members if m[field]]
+
+    evaluated = [c["check_id"] for c in checks if c["evaluated"]]
+    outstanding = [c["check_id"] for c in checks if not c["evaluated"]]
+    return {
+        "schema_version": "gravity-workflow-summary/v1",
+        "overall_status": envelope["overall_status"],
+        "review_status": envelope["review_status"],
+        "freshness_status": (
+            "STALE"
+            if stale or changed or any(m["status"] == "STALE" for m in members)
+            else "CURRENT"
+        ),
+        "model_hash": result.model_hash,
+        "load_model_hash": result.load_model_hash,
+        "design_basis_hash": result.design_basis_hash,
+        "ledger_hash": result.ledger_hash,
+        "workflow_result_hash": result.workflow_result_hash,
+        "member_count": len(members),
+        "member_status_counts": dict(Counter(m["status"] for m in members)),
+        "passed_ids": [m["component_id"] for m in members if m["status"] == "PASS"],
+        "failed_ids": ids("known_failure"),
+        "held_ids": [m["component_id"] for m in members if m["status"] == "HOLD"],
+        "outstanding_member_ids": ids("outstanding"),
+        "members": members,
+        "required_check_count": len(checks),
+        "evaluated_check_count": len(evaluated),
+        "outstanding_check_count": len(outstanding),
+        "required_check_ids": [c["check_id"] for c in checks],
+        "evaluated_check_ids": evaluated,
+        "outstanding_check_ids": outstanding,
+        "missing_action_ids": missing,
+        "stale_action_ids": changed,
+        "checks": checks,
+        "coverage_complete": not outstanding and not missing and not stale,
+    }
+
+
 def build_gravity_calculation_book_v1(
     request: GravityWorkflowRequestV1,
     result: GravityWorkflowResultV1,
@@ -238,8 +434,7 @@ def build_gravity_calculation_book_v1(
     issues = tuple(
         issue
         for component in result.components
-        for issue in component.result_envelope.get("issues", [])
-        if isinstance(issue, dict)
+        for issue in _component_issues(component)
     )
     max_residual = max((abs(item.residual_kn) for item in ledger.balances), default=0.0)
     return GravityCalculationBookV1(

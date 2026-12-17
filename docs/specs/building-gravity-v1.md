@@ -313,6 +313,36 @@ aggregate envelope deterministically promotes the first governing component
 issue so CLI, REST, and UI users can see the reason beside the overall status.
 Every result still requires qualified structural-engineering review.
 
+## Failure and coverage summary for Python
+
+```python
+import structural_lib as lib
+
+request = lib.get_gravity_workflow_example_request_v1()
+run = lib.run_gravity_workflow_with_book_v1(request)
+summary = lib.summarize_gravity_workflow_v1(request, run.workflow_result)
+assert summary == lib.summarize_gravity_workflow_v1(request, run.calculation_book)
+assert summary["overall_status"] == "HOLD"
+assert summary["failed_ids"] == []
+assert summary["held_ids"] == ["B1", "B2", "F1", "F2", "F3", "F4"]
+```
+
+The projection compares the request with the stored revision, expected
+components and generated actions. It leaves the original hashes, aggregate
+and review status intact. Inspect `freshness_status`, `failed_ids` and
+`outstanding_member_ids` separately. A partial failure appears in both lists.
+Each member carries its reasons and original issues. Stale observations
+remain visible in the issues and cannot establish a current verdict.
+
+The hall has 11 unique components and 15 required component/action bindings.
+Each slab, beam and column uses the factored action. Both service and factored
+actions feed each footing's single verdict. A binding counts as evaluated
+when the component has a current, complete PASS or FAIL. Missing rows are
+reported even if there is no component result. The original hall resolves
+five bindings. Changing only P1's spacing from 100 to 225 mm leaves the
+same six holds and adds P1 to `failed_ids`. Complete coverage alone conveys
+neither a passing design nor professional approval.
+
 ## Product surfaces and calculation book
 
 The same versioned request and result contracts are exposed through:

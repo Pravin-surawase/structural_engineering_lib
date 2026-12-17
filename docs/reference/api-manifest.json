@@ -1,8 +1,8 @@
 {
-  "generated": "2026-11-29",
+  "generated": "2026-12-17",
   "module": "structural_lib.api",
   "python": "3.11.15",
-  "count": 245,
+  "count": 246,
   "symbols": [
     {
       "name": "AuditLogEntry",
@@ -1183,6 +1183,11 @@
       "name": "suggest_beam_design_improvements",
       "kind": "function",
       "signature": "(*, units: 'str', design: 'beam_pipeline.BeamDesignOutput', span_mm: 'float | None' = None, mu_knm: 'float | None' = None, vu_kn: 'float | None' = None) -> 'DesignSuggestionsResult'"
+    },
+    {
+      "name": "summarize_gravity_workflow_v1",
+      "kind": "function",
+      "signature": "(request: 'GravityWorkflowRequestV1', result: 'GravityWorkflowResultV1 | GravityCalculationBookV1') -> 'dict[str, Any]'"
     },
     {
       "name": "validate_design_results",

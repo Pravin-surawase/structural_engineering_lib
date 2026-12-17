@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+import structural_lib
 from structural_lib.core.building_gravity import (
     BuildingModelV1,
     GravityMemberKindV1,
@@ -1013,3 +1014,115 @@ def test_cli_emits_same_versioned_bundle_from_json_request(tmp_path: Path) -> No
     assert "450 mm reviewed effective depth" in markdown_path.read_text(
         encoding="utf-8"
     )
+
+
+@pytest.mark.parametrize("spacing,failed", [(100, []), (225, ["P1"])])
+def test_gravity_summary_keeps_failures_visible_under_hold(spacing, failed):
+    request = structural_lib.get_gravity_workflow_example_request_v1()
+    panel = request.slab_design_bases[0].model_copy(
+        update={"main_bar_spacing_mm": float(spacing)}
+    )
+    request = request.model_copy(update={"slab_design_bases": (panel,)})
+    bundle = run_gravity_workflow_with_book_v1(request)
+    result = bundle.workflow_result
+    before = result.model_dump_json()
+    summary = structural_lib.summarize_gravity_workflow_v1(request, result)
+    assert summary == structural_lib.summarize_gravity_workflow_v1(
+        request, bundle.calculation_book
+    )
+    assert result.model_dump_json() == before
+    assert summary["overall_status"] == "HOLD"
+    assert summary["review_status"] == "QUALIFIED_REVIEW_REQUIRED"
+    assert summary["workflow_result_hash"] == result.workflow_result_hash
+    assert summary["failed_ids"] == failed
+    assert len(summary["passed_ids"]) == 5 - len(failed)
+    assert summary["held_ids"] == ["B1", "B2", "F1", "F2", "F3", "F4"]
+    assert summary["member_count"] == 11
+    assert summary["required_check_count"] == 15
+    assert summary["evaluated_check_count"] == 5
+    assert summary["outstanding_check_count"] == 10
+    assert not summary["coverage_complete"]
+    issues = tuple(i for member in summary["members"] for i in member["issues"])
+    assert issues == bundle.calculation_book.issues
+    assert ("SLAB_GOVERNING_FAIL" in {i["code"] for i in issues}) == bool(failed)
+    assert json.loads(json.dumps(summary, allow_nan=False)) == summary
+
+
+def test_gravity_summary_checks_missing_actions_members_and_current_revision():
+    request = structural_lib.get_gravity_workflow_example_request_v1()
+    original = run_gravity_workflow_v1(request)
+    missing = "action:ULS_1_5_DL_LL:C1"
+    damaged = original.model_copy(
+        update={
+            "actions": tuple(a for a in original.actions if a.action_id != missing),
+            "components": tuple(
+                c for c in original.components if c.component_id != "C2"
+            ),
+        }
+    )
+    summary = structural_lib.summarize_gravity_workflow_v1(request, damaged)
+    assert summary["missing_action_ids"] == [missing]
+    assert {missing, "action:ULS_1_5_DL_LL:C2"} <= set(summary["outstanding_check_ids"])
+    assert summary["evaluated_check_count"] == 3
+    members = {m["component_id"]: m for m in summary["members"]}
+    assert members["C2"]["reasons"] == ["MISSING_COMPONENT_RESULT"]
+    revised = request.model_copy(update={"slab_design_bases": ()})
+    stale = structural_lib.summarize_gravity_workflow_v1(revised, original)
+    assert stale["freshness_status"] == "STALE"
+    assert stale["evaluated_check_count"] == 0 and not stale["passed_ids"]
+    assert stale["member_status_counts"] == {"STALE": 11}
+
+
+def test_gravity_summary_distinguishes_partial_failure_blocked_and_unsupported():
+    request = _request()
+    result = run_gravity_workflow_v1(request)
+    for c in result.components:
+        if c.component_id == "B1":
+            c.result_envelope.update(
+                engineering_status="FAIL", calculation_status="COMPLETED"
+            )
+        if c.component_id == "B2":
+            c.result_envelope.update(intake_status="BLOCKED", overall_status="BLOCKED")
+    summary = structural_lib.summarize_gravity_workflow_v1(request, result)
+    assert "B1" in summary["held_ids"] and "B1" in summary["failed_ids"]
+    assert "B2" not in summary["held_ids"]
+    assert summary["member_status_counts"]["BLOCKED"] == 1
+    assert summary["member_status_counts"]["UNSUPPORTED"] == 1
+
+
+def test_gravity_summary_complete_coverage_can_fail_engineering():
+    request = structural_lib.get_gravity_workflow_example_request_v1()
+    reinforcement = GravityBeamReinforcementBasisV1(
+        permitted_diameters_mm=(12, 16, 20, 25, 32),
+        selection_source_reference="Synthetic selection",
+        supplied_tension=GravityLongitudinalBarLayersV1(
+            diameter_mm=25, bars_per_layer=(5,)
+        ),
+        supplied_compression_or_hanger=GravityLongitudinalBarLayersV1(
+            diameter_mm=12, bars_per_layer=(2,)
+        ),
+        supplied_reinforcement_source_reference="Synthetic schedule",
+        has_standard_bend_at_start=True,
+        has_standard_bend_at_end=True,
+    )
+    request = request.model_copy(
+        update={
+            "beam_design_bases": tuple(
+                b.model_copy(update={"reinforcement_basis": reinforcement})
+                for b in request.beam_design_bases
+            ),
+            "footing_design_bases": tuple(
+                _footing_basis(service_axial_kn=200, factored_axial_kn=300).model_copy(
+                    update={"footing_id": f.footing_id}
+                )
+                for f in request.footing_design_bases
+            ),
+        }
+    )
+    result = run_gravity_workflow_v1(request)
+    summary = structural_lib.summarize_gravity_workflow_v1(request, result)
+    assert summary["overall_status"] == "FAIL"
+    assert summary["coverage_complete"] is True
+    assert summary["evaluated_check_count"] == summary["required_check_count"] == 15
+    assert summary["failed_ids"] == ["B1", "B2", "F1", "F2", "F3", "F4"]
+    assert not summary["outstanding_check_ids"]
