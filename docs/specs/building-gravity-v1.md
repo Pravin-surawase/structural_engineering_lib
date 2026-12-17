@@ -204,14 +204,20 @@ The request accepts four separate design-basis groups:
 Missing component bases do not cause invented defaults. They produce a visible
 `HOLD` for the affected component.
 
-For beams, a supplied design basis is not the same as completed detailing.
-Flexure first calculates required `Ast`/`Asc`. Selection constraints may then
-produce a preliminary recommendation, but only exact supplied tension and
-compression-or-hanger layers receive area, horizontal and vertical clear
-spacing, effective-depth identity, group-clearance, and both-support anchorage
-checks. Missing bars retain the calculated result on `HOLD`; inadequate
-supplied bars produce `FAIL`; only a complete passing arrangement can advance
-the beam component to bounded `PASS`. Square-column support widths may be
+Read each beam's `component.result_envelope` for the combined decision.
+The nested beam design calculates required `Ast` and `Asc`. Its own
+`is_ok` covers design demand only. Missing supplied bars keep the component
+on `HOLD`, even when a preliminary recommendation exists.
+
+For supplied layers, `component.result.reinforcement_evaluation` includes
+area, spacing, depth, group clearance and anchorage checks. Its
+`checks.physical_flexure` uses the factored sagging action and actual layer
+depths. Its input hash binds the action, beam basis, model, section and ledger.
+Use the evaluation's `provenance.action_id` to find the exact action in
+`actions`. The calculation book retains the component's failure issues even
+when another component holds the building. Gravity V1 still uses a supplied
+shear design basis and makes no claim about the installed link spacing.
+Square-column support widths may be
 resolved from the accepted physical model. Ambiguous or non-square support
 orientation remains `HOLD` rather than selecting a hidden dimension.
 
@@ -280,11 +286,13 @@ complete supported arrangement can `PASS`. Other bends, mechanical anchorage,
 curtailment, laps, bar-to-bar collision modelling, coordinates, and complete
 bar-bending schedules remain held.
 
-The beam adapter additionally calls
-`evaluate_supplied_beam_reinforcement_v1` after the canonical flexure/shear
-calculation. A canonical design failure always remains `FAIL`; the supplied-bar
-evaluation can govern an otherwise passing design as `HOLD` or `FAIL`, but it
-cannot convert a design failure to `PASS`.
+The beam adapter shares the supplied V2 longitudinal and physical flexure
+checks. A failed design with no usable steel demand skips the area comparison
+and retains the design failure. The independent check of the supplied layers
+still reports any known physical failures. Supplied bars can change a passing
+design to `HOLD` or `FAIL`. They cannot clear a design failure. The calculation
+book rejects a passing beam if its physical evidence is missing or belongs to
+another beam, action or design basis.
 
 ## Status contract
 

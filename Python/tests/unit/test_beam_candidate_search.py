@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from pydantic import ValidationError
 
@@ -15,6 +17,8 @@ from structural_lib.services.beam_candidate_evaluator import (
 from structural_lib.services.beam_candidate_search import (
     BeamCandidateSearchDomainDraftV1,
     BeamCandidateSearchRequestV1,
+    BeamCandidateSearchResultV1,
+    _digest,
     build_beam_candidate_search_domain_v1,
     search_beam_candidates_v1,
 )
@@ -158,6 +162,62 @@ def test_complete_search_is_order_independent_and_routes_one_b1b_identity() -> N
         source = direct[projection.candidate_sha256]
         assert projection.evaluation_sha256 == source.evaluation_sha256
         assert projection.verdict == source.verdict == "PASS"
+
+
+def test_physical_failure_stays_in_evidence_and_out_of_both_ranked_exports() -> None:
+    criteria, catalogue, control = _candidate(m3_knm=150, flexure_control=True)
+    over = _variant(
+        criteria,
+        catalogue,
+        control,
+        candidate_id="four-25",
+        tension_count=4,
+        tension_diameter_mm=25.0,
+    )
+    result = _search(
+        criteria, catalogue, _domain(criteria, catalogue, (control, over)), maximum=2
+    )
+    exported = json.loads(result.model_dump_json())
+    assert result.budget.accepted_count == 1
+    assert {row["candidate_id"]: row["verdict"] for row in exported["direct"]} == {
+        control.candidate_id: "PASS",
+        over.candidate_id: "FAIL",
+    }
+    failed = next(
+        row
+        for row in exported["evaluations"]
+        if row["candidate_id"] == over.candidate_id
+    )
+    checks = failed["supplied_check"]["longitudinal"]["checks"]
+    assert (
+        checks["tension_area"]["is_adequate"]
+        and checks["compression_area"]["is_adequate"]
+    )
+    assert checks["physical_flexure"]["over_reinforced"] is True
+    assert [
+        (item["check"], item["status"])
+        for item in failed["checks"]
+        if item["status"] != "PASS"
+    ] == [("FLEXURE", "FAIL")]
+    for route in ("cost_ranked", "pareto_front"):
+        assert [item["candidate_id"] for item in exported[route]] == [
+            control.candidate_id
+        ]
+    assert (
+        BeamCandidateSearchResultV1.model_validate_json(
+            result.model_dump_json(), strict=False
+        )
+        == result
+    )
+
+    # A consistent outer checksum cannot promote a failed direct row to a ranking.
+    payload = result.model_dump(mode="python", exclude={"result_sha256"})
+    rejected = next(item for item in result.direct if item.verdict == "FAIL")
+    payload["cost_ranked"] = (rejected.model_copy(update={"route": "COST"}),)
+    with pytest.raises(ValidationError, match="rankings require passing"):
+        BeamCandidateSearchResultV1.model_validate(
+            {**payload, "result_sha256": _digest(payload)}
+        )
 
 
 def test_budget_exhaustion_never_claims_optimum_pareto_or_infeasibility() -> None:

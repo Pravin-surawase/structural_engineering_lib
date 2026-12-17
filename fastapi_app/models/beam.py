@@ -656,6 +656,41 @@ class BeamSuppliedDepthResolutionV2(BaseModel):
     effective_depth_basis: dict[str, float] | None = None
 
 
+class BeamPhysicalFlexureResponseV2(BaseModel):
+    """Physical resistance at the declared face for the echoed request."""
+
+    status: Literal["PASS", "FAIL", "HOLD"]
+    execution: Literal["completed", "rejected_input"]
+    applicability: Literal["applicable", "not_applicable", "unknown"]
+    tension_face: Literal["top", "bottom"]
+    signed_moment_knm: float
+    input_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    capacity_result_id: str
+    method_revision_id: str
+    code_data_revision_id: str
+    source_references: list[str]
+    capacity_knm: float | None
+    effective_depth_mm: float | None
+    compression_steel_depth_mm: float | None
+    over_reinforced: bool | None
+    equilibrium_neutral_axis_depth_mm: float | None
+    limiting_neutral_axis_depth_mm: float | None
+    utilization: float | None
+    minimum_steel_pass: bool | None
+    maximum_steel_pass: bool | None
+    moment_pass: bool | None
+
+
+class BeamSuppliedLongitudinalChecksV2(BaseModel):
+    """Keep the area, spacing and anchorage details returned for each case."""
+
+    model_config = ConfigDict(extra="allow")
+
+    physical_flexure: BeamPhysicalFlexureResponseV2
+    detailing_status: Literal["PASS", "FAIL", "HOLD"]
+    has_known_failure: bool
+
+
 class BeamSuppliedLongitudinalResponseV2(BaseModel):
     """Transport projection of the accepted longitudinal evaluator."""
 
@@ -666,7 +701,7 @@ class BeamSuppliedLongitudinalResponseV2(BaseModel):
     recommended_tension: dict[str, Any] | None
     supplied_tension: dict[str, Any] | None
     supplied_compression_or_hanger: dict[str, Any] | None
-    checks: dict[str, Any]
+    checks: BeamSuppliedLongitudinalChecksV2
     issues: list[dict[str, str]]
     clause_refs: dict[str, str]
     provenance: dict[str, str | None]

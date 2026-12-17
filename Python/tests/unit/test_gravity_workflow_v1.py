@@ -609,6 +609,127 @@ def test_source_referenced_supplied_beam_bars_can_reach_bounded_pass() -> None:
     }
 
 
+def _layered_gravity_request(
+    count: int, *, live_load: float = 3.0
+) -> GravityWorkflowRequestV1:
+    # Identical supports, sections, effective depth and layer spacing in both cases.
+    reinforcement = _beam_reinforcement_basis(supplied=True).model_copy(
+        update={
+            "supplied_tension": GravityLongitudinalBarLayersV1(
+                diameter_mm=16,
+                bars_per_layer=(count, count),
+                vertical_center_spacings_mm=(50,),
+            )
+        }
+    )
+    return _request(
+        _building_with_square_column_width(1600),
+        with_supported_component_bases=True,
+        beam_effective_depth_mm=434,
+        beam_reinforcement_basis=reinforcement,
+        live_load_kn_m2=live_load,
+    )
+
+
+@pytest.mark.parametrize(
+    "count,status,axis", [(4, "PASS", 186.4370276541), (5, "FAIL", 233.9452104765)]
+)
+def test_gravity_uses_physical_flexure_in_component_and_book(count, status, axis):
+    request = _layered_gravity_request(count)
+    bundle = run_gravity_workflow_with_book_v1(request)
+    result = bundle.workflow_result
+    beams = [item for item in result.components if item.kind.value == "BEAM"]
+    assert len(beams) == 2
+    hashes = set()
+    for component in beams:
+        action = next(
+            row for row in result.actions if row.action_id == component.action_ids[0]
+        )
+        evaluation = component.result["reinforcement_evaluation"]
+        checks = evaluation["checks"]
+        physical = checks["physical_flexure"]
+        assert (
+            component.result_envelope["overall_status"]
+            == evaluation["status"]
+            == physical["status"]
+            == status
+        )
+        assert checks["detailing_status"] == "PASS"
+        assert (
+            checks["tension_area"]["is_adequate"]
+            and checks["compression_area"]["is_adequate"]
+        )
+        assert physical["moment_pass"] and physical["tension_face"] == "bottom"
+        assert physical["signed_moment_knm"] == action.moment_knm == 136.6875
+        assert physical["equilibrium_neutral_axis_depth_mm"] == pytest.approx(
+            axis, abs=1e-8
+        )
+        assert physical["limiting_neutral_axis_depth_mm"] == pytest.approx(219.9375)
+        identity = evaluation["provenance"]
+        assert identity["action_id"] == f"action:ULS_1_5_DL_LL:{component.component_id}"
+        assert identity["section_id"] == "S_BEAM"
+        assert identity["model_hash"] == result.model_hash
+        assert identity["ledger_hash"] == result.ledger_hash
+        hashes.add(physical["input_hash"])
+    assert len(hashes) == 2
+    codes = [item["code"] for item in bundle.calculation_book.issues]
+    assert codes.count("FLEXURE.OVER_REINFORCED") == (2 if status == "FAIL" else 0)
+
+
+@pytest.mark.parametrize("replacement", ["missing", "other_beam"])
+def test_book_rejects_unbound_gravity_beam_pass(replacement: str) -> None:
+    request = _layered_gravity_request(4)
+    result = run_gravity_workflow_v1(request)
+    checks = {
+        component.component_id: component.result["reinforcement_evaluation"]["checks"]
+        for component in result.components
+        if component.kind.value == "BEAM"
+    }
+    if replacement == "missing":
+        checks["B1"].pop("physical_flexure")
+    else:
+        checks["B1"]["physical_flexure"] = checks["B2"]["physical_flexure"]
+    with pytest.raises(ValueError, match="B1 lacks matching physical flexure"):
+        build_gravity_calculation_book_v1(request, result)
+
+
+def test_gravity_retains_design_and_physical_failures_without_steel_demand() -> None:
+    request = _layered_gravity_request(5, live_load=12.0)
+    request = request.model_copy(
+        update={
+            "beam_design_bases": tuple(
+                basis.model_copy(update={"d_dash_mm": 221.0})
+                for basis in request.beam_design_bases
+            )
+        }
+    )
+    result = run_gravity_workflow_v1(request)
+    beam = next(item for item in result.components if item.component_id == "B1")
+    checks = beam.result["reinforcement_evaluation"]["checks"]
+    assert beam.result_envelope["overall_status"] == "FAIL"
+    assert checks["flexural_demand_evaluated"] is False
+    assert checks["physical_flexure"]["status"] == "FAIL"
+    assert {
+        "E_FLEXURE_004",
+        "FLEXURE.OVER_REINFORCED",
+        "FLEXURE.MOMENT_EXCEEDED",
+    } <= {issue["code"] for issue in beam.result_envelope["issues"]}
+
+
+def test_gravity_flexure_identity_changes_when_only_the_demand_changes() -> None:
+    def physical(live_load: float):
+        result = run_gravity_workflow_v1(
+            _layered_gravity_request(4, live_load=live_load)
+        )
+        beam = next(item for item in result.components if item.component_id == "B1")
+        return beam.result["reinforcement_evaluation"]["checks"]["physical_flexure"]
+
+    first, second = physical(3.0), physical(3.2)
+    assert first["capacity_result_id"] == second["capacity_result_id"]
+    assert first["signed_moment_knm"] != second["signed_moment_knm"]
+    assert first["input_hash"] != second["input_hash"]
+
+
 def test_inadequate_source_referenced_beam_bars_fail() -> None:
     request = _request(
         _building_with_square_column_width(1600),
@@ -652,9 +773,11 @@ def test_excessive_supplied_compression_area_reaches_gravity_envelope() -> None:
     assert beam_result.result_envelope["overall_status"] == "FAIL"
     evaluation = beam_result.result["reinforcement_evaluation"]
     assert evaluation["checks"]["compression_area"]["maximum_mm2"] == 6000.0
-    assert [issue["code"] for issue in evaluation["issues"]] == [
-        "BEAM_COMPRESSION_REINFORCEMENT_AREA_EXCESSIVE"
-    ]
+    assert evaluation["checks"]["physical_flexure"]["maximum_steel_pass"] is False
+    assert {issue["code"] for issue in evaluation["issues"]} == {
+        "BEAM_COMPRESSION_REINFORCEMENT_AREA_EXCESSIVE",
+        "FLEXURE.STEEL_LIMIT",
+    }
 
 
 def test_component_failure_remains_fail_while_other_missing_basis_holds_aggregate() -> (

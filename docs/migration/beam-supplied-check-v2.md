@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-09-01
+last_updated: 2026-12-17
 doc_type: guide
 tags: [beam, api, websocket, compatibility]
 ---
@@ -46,6 +46,38 @@ basis, source references, identity, tension face, and correlation identity are
 not transport-only values.
 
 ## Result and transport behavior
+
+### Recheck earlier supplied results
+
+The updated source retains the V2 request and result names. The published
+`0.32.1` wheel and earlier area-only results lack the required physical
+decision. A matching schema name alone cannot establish that the calculation
+ran. Keep the original report and inputs, then follow these steps with a
+verified build.
+
+1. Replay the original action, section, layer spacings, cover, support evidence
+   and source revisions. If those inputs cannot be recovered, keep the result
+   unresolved. A steel area or a bar recommendation cannot reconstruct them.
+2. Read `longitudinal.checks.physical_flexure`. Its `input_hash` must match
+   `result_envelope.result_identity.input_hash`. The capacity ID alone can
+   recur under different moments. Require completed, applicable physical
+   evidence before using a PASS.
+3. Inspect both `result_envelope.engineering_status` and `overall_status`.
+   A missing support can give overall HOLD alongside engineering FAIL. Keep
+   all issues, including `FLEXURE.OVER_REINFORCED`. Use `detailing_status`
+   to distinguish detailing from the physical check.
+4. Rebuild affected [candidate evaluations and rankings](../library/reference/wp08-beam-optimization.md#project-candidate-search-projections)
+   and [gravity calculation books](../specs/building-gravity-v1.md) from their
+   inputs. Regenerate derived exports and review them again. Keep old decisions
+   as history. Old candidate passes without bound physical evidence cannot
+   qualify a new ranking.
+
+The standalone `evaluate_supplied_beam_reinforcement_v1` checks detailing
+against supplied steel demands. Its inputs do not include a moment. Use
+[`beam.check_supplied`](../cookbook/python/beam-supplied-check.md) for a
+physical section decision in this rectangular scope.
+
+### Wire results
 
 REST and WebSocket return the same `beam-supplied-check-result/v2` data object.
 The terminal status vocabulary is `PASS`, `FAIL`, `HOLD`, and `ERROR`; normal

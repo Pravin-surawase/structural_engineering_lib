@@ -142,6 +142,16 @@ positive required reinforcement has zero provided area.
 
 ### Bind supplemental evidence to an exact candidate
 
+Every project candidate must pass physical flexure and both steel area
+checks before it can enter a ranking. The supplied request references the
+sealed candidate. The `FLEXURE` check records the action row and its digest,
+property and schedule digests, request hash and capacity ID. Its signed
+moment follows the declared physical face. The original signed M3 stays on
+the source row. A failed section stays in `evaluations` and `direct` for
+diagnosis. Only passes can enter `cost_ranked` and `pareto_front`. These
+lists confer no approval. Maximum utilization includes the physical moment
+ratio when available. A low ratio alone cannot establish a passing section.
+
 `evaluate_beam_candidate_v2(candidate, /, *, criteria, catalogue,
 source_results=(), service_action_rows=())` uses the sealed candidate,
 project criteria and exact catalogue. The two optional tuples carry

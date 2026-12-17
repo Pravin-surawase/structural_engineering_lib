@@ -50,7 +50,10 @@ from structural_lib.services.contracts.beam_supplied_check import (
     BeamSupportBasisV2,
 )
 from structural_lib.services.contracts.common import StrictPublicModel
-from structural_lib.services.supplied_beam_check import check_supplied_beam_v2
+from structural_lib.services.supplied_beam_check import (
+    _bound_flexure_status,
+    check_supplied_beam_v2,
+)
 
 __all__ = [
     "BeamCandidateCheckEvidenceV2",
@@ -273,12 +276,21 @@ class BeamCandidateEvaluationResultV2(StrictPublicModel):
         names = tuple(item.check for item in self.checks)
         if len(names) != len(set(names)):
             raise ValueError("evaluation check names must be unique")
+        if self.supplied_check_sha256 != _digest(self.supplied_check):
+            raise ValueError("supplied_check_sha256 does not match supplied evidence")
         if self.verdict == "PASS" and (
             self.fixture_evidence_held
             or self.composition.status != "PASS"
             or any(item.status != "PASS" for item in self.checks)
+            or "FLEXURE" not in names
+            or self.supplied_check.get("status") != "PASS"
+            or _flexure_status(self.supplied_check, self.primary_tension_face) != "PASS"
+            or self.supplied_check["request"].get("source_provenance")
+            != f"beam-candidate:{self.candidate_sha256}"
         ):
-            raise ValueError("PASS requires complete non-fixture passing evidence")
+            raise ValueError(
+                "PASS requires complete non-fixture passing evidence with bound physical flexure"
+            )
         return self
 
 
@@ -597,14 +609,39 @@ def _supplied_request(
             source_reference=catalogue.catalogue_id,
         ),
         support=candidate.support,
-        source_provenance=candidate.schedule.schedule_id,
+        # The sealed candidate includes the signed row, property and schedule revisions.
+        source_provenance=f"beam-candidate:{candidate.candidate_sha256}",
     )
 
 
-def _bool_status(value: bool | None) -> CandidateVerdict:
-    if value is None:
+def _paired_status(checks: dict[str, Any], first: str, second: str) -> CandidateVerdict:
+    values = [(checks.get(key) or {}).get("is_adequate") for key in (first, second)]
+    if any(value is False for value in values):
+        return "FAIL"
+    return "PASS" if all(value is True for value in values) else "HOLD"
+
+
+def _flexure_status(supplied: dict[str, Any], face: str) -> CandidateVerdict:
+    """Require both design areas and the physical decision for this exact request."""
+    checks = supplied["longitudinal"]["checks"]
+    areas = _paired_status(checks, "tension_area", "compression_area")
+    if areas == "FAIL" or checks.get("flexural_demand_evaluated") is False:
+        return "FAIL"
+    request = supplied["request"]
+    identity = supplied["result_envelope"].get("result_identity") or {}
+    input_hash = _digest(request)
+    if (
+        input_hash != identity.get("input_hash")
+        or request["actions"]["primary_tension_face"] != face
+    ):
         return "HOLD"
-    return "PASS" if value else "FAIL"
+    physical = _bound_flexure_status(
+        checks.get("physical_flexure"),
+        input_hash=input_hash,
+        face=face,
+        moment_knm=request["actions"]["mu_knm"],
+    )
+    return areas if physical == "PASS" else physical
 
 
 def _native_check(
@@ -619,16 +656,25 @@ def _native_check(
     source = (candidate.schedule.schedule_id,)
     scenario = (candidate.strength_scenario_id,)
     if name == "FLEXURE":
-        passed = bool(checks["tension_area"]["is_adequate"]) and bool(
-            checks["compression_area"]["is_adequate"]
-        )
+        physical = checks.get("physical_flexure") or {}
         return BeamCandidateCheckResultV2(
             check=name,
-            status=_bool_status(passed),
+            status=_flexure_status(supplied, candidate.primary_tension_face),
             owner="SUPPLIED_BEAM_V2",
             scenario_ids=scenario,
-            source_references=source,
-            basis="Required and supplied tension/compression areas from the maintained supplied-beam check.",
+            source_references=(
+                *source,
+                candidate.action_row.row_id,
+                candidate.action_row.row_sha256,
+                candidate.existing_property_sha256,
+                candidate.schedule.schedule_sha256,
+                *(
+                    physical[key]
+                    for key in ("input_hash", "capacity_result_id")
+                    if physical.get(key)
+                ),
+            ),
+            basis="Required tension and compression areas, physical equilibrium, steel limits and resistance for the declared face and signed action row.",
         )
     if name == "SHEAR":
         return BeamCandidateCheckResultV2(
@@ -642,36 +688,25 @@ def _native_check(
     if name in {"DETAILING", "CONSTRUCTABILITY"}:
         return BeamCandidateCheckResultV2(
             check=name,
-            status=longitudinal["status"],
+            status=checks.get("detailing_status", "HOLD"),
             owner="SUPPLIED_BEAM_V2",
             scenario_ids=scenario,
             source_references=source,
             basis="Layer spacing, group clearance, areas, depth identity, and anchorage from the maintained detailing owner.",
         )
     if name == "AGGREGATE":
-        passed = bool(checks["tension_spacing"]["is_adequate"]) and bool(
-            checks["compression_spacing"]["is_adequate"]
-        )
         return BeamCandidateCheckResultV2(
             check=name,
-            status=_bool_status(passed),
+            status=_paired_status(checks, "tension_spacing", "compression_spacing"),
             owner="SUPPLIED_BEAM_V2",
             scenario_ids=scenario,
             source_references=source,
             basis="Maintained bar-spacing checks consume the declared nominal maximum aggregate size.",
         )
     if name in {"ANCHORAGE", "SUPPORT"}:
-        start = checks["start_anchorage"]
-        end = checks["end_anchorage"]
-        if start is None or end is None:
-            status: CandidateVerdict = "HOLD"
-        else:
-            status = _bool_status(
-                bool(start["is_adequate"]) and bool(end["is_adequate"])
-            )
         return BeamCandidateCheckResultV2(
             check=name,
-            status=status,
+            status=_paired_status(checks, "start_anchorage", "end_anchorage"),
             owner="SUPPLIED_BEAM_V2",
             scenario_ids=scenario,
             source_references=(
@@ -727,7 +762,10 @@ def evaluate_beam_candidate_v2(
     sources_by_id = {source.result_id: source for source in source_results}
     zone = _zone_at(candidate.schedule, candidate.action_row.object_station_mm)
     results: list[BeamCandidateCheckResultV2] = []
-    for name in criteria.mandatory_checks:
+    required = criteria.mandatory_checks
+    if "FLEXURE" not in required:
+        required = (*required, "FLEXURE")
+    for name in required:
         native = _native_check(name, supplied=supplied, candidate=candidate)
         if native is not None:
             results.append(native)
@@ -790,7 +828,7 @@ def evaluate_beam_candidate_v2(
             previous = deduplicated.get(result.check)
             if previous is None or result.status == "HOLD":
                 deduplicated[result.check] = result
-        results = [deduplicated[name] for name in criteria.mandatory_checks]
+        results = [deduplicated[name] for name in required]
     fixture_held = any(
         status == "AUTHORED_FIXTURE_HOLD"
         for status in (
@@ -799,7 +837,7 @@ def evaluate_beam_candidate_v2(
             candidate.schedule.schedule_status,
         )
     )
-    statuses = {item.status for item in results}
+    statuses = {item.status for item in results} | {supplied_result.status}
     if "FAIL" in statuses or composition.status == "FAIL":
         verdict: CandidateVerdict = "FAIL"
     elif (

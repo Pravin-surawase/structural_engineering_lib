@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from structural_lib.core.gravity_workflow import (
     ComponentApplicabilityMatrixV1,
+    GravityComponentKindV1,
     GravityComponentResultV1,
     GravityMemberActionV1,
     GravityPracticalActionReconciliationV1,
@@ -20,8 +21,12 @@ from structural_lib.services.gravity_builder import (
     get_gravity_workflow_example_document_v1,
 )
 from structural_lib.services.gravity_loads import build_gravity_load_ledger_v1
-from structural_lib.services.gravity_workflow import run_gravity_workflow_v1
+from structural_lib.services.gravity_workflow import (
+    _gravity_beam_identity,
+    run_gravity_workflow_v1,
+)
 from structural_lib.services.serialization import to_transport_value
+from structural_lib.services.supplied_beam_check import _bound_flexure_status
 
 __all__ = [
     "GravityCalculationBookV1",
@@ -152,6 +157,61 @@ def get_gravity_workflow_definition_v1() -> GravityWorkflowDefinitionV1:
     )
 
 
+def _verify_passing_beams(
+    request: GravityWorkflowRequestV1, result: GravityWorkflowResultV1
+) -> None:
+    """Prevent an older area-only pass or another member's result entering the book."""
+    sections = {member.id: member.section_id for member in request.building.members}
+    bases = {basis.beam_id: basis for basis in request.beam_design_bases}
+    actions = {
+        row.component_id: row
+        for row in result.actions
+        if row.combination_id == "ULS_1_5_DL_LL"
+    }
+    for component in result.components:
+        if (
+            component.kind is not GravityComponentKindV1.BEAM
+            or component.result_envelope["overall_status"] != "PASS"
+        ):
+            continue
+        beam_id = component.component_id
+        action = actions.get(beam_id)
+        basis = bases.get(beam_id)
+        if (
+            action is None
+            or action.moment_knm is None
+            or component.action_ids != (action.action_id,)
+            or basis is None
+            or beam_id not in sections
+        ):
+            raise ValueError(
+                f"Beam {beam_id} has no matching factored action or section. Rerun the workflow."
+            )
+        identity = _gravity_beam_identity(
+            action,
+            basis,
+            model_hash=request.model_hash,
+            ledger_hash=result.ledger_hash,
+            section_id=sections[beam_id],
+        )
+        evaluation = (component.result or {}).get("reinforcement_evaluation") or {}
+        checks = evaluation.get("checks") or {}
+        if (
+            evaluation.get("status") != "PASS"
+            or checks.get("has_known_failure") is not False
+            or _bound_flexure_status(
+                checks.get("physical_flexure"),
+                input_hash=identity["input_hash"],
+                face="BOTTOM",
+                moment_knm=action.moment_knm,
+            )
+            != "PASS"
+        ):
+            raise ValueError(
+                f"Beam {beam_id} lacks matching physical flexure evidence. Rerun the workflow."
+            )
+
+
 def build_gravity_calculation_book_v1(
     request: GravityWorkflowRequestV1,
     result: GravityWorkflowResultV1,
@@ -174,6 +234,7 @@ def build_gravity_calculation_book_v1(
     ledger = build_gravity_load_ledger_v1(request.building, request.loads)
     if ledger.ledger_hash != result.ledger_hash:
         raise ValueError("workflow result ledger identity does not match replay")
+    _verify_passing_beams(request, result)
     issues = tuple(
         issue
         for component in result.components

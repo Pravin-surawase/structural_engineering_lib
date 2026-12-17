@@ -12,9 +12,51 @@ from fastapi_app.routers.websocket import (
     beam_design_websocket_schema_v1,
 )
 from fastapi_app.tests.conftest import unwrap
-from fastapi_app.tests.test_websocket import _design_params, _ws_path
+from fastapi_app.tests.test_websocket import _check_params, _design_params, _ws_path
+from structural_lib.design.is456 import beam
 from structural_lib.services.batch import design_project_beams_v1
 from structural_lib.services.beam_api import design_beam_is456
+
+
+@pytest.mark.parametrize(
+    "diameter,support,overall,engineering",
+    [
+        (20, True, "PASS", "PASS"),
+        (25, True, "FAIL", "FAIL"),
+        (25, False, "HOLD", "FAIL"),
+    ],
+)
+def test_supplied_physical_flexure_survives_both_transports(
+    client, diameter, support, overall, engineering
+):
+    params = _check_params()
+    params["actions"]["mu_knm"] = 150.0
+    params["reinforcement"]["tension"]["diameter_mm"] = diameter
+    params["section"]["effective_depth_basis"]["tension_bar_diameter_mm"] = diameter
+    if not support:
+        params["support"] = None
+    expected = beam.check_supplied(beam.load_supplied_check(params)).to_dict()
+    response = unwrap(client.post("/api/v1/design/beam/check", json=params))
+    with client.websocket_connect(_ws_path("physical-flexure")) as ws:
+        ws.send_json({"type": "check_beam", "params": params})
+        frame = ws.receive_json()
+    Draft202012Validator(beam_check_websocket_schema_v2()).validate(frame)
+    assert frame["type"] == "check_result"
+    assert frame["data"] == response == expected
+    assert response["status"] == overall
+    envelope = response["result_envelope"]
+    assert envelope["engineering_status"] == engineering
+    checks = response["longitudinal"]["checks"]
+    assert checks["tension_area"]["is_adequate"]
+    assert checks["physical_flexure"]["status"] == engineering
+    assert (
+        checks["physical_flexure"]["input_hash"]
+        == envelope["result_identity"]["input_hash"]
+    )
+    assert checks["has_known_failure"] is (engineering == "FAIL")
+    codes = {item["code"] for item in envelope["issues"]}
+    assert ("FLEXURE.OVER_REINFORCED" in codes) is (diameter == 25)
+    assert ("BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED" in codes) is (not support)
 
 
 @pytest.mark.parametrize(

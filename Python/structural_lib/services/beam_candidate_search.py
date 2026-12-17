@@ -249,9 +249,16 @@ class BeamCandidateSearchResultV1(StrictPublicModel):
             )
         identities = {
             item.candidate_sha256: (item.evaluation_sha256, item.verdict)
-            for item in self.direct
+            for item in self.evaluations
         }
+        if identities != {
+            item.candidate_sha256: (item.evaluation_sha256, item.verdict)
+            for item in self.direct
+        }:
+            raise ValueError("direct projections must match the evaluated candidates")
         for projection in (*self.cost_ranked, *self.pareto_front):
+            if projection.verdict != "PASS":
+                raise ValueError("rankings require passing candidate evaluations")
             if identities.get(projection.candidate_sha256) != (
                 projection.evaluation_sha256,
                 projection.verdict,
@@ -305,7 +312,10 @@ def _maximum_utilization(result: BeamCandidateEvaluationResultV2) -> float | Non
     checks = result.supplied_check["longitudinal"]["checks"]
     if checks.get("flexural_demand_evaluated") is False:
         return None
-    ratios = [float(shear)]
+    physical = checks.get("physical_flexure")
+    if not physical or physical.get("utilization") is None:
+        return None
+    ratios = [float(shear), float(physical["utilization"])]
     for name in ("tension_area", "compression_area"):
         required = float(checks[name]["required_mm2"])
         provided = float(checks[name]["provided_mm2"])

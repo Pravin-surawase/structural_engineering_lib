@@ -42,6 +42,7 @@ def _owners(
     reviewed: bool,
     allow_incomplete_shortlist: bool = False,
     crack_width_mandatory: bool = False,
+    flexure_control: bool = False,
 ):
     criteria_draft = _criteria_draft()
     criteria_draft = criteria_draft.model_copy(
@@ -67,6 +68,20 @@ def _owners(
                 )
             }
         )
+    if flexure_control:
+        # The zero-torsion control isolates the flexure verdict from the
+        # torsion producer, which also checks the physical section.
+        criteria_draft = criteria_draft.model_copy(
+            update={
+                "torsion_disposition": "NOT_APPLICABLE_WITH_BASIS",
+                "excluded_effects": ("Zero torsion in the matched synthetic row.",),
+                "mandatory_checks": tuple(
+                    name
+                    for name in criteria_draft.mandatory_checks
+                    if name != "TORSION"
+                ),
+            }
+        )
     criteria = build_project_beam_criteria_v1(criteria_draft)
     catalogue = _catalogue(criteria)
     if reviewed:
@@ -79,6 +94,16 @@ def _owners(
                 "reviewed_by": "fixture:qualified-reviewer",
             }
         )
+        if flexure_control:
+            stock = catalogue_draft.longitudinal_stock
+            catalogue_draft = catalogue_draft.model_copy(
+                update={
+                    "longitudinal_stock": (
+                        *stock,
+                        stock[-1].model_copy(update={"diameter_mm": 25.0}),
+                    )
+                }
+            )
         catalogue = build_project_beam_candidate_catalogue_v1(
             catalogue_draft, criteria=criteria
         )
@@ -158,11 +183,13 @@ def _candidate(
     m3_knm: float = 100.0,
     allow_incomplete_shortlist: bool = False,
     crack_width_mandatory: bool = False,
+    flexure_control: bool = False,
 ):
     criteria, catalogue, schedule = _owners(
         reviewed=reviewed,
         allow_incomplete_shortlist=allow_incomplete_shortlist,
         crack_width_mandatory=crack_width_mandatory,
+        flexure_control=flexure_control,
     )
     row = _action_row(m3_knm=m3_knm)
     draft = BeamCandidateDefinitionDraftV2(
@@ -464,6 +491,20 @@ def test_candidate_recomputes_442_mm_depth_and_composes_maintained_check() -> No
     assert result.supplied_check["request"]["section"]["d_mm"] is None
     assert result.supplied_check["primary_tension_face"] == "BOTTOM"
     assert {item.status for item in result.checks} == {"PASS"}
+    physical = result.supplied_check["longitudinal"]["checks"]["physical_flexure"]
+    flexure = next(item for item in result.checks if item.check == "FLEXURE")
+    assert {
+        candidate.action_row.row_id,
+        candidate.action_row.row_sha256,
+        candidate.existing_property_sha256,
+        candidate.schedule.schedule_sha256,
+        physical["input_hash"],
+        physical["capacity_result_id"],
+    } <= set(flexure.source_references)
+    assert (
+        result.supplied_check["request"]["source_provenance"]
+        == f"beam-candidate:{candidate.candidate_sha256}"
+    )
     assert (
         result.evaluation_sha256
         == evaluate_beam_candidate_v2(
@@ -474,6 +515,44 @@ def test_candidate_recomputes_442_mm_depth_and_composes_maintained_check() -> No
             service_action_rows=rows,
         ).evaluation_sha256
     )
+
+
+@pytest.mark.parametrize("gap", ["missing", "different_input", "unsupported"])
+def test_unbound_physical_result_cannot_supply_a_candidate_pass(
+    monkeypatch, gap: str
+) -> None:
+    from structural_lib.services import beam_candidate_evaluator as evaluator
+
+    criteria, catalogue, candidate = _candidate()
+    candidate, sources, rows = _bound_candidate(criteria, catalogue, candidate)
+    check = evaluator.check_supplied_beam_v2
+
+    def incomplete(request):
+        result = check(request)
+        checks = dict(result.longitudinal.checks)
+        if gap == "missing":
+            checks.pop("physical_flexure")
+        else:
+            physical = dict(checks["physical_flexure"])
+            if gap == "different_input":
+                physical["input_hash"] = "0" * 64
+            else:
+                physical["applicability"] = "not_applicable"
+            checks["physical_flexure"] = physical
+        return replace(result, longitudinal=replace(result.longitudinal, checks=checks))
+
+    monkeypatch.setattr(evaluator, "check_supplied_beam_v2", incomplete)
+    result = evaluate_beam_candidate_v2(
+        candidate,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=sources,
+        service_action_rows=rows,
+    )
+    assert (
+        next(item.status for item in result.checks if item.check == "FLEXURE") == "HOLD"
+    )
+    assert result.verdict == "HOLD"
 
 
 def test_authored_fixture_and_missing_mandatory_evidence_can_never_pass() -> None:

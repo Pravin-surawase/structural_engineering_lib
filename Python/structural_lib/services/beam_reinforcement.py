@@ -369,7 +369,11 @@ def evaluate_supplied_beam_reinforcement_v1(
     selection: BeamReinforcementSelectionConstraintsV1,
     supplied: SuppliedBeamReinforcementV1 | None,
 ) -> BeamReinforcementEvaluationV1:
-    """Recommend bars, then independently evaluate the exact supplied arrangement."""
+    """Check detailing and areas against caller-provided steel demands.
+
+    This function has no moment input. Use beam.check_supplied for a physical
+    flexure decision on a supplied rectangular beam.
+    """
 
     if not isinstance(selection, BeamReinforcementSelectionConstraintsV1):
         raise TypeError("selection must be BeamReinforcementSelectionConstraintsV1")

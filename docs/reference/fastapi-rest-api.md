@@ -251,10 +251,13 @@ These examples are exercised by
 `POST /api/v1/design/beam/check` accepts only the nested
 `beam-supplied-check/v2` contract. It requires explicit identity, correlation,
 section/depth basis, materials, actions, reinforcement layers, stirrups,
-selection constraints, and source references. Support widths are optional, but
-omitting them produces an engineering `HOLD` for the anchorage boundary rather
-than an adequate Boolean. REST and WebSocket call the same service and return
-the same `beam-supplied-check-result/v2` data object.
+selection constraints, and source references. Missing support widths hold
+anchorage and the overall decision. A known failure remains visible in
+`result_envelope.engineering_status` and the issue list. REST and WebSocket
+return the same `beam-supplied-check-result/v2` data. Each response includes
+`longitudinal.checks.physical_flexure` with the signed moment, tension face,
+request hash, capacity identity, neutral-axis depths and decision. The other
+checks include `detailing_status` and `has_known_failure`.
 
 The old flat field names are not adapted or silently ignored. See the
 [field-by-field V1 migration](../migration/beam-supplied-check-v2.md), the live

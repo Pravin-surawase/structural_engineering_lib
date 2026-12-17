@@ -31,6 +31,7 @@ from structural_lib.core.version import get_runtime_version
 from structural_lib.services.beam_api import check_beam_is456
 from structural_lib.services.beam_reinforcement import (
     BeamReinforcementEvaluationV1,
+    BeamReinforcementSelectionConstraintsV1,
     LongitudinalBarLayersV1,
     SuppliedBeamReinforcementV1,
     _arrangement_payload,
@@ -77,26 +78,40 @@ def _bar_depths(
     )
 
 
-def _physical_flexure(
-    request: BeamSuppliedCheckRequestV2,
+def _with_physical_flexure(
+    longitudinal: BeamReinforcementEvaluationV1,
+    *,
     supplied: SuppliedBeamReinforcementV1,
-    compression_centres_mm: tuple[float, ...],
-) -> tuple[dict[str, Any], list[dict[str, str]]]:
-    face = Face(request.actions.primary_tension_face.lower())
+    profile_id: str,
+    input_hash: str,
+    face: Face,
+    moment_knm: float,
+    width_mm: float,
+    depth_mm: float,
+    fck_nmm2: float,
+    fy_nmm2: float,
+    cover_mm: float,
+    stirrup_dia_mm: float,
+    compression_centres_mm: tuple[float, ...] | None = None,
+) -> BeamReinforcementEvaluationV1:
+    """Combine the supplied layers with the moment magnitude for this action."""
     opposite = Face.BOTTOM if face is Face.TOP else Face.TOP
-    depth_mm = request.section.D_mm
     tension_centres = _layer_centres_from_face_mm(
-        supplied.tension,
-        cover_mm=request.reinforcement.clear_cover_mm,
-        stirrup_dia_mm=request.reinforcement.stirrup_diameter_mm,
+        supplied.tension, cover_mm=cover_mm, stirrup_dia_mm=stirrup_dia_mm
     )
+    if compression_centres_mm is None:
+        compression_centres_mm = _layer_centres_from_face_mm(
+            supplied.compression_or_hanger,
+            cover_mm=cover_mm,
+            stirrup_dia_mm=stirrup_dia_mm,
+        )
     capacity = _flexural_capacity(
         _RectangularDepthSection(
-            profile_id=request.schema_version,
-            web_width_mm=request.section.b_mm,
+            profile_id=profile_id,
+            web_width_mm=width_mm,
             depth_mm=depth_mm,
-            concrete_strength_n_per_mm2=request.materials.fck_nmm2,
-            steel_yield_strength_n_per_mm2=request.materials.fy_nmm2,
+            concrete_strength_n_per_mm2=fck_nmm2,
+            steel_yield_strength_n_per_mm2=fy_nmm2,
             bars=_bar_depths(supplied.tension, tension_centres, face, depth_mm)
             + _bar_depths(
                 supplied.compression_or_hanger,
@@ -107,8 +122,7 @@ def _physical_flexure(
             tension_face=face,
         )
     )
-    moment = request.actions.mu_knm
-    signed_moment = -moment if face is Face.TOP else moment
+    signed_moment = -moment_knm if face is Face.TOP else moment_knm
     decision = _flexure_decision(capacity, signed_moment)
     evidence: dict[str, Any] = {
         "status": "HOLD" if decision is None else "PASS" if decision.passed else "FAIL",
@@ -116,6 +130,7 @@ def _physical_flexure(
         "applicability": capacity.applicability.value,
         "tension_face": face.value,
         "signed_moment_knm": signed_moment,
+        "input_hash": input_hash,
         "capacity_result_id": capacity.result_id,
         "method_revision_id": capacity.provenance.method_revision_id,
         "code_data_revision_id": capacity.provenance.code_data_revision_id,
@@ -158,7 +173,50 @@ def _physical_flexure(
                     "message": "The factored moment exceeds the supplied section resistance.",
                 }
             )
-    return evidence, issues
+    # An unevaluated compression depth is a gap, not a measured discrepancy.
+    failed = (
+        longitudinal.status == "FAIL"
+        or evidence["status"] == "FAIL"
+        or any(
+            isinstance(check, dict)
+            and check.get("is_adequate") is False
+            and not (key == "compression_depth" and check.get("design_mm") is None)
+            for key, check in longitudinal.checks.items()
+        )
+    )
+    missing_demand = longitudinal.checks.get("flexural_demand_evaluated") is False
+    partial = longitudinal.status == "HOLD" or decision is None
+    return replace(
+        longitudinal,
+        status="HOLD" if partial else "FAIL" if failed else "PASS",
+        checks={
+            **longitudinal.checks,
+            "detailing_status": "HOLD" if missing_demand else longitudinal.status,
+            "physical_flexure": evidence,
+            "has_known_failure": failed,
+        },
+        issues=(*longitudinal.issues, *issues),
+    )
+
+
+def _bound_flexure_status(
+    physical: object, *, input_hash: str, face: str, moment_knm: float
+) -> Literal["PASS", "FAIL", "HOLD"]:
+    """Read a physical decision only for the action and section that produced it."""
+    if (
+        not isinstance(physical, dict)
+        or physical.get("execution") != "completed"
+        or physical.get("applicability") != "applicable"
+        or not physical.get("capacity_result_id")
+        or physical.get("input_hash") != input_hash
+        or physical.get("tension_face") != face.lower()
+        or physical.get("signed_moment_knm")
+        != (-moment_knm if face == "TOP" else moment_knm)
+    ):
+        return "HOLD"
+    if physical.get("status") == "FAIL":
+        return "FAIL"
+    return "PASS" if physical.get("status") == "PASS" else "HOLD"
 
 
 def _input_hash(request: BeamSuppliedCheckRequestV2) -> str:
@@ -348,27 +406,48 @@ def _evaluate_shear(
 
 
 def _evaluate_longitudinal(
-    request: BeamSuppliedCheckRequestV2,
     *,
-    d_mm: float,
-    compression_centroid_mm: float,
+    profile_id: str,
+    input_hash: str,
+    face: Face,
+    moment_knm: float,
+    vu_kn: float,
+    b_mm: float,
+    D_mm: float,
+    d_design_mm: float,
+    d_dash_design_mm: float | None,
+    cover_mm: float,
+    stirrup_dia_mm: float,
+    fck_nmm2: float,
+    fy_nmm2: float,
+    support_width_start_mm: float | None,
+    support_width_end_mm: float | None,
+    support_width_source_reference: str | None,
+    selection: BeamReinforcementSelectionConstraintsV1,
     flexure: FlexureResult,
-    supplied: SuppliedBeamReinforcementV1,
+    supplied: SuppliedBeamReinforcementV1 | None,
+    compression_centres_mm: tuple[float, ...] | None = None,
 ) -> BeamReinforcementEvaluationV1:
-    reinforcement = request.reinforcement
-    support = request.support
+    """Use the same physical layers for design-demand and resistance checks."""
     if not flexure.is_safe and flexure.Ast_required <= 0:
         # The design result has no valid steel demand for the bar evaluator.
-        return BeamReinforcementEvaluationV1(
+        evaluation = BeamReinforcementEvaluationV1(
             status="FAIL",
             ast_required_mm2=flexure.Ast_required,
             asc_required_mm2=flexure.Asc_required,
             recommended_tension=None,
-            supplied_tension=_arrangement_payload(supplied.tension),
-            supplied_compression_or_hanger=_arrangement_payload(
-                supplied.compression_or_hanger
+            supplied_tension=(
+                _arrangement_payload(supplied.tension) if supplied else None
             ),
-            checks={"supply_complete": True, "flexural_demand_evaluated": False},
+            supplied_compression_or_hanger=(
+                _arrangement_payload(supplied.compression_or_hanger)
+                if supplied
+                else None
+            ),
+            checks={
+                "supply_complete": supplied is not None,
+                "flexural_demand_evaluated": False,
+            },
             issues=tuple(
                 {
                     "code": error.code,
@@ -383,40 +462,51 @@ def _evaluate_longitudinal(
             ),
             clause_refs=flexure.clause_refs,
             provenance={
-                "selection_constraints": request.selection.source_reference,
-                "supplied_reinforcement": supplied.source_reference,
-                "support_width": support.source_reference if support else None,
+                "selection_constraints": selection.source_reference,
+                "supplied_reinforcement": (
+                    supplied.source_reference if supplied else None
+                ),
+                "support_width": support_width_source_reference,
             },
             limitations=(
                 "No bar adequacy or anchorage result without a valid flexural demand.",
             ),
         )
-
-    top_tension = request.actions.primary_tension_face == "TOP"
-    support_for_anchorage = None if top_tension else support
-    return evaluate_supplied_beam_reinforcement_v1(
-        ast_required_mm2=flexure.Ast_required,
-        asc_required_mm2=flexure.Asc_required,
-        b_mm=request.section.b_mm,
-        D_mm=request.section.D_mm,
-        d_design_mm=d_mm,
-        d_dash_design_mm=compression_centroid_mm,
-        cover_mm=reinforcement.clear_cover_mm,
-        stirrup_dia_mm=reinforcement.stirrup_diameter_mm,
-        fck_nmm2=request.materials.fck_nmm2,
-        fy_nmm2=request.materials.fy_nmm2,
-        vu_kn=request.actions.vu_kn,
-        support_width_start_mm=(
-            support_for_anchorage.start_width_mm if support_for_anchorage else None
-        ),
-        support_width_end_mm=(
-            support_for_anchorage.end_width_mm if support_for_anchorage else None
-        ),
-        support_width_source_reference=(
-            support_for_anchorage.source_reference if support_for_anchorage else None
-        ),
-        selection=request.selection.to_service(),
+    else:
+        evaluation = evaluate_supplied_beam_reinforcement_v1(
+            ast_required_mm2=flexure.Ast_required,
+            asc_required_mm2=flexure.Asc_required,
+            b_mm=b_mm,
+            D_mm=D_mm,
+            d_design_mm=d_design_mm,
+            d_dash_design_mm=d_dash_design_mm,
+            cover_mm=cover_mm,
+            stirrup_dia_mm=stirrup_dia_mm,
+            fck_nmm2=fck_nmm2,
+            fy_nmm2=fy_nmm2,
+            vu_kn=vu_kn,
+            support_width_start_mm=support_width_start_mm,
+            support_width_end_mm=support_width_end_mm,
+            support_width_source_reference=support_width_source_reference,
+            selection=selection,
+            supplied=supplied,
+        )
+    if supplied is None:
+        return evaluation
+    return _with_physical_flexure(
+        evaluation,
         supplied=supplied,
+        profile_id=profile_id,
+        input_hash=input_hash,
+        face=face,
+        moment_knm=moment_knm,
+        width_mm=b_mm,
+        depth_mm=D_mm,
+        fck_nmm2=fck_nmm2,
+        fy_nmm2=fy_nmm2,
+        cover_mm=cover_mm,
+        stirrup_dia_mm=stirrup_dia_mm,
+        compression_centres_mm=compression_centres_mm,
     )
 
 
@@ -497,44 +587,44 @@ def check_supplied_beam_v2(
     if len(report.cases) != 1:
         raise RuntimeError("supplied beam check did not return exactly one case")
     calculation = report.cases[0]
+    input_hash = _input_hash(request)
+    face = Face(request.actions.primary_tension_face.lower())
+    support = request.support if face is Face.BOTTOM else None
     longitudinal = _evaluate_longitudinal(
-        request,
-        d_mm=depth_resolution.d_mm,
-        compression_centroid_mm=compression_centroid_mm,
+        profile_id=request.schema_version,
+        input_hash=input_hash,
+        face=face,
+        moment_knm=request.actions.mu_knm,
+        vu_kn=request.actions.vu_kn,
+        b_mm=request.section.b_mm,
+        D_mm=request.section.D_mm,
+        d_design_mm=depth_resolution.d_mm,
+        d_dash_design_mm=compression_centroid_mm,
+        fck_nmm2=request.materials.fck_nmm2,
+        fy_nmm2=request.materials.fy_nmm2,
+        cover_mm=reinforcement.clear_cover_mm,
+        stirrup_dia_mm=reinforcement.stirrup_diameter_mm,
+        support_width_start_mm=support.start_width_mm if support else None,
+        support_width_end_mm=support.end_width_mm if support else None,
+        support_width_source_reference=support.source_reference if support else None,
+        selection=request.selection.to_service(),
         flexure=calculation.flexure,
         supplied=supplied,
+        compression_centres_mm=compression_centres_mm,
     )
-    physical, physical_issues = _physical_flexure(
-        request, supplied, compression_centres_mm
-    )
-    # A missing support can coexist with a failed area, spacing or section check.
-    longitudinal_failed = (
-        longitudinal.status == "FAIL"
-        or physical["status"] == "FAIL"
-        or any(
-            isinstance(check, dict) and check.get("is_adequate") is False
-            for check in longitudinal.checks.values()
+    if support is None:
+        longitudinal = replace(
+            longitudinal,
+            status="HOLD",
+            issues=_longitudinal_issues(request, longitudinal),
         )
-    )
-    partial = (
-        longitudinal.status == "HOLD"
-        or physical["status"] == "HOLD"
-        or request.support is None
-        or request.actions.primary_tension_face == "TOP"
-    )
-    longitudinal = replace(
-        longitudinal,
-        status="HOLD" if partial else "FAIL" if longitudinal_failed else "PASS",
-        checks={**longitudinal.checks, "physical_flexure": physical},
-        issues=(*_longitudinal_issues(request, longitudinal), *physical_issues),
-    )
     shear = _evaluate_shear(
         request, d_mm=depth_resolution.d_mm, shear_result=calculation.shear
     )
 
     status: BeamSuppliedTerminalStatus
-    failed = longitudinal_failed or shear.status == "FAIL"
-    status = "HOLD" if partial else "FAIL" if failed else "PASS"
+    failed = longitudinal.checks["has_known_failure"] or shear.status == "FAIL"
+    status = "HOLD" if longitudinal.status == "HOLD" else "FAIL" if failed else "PASS"
     engineering_status = EngineeringStatus.FAIL if failed else EngineeringStatus(status)
     issues = tuple(
         StructuralIssueV1(
@@ -554,7 +644,7 @@ def check_supplied_beam_v2(
         result_identity=ResultIdentityV1(
             contract_version=BEAM_SUPPLIED_CHECK_SCHEMA_VERSION,
             library_version=get_runtime_version(),
-            input_hash=_input_hash(request),
+            input_hash=input_hash,
             calculation_identity="is456-supplied-rectangular-beam-check/v2-physical-flexure-1",
         ),
     )
