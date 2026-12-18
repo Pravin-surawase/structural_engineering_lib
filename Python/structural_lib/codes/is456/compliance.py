@@ -196,7 +196,8 @@ def check_compliance_case(
     torsion_corner_bar_centres_mm: tuple[float, float] | None = None,
     d_dash_mm: float | None = None,
     # Shear reinforcement input
-    asv_mm2: float = 100.0,
+    asv_mm2: float | None = None,
+    stirrup_legs: int | None = None,
     pt_percent: float | None = None,
     ast_mm2_for_shear: float | None = None,
     # Optional serviceability checks
@@ -205,7 +206,7 @@ def check_compliance_case(
     # Optional torsion integration (ordinary solid rectangular beams only)
     tu_knm: float = 0.0,
     cover_mm: float | None = None,
-    stirrup_dia_mm: float = 8.0,
+    stirrup_dia_mm: float | None = None,
     # Optional flanged flexure selection.  Public callers should use the
     # dedicated service wrapper rather than constructing these directly.
     beam_type: BeamType = BeamType.RECTANGULAR,
@@ -231,6 +232,14 @@ def check_compliance_case(
     """
 
     _require_finite_inputs(tu_knm=tu_knm)
+    if tu_knm < 0:
+        raise ValueError("tu_knm must be >= 0 as a design-action magnitude")
+    physical_link = stirrup_dia_mm is not None or stirrup_legs is not None or tu_knm > 0
+    asv_mm2 = shear._resolve_stirrup_area_mm2(
+        asv_mm2, stirrup_dia_mm, stirrup_legs, tu_knm > 0
+    )
+    if stirrup_dia_mm is None:
+        stirrup_dia_mm = 8.0
     if d_dash_mm is None:
         if tu_knm > 0:
             raise ValueError(
@@ -401,6 +410,37 @@ def check_compliance_case(
             sh,
             errors=tuple(
                 issue if error == E_SHEAR_006 else error for error in sh.errors
+            ),
+        )
+
+    if torsion_result is not None:
+        # Only the closed-link solution has checked both demands. A bounded
+        # Table 19 lookup for torsion cannot rescue an invalid shear basis.
+        links = torsion_result.stirrups
+        if sh.stirrups is None:
+            torsion_result = replace(
+                torsion_result, is_safe=False, stirrup_spacing=0.0, stirrups=None
+            )
+        elif links is not None:
+            errors = sh.errors
+            if sh.is_safe and not links.spacing_mm:
+                errors += tuple(
+                    e
+                    for e in torsion_result.errors
+                    if e.code == "TORSION_SPACING_NOT_CONSTRUCTIBLE"
+                )
+            sh = replace(
+                sh,
+                spacing=links.spacing_mm,
+                stirrups=links,
+                is_safe=sh.is_safe and links.spacing_mm > 0,
+                errors=errors,
+            )
+    elif physical_link and sh.stirrups is not None:
+        sh = replace(
+            sh,
+            stirrups=replace(
+                sh.stirrups, diameter_mm=stirrup_dia_mm, legs=stirrup_legs or 2
             ),
         )
 

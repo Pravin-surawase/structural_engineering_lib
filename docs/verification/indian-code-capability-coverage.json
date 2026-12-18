@@ -1459,7 +1459,8 @@
             "structural_lib.codes.is456.combined_footing.analysis.resolve_symmetric_combined_footing_geometry",
             "structural_lib.codes.is456.combined_footing.strength.check_symmetric_combined_footing_strength",
             "structural_lib.codes.is456.footing.detailing.detail_isolated_footing_bottom_steel",
-            "structural_lib.codes.is456.footing.one_way_shear.footing_one_way_shear"
+            "structural_lib.codes.is456.footing.one_way_shear.footing_one_way_shear",
+            "structural_lib.codes.is456.footing.one_way_shear.footing_one_way_shear_directions"
           ]
         },
         {

@@ -298,7 +298,9 @@ def _evaluate_candidate(
         )
 
     provided_stirrup_capacity_kn = (
-        0.87 * fy_nmm2 * asv_mm2 * d_mm / (shear_design.spacing * 1000.0)
+        shear.shear_reinforcement_component_kn(
+            asv_mm2, fy_nmm2, d_mm, 90.0, shear_design.spacing
+        )
         if shear_design.spacing > 0
         else 0.0
     )

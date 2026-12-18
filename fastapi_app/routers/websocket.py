@@ -327,6 +327,19 @@ class WSDesignParams(BaseModel):
         ..., ge=250, le=550, description="Steel yield strength fy in N/mm²"
     )
     cover: float = Field(..., ge=20, le=75, description="Clear cover in mm")
+    stirrup_legs: int = Field(
+        default=2,
+        ge=2,
+        le=6,
+        strict=True,
+        description="Effective vertical legs. Two required with torsion.",
+    )
+    fy_transverse_nmm2: float | None = Field(
+        default=None,
+        ge=250,
+        le=500,
+        description="Stirrup steel yield strength in N/mm². Defaults to fy.",
+    )
     stirrup_dia_mm: float = Field(
         ..., ge=6, le=16, description="Stirrup diameter in mm"
     )
@@ -516,17 +529,15 @@ async def handle_design_beam(
         vu_kn=validated.shear,
         fck_nmm2=validated.fck,
         fy_nmm2=validated.fy,
+        fy_transverse_nmm2=validated.fy_transverse_nmm2,
+        stirrup_legs=validated.stirrup_legs,
         d_dash_mm=validated.cover
         + validated.stirrup_dia_mm
         + validated.main_bar_dia_mm / 2,
         cover_mm=validated.cover,
         stirrup_dia_mm=validated.stirrup_dia_mm,
     )
-    inputs = dict(result.design_inputs)
-    inputs.pop("pt_percent", None)
-    inputs.pop("ast_mm2_for_shear", None)
-    inputs["torsion_corner_bar_centres_mm"] = None
-    response = project_beam_design_result(result, evidence_inputs=inputs)
+    response = project_beam_design_result(result)
     latency_ms = (datetime.now(timezone.utc) - start_time).total_seconds() * 1000
     await manager.send_json(
         session_id,

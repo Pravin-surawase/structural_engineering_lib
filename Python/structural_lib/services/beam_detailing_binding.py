@@ -314,6 +314,17 @@ def _require_generated_detailing_shear(
                     ),
                 )
             )
+    issues.extend(
+        _generated_stirrup_issues(detailing, assumed_asv_mm2, maximum_spacing_mm)
+    )
+    if issues:
+        raise InputContractError(issues)
+
+
+def _generated_stirrup_issues(
+    detailing: BeamDetailingResult, assumed_asv_mm2: float, maximum_spacing_mm: float
+) -> list[InputIssueV1]:
+    issues: list[InputIssueV1] = []
     for index, stirrup in enumerate(detailing.stirrups):
         path = f"detailing.stirrups[{index}]"
         actual_asv_mm2 = stirrup.legs * math.pi * stirrup.diameter**2 / 4
@@ -324,7 +335,7 @@ def _require_generated_detailing_shear(
                     path=f"{path}.area_mm2",
                     message=(
                         f"Generated stirrup area={actual_asv_mm2:g} mm² is below "
-                        f"the shear-design basis Asv={assumed_asv_mm2:g} mm²."
+                        f"the required Asv={assumed_asv_mm2:g} mm²."
                     ),
                     received=actual_asv_mm2,
                     constraint=f"area_mm2 must be at least {assumed_asv_mm2:g} mm²",
@@ -342,19 +353,24 @@ def _require_generated_detailing_shear(
                     message=(
                         f"Generated stirrup spacing={stirrup.spacing:g} mm exceeds "
                         f"the shear-design limit={maximum_spacing_mm:g} mm."
+                        if maximum_spacing_mm > 0
+                        else "No supported pitch was established for the generated stirrups."
                     ),
                     received=stirrup.spacing,
                     constraint=(
                         f"spacing_mm must not exceed {maximum_spacing_mm:g} mm"
+                        if maximum_spacing_mm > 0
+                        else "A feasible spacing is required"
                     ),
                     suggestion=(
                         "Use spacing at or below the calculated shear limit, then rerun "
                         "design and detailing."
+                        if maximum_spacing_mm > 0
+                        else "Rerun strength design with adequate bars before selecting spacing."
                     ),
                 )
             )
-    if issues:
-        raise InputContractError(issues)
+    return issues
 
 
 @dataclass(frozen=True)
@@ -421,6 +437,14 @@ def _verify_generated_detailing(
     ):
         raise InputContractError(depth_issues)
     if not strength_passed or not detailing.is_valid:
+        # A failed strength calculation does not cancel an explicit layout
+        # constraint. Report an inconsistent area together with the pitch
+        # failure. A coherent but insufficient layout stays a strength FAIL.
+        link_issues = _generated_stirrup_issues(
+            detailing, assumed_asv_mm2, maximum_spacing_mm
+        )
+        if any(issue.code == "DETAILING_SHEAR_AREA_MISMATCH" for issue in link_issues):
+            raise InputContractError(link_issues)
         # Preserve drafting validity separately. An extracted layout must
         # retain the design rejection even after losing its enclosing result.
         failures = (

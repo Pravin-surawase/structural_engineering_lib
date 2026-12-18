@@ -11,6 +11,7 @@ import io
 import json
 import math
 import re
+from dataclasses import asdict
 from typing import Annotated, Any, Optional
 
 from fastapi import APIRouter, HTTPException, status
@@ -153,6 +154,19 @@ class ExportReportRequest(BaseModel):
         le=75,
         description="Clear cover used by the source calculation (mm)",
     )
+    stirrup_legs: int = Field(
+        default=2,
+        ge=2,
+        le=6,
+        strict=True,
+        description="Effective vertical legs. Two required with torsion.",
+    )
+    fy_transverse_nmm2: float | None = Field(
+        default=None,
+        ge=250,
+        le=500,
+        description="Stirrup steel yield strength in N/mm². Defaults to fy.",
+    )
     stirrup_dia_mm: float = Field(
         default=8,
         ge=6,
@@ -179,6 +193,8 @@ class ExportReportRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_combined_report_scope(self) -> "ExportReportRequest":
+        if self.torsion > 0 and self.stirrup_legs != 2:
+            raise ValueError("Torsion requires a two-legged closed stirrup")
         if self.torsion > 0 and (self.fck > 40 or self.fy > 500):
             raise ValueError(
                 "TORSION_SCOPE_HOLD: report torsion is limited to fck <= 40 and fy <= 500."
@@ -486,6 +502,8 @@ async def export_report(
         d_mm=effective_depth,
         fck_nmm2=request.fck,
         fy_nmm2=request.fy,
+        fy_transverse_nmm2=request.fy_transverse_nmm2,
+        stirrup_legs=request.stirrup_legs,
         d_dash_mm=request.clear_cover
         + request.stirrup_dia_mm
         + request.main_bar_dia_mm / 2,
@@ -498,28 +516,7 @@ async def export_report(
     )
     governing_utilization = design_result.governing_utilization
     evidence = build_beam_evidence_envelope(
-        inputs={
-            "units": "IS456",
-            "case_id": "CASE-1",
-            "mu_knm": request.moment,
-            "vu_kn": request.shear,
-            "tu_knm": request.torsion,
-            "torsion_corner_bar_centres_mm": torsion_centres,
-            "b_mm": request.width,
-            "D_mm": request.depth,
-            "d_mm": effective_depth,
-            "fck_nmm2": request.fck,
-            "fy_nmm2": request.fy,
-            "d_dash_mm": request.clear_cover
-            + request.stirrup_dia_mm
-            + request.main_bar_dia_mm / 2,
-            "asv_mm2": 100.0,
-            "cover_mm": request.clear_cover,
-            "stirrup_dia_mm": request.stirrup_dia_mm,
-            "include_serviceability": request.include_serviceability,
-            "deflection_params": deflection_params,
-            "crack_width_params": crack_width_params,
-        },
+        inputs=design_result.design_inputs,
         is_ok=design_result.is_ok,
         governing_utilization=governing_utilization,
         utilizations=design_result.utilizations,
@@ -601,6 +598,11 @@ async def export_report(
             "load_basis": "User-supplied factored actions",
             "ast_required_mm2": design_result.flexure.Ast_required,
             "asc_required_mm2": design_result.flexure.Asc_required,
+            "stirrups": (
+                asdict(design_result.shear.stirrups)
+                if design_result.shear.stirrups
+                else None
+            ),
             "combined_stirrup_demand_mm2_per_mm": (
                 torsion_result["asv_total_mm2_per_mm"]
                 if torsion_result is not None

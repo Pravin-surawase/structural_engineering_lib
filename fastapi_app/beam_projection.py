@@ -33,20 +33,20 @@ from fastapi_app.models.response import StructuralResultEnvelopeResponse
 
 
 def project_beam_design_result(
-    result: ComplianceCaseResult, *, evidence_inputs: Mapping[str, Any]
+    result: ComplianceCaseResult, *, evidence_inputs: Mapping[str, Any] | None = None
 ) -> BeamDesignResponse:
     """Project exact calculation status, depth, provenance and quantities.
 
-    ``evidence_inputs`` comes from the validated transport adapter in explicit
-    IS456 units. The legacy capped display ratio remains for old consumers;
+    The calculation owns the resolved inputs. The optional compatibility
+    mapping cannot override them. The capped display ratio remains for old consumers;
     ``governing_utilization`` and its unavailable marker carry the actual value.
     """
     payload = to_transport_value(result)
-    depth = float(evidence_inputs["d_mm"])
+    depth = float(result.design_inputs["d_mm"])
     flexure = result.flexure
     shear = _project_beam_design_shear(result)
     evidence = build_beam_evidence_envelope(
-        inputs=dict(evidence_inputs),
+        inputs=result.design_inputs,
         is_ok=result.is_ok,
         governing_utilization=result.governing_utilization,
         utilizations=result.utilizations,

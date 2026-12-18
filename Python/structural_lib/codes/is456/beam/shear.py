@@ -7,7 +7,7 @@ Description:  Shear design and analysis functions
 
 import math
 
-from structural_lib.core.data_types import ShearResult
+from structural_lib.core.data_types import ShearResult, StirrupDesign
 from structural_lib.core.error_messages import positive_value_required
 from structural_lib.core.errors import (
     E_INPUT_001,
@@ -87,6 +87,121 @@ def _exact_vertical_stirrup_limit_mm(
     if required_vus_kn > 0:
         limit = min(limit, steel * d_mm / (1000.0 * required_vus_kn))
     return limit
+
+
+def _stirrup_area_mm2(diameter_mm: float, legs: int) -> float:
+    require_finite_real(diameter_mm, "stirrup_dia_mm")
+    if diameter_mm <= 0:
+        raise ValueError("stirrup_dia_mm must be positive")
+    if type(legs) is not int or not 2 <= legs <= 6:
+        raise ValueError("stirrup_legs must be an integer from 2 through 6")
+    return legs * math.pi * diameter_mm**2 / 4
+
+
+def _resolve_stirrup_area_mm2(
+    area_mm2: float | None, diameter_mm: float | None, legs: int | None, torsion: bool
+) -> float:
+    if area_mm2 is not None:
+        require_finite_real(area_mm2, "asv_mm2")
+    if diameter_mm is None and legs is None and not torsion:
+        # Historical area-only designs do not prescribe a particular link.
+        return 100.0 if area_mm2 is None else area_mm2
+    if torsion and legs not in (None, 2):
+        raise ValueError("Torsion requires a two-legged closed stirrup")
+    actual = _stirrup_area_mm2(
+        8.0 if diameter_mm is None else diameter_mm,
+        2 if legs is None else legs,
+    )
+    # Existing spreadsheets label two 8 mm legs as 100 mm². Accept that
+    # specific shorthand, but never use a rounded area for the resistance.
+    legacy_2l8 = area_mm2 == 100 and diameter_mm in (None, 8) and legs in (None, 2)
+    if (
+        area_mm2 is not None
+        and not legacy_2l8
+        and not math.isclose(area_mm2, actual, rel_tol=1e-9, abs_tol=1e-9)
+    ):
+        raise ValueError(
+            "asv_mm2 must match the area of the selected stirrup diameter and legs"
+        )
+    return actual
+
+
+def _select_vertical_stirrups(
+    *,
+    b_mm: float,
+    d_mm: float,
+    area_mm2: float,
+    fy_nmm2: float,
+    vu_kn: float,
+    tau_c: float,
+    tau_c_max: float,
+    closed_link: tuple[float, float] | None = None,
+    diameter_mm: float | None = None,
+) -> StirrupDesign:
+    """Check one supplied area at a practical vertical pitch, using Ve for torsion.
+
+    The optional pair is the unrounded Cl 41.4.3 rate (mm²/mm) and the
+    Cl 26.5.1.7 geometric ceiling (mm). The ordinary Cl 40.4 and minimum
+    steel checks retain their own grade cap even for a higher grade hoop.
+    """
+    shear_fy = min(fy_nmm2, 415.0)
+    design_stress = 0.87 * shear_fy
+    concrete_kn = tau_c * b_mm * d_mm / 1000.0
+    required_kn = max(0.0, abs(vu_kn) - concrete_kn)
+    shear_rate = required_kn * 1000 / (design_stress * d_mm)
+    minimum_rate = 0.4 * b_mm / design_stress
+    shear_limit = _exact_vertical_stirrup_limit_mm(
+        b_mm, d_mm, area_mm2, fy_nmm2, required_kn
+    )
+    geometry = min(0.75 * d_mm, 300.0)
+    torsion_limit = None
+    torsion_rate = None
+    if closed_link is not None:
+        torsion_rate, closed_limit = closed_link
+        geometry = min(geometry, closed_limit)
+        torsion_limit = (
+            min(geometry, area_mm2 / torsion_rate) if torsion_rate else geometry
+        )
+
+    required = max(minimum_rate, shear_rate, torsion_rate or 0.0)
+
+    # Algebraically equal products and quotients can differ by a few ulps
+    # at a catalogue boundary. This only covers floating-point evaluation.
+    def meets(have: float, need: float) -> bool:
+        return have >= need or math.isclose(have, need, rel_tol=4 * math.ulp(1.0))
+
+    spacing = 0.0
+    provided = capacity = None
+    for candidate in reversed(STANDARD_STIRRUP_SPACINGS):
+        if not meets(geometry, candidate):
+            continue
+        # Check the actual steel and section capacity. Never round a sub-75
+        # requirement up to the first supported spacing.
+        rate = area_mm2 / candidate
+        steel_kn = shear_reinforcement_component_kn(
+            area_mm2, fy_nmm2, d_mm, 90.0, candidate
+        )
+        resistance = min(concrete_kn + steel_kn, tau_c_max * b_mm * d_mm / 1000)
+        if meets(rate, required) and meets(resistance, abs(vu_kn)):
+            spacing, provided, capacity = float(candidate), rate, resistance
+            break
+    return StirrupDesign(
+        area_mm2=area_mm2,
+        fy_nmm2=fy_nmm2,
+        shear_fy_nmm2=shear_fy,
+        shear_rate_mm2_per_mm=shear_rate,
+        minimum_rate_mm2_per_mm=minimum_rate,
+        torsion_rate_mm2_per_mm=torsion_rate,
+        required_rate_mm2_per_mm=required,
+        shear_limit_mm=shear_limit,
+        torsion_limit_mm=torsion_limit,
+        geometric_limit_mm=geometry,
+        spacing_mm=spacing,
+        provided_rate_mm2_per_mm=provided,
+        shear_capacity_kn=capacity,
+        diameter_mm=diameter_mm,
+        legs=2 if closed_link is not None else None,
+    )
 
 
 def round_to_practical_spacing(spacing_mm: float, round_down: bool = True) -> float:
@@ -560,16 +675,22 @@ def design_shear(
     else:
         # Design for shear
         vus = (vu_n - vc_n) / 1000.0  # N → kN
-    spacing = _exact_vertical_stirrup_limit_mm(b, d, asv, fy, vus)
-
-    # 6. Round to practical construction spacing (conservative)
-    rounded_spacing = round_to_practical_spacing(spacing, round_down=True)
-    if rounded_spacing > spacing:
+    links = _select_vertical_stirrups(
+        b_mm=b,
+        d_mm=d,
+        area_mm2=asv,
+        fy_nmm2=fy,
+        vu_kn=vu_kn,
+        tau_c=tc,
+        tau_c_max=tc_max,
+    )
+    if not links.spacing_mm:
         return ShearResult(
             tau_v=tv,
             tau_c=tc,
             tau_c_max=tc_max,
             Vus=vus,
+            stirrups=links,
             spacing=0.0,
             is_safe=False,
             errors=(
@@ -582,14 +703,14 @@ def design_shear(
                 ),
             ),
         )
-    spacing = rounded_spacing
 
     return ShearResult(
         tau_v=tv,
         tau_c=tc,
         tau_c_max=tc_max,
         Vus=vus,
-        spacing=spacing,
+        stirrups=links,
+        spacing=links.spacing_mm,
         is_safe=True,
         errors=tuple(design_errors),
         clause_refs={

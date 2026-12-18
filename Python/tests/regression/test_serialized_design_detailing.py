@@ -153,6 +153,17 @@ def test_generated_depth_must_match_even_when_design_itself_passes():
     assert _codes(error) == {"DETAILING_EFFECTIVE_DEPTH_MISMATCH"}
 
 
+def test_selected_link_cannot_change_after_design():
+    document = _document(stirrup_dia_mm=8, stirrup_legs=2)
+    assert all(
+        s.legs == 2 and s.diameter == 8
+        for s in api.compute_detailing(document)[0].stirrups
+    )
+    for config in ({"stirrup_legs": 4}, {"stirrup_dia_mm": 10}):
+        with pytest.raises(ValueError, match="Rerun strength design"):
+            api.compute_detailing(document, config=config)
+
+
 def test_smaller_links_cannot_replace_assumed_shear_area():
     with pytest.raises(InputContractError) as error:
         api.compute_detailing(

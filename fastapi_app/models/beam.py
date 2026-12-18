@@ -151,6 +151,19 @@ class BeamDesignRequest(BaseModel):
             "clear_cover, stirrup_dia_mm, and main_bar_dia_mm."
         ),
     )
+    stirrup_legs: int = Field(
+        default=2,
+        ge=2,
+        le=6,
+        strict=True,
+        description="Effective vertical legs. Two required with torsion.",
+    )
+    fy_transverse_nmm2: float | None = Field(
+        default=None,
+        ge=250,
+        le=500,
+        description="Stirrup steel yield strength in N/mm². Defaults to fy.",
+    )
     stirrup_dia_mm: float = Field(
         ge=6,
         le=16,
@@ -227,6 +240,8 @@ class BeamDesignRequest(BaseModel):
                 f"depth ({self.depth}mm)"
             )
         if self.torsion > 0:
+            if self.stirrup_legs != 2:
+                raise ValueError("Torsion requires a two-legged closed stirrup")
             if self.fy > 500:
                 raise ValueError(
                     "TORSION_SCOPE_HOLD: primary-route torsion is limited to "
@@ -485,6 +500,11 @@ class FlexureResult(BaseModel):
 class ShearResult(BaseModel):
     """Shear design result."""
 
+    stirrups: dict[str, float | None] | None = Field(
+        default=None,
+        description="Unrounded link rates, grade, area, limits and the resistance checked at the selected pitch.",
+    )
+
     tau_v: float = Field(description="Nominal shear stress (N/mm²)")
     tau_c: float = Field(description="Concrete shear strength (N/mm²)")
     tau_c_max: float = Field(description="Maximum shear stress limit (N/mm²)")
@@ -498,11 +518,11 @@ class ShearResult(BaseModel):
     )
     stirrup_spacing: float = Field(description="Calculated stirrup spacing (mm)")
     sv_max: float = Field(
-        description="Geometric spacing limit for vertical stirrups (mm)"
+        description="Governing geometric spacing limit including closed-hoop geometry (mm)"
     )
     shear_capacity: float | None = Field(
         description="Calculated section shear resistance with the proposed vertical "
-        "stirrup area and spacing (kN). Null for unsafe shear or combined torsion."
+        "stirrup area and spacing (kN). Compare to Ve for torsion. Null when unavailable."
     )
 
 

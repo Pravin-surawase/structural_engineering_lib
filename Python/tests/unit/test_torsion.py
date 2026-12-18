@@ -658,6 +658,10 @@ def test_torsion_face_depth_must_leave_room_for_cover_and_link(
         "corner_bar_centres_mm": (200, 400),
         "d_opposite_mm": 450,
     }
+    # Two 8 mm legs at the tightest 75 mm yield 1.3404 mm²/mm,
+    # below the equivalent shear demand (290 - 66.15) / (0.87 × 415 × 450) × 1000.
+    assert not design_torsion(**direct).is_safe
+    direct["stirrup_dia"] = 10
     assert design_torsion(**direct).is_safe
     with pytest.raises(DimensionError, match=direct_field):
         design_torsion(**(direct | {direct_field: 490}))
@@ -684,6 +688,8 @@ def test_torsion_face_depth_must_leave_room_for_cover_and_link(
         "materials": {"fck_nmm2": 25, "fy_nmm2": 415},
         "reinforcement": {"stirrup_diameter_mm": 8, "tension_steel_percent": 0.5},
     }
+    assert not facade.design(facade.load(request)).calculation.is_safe
+    request["reinforcement"]["stirrup_diameter_mm"] = 10
     assert facade.design(facade.load(request)).calculation.is_safe
     with pytest.raises(InputContractError, match=typed_field):
         facade.load(request | {"geometry": geometry | {typed_field: 490}})

@@ -133,6 +133,13 @@ def normalize_beam_design_inputs(inputs: Mapping[str, Any]) -> dict[str, Any]:
         normalized["cover_mm"] = None
         normalized["stirrup_dia_mm"] = None
 
+    if inputs.get("stirrup_legs") is not None:
+        legs = inputs["stirrup_legs"]
+        if type(legs) is not int or not 2 <= legs <= 6:
+            raise ValueError("stirrup_legs must be an integer from 2 through 6")
+        normalized["stirrup_legs"] = legs
+        normalized["stirrup_dia_mm"] = float(inputs["stirrup_dia_mm"])
+
     include_serviceability = inputs.get(
         "include_serviceability",
         _CONSUMED_INPUT_DEFAULTS["include_serviceability"],

@@ -1685,7 +1685,8 @@ joint capacity, service checks and the building on HOLD.
 
 #### SE8 · Results requiring a separate repair
 
-**Recheck displayed stirrup spacing before using combined beam outputs.**
+**Historical controls from the SE8 baseline.** Recheck affected stirrup
+results before use. See the [SE8A source repair](#se8a--one-stirrup-selection-for-shear-and-torsion).
 A separate in-process beam API comparison used b = 300, D = 500, d = 450 mm,
 M25, Fe500, Mu = 195 kN·m, Vu = 210 kN and Tu = 0.5 kN·m with two Ø8 legs.
 The [output projection](../structural_lib/services/beam_api.py) replaces
@@ -1713,6 +1714,46 @@ initialisation recovered the four R2 service stalls on the original B
 line in an isolated experiment. The unmodified results retain HOLD.
 These findings set the [next work](../../docs/planning/next-session-brief.md#next-work).
 D13D remains paused.
+
+#### SE8A · One stirrup selection for shear and torsion
+
+**Source after 0.33.0.** The design uses the number of active legs times
+πφ²/4. Physical diameter and leg count must agree with any explicit area.
+The area-only interface remains available when there is no link geometry.
+For shear and minimum steel the credited strength is at most 415 N/mm²
+under [§40.4](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=86)
+and [§26.5.1.6](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=61).
+The [§41.4.3](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=88)
+closed hoop calculation uses the supplied stirrup grade, corner-bar
+distances and full Vu. Check the same hoop against Ve, minimum steel and
+the separate spacing limits based on the stirrup centreline. Use only the
+specified nonnegative action magnitudes on this route. Retain signed
+actions in the concurrent review.
+
+For the 300 × 500 mm M25 controls, use 32 mm clear cover and Ø20 corner
+bars. The following capacities use the continuing tension steel assumed
+by the calculation. A physical layout still needs its own verification.
+
+| Link and grade | Mu (kN·m) | Vu (kN) | Tu (kN·m) | d (mm) | Verified pitch (mm) | Shear resistance (kN) |
+|---|---:|---:|---:|---:|---:|---:|
+| 2Ø8 Fe500 | 195 | 210 | 0.5 | 450 | 125 | 213.605 |
+| 2Ø6 Fe415 | 120 | 130 | 0 | 452 | 150 | 132.465 |
+| 2Ø6 Fe500 | 195 | 250 | 5 | 452 | none | unavailable |
+
+The first case requires 0.798474 mm²/mm. The shear ceiling of 125.904 mm
+governs over the torsion ceiling of 151.691 mm. At 125 mm the provided rate
+is 0.804248 mm²/mm and Ve is 212.667 kN. The second case uses 56.549 mm².
+In the third case no catalogue pitch from 75 through 300 mm in 25 mm steps
+works. This range is the library's practical selection policy. A failed
+selection cannot generate an accepted schedule. A larger diameter would
+change d and the corner distances and requires a fresh calculation.
+
+[Python controls](../tests/integration/test_beam_primary_route_torsion.py)
+and [transport checks](../../fastapi_app/tests/test_beam_transport_parity.py)
+cover these cases, independent grades, active leg counts, geometry and
+pitch boundaries. The independent 1,680-row study and 288 additional cases
+check the physical pitch, resistance and verdict against direct enumeration.
+No building, cage or installation approval follows. Keep D13D paused.
 
 ## Recommended order
 

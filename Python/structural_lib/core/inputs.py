@@ -399,7 +399,7 @@ class DetailingConfigInput:
     preferred_bar_dias: tuple[float, ...] = (12.0, 16.0, 20.0, 25.0)
     max_bar_layers: int = 2
     d_dash_mm: float = 50.0  # Cover to compression steel
-    asv_mm2: float = 100.0  # Area of stirrup legs (for 2-legged 8mm: ~100mm²)
+    asv_mm2: float | None = None  # Optional cross-check on the physical leg area.
 
     def __post_init__(self) -> None:
         """Reject unusable detailing configuration at construction."""
@@ -410,7 +410,8 @@ class DetailingConfigInput:
             require_positive_real(self.stirrup_spacing_end_mm, "stirrup_spacing_end_mm")
         require_strict_bool(self.is_seismic, "is_seismic")
         require_positive_real(self.d_dash_mm, "d_dash_mm")
-        require_positive_real(self.asv_mm2, "asv_mm2")
+        if self.asv_mm2 is not None:
+            require_positive_real(self.asv_mm2, "asv_mm2")
         if isinstance(self.max_bar_layers, bool) or not isinstance(
             self.max_bar_layers, int
         ):
@@ -491,8 +492,12 @@ class DetailingConfigInput:
             ),
             max_bar_layers=_first_present(data, "max_bar_layers", default=2),  # type: ignore[arg-type]
             d_dash_mm=_first_present(data, "d_dash_mm", default=50.0),  # type: ignore[arg-type]
-            asv_mm2=_first_present(data, "asv_mm2", default=100.0),  # type: ignore[arg-type]
+            asv_mm2=data.get("asv_mm2"),
         )
+
+
+# Distinguish an omitted configuration from an explicitly chosen diameter.
+_INHERIT_GEOMETRY = DetailingConfigInput()
 
 
 @dataclass
@@ -546,7 +551,9 @@ class BeamInput:
     materials: MaterialsInput
     loads: LoadsInput | None = None
     load_cases: list[LoadCaseInput] = field(default_factory=list)
-    detailing_config: DetailingConfigInput = field(default_factory=DetailingConfigInput)
+    detailing_config: DetailingConfigInput = field(
+        default_factory=lambda: _INHERIT_GEOMETRY
+    )
     units: str = "IS456"
 
     def __post_init__(self) -> None:
@@ -558,6 +565,10 @@ class BeamInput:
             raise ValueError("geometry must be a BeamGeometryInput.")
         if not isinstance(self.materials, MaterialsInput):
             raise ValueError("materials must be a MaterialsInput.")
+        if self.detailing_config is _INHERIT_GEOMETRY:
+            self.detailing_config = DetailingConfigInput(
+                stirrup_dia_mm=self.geometry.stirrup_dia_mm
+            )
         if not isinstance(self.detailing_config, DetailingConfigInput):
             raise ValueError("detailing_config must be a DetailingConfigInput.")
         if self.loads is not None and not isinstance(self.loads, LoadsInput):
@@ -645,11 +656,10 @@ class BeamInput:
         elif "cases" in data:
             load_cases = [LoadCaseInput.from_dict(c) for c in data["cases"]]
 
-        detailing_config = DetailingConfigInput()
-        if "detailing_config" in data:
-            detailing_config = DetailingConfigInput.from_dict(data["detailing_config"])
-        elif "detailing" in data:
-            detailing_config = DetailingConfigInput.from_dict(data["detailing"])
+        config = data.get("detailing_config", data.get("detailing", {}))
+        detailing_config = DetailingConfigInput.from_dict(
+            {"stirrup_dia_mm": geometry.stirrup_dia_mm, **config}
+        )
 
         return cls(
             beam_id=_first_present(data, "beam_id"),  # type: ignore[arg-type]

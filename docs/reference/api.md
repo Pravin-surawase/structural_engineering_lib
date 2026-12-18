@@ -538,14 +538,15 @@ def design_beam_is456(
     fy_transverse_nmm2: float | None = None,
     torsion_corner_bar_centres_mm: tuple[float, float] | None = None,
     d_dash_mm: float | None = None,
-    asv_mm2: float = 100.0,
+    asv_mm2: float | None = None,
+    stirrup_legs: int | None = None,
     pt_percent: float | None = None,
     ast_mm2_for_shear: float | None = None,
     deflection_params: DeflectionParams | None = None,
     crack_width_params: CrackWidthParams | None = None,
     tu_knm: float = 0.0,
     cover_mm: float | None = None,
-    stirrup_dia_mm: float = 8.0,
+    stirrup_dia_mm: float | None = None,
     effective_depth_basis: (
         EffectiveDepthBasisV1 | CentroidCoverDepthBasisV1 | None
     ) = None,
@@ -563,15 +564,24 @@ in the retained signature have the following meanings.
 | `effective_depth_basis` | Defaults to `None` with an explicit depth. With `d_mm=None`, use a cover and bar-size basis or a centroid-cover basis. |
 | `fy_transverse_nmm2` | Stirrup grade in N/mm². The default `None` uses the longitudinal grade. |
 | `d_dash_mm` | Depth in mm to the compression steel centroid. With no torsion, the default uses 50 mm for explicit depth, or `D_mm - d_mm` after resolving a supplied depth basis. Torsion requires an explicit value. |
-| `asv_mm2` | Total area of stirrup legs in mm². Defaults to 100 mm² in this retained route. |
+| `asv_mm2` | Defaults to `None`. If a physical link is specified its active area governs and any supplied area must agree. The historical 100 mm² label for two Ø8 legs resolves to 32π mm². An area-only call without link geometry retains the historical default of 100 mm². |
+| `stirrup_legs` | Number of active vertical legs, 2 to 6. Defaults to two with a diameter. Positive torsion requires two legs in a closed hoop. |
 | `pt_percent`, `ast_mm2_for_shear` | Percentage or area in mm² of continuing longitudinal tension steel. Both default to `None`, which uses the flexure-required tension steel. When both are supplied, they must agree. |
 | `deflection_params`, `crack_width_params` | Legacy dictionaries for the corresponding serviceability checks. Each defaults to `None`. |
 | `tu_knm` | Factored torsion in kN·m. Defaults to zero. |
-| `cover_mm`, `stirrup_dia_mm` | Clear cover and closed-stirrup diameter in mm for torsion. They default to `None` and 8 mm respectively. Positive torsion requires clear cover. |
+| `cover_mm`, `stirrup_dia_mm` | Clear cover and link diameter in mm. Both default to `None`. A cover and bar depth basis supplies the same diameter used for shear. When only legs or torsion specify a link, the diameter defaults to 8 mm. Positive torsion requires clear cover. |
 | `torsion_corner_bar_centres_mm` | Optional horizontal and vertical distances in mm between corner bar centres for torsion. See the [torsion guide](../cookbook/python/torsion-design.md). |
 
 `ComplianceCaseResult.result_envelope` is the canonical PASS/FAIL/HOLD carrier;
 `is_ok` remains a compatibility boolean.
+
+The source revision after 0.33.0 checks one physical link on the ordinary
+rectangular route. Read `result.shear.stirrups` for the exact component rates,
+geometry limits, area, grade, selected pitch and shear capacity. Compare capacity
+to Ve when torsion is active. A zero pitch with no capacity means no available
+selection. An absent check supplies no resistance. Always read the overall result
+because a feasible link alone cannot qualify the member. See the
+[worked controls](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#se8a--one-stirrup-selection-for-shear-and-torsion).
 
 For ordinary beam shear, `pt_percent` must be within the supported range of
 0.15–3.0%. When the beam calculation derives this percentage from
@@ -762,7 +772,7 @@ def design_and_detail_beam_is456(
     fck_nmm2: float = 25.0,
     fy_nmm2: float = 500.0,
     d_dash_mm: float = 50.0,
-    asv_mm2: float = 100.0,
+    asv_mm2: float | None = None,
     stirrup_dia_mm: float = 8.0,
     stirrup_spacing_support_mm: float = 150.0,
     stirrup_spacing_mid_mm: float = 200.0,

@@ -558,8 +558,9 @@ def design(request: BeamDesignInputV1) -> BeamDesignResultV1:
         tu_knm=request.actions.tu_knm,
         cover_mm=detailing.clear_cover_mm if detailing is not None else None,
         stirrup_dia_mm=(
-            detailing.stirrup_diameter_mm if detailing is not None else 8.0
+            detailing.stirrup_diameter_mm if detailing is not None else None
         ),
+        stirrup_legs=detailing.stirrup_legs if detailing is not None else None,
     )
     return BeamDesignResultV1(
         request=request,

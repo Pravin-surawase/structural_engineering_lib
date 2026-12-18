@@ -149,14 +149,31 @@ def test_compatibility_rejects_underarea_even_with_closer_spacing():
             spacing_mm=75,
         )
 
-    issues = error.value.issues
-    assert {issue.code for issue in issues} == {"DETAILING_SHEAR_AREA_MISMATCH"}
+    # Even 75 mm is insufficient for the actual 2L6 at 200 kN.
+    assert {issue.code for issue in error.value.issues} == {
+        "DETAILING_SHEAR_AREA_MISMATCH",
+        "DETAILING_SHEAR_SPACING_EXCEEDED",
+    }
+    issues = [
+        issue
+        for issue in error.value.issues
+        if issue.code == "DETAILING_SHEAR_AREA_MISMATCH"
+    ]
     assert {issue.path for issue in issues} == {
         "detailing.stirrups[0].area_mm2",
         "detailing.stirrups[1].area_mm2",
         "detailing.stirrups[2].area_mm2",
     }
     assert all("Rerun strength design" in (issue.suggestion or "") for issue in issues)
+
+
+def test_minimum_area_still_binds_if_the_physical_pitch_alone_works():
+    params = _compatibility_params(asv_mm2=100, stirrup_dia_mm=6, spacing_mm=75)
+    with pytest.raises(InputContractError) as error:
+        design_and_detail_beam_is456(**(params | {"vu_kn": 160}))
+    assert {issue.code for issue in error.value.issues} == {
+        "DETAILING_SHEAR_AREA_MISMATCH"
+    }
 
 
 def test_compatibility_rejects_original_underarea_overspacing_reproducer():

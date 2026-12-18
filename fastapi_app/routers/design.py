@@ -156,6 +156,8 @@ async def design_beam(request: BeamDesignRequest):
             vu_kn=request.shear if request.shear > 0 else 0.0,
             fck_nmm2=request.fck,
             fy_nmm2=request.fy,
+            fy_transverse_nmm2=request.fy_transverse_nmm2,
+            stirrup_legs=request.stirrup_legs,
             d_dash_mm=request.clear_cover
             + request.stirrup_dia_mm
             + request.main_bar_dia_mm / 2,
@@ -167,33 +169,7 @@ async def design_beam(request: BeamDesignRequest):
             stirrup_dia_mm=request.stirrup_dia_mm,
         )
 
-        return success_response(
-            project_beam_design_result(
-                result,
-                evidence_inputs={
-                    "units": "IS456",
-                    "case_id": "CASE-1",
-                    "mu_knm": request.moment,
-                    "vu_kn": request.shear if request.shear > 0 else 0.0,
-                    "tu_knm": request.torsion,
-                    "torsion_corner_bar_centres_mm": torsion_centres,
-                    "b_mm": request.width,
-                    "D_mm": request.depth,
-                    "d_mm": effective_depth,
-                    "fck_nmm2": request.fck,
-                    "fy_nmm2": request.fy,
-                    "d_dash_mm": request.clear_cover
-                    + request.stirrup_dia_mm
-                    + request.main_bar_dia_mm / 2,
-                    "asv_mm2": 100.0,
-                    "cover_mm": request.clear_cover,
-                    "stirrup_dia_mm": request.stirrup_dia_mm,
-                    "include_serviceability": request.include_serviceability,
-                    "deflection_params": deflection_params,
-                    "crack_width_params": crack_width_params,
-                },
-            )
-        )
+        return success_response(project_beam_design_result(result))
 
     except ImportError as e:
         return JSONResponse(
