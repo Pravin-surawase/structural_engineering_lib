@@ -297,6 +297,9 @@ def continuation_detail(
         failures.append("COVER")
     if gap < trial_clear:
         failures.append("MESH_CLEARANCE")
+    clear, required = p.mesh_clearance_mm(reinforcement["aggregate_size_mm"])
+    if clear < required:
+        failures.append("BOTTOM_BAR_SPACING")
     if steel < minimum or len(centres) < 4:
         failures.append("TRANSFER_STEEL")
     if clear_height_mm < full:

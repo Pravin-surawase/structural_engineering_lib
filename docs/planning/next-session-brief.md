@@ -90,16 +90,20 @@ The revised foundations need a qualified torsion-resisting load path
 or a justified change to the support model followed by fresh analysis.
 Keep actual shear resistance, restraint, confinement and soil evidence open.
 
-Start **D13A** with a fixed R1 F2 footing reinforcement search. Reproduce
-the 24 and 104 option screens. Account for actual whole bars, pitch, cover,
-edges and delivered area before ranking. Only five of 104 passed preliminary
-screens. Both Ø20 options at 215 and 220 mm use 14 bars per direction.
-The 30% saving is confined to the bottom grid. Recheck finalists through
-all pad and connection checks and keep a rejected-option record. Test missing
-inputs, stale analysis, clashes, anchorage and a search with no valid result.
+[D13A](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#d13a-automatic-bottom-grid-selection)
+checks the actual steel that fits inside cover before ranking. The original
+R1 F2 catalogues reproduce two eligible options in 24 and five in 104.
+Ø20 at 215 and 220 mm both use 14 bars each way. The smaller pitch is the
+deterministic representative. Both save 30% of bottom-grid volume only.
+Full reviews agree with the independent targets. A separate load probe
+exposes a false X flexure pass when credit was based on pitch alone.
+Missing evidence, a stale source, clashes, short embedment and no feasible
+alternative all withhold selection. The revised R2 frame remains separate.
 
-**D13B** qualifies concurrent axial force, biaxial bending, both shears
-and torsion before beam selection. Both revisions have tension in every
+Start **D13B** on the two L1-X-2 spans. Bind concurrent actions from the
+verified D13 stations. Freeze independent zero-axial, tension, compression,
+reversal, both-axis and torsion cases before changing the beam checker.
+Keep any unsupported combination or missing reinforcement on HOLD. Both revisions have tension in every
 L1 beam and compression in every roof beam under the six probes. Include
 zero axial force, reversal, service and anchorage targets. **D13C** rechecks
 connected slabs, beams, cages, columns, joints and supports. **D13D** extends
@@ -168,8 +172,8 @@ The installed replay below follows the published release.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-18
-- Next work is D13A fixed-footing reinforcement search against the R1 F2 benchmark.
-- D13 verified both load schedules. R2 foundation torsion and building acceptance remain on HOLD.
+- Next work is D13B concurrent beam actions on both L1-X-2 spans.
+- D13A selected two equal-volume R1 F2 grids. R2 foundation torsion and building acceptance remain on HOLD.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration

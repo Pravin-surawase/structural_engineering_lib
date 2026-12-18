@@ -16,6 +16,7 @@ from structural_lib.codes.is456.beam.detailing import (
 )
 from structural_lib.codes.is456.common.stress_blocks import concrete_moment_capacity
 from structural_lib.codes.is456.materials import get_xu_max_d
+from structural_lib.codes.is456.tables import _get_tc_value_for_derived_reinforcement
 from structural_lib.core.data_types import FootingOneWayShearResult
 
 from ._common import require_finite_real, validate_footing_inputs
@@ -72,8 +73,36 @@ class FixedPadSection:
         return self.dx - self.diameter_mm
 
     @property
-    def steel_mm2_m(self) -> float:
+    def bars_per_axis(self) -> int:
+        usable = self.side_mm - 2 * self.cover_mm - self.diameter_mm
+        count = math.floor(usable / self.pitch_mm) + 1
+        if count < 2:
+            raise ValueError("Specified mesh cannot provide two bars inside cover.")
+        return count
+
+    @property
+    def nominal_mm2_m(self) -> float:
         return math.pi * self.diameter_mm**2 / 4 * 1000 / self.pitch_mm
+
+    @property
+    def provided_mm2(self) -> float:
+        return self.bars_per_axis * math.pi * self.diameter_mm**2 / 4
+
+    @property
+    def steel_mm2_m(self) -> float:
+        """Limit full-width strip credit to both pitch and steel actually placed."""
+        if self.bars_per_axis * self.pitch_mm >= self.side_mm:
+            return self.nominal_mm2_m
+        return self.provided_mm2 * 1000 / self.side_mm
+
+    def mesh_clearance_mm(self, aggregate_mm: float) -> tuple[float, float]:
+        """Return actual and required horizontal clear spacing per Cl. 26.3.2."""
+        return self.pitch_mm - self.diameter_mm, max(self.diameter_mm, aggregate_mm + 5)
+
+    @property
+    def shear_lower_bound_mpa(self) -> float:
+        """Table 19 lowest row. Give no extra shear credit for denser steel."""
+        return _get_tc_value_for_derived_reinforcement(self.fck, 0.15)
 
 
 def _direction(
@@ -276,17 +305,15 @@ def check_fixed_pad(p: FixedPadSection, contact: PadContact) -> _Record:
 def check_fixed_mesh(p: FixedPadSection) -> _Record:
     """Centre the specified pitch. No bar substitution, bends or effective anchorage credit."""
     phi = p.diameter_mm
-    count = math.floor((p.side_mm - 2 * p.cover_mm - phi) / p.pitch_mm) + 1
-    if count < 2:
-        raise ValueError("Specified mesh cannot provide two bars inside cover.")
+    count = p.bars_per_axis
     edge = (p.side_mm - (count - 1) * p.pitch_mm) / 2
-    provided = count * math.pi * phi**2 / 4
+    provided = p.provided_mm2
     minimum = 0.0012 * p.side_mm * p.thickness_mm
     development = calculate_development_length_unrounded(phi, p.fck, p.fy)
     failures = []
     if provided < minimum:
         failures.append("MINIMUM_STEEL")
-    if provided + 1e-7 < p.steel_mm2_m * p.side_mm / 1000:
+    if provided + 1e-7 < p.nominal_mm2_m * p.side_mm / 1000:
         failures.append("NOMINAL_STRIP_AREA_NOT_DELIVERED")
     if p.cover_mm < 50 or phi > p.thickness_mm / 8 or p.pitch_mm > min(300, 3 * p.dy):
         failures.append("COVER_DIAMETER_OR_SPACING")
