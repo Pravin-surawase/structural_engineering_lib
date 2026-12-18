@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Directional footing checks and the connected B2 example
+
+[The fixed-pad example](Python/examples/README.md#d12-fixed-pad-and-connected-trace)
+retains shear in both directions at their own depths, checks U0 bending
+and punching, and integrates reversed full-contact pressures. The connected
+trace retains failed details and withholds a result for a missing column.
+The existing common-depth shear summary is unchanged.
+
 ### Base reactions and footing contact
 
 The [B0-B2 example](Python/examples/README.md#d11-b0-b2-foundation-transfer)

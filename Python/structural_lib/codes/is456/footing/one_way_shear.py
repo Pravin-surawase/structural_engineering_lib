@@ -3,11 +3,13 @@
 """IS 456:2000 — Footing one-way shear check per Cl. 34.2.4.1(a).
 
 Critical section: at distance d from the face of the column.
-Checks BOTH directions and reports the governing (worse) one.
+Retain both full-width sections. The common-depth API returns their envelope.
 Uses FACTORED loads for structural design.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass, replace
 
 from structural_lib.codes.is456.footing._common import (
     net_upward_pressure_nmm2,
@@ -20,59 +22,42 @@ from structural_lib.core.data_types import FootingOneWayShearResult
 from structural_lib.core.errors import ValidationError
 
 
-def _check_direction(
+def _section(
     qu: float,
     cant_mm: float,
     d_mm: float,
     width_mm: float,
     fck: float,
     pt: float,
-    direction_label: str,
-) -> tuple[float, float, float, float, bool, list[str]]:
-    """Check one-way shear for a single direction.
-
-    Args:
-        qu: Net upward pressure (N/mm²)
-        cant_mm: Cantilever from column face (mm)
-        d_mm: Effective depth (mm)
-        width_mm: Width perpendicular to shear direction (mm)
-        fck: Concrete strength (N/mm²)
-        pt: Steel percentage for Table 19
-        direction_label: "L" or "B"
-
-    Returns:
-        (tau_v, tau_c, Vu_kN, utilization, is_safe, warnings)
-    """
-    warnings: list[str] = []
+    direction: str,
+) -> FootingOneWayShearResult:
+    """One full-width section. qu is the mean net N/mm² outside this cut."""
     tau_c = _get_tc_value_for_derived_reinforcement(fck, pt)
-
-    # IS 456 Cl 34.2.4.1(a): critical length = cantilever - d
-    Lv_mm = cant_mm - d_mm
-
-    if Lv_mm <= 0:
+    length = max(0.0, cant_mm - d_mm)
+    vu_n = qu * width_mm * length
+    tau_v = vu_n / (width_mm * d_mm)
+    warnings = []
+    if length == 0:
         warnings.append(
-            f"{direction_label}-direction: cantilever {cant_mm:.0f}mm ≤ "
+            f"{direction}-direction: cantilever {cant_mm:.0f}mm ≤ "
             f"d={d_mm:.0f}mm — one-way shear automatically satisfied"
         )
-        return 0.0, tau_c, 0.0, 0.0, True, warnings
-
-    # IS 456 Cl 34.2.4.1(a): Shear force at critical section
-    Vu_N = qu * width_mm * Lv_mm
-    Vu_kN = Vu_N / 1000.0
-
-    # Nominal shear stress
-    tau_v = Vu_N / (width_mm * d_mm)
-
-    utilization = tau_v / tau_c if tau_c > 0 else float("inf")
-    is_safe = tau_v <= tau_c
-
-    if not is_safe:
+    elif tau_v > tau_c:
         warnings.append(
-            f"{direction_label}-direction: τv={tau_v:.3f} N/mm² exceeds "
+            f"{direction}-direction: τv={tau_v:.3f} N/mm² exceeds "
             f"τc={tau_c:.3f} N/mm². Increase footing depth."
         )
-
-    return tau_v, tau_c, Vu_kN, utilization, is_safe, warnings
+    return FootingOneWayShearResult(
+        tau_v_nmm2=tau_v,
+        tau_c_nmm2=tau_c,
+        Vu_kN=vu_n / 1000,
+        d_mm=d_mm,
+        critical_section_mm=d_mm,
+        utilization_ratio=tau_v / tau_c,
+        is_safe=tau_v <= tau_c,
+        governing_direction=direction,
+        warnings=tuple(warnings),
+    )
 
 
 @clause("34.2.4.1")
@@ -95,7 +80,8 @@ def footing_one_way_shear(
     - L-direction: cant = (L-a)/2, Lv = cant - d, Vu = qu × B × Lv
     - B-direction: cant = (B-b)/2, Lv = cant - d, Vu = qu × L × Lv
 
-    Reports the governing (worse utilization) direction.
+    Reports the governing (worse utilization) direction. Use
+    footing_one_way_shear_directions for distinct depths or both results.
     is_safe is True only if BOTH directions pass.
 
     Args:
@@ -131,7 +117,57 @@ def footing_one_way_shear(
         - Does not consider enhanced shear strength near supports
           (Cl. 40.3); footing cantilever behaviour differs from beams.
     """
-    validate_footing_inputs(L_mm, B_mm, d_mm, a_mm, b_mm)
+    return footing_one_way_shear_directions(
+        Pu_kN=Pu_kN,
+        L_mm=L_mm,
+        B_mm=B_mm,
+        d_L_mm=d_mm,
+        d_B_mm=d_mm,
+        a_mm=a_mm,
+        b_mm=b_mm,
+        fck=fck,
+        pt=pt,
+        pt_L_percent=pt_L_percent,
+        pt_B_percent=pt_B_percent,
+    ).governing
+
+
+@dataclass(frozen=True)
+class FootingShearDirections:
+    """Both full-width sections before reduction to the legacy envelope."""
+
+    along_length: FootingOneWayShearResult
+    along_breadth: FootingOneWayShearResult
+
+    @property
+    def governing(self) -> FootingOneWayShearResult:
+        length, breadth = self.along_length, self.along_breadth
+        worst = max((length, breadth), key=lambda row: row.utilization_ratio)
+        return replace(
+            worst,
+            is_safe=length.is_safe and breadth.is_safe,
+            warnings=length.warnings + breadth.warnings,
+        )
+
+
+@clause("34.2.4.1")
+def footing_one_way_shear_directions(
+    *,
+    Pu_kN: float,
+    L_mm: float,
+    B_mm: float,
+    d_L_mm: float,
+    d_B_mm: float,
+    a_mm: float,
+    b_mm: float,
+    fck: float,
+    pt: float = 0.15,
+    pt_L_percent: float | None = None,
+    pt_B_percent: float | None = None,
+) -> FootingShearDirections:
+    """Uniform net loading. Each axis uses its own depth, steel and transverse width."""
+    for d_mm in (d_L_mm, d_B_mm):
+        validate_footing_inputs(L_mm, B_mm, d_mm, a_mm, b_mm)
     require_finite_real("fck", fck)
     require_finite_real("pt", pt)
     if pt_L_percent is not None:
@@ -157,39 +193,23 @@ def footing_one_way_shear(
 
     qu = net_upward_pressure_nmm2(Pu_kN, L_mm, B_mm)
 
-    # Check both directions
-    cant_L = (L_mm - a_mm) / 2.0
-    cant_B = (B_mm - b_mm) / 2.0
-    effective_pt_L = pt if pt_L_percent is None else pt_L_percent
-    effective_pt_B = pt if pt_B_percent is None else pt_B_percent
-
-    tau_v_L, tau_c_L, Vu_L, util_L, safe_L, warn_L = _check_direction(
-        qu, cant_L, d_mm, B_mm, fck, effective_pt_L, "L"
-    )
-    tau_v_B, tau_c_B, Vu_B, util_B, safe_B, warn_B = _check_direction(
-        qu, cant_B, d_mm, L_mm, fck, effective_pt_B, "B"
-    )
-
-    # is_safe only if BOTH directions pass
-    is_safe = safe_L and safe_B
-    warnings = warn_L + warn_B
-
-    # Report governing (higher utilization) direction
-    if util_L >= util_B:
-        governing = "L"
-        tau_v, tau_c, Vu_kN, utilization = tau_v_L, tau_c_L, Vu_L, util_L
-    else:
-        governing = "B"
-        tau_v, tau_c, Vu_kN, utilization = tau_v_B, tau_c_B, Vu_B, util_B
-
-    return FootingOneWayShearResult(
-        tau_v_nmm2=tau_v,
-        tau_c_nmm2=tau_c,
-        Vu_kN=Vu_kN,
-        d_mm=d_mm,
-        critical_section_mm=d_mm,
-        utilization_ratio=utilization,
-        is_safe=is_safe,
-        governing_direction=governing,
-        warnings=tuple(warnings),
+    return FootingShearDirections(
+        _section(
+            qu,
+            (L_mm - a_mm) / 2,
+            d_L_mm,
+            B_mm,
+            fck,
+            pt if pt_L_percent is None else pt_L_percent,
+            "L",
+        ),
+        _section(
+            qu,
+            (B_mm - b_mm) / 2,
+            d_B_mm,
+            L_mm,
+            fck,
+            pt if pt_B_percent is None else pt_B_percent,
+            "B",
+        ),
     )
