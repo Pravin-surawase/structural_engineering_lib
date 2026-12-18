@@ -1320,7 +1320,7 @@ for the new steel. Reanalyse if the design assumptions change.
 
 ### Engineering review after D13C
 
-Six calculation reviews used the unchanged synthetic cases at `f4523b8d`.
+Seven calculation reviews used the unchanged synthetic cases at `f4523b8d`.
 They identify decisions that affect design. The checks below have no effect
 on the frozen comparison, the public package or the D13D pause.
 
@@ -1544,6 +1544,76 @@ gave 21.115 mm versus the printed 21.116 mm using the lesson's T-beam
 inertias. Its second arithmetic check supplies no measured installation
 datum for this slab. No model, reinforcement option or physical building
 is accepted. D13D remains on HOLD.
+
+#### SE7 · B2 reinforcement paths and placement
+
+**Reject the planar C2 trial. Keep both alternatives on HOLD.** SE3's two
+hook conflicts survive full bends, both ends and both hands. The
+[straight-leg calculation](../structural_lib/codes/is456/beam/connected_detail.py)
+and the D13C comparator check a smaller set of surfaces. Replaying the
+development wheel reproduced the 2 mm straight gap and the joint HOLD.
+Its link check also uses declared closure, stations and tail data. Neither
+result proves a fabricated cage fits.
+
+**Reconstruct the joint.** In each [D13C input](g1_reference/connected_beams.py)
+use the J3-C2 schedules at the j ends of AB, B-12 and B0–L1 and the i ends
+of BC, B-23 and L1–RF. Pair 56 matching ends into 12 X paths (including
+four side bars), eight Y paths and eight column paths. Use millimetres
+from the joint centre in plan, depth down from beam top. Sweep the actual
+radii along finite lines and circular arcs. Subtract both bar radii from
+the shortest axis distance. Check against closed-form crossings before
+interpreting the sign. The independent calculation used chord sagitta
+at most 0.00025 mm and a comparison tolerance of 0.002 mm.
+
+| Check | Result in mm | Meaning |
+|---|---:|---|
+| 378 unique longitudinal pairs | 52 parallel, 24 X–Y, 16 beam–column | Straight paths clear. Side bars included. |
+| 29 hoop sets with XT +12 and YT +24 | −10 upper, −6 lower | Four conflicts per chosen YT hand. Turning the hook exchanges inner bars. |
+| Ø8 hoop and Ø10 link with two 135° ends sharing a corner in one plane | −8 and −10 | Deliberately impossible closure. A trial step of 10 or 12 leaves only 2. |
+| Ø10 link around original outside Ø16 bars, inside radius 20 | −4.971 | All four corners in the assumed X and Y profiles. |
+| Original 2 gap, parts moving 1 each towards contact | 0 | At 2 each the gap becomes −2. A common translation preserves the gap. |
+
+**Conditional shapes.** Check 31 scheduled X stations per span. The 24
+Y stations per span, link radii, closure corners and offsets are trials.
+Use link centres at ±115 and depths 37/513 for X and 77/473 for Y.
+At a corner the radius to the link axis is 25. The original bar is
+12 mm off the bend centre in each direction, so the gap is
+25 − √(12² + 12²) − 5 − 8. Moving the outside bars from ±102 to ±95
+and all Ø16 rows 3 mm towards mid-depth gives +1.704. Moving a bar
+2 mm back towards both faces gives −1.038. The nominal 40 mm column
+cover and the 2 mm restraint inset already sit at their respective limits.
+
+**Why changing tie levels alone can fail.** Use those moved bars, the
+same XT/YT offsets and a west-panel Ø10 bar crossing the core at depth
+125 (P1 x = −130 or P3 x = −62.5). Let h be hoop depth. The open
+intervals below each cause penetration. A tie set must avoid their union.
+
+| Intersecting paths | Excluded h in mm |
+|---|---|
+| XT tail and H against upper X at 53 | (29, 53) and (41, 65) |
+| YT tail, XT and H against upper Y at 93 | (57, 81), (69, 93) and (81, 105) |
+| XT and H against slab steel at 125 | (104, 122) and (116, 134) |
+
+The union (29, 134) requires a jump of at least 105 mm even allowing
+contact. The supplied schedule limits pitch to 100. At h = 107 the XT
+at 119 overlaps each slab option by 3 mm. At h = 94 the hoop overlaps
+the Y bars by 11 mm. This proof depends on the shifted rows and slab
+extension. The original rows leave a narrow 102–104 window on these
+checks alone. Requiring 2 mm relative reserve closes that window too.
+
+**Before selection.** A 48 mm straight tail meets the 135° six-diameter
+anchorage screen for Ø8 in [IS 456 §26.2.2.4(b)](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=56).
+The eight-diameter detailing check in [IS 2502 §3.8](https://law.resource.org/pub/in/bis/S03/is.2502.1963.pdf#page=10)
+would require 64. Reconcile the [steel scope](https://law.resource.org/pub/in/bis/S03/is.2502.1963.pdf#page=8)
+and applicable fabrication specification. Both lengths cross the Y bar
+at 32.083. The placement probes are sensitivities. Apply the project
+rules for [fixing and cover](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=39),
+[clear spacing](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=58)
+and [restraint](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=62)
+separately. Obtain both beam link schedules, actual bend shapes, tolerances,
+bar supports, splices and a workable threading, tying and concreting
+sequence. Recheck effective depths, strength, torsion, anchorage and
+confinement together. Preserve SE6 failures and the D13D pause.
 
 ## Recommended order
 
