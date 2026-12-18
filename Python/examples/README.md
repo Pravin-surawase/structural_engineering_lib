@@ -1236,6 +1236,11 @@ remain on HOLD. No reinforcement is ranked.**
 
 ### D13C Connected beam and slab trials
 
+**Review warning.** The saved `CLEAR` value checks straight tie legs.
+The [subsequent engineering review](#engineering-review-after-d13c)
+finds interference when the B2 hook tails are included. Keep both
+options on HOLD and exclude this cage from selection.
+
 Run the [development example](g1_reference/connected_beams.py) with the
 matching library. The [reference](../../docs/verification/check_g1_d13c_reference.py)
 uses far-end cuts, independent strain integration and the earlier D09 column
@@ -1312,6 +1317,81 @@ four-edge slab action, other edges, long-term service and coupled member
 resistance remain open. No mass or stiffness change has been analysed
 for the new steel. Reanalyse if the design assumptions change.
 **Both alternatives remain on HOLD. No selection or building approval.**
+
+### Engineering review after D13C
+
+Four calculation reviews used the unchanged synthetic cases at `f4523b8d`.
+They identify decisions that affect design. The checks below have no effect
+on the frozen comparison, the public package or the D13D pause.
+
+**SE1 · Load path.** An independent 3D elastic stiffness assembly with
+consistent member loads reproduced 42 members × 12 end components × six
+selectors in each revision. The largest absolute difference from the
+[R1](../../docs/verification/g1-d03/actions.json) and
+[R2](../../docs/verification/g1-d13/actions.json) exports was below
+6 × 10⁻¹¹ in kN or kN·m. Both frame solvers and this calculation share
+the same gross properties and support assumptions.
+
+As a sensitivity, change only the L1 panels to a four-edge 45° tributary
+split under [IS 456 §24.5](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=54).
+Each 5 m × 4 m panel still contributes 160 kN at service. The two 5 m edges
+receive 48 kN each and the two 4 m edges receive 32 kN each. Apply the
+trapezoids and triangles at their actual positions. Leave the roof slot,
+stair bearings and frame stiffness unchanged. At U0 the B2 hogging moment
+on L1-Y-B-12 rises from 1.136 to 33.524 kN·m. The adjacent X-AB face
+falls from 89.232 to 70.304 kN·m. Choosing the actual support model requires
+edge continuity and stiffness evidence. The trial alone cannot choose it.
+
+**SE2 · Slab service.** Use the D13C Y strip with the R1 synthetic L1
+split of 5 kPa permanent and 3 kPa variable, M25, d = 125 mm, no compression
+steel, loading at 28 days, ultimate creep coefficient 1.6 and shrinkage
+strain 0.0003. Use 33 or 40 Ø10 bars over 5 m. With the same 4 m simple
+span, the permanent and total service moments are 10 and 16 kN·m/m.
+Only the latter exceeds the 13.125 kN·m/m cracking moment.
+
+| Grid | Immediate (mm) | Creep (mm) | Shrinkage (mm) | Final (mm) | L/250 |
+|---|---:|---:|---:|---:|---|
+| P1 | 14.122 | 3.793 | 1.855 | 19.770 | FAIL |
+| P3 | 12.413 | 3.793 | 2.042 | 18.248 | FAIL |
+
+The 16 mm limit concerns final deflection under
+[§23.2](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=50).
+Independent [Annex C](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=101)
+calculations and the development wheel agreed. For a separate non-integral
+simple support under [§22.2(a)](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=47),
+3,700 + 125 = 3,825 mm. Recomputing loads and stiffness gives 15.619 and
+14.546 mm against 15.300 mm. The result for P3 changes. Neither trial
+establishes a monolithic slab, construction history or post-finish response.
+
+**SE3 · Connected cage.** The [D13C path check](../structural_lib/codes/is456/beam/connected_detail.py)
+and its comparator both omit hook tails from the straight-leg gap. Construct
+the C2 YT hooks in the plane of each tie. The 12 mm inner radius and Ø8
+give a 16 mm centreline radius. A 135° bend followed by a 48 mm tangent
+crosses x = ±34 mm at 32.083 mm along the tail, inside the B2 joint.
+Mirroring the hook exchanges the two inner Ø16 Y bars.
+
+| Hoop depth + YT offset (mm) | Beam bar depth (mm) | Clear gap (mm) |
+|---|---:|---:|
+| 64 + 24 = 88 | 90 | 2 − 4 − 8 = −10 |
+| 430 + 24 = 454 | 460 | 6 − 4 − 8 = −6 |
+
+Both **planar trials fail**. No fabricated shape is supplied. The two
+options share this cage. Bar continuity, area and the original 2 mm
+straight-leg gap cannot demonstrate fit. The exterior 500 kN restraint
+remains a synthetic input. At U0 the R2 L1-Y-B-12 torque magnitude is
+1.476 kN·m against 0.022 kN·m at most on L1-X-2. Review the Y members,
+both column torques and joint transfer explicitly.
+
+**SE4 · Original F2 only.** Integration over the four exterior strips
+reproduces the R1 U0 X and Y face moments of 51.761 and 49.751 kN·m/m
+and one-way shear of 12.418 and 12.099 kN/m. The central cut gives
+421.160 kN and 0.063690 MPa. The 28.185 sliding factor is for the
+specified reduced normal force at zero torque. Scaling the lateral
+force and overturning moments together while holding that normal force
+fixed exhausts the assumed uniform traction at 7.035 times the reference
+load. The linear plane reaches zero pressure at 9.374 times. These are
+limits of the assumed load distribution. Site resistance, settlement and
+R2 torque remain unresolved. See the [deferred restart](../../docs/planning/next-session-brief.md#deferred-d13d-restart).
 
 ## Recommended order
 

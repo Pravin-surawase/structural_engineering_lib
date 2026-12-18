@@ -31,7 +31,10 @@ verifies five R1 F2 grids and retains both equal minimum volumes. The fixed
 pad credits only steel that fits. [Session 13B](planning/next-session-brief.md#next-work)
 checks both L1-X-2 spans under six simultaneous actions. [Session 13C](planning/next-session-brief.md#next-work)
 checks the revised returns, side bars and two connected alternatives.
-D13D starts with revised foundation torsion before broadening coverage.
+**D13D is on HOLD at the owner's request.** The
+[structural review](planning/next-session-brief.md#next-work) found B2
+hook clashes and span-dependent slab service failures. Resolve the support
+and load model before revising the connected detail. No option is selected.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).
