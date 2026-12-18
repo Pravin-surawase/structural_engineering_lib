@@ -1320,7 +1320,7 @@ for the new steel. Reanalyse if the design assumptions change.
 
 ### Engineering review after D13C
 
-Four calculation reviews used the unchanged synthetic cases at `f4523b8d`.
+Five calculation reviews used the unchanged synthetic cases at `f4523b8d`.
 They identify decisions that affect design. The checks below have no effect
 on the frozen comparison, the public package or the D13D pause.
 
@@ -1392,6 +1392,89 @@ fixed exhausts the assumed uniform traction at 7.035 times the reference
 load. The linear plane reaches zero pressure at 9.374 times. These are
 limits of the assumed load distribution. Site resistance, settlement and
 R2 torque remain unresolved. See the [deferred restart](../../docs/planning/next-session-brief.md#deferred-d13d-restart).
+
+#### SE5 · L1 supports, continuity and slab load distribution
+
+**Retain R1 and R2 as prescribed one-way benchmarks.** The
+[load assignment](../structural_lib/services/building_loads.py) applies
+half of each Y strip to each X beam. This accounts for the pressure
+exactly once. It does not establish that the four-edge floor behaves
+that way. A1 has L1-X-1-AB and L1-X-2-AB on the south and north, and
+L1-Y-A-12 and L1-Y-B-12 on the west and east. Bearing, rotational
+restraint, continuity across B and 2, and resistance to corner lift
+are separate decisions. No physical option is selected.
+
+**Span and weight.** Use global X along AB and Y along 12. With centred
+300 mm beams the Y/X grid is 4,000/5,000 mm and the clear distances are
+3,700/4,700 mm. At trial depths 125/116 mm the narrow-support continuous
+or non-integral simple rule gives 3,825/4,816 mm. Keep centre distances
+in the continuous frame. Recheck depths for the actual layers and top
+bars under [IS 456 §22.2](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=47).
+The existing distribution bars have no verified X main-steel role.
+The 8 kPa service pressure acts over 20 m². Using 3.825 m for the loaded
+width would lose 7 kN per panel. An owner swap between two load rows can
+preserve 640 kN and both global first moments. Check each source, receiving
+member, interval and intensity as well as equilibrium.
+
+**One-way control.** For two 4 m spans with simple outer bearings, 8 kPa
+on both and a 1 m strip, closed-form equilibrium and direct stiffness
+agree. Releasing the middle support rotation between spans gives
+16/32/16 kN/m and 16 kN·m/m sagging. Keeping the strip continuous gives
+12/40/12 kN/m, −16 over line 2 and +9 at 1.5 m from either end.
+Loading just the first span gives a −2 kN/m far reaction. A bearing
+without hold-down would require a new solution. The [§22.5 coefficient
+route](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=48)
+requires at least three spans. The one-way API also rejects this panel's
+1.259 ratio. Keep the two-edge trial separate from that API.
+
+**Four-edge controls.** For an isotropic 150 mm plate, E = 25 GPa,
+ν = 0.2, use the same 8 kPa and grid distances. Compare a
+[Navier series](https://pkel015.connect.amazon.auckland.ac.nz/SolidMechanicsBooks/Part_II/06_PlateTheory/06_PlateTheory_Complete.pdf#page=42)
+with conforming bicubic plate elements. With simple outer edges and
+corners held, a single bay gives 1.685 mm and +5.716/+8.033 kN·m/m
+at its centre (global X/Y). The roughly 11.4 kN downward reaction
+at **each** corner matters for equilibrium. With slopes continuous
+over both rigid internal support lines, the four-panel series gives
+0.860 mm, +3.519/+5.072 at A1 centre and −9.517/−11.256 at the
+midpoints of B/2. The two solutions agree within 0.10% at the centres
+and 0.24% at the continuous supports. These are gross elastic trials.
+
+**Design coefficients have a different purpose.** The D13C development
+wheel reproduced the four signed values in [IIT Kharagpur Lesson 19,
+Problem 8.2](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m8l19.pdf#page=16)
+within 0.004 kN·m/m. For A1 use local x = global Y and local y = global X.
+At 12 kPa and the trial effective spans, [Annex D](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=103)
+Table 26 case 4 gives Y −11.053/+8.315 and X −8.252/+6.145 kN·m/m.
+This assumes restrained corners, discontinuous edges 1 and A and
+continuous edges 2 and B. Verify developed Y top bars over 2, X top
+bars over B, and full/half/half/no corner torsion provision at A1/B1/A2/B2
+for this hypothesis. Table 27 with all edges simple and corners free to
+lift instead gives positive Y/X 15.681/9.944. Neither set specifies
+the reactions on a moving beam.
+
+**Connected comparison.** Replace only the L1 slab representation in
+the R2 gravity model. Keep the roof, wall, stair, columns and other beam
+loads. Each row below transfers 640 kN at service. Values are **U0 beam
+moments in kN·m at the B2 faces**, positive hogging, equal to 1.5 times
+the S0 results in these linear trials.
+
+| L1 model | X-2-AB | X-2-BC | Y-B-12 | Y-B-23 |
+|---|---:|---:|---:|---:|
+| Supplied simple Y strips | 89.232 | 87.962 | 1.136 | 0.882 |
+| Continuous Y strip reactions on fixed lines | 110.158 | 108.887 | −0.428 | −0.682 |
+| Four-edge tributary areas | 70.304 | 69.033 | 33.524 | 33.271 |
+| Continuous plate on moving beams | 67.829 | 65.661 | 38.763 | 38.551 |
+
+The first three trials prescribe beam loads. The fourth removes the
+strips and couples vertical motion and rotations to the gross frame,
+without offsets or membrane action. The S0 midpoints on X-2-AB and
+Y-B-12 move down 0.714 and 0.431 mm. A1 centre moves 1.377 mm.
+Reapplying the recovered forces and couples to the bare frame reproduces
+the bending diagrams within 3 × 10⁻⁸ kN·m. This checks transfer within
+the model. The coupled solution has no independent full-building
+qualification. Keep cracked stiffness, overlap of concrete volumes,
+support details, loading history, reinforcement and physical acceptance
+on HOLD. Do not mix actions from different rows at B2.
 
 ## Recommended order
 
