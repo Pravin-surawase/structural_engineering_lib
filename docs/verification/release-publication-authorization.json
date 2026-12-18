@@ -4,15 +4,17 @@
   "version": "0.33.0",
   "tag": "v0.33.0",
   "authorized_targets": [
-    "testpypi"
+    "testpypi",
+    "pypi",
+    "github-release"
   ],
   "authorized_by": "Pravin Surawase (repository owner)",
-  "authorized_at_utc": "2026-12-18T08:44:56Z",
-  "owner_instruction": "Stage the unchanged 0.33.0 wheel and source archive from 446a7d83 after GitHub checks pass.",
-  "owner_instruction_evidence": "The repository owner confirmed the unpublished GitHub draft and TestPyPI upload for the two unchanged files after independent review of the repaired commit on PR #1188. Production needs separate approval.",
-  "authorization_basis": "Use the existing, qualified archives after successful hosted checks and verify both TestPyPI downloads before integration.",
+  "authorized_at_utc": "2026-12-18T09:38:39Z",
+  "owner_instruction": "Merge PR #1188 after final checks, push the v0.33.0 tag and publish the same verified files to PyPI and GitHub.",
+  "owner_instruction_evidence": "After the two TestPyPI downloads matched and the staged wheel installed cleanly, the repository owner approved the verified merge, tag, PyPI publication and public GitHub Release. Verify public delivery before Session 4.",
+  "authorization_basis": "Preserve the reviewed ancestry, tag the verified merge, and use only the TestPyPI-verified 0.33.0 archives. Compare both public registries with the retained files and verify a clean install.",
   "exact_candidate_review_receipt": "docs/verification/library-0330-exact-candidate-review.json",
-  "exact_candidate_review_receipt_sha256": "4e12292703695bae0fb63029241a23ac6fb34a69d0b6d3326d64208abde73204",
+  "exact_candidate_review_receipt_sha256": "f723495a432a10531e989e8b296ba241965b966b159af773c48e14b5a21b0cc4",
   "independent_review_waiver": null,
   "qualified_artifact_record": "docs/verification/library-0330-release-artifacts.json",
   "qualified_artifacts": [

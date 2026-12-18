@@ -14,7 +14,9 @@
     "version": "0.33.0",
     "tag": "v0.33.0",
     "reviewed_targets": [
-      "testpypi"
+      "testpypi",
+      "pypi",
+      "github-release"
     ]
   },
   "hosted_checks_observed_at_utc": "2026-12-18T08:55:50Z",
@@ -37,7 +39,12 @@
     "qualification_receipt_sha256": "640b31f93d68ef51a251a9fe8212caed39e658c055e6fd0937f8a31339c68dae",
     "qualified_installed_profiles": 23,
     "installed_wheel_acceptance_cases": 29,
-    "distribution_inputs_changed_after_build": false
+    "distribution_inputs_changed_after_build": false,
+    "testpypi_readback": {
+      "status": "PASS",
+      "workflow_url": "https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/50261789170",
+      "anonymous_download_receipt_sha256": "23f1fba00672306405eb0472e16f9acf5b14e62de569ee5dcad4ca4016a28937"
+    }
   },
   "artifacts": [
     {

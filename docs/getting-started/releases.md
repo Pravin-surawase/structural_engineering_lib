@@ -2354,3 +2354,9 @@ tracks the required stages.
 The owner authorized a TestPyPI rehearsal using the exact wheel and source archive from [PR #1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188). Verify both downloaded files before integration. Production publication, the public GitHub Release and the tag require a separate decision. The current public release is 0.32.1.
 
 [Retained archive record](../verification/library-0330-release-artifacts.json) · [Independent software review](../verification/library-0330-exact-candidate-review.json) · [Owner decision](../verification/release-publication-authorization.json)
+
+## v0.33.0 — Release authorized (2026-12-18)
+
+Both TestPyPI downloads matched the reviewed archives. The owner authorized the v0.33.0 tag at the verified merge and publication of those same bytes to PyPI and GitHub. Public installation verification follows publication.
+
+[Retained archive record](../verification/library-0330-release-artifacts.json) · [Independent software review](../verification/library-0330-exact-candidate-review.json) · [Owner decision](../verification/release-publication-authorization.json)
