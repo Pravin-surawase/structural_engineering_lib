@@ -229,7 +229,14 @@ def _candidate(
     return criteria, catalogue, candidate
 
 
-def _bound_candidate(criteria, catalogue, candidate, *, include_crack_width=False):
+def _bound_candidate(
+    criteria,
+    catalogue,
+    candidate,
+    *,
+    include_crack_width=False,
+    service_moment_knm=None,
+):
     """Run the real supplemental producers for an explicit software fixture."""
     row = candidate.action_row
     schedule = candidate.schedule
@@ -262,7 +269,9 @@ def _bound_candidate(criteria, catalogue, candidate, *, include_crack_width=Fals
             "selection_id": "selection:sls-1",
             "row_id": "row:sls-1",
             "selection_name": "SLS-1",
-            "m3_knm": row.m3_knm / 2,
+            "m3_knm": (
+                row.m3_knm / 2 if service_moment_knm is None else service_moment_knm
+            ),
         }
     )
     service_row = service_row.model_copy(

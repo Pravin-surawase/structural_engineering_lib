@@ -274,12 +274,17 @@ describe('Detailing Router', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(fixtures.detailingRequest),
     });
-    const data = await res.json();
+    const payload = await res.json();
 
+    expect(payload.success).toBe(true);
+    const { data } = payload;
     expect(data.success).toBe(true);
-    expect(data).toHaveProperty('tension_bars');
-    expect(data).toHaveProperty('ast_provided');
-    expect(data.ast_provided).toBeGreaterThan(0);
+    expect(data.tension_bars[0].bar_diameter).toBe(20);
+    expect(data.compression_bars[0].bar_diameter).toBe(12);
+    expect(data.ast_provided).toBeGreaterThan(fixtures.detailingRequest.ast_required);
+    expect(data.ld_tension).toBe(906.25);
+    expect(data.ld_compression).toBe(435);
+    expect(data.anchorage_length).toBe(data.ld_tension);
   });
 
   it('GET /api/v1/detailing/bar-areas — returns standard bars', async () => {

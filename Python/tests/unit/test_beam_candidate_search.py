@@ -417,6 +417,44 @@ def test_search_never_ranks_a_candidate_with_reused_supplemental_results() -> No
     }
 
 
+def test_search_withholds_rankings_across_different_signed_demands() -> None:
+    criteria, catalogue, normal = _candidate()
+    _, _, lower = _candidate(m3_knm=60)
+    low = _variant(
+        criteria, catalogue, lower, candidate_id="different-demand", tension_count=3
+    )
+    normal, normal_sources, rows = _bound_candidate(
+        criteria, catalogue, normal, service_moment_knm=50.0
+    )
+    low, low_sources, low_rows = _bound_candidate(
+        criteria, catalogue, low, service_moment_knm=50.0
+    )
+    assert rows == low_rows
+    result = search_beam_candidates_v1(
+        BeamCandidateSearchRequestV1(
+            search_id="fixture:mixed-demand",
+            domain=_domain(criteria, catalogue, (normal, low)),
+            maximum_generated_candidates=2,
+            maximum_evaluated_candidates=2,
+        ),
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=normal_sources + low_sources,
+        service_action_rows=rows,
+    )
+
+    assert {item.candidate_id: item.verdict for item in result.direct} == {
+        normal.candidate_id: "PASS",
+        low.candidate_id: "PASS",
+    }
+    assert result.budget.enumeration_complete
+    assert result.budget.terminal_state == "BLOCKED_COMPARISON_BASIS"
+    assert result.cost_ranked == result.pareto_front == ()
+    assert not result.optimality_claimed
+    assert not result.pareto_complete
+    assert not result.infeasible_claimed
+
+
 def test_one_held_candidate_keeps_complete_domain_ranking_provisional() -> None:
     criteria, catalogue, base = _candidate()
     held_draft = BeamCandidateDefinitionDraftV2.model_validate(

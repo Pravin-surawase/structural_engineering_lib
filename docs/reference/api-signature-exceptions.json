@@ -23,11 +23,11 @@
     {
       "public_name": "calculate_development_length_unrounded",
       "canonical_owner": "structural_lib.codes.is456.beam.detailing.calculate_development_length_unrounded",
-      "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87) -> 'float'",
+      "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87, *, in_compression: 'bool' = False) -> 'float'",
       "positional_parameters": 5,
       "disposition": "RETAIN_POSITIONAL_COMPATIBILITY",
-      "reason": "Existing positional callers retain argument binding; new callers use documented explicit keyword arguments. No keyword-only conversion or removal is selected in S3.",
-      "review": "LIB-S3-20261029"
+      "reason": "The five positional parameters retain their existing bindings and defaults. The optional compression switch is keyword-only and defaults to the existing tension behavior.",
+      "review": "STRUCTLIB-AUDIT-30"
     },
     {
       "public_name": "calculate_equivalent_moment",

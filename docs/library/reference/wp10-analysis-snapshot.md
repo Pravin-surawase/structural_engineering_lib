@@ -20,6 +20,86 @@ ETABS data. An accepted snapshot retains engineering `not_evaluated`.
 | Python | `structural_lib.analysis_snapshot.parse_etabs_import_request_json` | `structural_lib.analysis_snapshot.parse_analysis_snapshot_json` |
 | .NET | `AnalysisSnapshotCodec.ParseImportRequest` | `AnalysisSnapshotCodec.ParseAndValidate` |
 
+### Python arguments and return values
+
+Import these functions from `structural_lib.analysis_snapshot`. Every
+argument below is required and may be passed by position or by name. Parsers
+consume the supplied content. Read a file into bytes before passing its contents
+to a parser.
+
+| Operation | Argument | Return or error |
+|---|---|---|
+| `parse_etabs_import_request_json(payload)` | `payload: str \| bytes`, a strict UTF-8 JSON object | `EtabsImportRequestV1`. Invalid UTF-8, duplicate keys, invalid JSON or a schema mismatch raise `ValueError` or a subclass such as Pydantic's `ValidationError`. |
+| `parse_analysis_snapshot_json(payload)` | `payload: str \| bytes`, a strict plain snapshot JSON object | `EtabsSnapshotResultV1`. Malformed input reports `INPUT.SCHEMA` and `rejected_input`. |
+| `parse_analysis_snapshot_transport(payload)` | `payload: bytes`, a versioned gzip snapshot | `EtabsSnapshotResultV1`. Invalid encoding or a transport limit violation reports `INPUT.SCHEMA`. |
+| `validate_analysis_snapshot(snapshot)` | `snapshot: AnalysisSnapshotV1`, an already constructed model | `EtabsSnapshotResultV1` after verifying the ledger, source identities, units, mapping and canonical digests. |
+| `canonical_snapshot_json_bytes(value)` | `value`, a portable model or JSON-compatible value | Compact UTF-8 `bytes`. Unsupported types raise `TypeError`. A non-finite number raises `ValueError`. |
+| `canonical_analysis_snapshot_json(snapshot)` | `snapshot: AnalysisSnapshotV1` | Canonical snapshot `str` with the stored identity fields included. |
+| `call_record_sha256(record)` | `record`, a call-record model or mapping | Lowercase SHA-256, omitting `record_sha256`. |
+| `call_ledger_sha256(ledger)` | `ledger`, a call-ledger model or mapping | Lowercase SHA-256, omitting `ledger_sha256`. |
+| `raw_capture_sha256(capture)` | `capture`, a raw-capture model or mapping | Lowercase SHA-256, omitting `raw_capture_id` and `raw_capture_sha256`. |
+| `analysis_snapshot_sha256(snapshot)` | `snapshot: AnalysisSnapshotV1` | Lowercase SHA-256, omitting `snapshot_id` and `snapshot_sha256`. |
+| `analysis_action_row_id(row)` | `row`, an action-row model or mapping | `analysis_action_row_id:pf4-canonical-json-v1:<sha256>`, omitting `row_id` from the digest input. |
+
+The canonical serializers and identity helpers operate on supplied values. Use
+a parser or `validate_analysis_snapshot` to verify a complete snapshot. Open
+the result's `snapshot` only when it is present, and inspect `diagnostics` on
+a rejected or fenced result.
+
+Plain request and snapshot JSON are limited to 25,000,000 UTF-8 bytes. The
+transport reader accepts the header `STRUCTSNAP-GZIP-1\n` for compressed
+snapshot JSON or `STRUCTSNAP-ROWS-1\n` for the same schema with fixed-order
+packed rows. The gzip footer checksum and size must match the expanded payload.
+The transport ceilings are 64 MiB on the wire, 256 MiB expanded, 1,000 members
+and 100,000 action rows.
+
+### Replay the maintained Python fixture
+
+Run the following from the repository root in an environment with StructLib
+installed. The request names an explicit scope. Plain and compressed replay
+return the same captured action row and canonical snapshot ID. A malformed
+payload returns a typed rejection.
+
+```python
+import gzip
+import json
+from pathlib import Path
+
+from structural_lib.analysis_snapshot import (
+    canonical_analysis_snapshot_json,
+    parse_analysis_snapshot_json,
+    parse_analysis_snapshot_transport,
+    parse_etabs_import_request_json,
+    validate_analysis_snapshot,
+)
+
+fixture = json.loads(
+    Path("contracts/structural-engineering/conformance/wp10-vectors.json")
+    .read_text(encoding="utf-8")
+)
+request = parse_etabs_import_request_json(json.dumps(fixture["valid_request"]))
+assert request.scope.members.member_ids == ("member-b1",)
+
+plain = parse_analysis_snapshot_json(json.dumps(fixture["valid_snapshot"]))
+snapshot = plain.snapshot
+assert snapshot is not None
+assert len(snapshot.action_rows) == 1
+assert plain.engineering == "not_evaluated"
+assert validate_analysis_snapshot(snapshot).snapshot == snapshot
+
+canonical = canonical_analysis_snapshot_json(snapshot).encode("utf-8")
+compressed = b"STRUCTSNAP-GZIP-1\n" + gzip.compress(canonical, mtime=0)
+assert parse_analysis_snapshot_transport(compressed).snapshot == snapshot
+assert snapshot.snapshot_id == fixture["expected"]["snapshot_id"]
+
+bad = parse_analysis_snapshot_json(b"{")
+assert bad.snapshot is None
+assert bad.diagnostics[0].code == "INPUT.SCHEMA"
+print(snapshot.snapshot_id, bad.diagnostics[0].code)
+```
+
+## .NET offline normalization
+
 WP10-04 adds the production offline normalization route:
 
 ```csharp
@@ -93,6 +173,12 @@ Process identity and model-file SHA-256 are explicit optional evidence records.
 `supplied` carries a non-empty value and no reason. `not_requested`,
 `unavailable`, and `not_applicable` carry no value and a non-empty reason. A
 missing JSON key never silently acquires one of those meanings.
+
+A normalized result selection must cite a corresponding raw selection record.
+Both readers check the recorded kind, name and explicit boolean selection.
+Structured records also bind the selection ID and source case or combination
+ID. Contradictory selection evidence returns `ETABS.SELECTION_UNPROVED` and
+withholds the snapshot.
 
 ## Raw evidence and normalized snapshot
 

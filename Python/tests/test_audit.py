@@ -358,7 +358,34 @@ class TestCalculationCertificate:
 
         passed, msg = verify_calculation(inputs, outputs, cert)
         assert passed is True
-        assert "authentic" in msg.lower()
+        assert "match the stored digests" in msg.lower()
+
+    def test_verify_calculation_inconsistent_combined_hash(self) -> None:
+        inputs = {"b_mm": 300}
+        outputs = {"ast_required": 856}
+        certificate = create_calculation_certificate(inputs, outputs)
+        certificate["hash"]["combined_hash"] = "0" * 64
+
+        passed, message = verify_calculation(inputs, outputs, certificate)
+
+        assert passed is False
+        assert "combined hash" in message.lower()
+
+    def test_verify_reopened_entry_inconsistent_combined_hash(self, tmp_path) -> None:
+        inputs = {"b_mm": 300}
+        outputs = {"ast_required": 856}
+        trail = AuditTrail(project_id="PROJECT-001")
+        entry = trail.log_design("B1", "GF", inputs, outputs)
+        saved = trail.to_dict()
+        saved["entries"][0]["hash"]["combined_hash"] = "0" * 64
+        path = tmp_path / "audit.json"
+        path.write_text(json.dumps(saved), encoding="utf-8")
+
+        reopened = AuditTrail.from_json_file(path)
+        passed, message = reopened.verify_entry(entry.entry_id, inputs, outputs)
+
+        assert passed is False
+        assert "combined hash" in message.lower()
 
     def test_verify_calculation_modified_inputs(self) -> None:
         """Test verification fails for modified inputs."""

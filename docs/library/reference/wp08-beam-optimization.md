@@ -124,13 +124,28 @@ The exact wire records and cross-language fixtures are in
 
 ## Project candidate search projections
 
-`search_beam_candidates_v1(request, *, criteria, catalogue)` in
-`structural_lib.services.beam_candidate_search` evaluates the bounded
-project candidate domain. The `BeamCandidateSearchRequestV1` contains
-`search_id`, a checked `domain`, and positive
-`maximum_generated_candidates` and `maximum_evaluated_candidates`.
-Its `schema_version` defaults to `"beam-candidate-search-request/v1"`.
-The criteria limits can reduce either request bound.
+`search_beam_candidates_v1(request, /, *, criteria, catalogue,
+source_results=(), service_action_rows=())` in
+`structural_lib.services.beam_candidate_search` evaluates a bounded
+project candidate domain. The public functions are also available from
+`structural_lib`.
+
+| Operation or input | Required arguments | Optional arguments and defaults |
+| --- | --- | --- |
+| `build_beam_candidate_search_domain_v1` | Positional `draft`, keyword-only `criteria` and `catalogue` | None. Candidate IDs and hashes are unique, and the returned domain is ordered by candidate SHA-256. |
+| `BeamCandidateSearchDomainDraftV1` | `domain_id`, `criteria_sha256`, `catalogue_sha256`, `candidates`, `source_references`, `limitations` | `traversal_order="CANDIDATE_SHA256_ASC"`, `permitted_pruning_rules=("NONE",)`. |
+| `BeamCandidateSearchRequestV1` | `search_id`, a sealed `domain`, `maximum_generated_candidates`, `maximum_evaluated_candidates` | `schema_version="beam-candidate-search-request/v1"`. The criteria can reduce the two request bounds. |
+| `search_beam_candidates_v1` | Positional `request`, keyword-only `criteria` and `catalogue` | `source_results=()`, `service_action_rows=()`. Supply current source results and sealed service rows when the domain requires them. |
+
+The finite optimum and complete Pareto front apply to alternatives
+sharing one sealed signed action row, strength scenario, strength
+action basis and schedule span. A complete domain with different
+comparison bases returns `BLOCKED_COMPARISON_BASIS` when all mandatory
+checks have determinate results. The direct evaluations retain their
+own PASS or FAIL dispositions. A domain with unresolved mandatory
+checks returns `BLOCKED_MANDATORY_CHECK`. Provisional shortlists contain
+only passing candidates sharing a common comparison basis. Mixed
+passing bases leave the cost and Pareto projections empty.
 
 Inspect `budget.terminal_state` before using `cost_ranked` or
 `pareto_front`. The `direct` ledger includes failed and held checks with
@@ -139,6 +154,20 @@ calculation, its `maximum_utilization` is `None` (`null` in JSON).
 The direct ledger retains the failure even when the ranked sets are empty.
 The same field is unavailable if the flexural demand was unevaluated or
 positive required reinforcement has zero provided area.
+
+### Seal the project inputs
+
+| Builder | Arguments | Bound result |
+| --- | --- | --- |
+| `build_project_beam_criteria_v1(draft, /)` | Criteria draft stating reviewed status, signed strength and service scenarios, effect limits, mandatory checks, objectives, tie breaks, stop policy, references and limitations. | `ProjectBeamCriteriaV1` with its criteria hash. The draft defaults to `code_standard="IS456"`, `reviewed_by=None`, `service_scenarios=()`, `hidden_fallbacks_allowed=False`, `candidate_inspection_started_at_utc=None`. |
+| `build_beam_existing_property_v1(draft, /)` | Property draft with section dimensions in mm, material names and grades in N/mm², modifiers, auto-select state and source. | `BeamExistingPropertyV1` with its property hash. Draft `rebar_type` defaults to `"BEAM"`. |
+| `build_project_beam_candidate_catalogue_v1(draft, /, *, criteria)` | Catalogue draft with exact criteria hash, properties, bar stock, one cost basis, references and declaration data. | `ProjectBeamCandidateCatalogueV1` with its catalogue hash. Draft `reviewed_by` and `candidate_generation_started_at_utc` default to `None`. |
+| `build_beam_member_reinforcement_schedule_v1(draft, /, *, criteria, catalogue)` | Schedule draft with member, span in mm, exact property, ordered link zones and one full-span layer on each face. | `BeamMemberReinforcementScheduleV1` with its schedule hash. Curtailment, mixed diameters within a face and multilayer support flags default to `False`. |
+
+When `serviceability_mandatory` is true, put `"SERVICEABILITY"` in
+`mandatory_checks` and supply the declared service scenarios. A
+mandatory serviceability check always requires those scenarios.
+The declaration timestamp must precede candidate inspection or generation.
 
 ### Bind supplemental evidence to an exact candidate
 

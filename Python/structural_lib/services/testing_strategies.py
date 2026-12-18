@@ -12,14 +12,10 @@ Provides:
 - Engineering invariant validation
 
 Example:
-    >>> from structural_lib.services.testing_strategies import EngineeringTestCase
     >>> from structural_lib.services.testing_strategies import BoundaryValueGenerator
-    >>>
-    >>> # Generate boundary test cases
-    >>> gen = BoundaryValueGenerator(min_val=100, max_val=1000)
-    >>> for val in gen.generate():
-    ...     result = my_function(val)
-    ...     assert result > 0
+    >>> gen = BoundaryValueGenerator(min_val=100, max_val=1000, epsilon=1)
+    >>> gen.generate()
+    [100, 101, 550.0, 999, 1000]
 """
 
 from __future__ import annotations
@@ -30,8 +26,11 @@ import logging
 import random
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from math import isfinite
 from pathlib import Path
 from typing import Any, TypeVar
+
+from structural_lib.core.data_types import ComplianceCaseResult
 
 _logger = logging.getLogger(__name__)
 
@@ -66,8 +65,11 @@ class ToleranceSpec:
     def is_close(self, actual: float, expected: float) -> bool:
         """Check if actual value is within tolerance of expected.
 
-        Uses combined relative+absolute tolerance (like math.isclose).
+        The threshold is absolute tolerance plus relative tolerance times
+        the absolute expected value. Both values must be finite.
         """
+        if not isfinite(actual) or not isfinite(expected):
+            return False
         diff = abs(actual - expected)
         threshold = self.absolute + self.relative * abs(expected)
         return diff <= threshold
@@ -108,8 +110,8 @@ RATIO_TOLERANCE = ToleranceSpec(relative=0.001, absolute=0.0001, description="ra
 class BoundaryValueGenerator:
     """Generate boundary values for testing.
 
-    Produces: min, min+1, typical, max-1, max for integer-like values.
-    For float ranges, produces min, min+epsilon, mid, max-epsilon, max.
+    Produces the bounds, one value just within each bound, and a typical value.
+    By default epsilon is one thousandth of the range width.
 
     Attributes:
         min_val: Minimum allowed value
@@ -121,7 +123,7 @@ class BoundaryValueGenerator:
     Example:
         >>> gen = BoundaryValueGenerator(min_val=20, max_val=80)
         >>> list(gen.generate())
-        [20, 20.1, 50.0, 79.9, 80]
+        [20, 20.06, 50.0, 79.94, 80]
     """
 
     min_val: float
@@ -208,6 +210,8 @@ class BeamParameterRanges:
         if param not in ranges:
             raise ValueError(f"Unknown parameter: {param}")
         min_val, max_val, typical = ranges[param]
+        if not min_val <= typical <= max_val:
+            typical = (min_val + max_val) / 2
         return BoundaryValueGenerator(
             min_val=min_val, max_val=max_val, typical_val=typical
         )
@@ -233,6 +237,13 @@ class RandomTestCase:
     expected_properties: list[str] = field(default_factory=list)
 
 
+def _sample_between(
+    rng: random.Random, lower: float, upper: float, digits: int = 0
+) -> float:
+    """Sample and round while keeping the result within its requested bounds."""
+    return min(upper, max(lower, round(rng.uniform(lower, upper), digits)))
+
+
 class PropertyBasedTester:
     """Property-based testing using stdlib random.
 
@@ -240,10 +251,8 @@ class PropertyBasedTester:
 
     Example:
         >>> tester = PropertyBasedTester(seed=42)
-        >>> cases = tester.generate_beam_cases(n=100)
-        >>> for case in cases:
-        ...     result = design_beam(**case.inputs)
-        ...     assert result.ast_provided >= result.ast_required
+        >>> len(tester.generate_beam_cases(n=10))
+        10
     """
 
     def __init__(self, seed: int | None = None):
@@ -273,30 +282,58 @@ class PropertyBasedTester:
         if ranges is None:
             ranges = BeamParameterRanges()
 
+        concrete_grades = [
+            value
+            for value in (20, 25, 30, 35, 40, 45, 50)
+            if ranges.fck_min <= value <= ranges.fck_max
+        ]
+        steel_grades = [
+            value
+            for value in (415, 500, 550)
+            if ranges.fy_min <= value <= ranges.fy_max
+        ]
+        if not concrete_grades or not steel_grades:
+            raise ValueError(
+                "Beam parameter ranges exclude the supported sample grades."
+            )
+
+        width_max = min(ranges.b_max, ranges.D_max / 1.5)
+        if (
+            ranges.b_min > width_max
+            or ranges.D_min > ranges.D_max
+            or ranges.d_min > ranges.d_max
+            or ranges.cover_min > ranges.cover_max
+            or ranges.d_min + ranges.cover_min + 10 > ranges.D_max
+            or ranges.mu_min > ranges.mu_max
+            or ranges.vu_min > ranges.vu_max
+        ):
+            raise ValueError(
+                "Beam parameter ranges do not permit the requested sampling."
+            )
+
         cases = []
         for _ in range(n):
             case_seed = self._rng.randint(0, 2**32)
             case_rng = random.Random(case_seed)  # nosec B311
 
-            # Generate consistent geometry
-            b = case_rng.uniform(ranges.b_min, ranges.b_max)
-            D = case_rng.uniform(max(ranges.D_min, b * 1.5), ranges.D_max)
-            cover = case_rng.uniform(ranges.cover_min, ranges.cover_max)
-            d = D - cover - 20  # Approximate effective depth
-
-            # Ensure d is valid
-            d = max(d, ranges.d_min)
-            d = min(d, D - cover - 10)
+            b = _sample_between(case_rng, ranges.b_min, width_max)
+            depth_min = max(ranges.D_min, b * 1.5, ranges.d_min + ranges.cover_min + 10)
+            depth = _sample_between(case_rng, depth_min, ranges.D_max)
+            cover_max = min(ranges.cover_max, depth - ranges.d_min - 10)
+            cover = _sample_between(case_rng, ranges.cover_min, cover_max)
+            d = min(
+                ranges.d_max, depth - cover - 10, max(depth - cover - 20, ranges.d_min)
+            )
 
             inputs = {
-                "b_mm": round(b, 0),
-                "D_mm": round(D, 0),
-                "d_mm": round(d, 0),
-                "cover_mm": round(cover, 0),
-                "fck_nmm2": case_rng.choice([20, 25, 30, 35, 40, 45, 50]),
-                "fy_nmm2": case_rng.choice([415, 500, 550]),
-                "mu_knm": round(case_rng.uniform(ranges.mu_min, ranges.mu_max), 1),
-                "vu_kn": round(case_rng.uniform(ranges.vu_min, ranges.vu_max), 1),
+                "b_mm": b,
+                "D_mm": depth,
+                "d_mm": d,
+                "cover_mm": cover,
+                "fck_nmm2": case_rng.choice(concrete_grades),
+                "fy_nmm2": case_rng.choice(steel_grades),
+                "mu_knm": _sample_between(case_rng, ranges.mu_min, ranges.mu_max, 1),
+                "vu_kn": _sample_between(case_rng, ranges.vu_min, ranges.vu_max, 1),
             }
 
             cases.append(
@@ -358,7 +395,7 @@ class BeamDesignInvariants:
 
     @staticmethod
     def get_all() -> list[InvariantCheck]:
-        """Get all beam design invariants."""
+        """Get the checks for a legacy object with provided-steel fields."""
         return [
             # Flexure invariants
             InvariantCheck(
@@ -425,8 +462,27 @@ class BeamDesignInvariants:
 
     @staticmethod
     def check_all(result: Any) -> list[tuple[bool, str]]:
-        """Check all invariants and return results."""
-        invariants = BeamDesignInvariants.get_all()
+        """Check a public beam calculation or a compatible provided-steel result."""
+        if isinstance(result, ComplianceCaseResult):
+            invariants = [
+                InvariantCheck(
+                    "completed beam checks pass",
+                    "The beam, flexure and shear checks must pass.",
+                    lambda r: r.is_ok and r.flexure.is_safe and r.shear.is_safe,
+                ),
+                InvariantCheck(
+                    "calculated tension steel within bounds",
+                    "The finite calculated steel area must be between Ast_min and Ast_max.",
+                    lambda r: isfinite(r.flexure.Ast_required)
+                    and r.flexure.Ast_min
+                    <= r.flexure.Ast_required
+                    <= r.flexure.Ast_max,
+                ),
+            ]
+        elif getattr(result, "flexure", None) is None:
+            return [(False, "✗ beam result is missing its flexure calculation")]
+        else:
+            invariants = BeamDesignInvariants.get_all()
         return [inv.check(result) for inv in invariants]
 
 

@@ -635,7 +635,7 @@ class BeamInput:
         loads = None
         if "loads" in data:
             loads = LoadsInput.from_dict(data["loads"])
-        elif "mu_knm" in data or "Mu" in data:
+        elif any(key in data for key in ("mu_knm", "Mu", "mu")):
             # Flat format with loads at top level
             loads = LoadsInput.from_dict(data)
 

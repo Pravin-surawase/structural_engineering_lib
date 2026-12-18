@@ -36,7 +36,7 @@ Example:
     ...     bar_count=4, bar_dia=16, stirrup_dia=8, is_top=False
     ... )
     >>> print(positions[0])  # First bar position
-    Point3D(x=0.0, y=-96.0, z=52.0)
+    Point3D(x=0.0, y=-94.0, z=56.0)
 
 References:
     - IS 456:2000, Cl 26.3 (Bar spacing requirements)
@@ -234,7 +234,7 @@ class RebarPath:
 
     @property
     def total_length(self) -> float:
-        """Total cutting length of bar."""
+        """Sum of the straight segment lengths in mm."""
         return sum(seg.length for seg in self.segments)
 
     @property
@@ -262,10 +262,10 @@ class RebarPath:
 @dataclass
 class StirrupLoop:
     """
-    A single stirrup (closed loop) with optional internal ties.
+    One closed stirrup centreline polygon.
 
-    Represents the 2D cross-section of a stirrup at a specific X position.
-    The path is a closed polygon with rounded corners at bends.
+    The preview draws the Y-Z polygon at a specific X position. The leg
+    count and hook type are labels on the serialized loop.
 
     Coordinate System:
         - position_x: Location along beam span where stirrup is placed
@@ -275,7 +275,7 @@ class StirrupLoop:
         position_x: X-coordinate along span (mm)
         path: List of Point3D forming closed loop corners
         diameter: Stirrup bar diameter (mm)
-        legs: Number of legs (2, 4, 6)
+        legs: Number of legs declared for the loop (default 2)
         hook_type: "90" or "135" (seismic)
 
     Example:
@@ -296,7 +296,7 @@ class StirrupLoop:
 
     @property
     def perimeter(self) -> float:
-        """Calculate stirrup perimeter (cutting length minus hooks)."""
+        """Sum the straight polygon edge lengths in mm."""
         if len(self.path) < 2:
             return 0.0
         total = 0.0
@@ -427,19 +427,24 @@ def building_to_3d_geometry(
 
     Args:
         beams: Iterable of BeamGeometry (coordinates typically in meters).
-        unit_scale: Scale factor applied to coordinates (default converts m -> mm).
+        unit_scale: Positive finite millimetres per source unit (default 1000).
         include_frame_types: Optional filter for frame types ("beam", "column", "brace").
 
     Returns:
         Building3DGeometry with line segments, bounding box, and center.
+
+    Raises:
+        TypeError: An input is not a canonical BeamGeometry.
+        ValueError: The scale is invalid or no member is selected.
     """
     from structural_lib.core.models import BeamGeometry as BeamGeometryModel
 
+    unit_scale = _require_positive_finite_dimension("unit_scale", unit_scale)
     beam_list: list[BuildingBeam3D] = []
 
     for beam in beams:
         if not isinstance(beam, BeamGeometryModel):
-            continue
+            raise TypeError("Every building member must be a BeamGeometry.")
         frame_type = str(beam.frame_type.value)
         if include_frame_types and frame_type not in include_frame_types:
             continue
@@ -529,7 +534,7 @@ def compute_rebar_positions(
         bar_dia: Main bar diameter (mm)
         stirrup_dia: Stirrup diameter (mm)
         is_top: True for top bars, False for bottom bars
-        layers: Number of layers (1 or 2)
+        layers: Positive number of available layers (default 1)
 
     Returns:
         List of Point3D positions (x=0) for each bar
@@ -545,20 +550,20 @@ def compute_rebar_positions(
         >>> len(positions)
         4
         >>> positions[0].z  # First bar Z (near soffit)
-        52.0  # cover + stirrup_dia + bar_dia/2
+        56.0  # cover + stirrup_dia + bar_dia/2
 
-    Reference:
-        IS 456:2000, Cl 26.3.2 (minimum spacing)
+    Spacing in this preview describes the drawn geometry.
     """
     if bar_count <= 0:
         return []
 
-    if beam_width <= 0 or beam_depth <= 0:
-        raise ValueError("beam_width and beam_depth must be positive.")
+    beam_width = _require_positive_finite_dimension("beam_width", beam_width)
+    beam_depth = _require_positive_finite_dimension("beam_depth", beam_depth)
+    cover = _require_finite_real("cover", cover)
+    bar_dia = _require_positive_finite_dimension("bar_dia", bar_dia)
+    stirrup_dia = _require_positive_finite_dimension("stirrup_dia", stirrup_dia)
     if cover < 0:
         raise ValueError("cover must be non-negative.")
-    if bar_dia <= 0 or stirrup_dia <= 0:
-        raise ValueError("bar_dia and stirrup_dia must be positive.")
     if layers <= 0:
         raise ValueError("layers must be at least 1.")
 
@@ -573,7 +578,8 @@ def compute_rebar_positions(
         z_base = edge_distance
 
     # Layer spacing (if multi-layer)
-    layer_spacing = bar_dia + 25  # IS 456: min 25mm between layers
+    layer_spacing = bar_dia + 25
+    available_depth = beam_depth - 2 * edge_distance
 
     # Calculate Y positions (across width)
     # Available width between stirrups
@@ -599,6 +605,10 @@ def compute_rebar_positions(
         bars_this_layer = min(bars_per_layer, bar_count - bar_index)
         if bars_this_layer <= 0:
             break
+        if layer_num * layer_spacing > available_depth:
+            raise ValueError(
+                "beam_depth is too small for the specified cover and bar layers."
+            )
 
         # Y positions for this layer
         if bars_this_layer == 1:
@@ -608,6 +618,10 @@ def compute_rebar_positions(
             # Y goes from -width/2 + edge to +width/2 - edge
             y_start = -available_width / 2
             y_spacing = available_width / (bars_this_layer - 1)
+            if y_spacing < bar_dia:
+                raise ValueError(
+                    "beam_width is too small to place the bars without overlap."
+                )
             y_positions = [y_start + i * y_spacing for i in range(bars_this_layer)]
 
         for y in y_positions:
@@ -628,7 +642,7 @@ def compute_stirrup_path(
     """
     Compute the corner points of a stirrup in the Y-Z plane.
 
-    Returns a closed path (4 corners for 2-leg, more for 4/6-leg).
+    Returns four centreline corners for one closed two-leg loop.
     Points are in counter-clockwise order starting from bottom-left.
 
     Args:
@@ -718,7 +732,8 @@ def compute_stirrup_positions(
         List of X positions for stirrup placement
 
     Raises:
-        ValueError: If span or spacing inputs are non-positive.
+        ValueError: If span, spacing or an explicit zone length is nonpositive
+            or nonfinite.
 
     Example:
         >>> positions = compute_stirrup_positions(
@@ -733,43 +748,47 @@ def compute_stirrup_positions(
     Reference:
         IS 456:2000, Cl 26.5.1.5 (stirrup spacing requirements)
     """
-    if span <= 0:
-        raise ValueError("span must be positive.")
-    if stirrup_spacing_start <= 0:
-        raise ValueError("stirrup_spacing_start must be positive.")
-    if stirrup_spacing_mid <= 0:
-        raise ValueError("stirrup_spacing_mid must be positive.")
-    if stirrup_spacing_end <= 0:
-        raise ValueError("stirrup_spacing_end must be positive.")
-    if zone_length is not None and zone_length <= 0:
-        raise ValueError("zone_length must be positive when provided.")
+    return [
+        x
+        for x, _ in _zoned_stirrup_positions(
+            span,
+            stirrup_spacing_start,
+            stirrup_spacing_mid,
+            stirrup_spacing_end,
+            zone_length,
+        )
+    ]
 
+
+def _zoned_stirrup_positions(
+    span: float,
+    spacing_start: float,
+    spacing_mid: float,
+    spacing_end: float,
+    zone_length: float | None,
+) -> Iterable[tuple[float, int]]:
+    span = _require_positive_finite_dimension("span", span)
+    spacing_start = _require_positive_finite_dimension(
+        "stirrup_spacing_start", spacing_start
+    )
+    spacing_mid = _require_positive_finite_dimension("stirrup_spacing_mid", spacing_mid)
+    spacing_end = _require_positive_finite_dimension("stirrup_spacing_end", spacing_end)
     if zone_length is None:
         zone_length = span / 4
-
-    # Ensure valid zone length
+    else:
+        zone_length = _require_positive_finite_dimension("zone_length", zone_length)
     zone_length = min(zone_length, span / 2)
 
-    positions: list[float] = []
-    x = stirrup_spacing_start / 2  # First stirrup at half-spacing from support
-
-    # Start zone
-    while x < zone_length:
-        positions.append(round(x, 1))
-        x += stirrup_spacing_start
-
-    # Mid zone
-    mid_end = span - zone_length
-    while x < mid_end:
-        positions.append(round(x, 1))
-        x += stirrup_spacing_mid
-
-    # End zone
-    while x < span - stirrup_spacing_end / 2:
-        positions.append(round(x, 1))
-        x += stirrup_spacing_end
-
-    return positions
+    x = spacing_start / 2
+    zones = (
+        (zone_length, spacing_start),
+        (span - zone_length, spacing_mid),
+        (span - spacing_end / 2, spacing_end),
+    )
+    for zone_index, (limit, spacing) in enumerate(zones):
+        while x < limit:
+            yield round(x, 1), zone_index
+            x += spacing
 
 
 def compute_beam_outline(
@@ -833,8 +852,8 @@ def beam_to_3d_geometry(
     design output and produces visualization-ready geometry.
 
     Args:
-        detailing: BeamDetailingResult from detailing module
-        is_seismic: True to use 135° stirrup hooks
+        detailing: BeamDetailingResult with three longitudinal and stirrup zones
+        is_seismic: Use the 135° hook label when true, 90° by default
 
     Returns:
         Beam3DGeometry ready for JSON serialization
@@ -849,12 +868,7 @@ def beam_to_3d_geometry(
         Currently generates simplified geometry with:
         - Straight bars (no hooks/bends)
         - Zone bars deduplicated (mid zone treated as full-length)
-        - Uniform stirrup spacing per zone
-
-        Future versions will add:
-        - Hook geometry at bar ends
-        - Bent-up bars
-        - Development length markers
+        - One two-leg stirrup loop per station, using explicit stations when supplied
     """
     b = detailing.b
     D = detailing.D
@@ -863,6 +877,10 @@ def beam_to_3d_geometry(
 
     # Concrete outline
     concrete_outline = compute_beam_outline(b, D, span)
+    if len(detailing.stirrups) != 3:
+        raise ValueError(
+            f"Expected 3 stirrup zones (start, mid, end), got {len(detailing.stirrups)}"
+        )
 
     # Generate rebar paths
     rebars: list[RebarPath] = []
@@ -924,12 +942,6 @@ def beam_to_3d_geometry(
     add_zone_rebars(detailing.bottom_bars, bar_type="bottom", is_top=False)
     add_zone_rebars(detailing.top_bars, bar_type="top", is_top=True)
 
-    # Validate stirrups array has expected 3 zones (start, mid, end)
-    if len(detailing.stirrups) < 3:
-        raise ValueError(
-            f"Expected 3 stirrup zones (start, mid, end), got {len(detailing.stirrups)}"
-        )
-
     # Generate stirrups
     if isinstance(detailing, BeamDetailingWithStirrupStations):
         stirrup_positions = [
@@ -941,12 +953,12 @@ def beam_to_3d_geometry(
         ]
     else:
         stirrup_positions = [
-            (position, detailing.stirrups[0])
-            for position in compute_stirrup_positions(
+            (position, detailing.stirrups[zone_index])
+            for position, zone_index in _zoned_stirrup_positions(
                 span=span,
-                stirrup_spacing_start=detailing.stirrups[0].spacing,
-                stirrup_spacing_mid=detailing.stirrups[1].spacing,
-                stirrup_spacing_end=detailing.stirrups[2].spacing,
+                spacing_start=detailing.stirrups[0].spacing,
+                spacing_mid=detailing.stirrups[1].spacing,
+                spacing_end=detailing.stirrups[2].spacing,
                 zone_length=detailing.stirrups[0].zone_length,
             )
         ]

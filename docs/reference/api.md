@@ -404,6 +404,41 @@ Notes:
   - Python: `dataclasses` or simple types (`float`).
   - Excel UDFs: wrapper functions (VBA) to expose selected helpers (TBD).
 
+
+### 1.1 Shared numeric and input boundaries
+
+| Operation | Arguments and defaults | Result |
+|---|---|---|
+| `core.numerics.safe_divide` | `numerator`, `denominator`, `default=0.0` | Quotient, or the caller's default when the denominator's magnitude is below `1e-12`. |
+| `core.numerics.approx_equal` | `a`, `b`, `rel_tol=1e-9`, `abs_tol=0.0` | Boolean using Python's `math.isclose` comparison. |
+| `core.numerics.clamp` | `value`, `min_val`, `max_val` | Value limited to the inclusive interval. Reversed bounds raise `ValueError`. |
+| `core.validation.validate_finite_real` | `value`, `field_name` | List of errors with code `E_INPUT_017` for nonreal, nonfinite or nonrepresentable values. Booleans and numeric strings are rejected. |
+| `core.validation.validate_finite_reals` | Named values as keyword arguments | List of errors in input order, attributed to the named fields. |
+| `core.validation.require_finite_real` | `value`, `field_name` | Float, or `ValueError` naming the rejected field. |
+| `core.validation.require_positive_real` | `value`, `field_name` | Finite float strictly greater than zero, or `ValueError`. |
+| `core.validation.require_nonnegative_real` | `value`, `field_name` | Finite float greater than or equal to zero, or `ValueError`. |
+| `core.validation.require_nonblank_string` | `value`, `field_name` | Stripped nonempty string, or `ValueError`. |
+| `core.validation.require_strict_bool` | `value`, `field_name` | Boolean. Integers and other truthy values raise `ValueError`. |
+| `core.validation.validate_units` | `units` | `"IS456"` for an accepted unit string. Missing or unsupported units raise `UnitsValidationError`. |
+
+```python
+from structural_lib.core.numerics import approx_equal, clamp, safe_divide
+from structural_lib.core.validation import (
+    require_finite_real,
+    validate_finite_reals,
+    validate_units,
+)
+
+assert approx_equal(safe_divide(6, 4), 1.5)
+assert safe_divide(6, 0, default=-1) == -1
+assert clamp(120, 0, 100) == 100
+assert validate_units("mm-kN-kNm-Nmm2") == "IS456"
+assert require_finite_real(150, "moment") == 150.0
+issues = validate_finite_reals(shear=80, moment=10**400, span=True)
+assert [issue.field for issue in issues] == ["moment", "span"]
+assert all(issue.code == "E_INPUT_017" for issue in issues)
+```
+
 ---
 
 ## 1A-pre. Diagnostics & Code Quality
@@ -415,6 +450,30 @@ Print library + dependency versions (inspired by sklearn's `show_versions`). Ret
 ```python
 api.show_versions()          # prints to stdout
 info = api.show_versions(as_dict=True)  # returns VersionInfo
+```
+
+
+### Runtime version identity
+
+`core.version.get_runtime_version_identity(package_origin=None)` returns the
+identity of the imported library. Pass a string or path to inspect an
+explicit package origin. `core.version.get_runtime_version(package_origin=None)`
+returns the package version string. The active import's identity is cached
+for the process lifetime.
+
+`RuntimeVersionIdentityV1` records `execution_mode`, `package_version`,
+`package_origin`, `source_version`, `distribution_version`,
+`metadata_matches_runtime`, and `schema_version="runtime-version-identity/v1"`.
+Call `to_dict()` for serialization. A source checkout reads its adjacent
+project version. An installed distribution reads its own distribution metadata.
+
+```python
+import structural_lib
+from structural_lib.core.version import get_runtime_version, get_runtime_version_identity
+
+identity = get_runtime_version_identity()
+assert identity.package_version == get_runtime_version() == structural_lib.__version__
+assert identity.to_dict()["package_origin"] == identity.package_origin
 ```
 
 ### `api.VersionInfo`
@@ -654,8 +713,34 @@ def detail_beam_is456(
     stirrup_spacing_mid_mm: float = 200.0,
     stirrup_spacing_end_mm: float = 150.0,
     is_seismic: bool = False,
+    preferred_tension_bar_dia_mm: float | None = None,
+    preferred_compression_bar_dia_mm: float | None = None,
+    nominal_top_steel_ratio: float = 0.25,
+    stirrup_legs: int | None = None,
+    torsion_primary_required_mm2: float | None = None,
+    torsion_opposite_required_mm2: float = 0.0,
+    torsion_max_stirrup_spacing_mm: float | None = None,
+    side_face_bar_dia_mm: float | None = None,
+    primary_tension_face: Literal["TOP", "BOTTOM"] = "BOTTOM",
 ) -> BeamDetailingResult
 ```
+
+| Arguments | Meaning |
+| --- | --- |
+| `units`, `beam_id`, `story` | Required IS 456 unit label and member identity. The examples use `"IS456"`. |
+| `b_mm`, `D_mm`, `span_mm`, `cover_mm` | Required section width, depth, span and clear cover in mm. |
+| `fck_nmm2`, `fy_nmm2` | Required concrete strength and longitudinal steel yield strength in N/mm². |
+| `ast_start_mm2`, `ast_mid_mm2`, `ast_end_mm2` | Required tension steel areas at the three sections in mm². |
+| `asc_start_mm2`, `asc_mid_mm2`, `asc_end_mm2`, `nominal_top_steel_ratio` | Opposite-face steel areas in mm². At a section with zero Asc, the selector uses the drafting ratio times Ast. |
+| `stirrup_dia_mm`, `stirrup_spacing_start_mm`, `stirrup_spacing_mid_mm`, `stirrup_spacing_end_mm`, `stirrup_legs` | Link diameter and section spacings in mm. Omit the leg count or pass `None` to use the width-based selection. |
+| `preferred_tension_bar_dia_mm`, `preferred_compression_bar_dia_mm` | Preferred standard diameters on the selected and opposite faces. `None` lets the ordinary selector choose. |
+| `is_seismic` | Selects the compatibility route's seismic lap treatment. |
+| `primary_tension_face` | Physical face carrying the Ast demand. |
+| `torsion_primary_required_mm2`, `torsion_opposite_required_mm2`, `torsion_max_stirrup_spacing_mm`, `side_face_bar_dia_mm` | Primary and opposite torsion areas in mm², link spacing limit in mm, and optional side-bar diameter in mm. A supplied primary area activates the torsion route. This route requires the explicit corner diameters and link limit, and a side-bar diameter when the depth exceeds 450 mm. |
+
+The returned `BeamDetailingResult` includes bar and link selections,
+`is_valid`, and the separate tension, compression and lap lengths. See the
+[worked development-length and schedule example](../cookbook/python/ordinary-beam-member.md#read-development-lengths-and-schedule-allowances).
 
 ### 1A.4 Combined Design + Detailing (`design_and_detail_beam_is456`)
 
@@ -750,6 +835,77 @@ receives `calculate_bar_spacing()` output. It subtracts the bar diameter and
 checks the resulting clear distance. Neither function rounds the engineering
 spacing before the compliance decision.
 
+
+#### Direct supplied-reinforcement inputs
+
+All arguments to `evaluate_supplied_beam_reinforcement_v1` are keyword-only.
+The arguments below that accept `None` must still be supplied explicitly.
+
+| Arguments | Meaning |
+|---|---|
+| `ast_required_mm2`, `asc_required_mm2` | Design tension and compression demand in mm². Use zero when the design requires no compression steel. |
+| `b_mm`, `D_mm`, `d_design_mm`, `d_dash_design_mm` | Section width, overall depth, design effective depth and design compression centroid depth, in mm. Compression depth accepts `None`. |
+| `cover_mm`, `stirrup_dia_mm` | Clear cover and stirrup diameter in mm. |
+| `fck_nmm2`, `fy_nmm2`, `vu_kn` | Concrete and steel strengths in N/mm² and factored shear magnitude in kN. |
+| `support_width_start_mm`, `support_width_end_mm`, `support_width_source_reference` | Supports widths in mm with a source reference. Use `None` for unknown values. |
+| `selection` | Explicit `BeamReinforcementSelectionConstraintsV1` used for the preliminary recommendation and spacing/depth checks. |
+| `supplied` | An exact `SuppliedBeamReinforcementV1` arrangement or `None` when it has yet to be supplied. |
+
+`LongitudinalBarLayersV1(diameter_mm, bars_per_layer,
+vertical_center_spacings_mm=())` uses one diameter per face group. The
+bar-count and spacing inputs are tuples. Supply one centre spacing in
+mm for every gap between layers. The record provides `count`,
+`layers` and `area_provided_mm2`.
+
+`BeamReinforcementSelectionConstraintsV1` requires
+`permitted_diameters_mm` (strictly increasing), `maximum_layers`,
+`maximum_bars_per_layer`, `nominal_max_aggregate_size_mm`,
+`effective_depth_tolerance_mm`, `objective` and `source_reference`.
+Choose `"min_area"`, `"min_bar_count"` or `"max_spacing"`.
+
+`SuppliedBeamReinforcementV1` requires `tension`,
+`compression_or_hanger`, `bar_type` (`"deformed"` or `"plain"`),
+`has_standard_bend_at_start`, `has_standard_bend_at_end` and
+`source_reference`. The returned `BeamReinforcementEvaluationV1`
+exposes the checked arrangement, preliminary recommendation, issues,
+clause references and provenance. Its `to_dict()` form retains the
+qualified-review requirement.
+
+```python
+from structural_lib import (
+    BeamReinforcementSelectionConstraintsV1,
+    LongitudinalBarLayersV1,
+    SuppliedBeamReinforcementV1,
+    evaluate_supplied_beam_reinforcement_v1,
+)
+
+selection = BeamReinforcementSelectionConstraintsV1(
+    permitted_diameters_mm=(12.0, 16.0, 20.0), maximum_layers=2,
+    maximum_bars_per_layer=8, nominal_max_aggregate_size_mm=20,
+    effective_depth_tolerance_mm=5, objective="min_area",
+    source_reference="Example selection basis",
+)
+provided = SuppliedBeamReinforcementV1(
+    tension=LongitudinalBarLayersV1(diameter_mm=16, bars_per_layer=(4,)),
+    compression_or_hanger=LongitudinalBarLayersV1(diameter_mm=12, bars_per_layer=(2,)),
+    bar_type="deformed", has_standard_bend_at_start=True,
+    has_standard_bend_at_end=True, source_reference="Example bar schedule",
+)
+inputs = {
+    "ast_required_mm2": 700, "asc_required_mm2": 0,
+    "b_mm": 300, "D_mm": 500, "d_design_mm": 459, "d_dash_design_mm": None,
+    "cover_mm": 25, "stirrup_dia_mm": 8, "fck_nmm2": 25, "fy_nmm2": 415, "vu_kn": 60,
+    "support_width_start_mm": 1600, "support_width_end_mm": 1600,
+    "support_width_source_reference": "Example support dimensions", "selection": selection,
+}
+result = evaluate_supplied_beam_reinforcement_v1(**inputs, supplied=provided)
+assert result.status == "PASS" and result.to_dict()["qualified_review_required"]
+assert evaluate_supplied_beam_reinforcement_v1(**inputs, supplied=None).status == "HOLD"
+```
+
+For candidate budgets and fixed-demand comparisons, see the
+[project candidate search reference](../library/reference/wp08-beam-optimization.md#project-candidate-search-projections).
+
 ### 1A.4.1 Structured Input Classes (v0.17.0+)
 
 Professional input dataclasses for type-safe, validated beam design inputs.
@@ -769,9 +925,11 @@ class BeamGeometryInput:
     span_mm: float    # Clear span (mm)
     d_mm: float | None = None  # Effective depth (auto-calculated if None)
     cover_mm: float = 40.0     # Clear cover (mm)
+    stirrup_dia_mm: float = 8.0
+    bar_dia_mm: float = 20.0
 
     # Properties
-    effective_depth: float  # d_mm or D_mm - cover_mm
+    effective_depth: float  # d_mm or D_mm - cover_mm - stirrup_dia_mm - bar_dia_mm / 2
     span_depth_ratio: float  # L/d ratio
 
     # Factory methods
@@ -801,6 +959,8 @@ class MaterialsInput:
     def m30_fe500(cls) -> MaterialsInput
     @classmethod
     def m20_fe415(cls) -> MaterialsInput  # Legacy
+    @classmethod
+    def m35_fe500(cls) -> MaterialsInput
 ```
 
 #### LoadsInput / LoadCaseInput (`api.LoadsInput`, `api.LoadCaseInput`)
@@ -832,7 +992,12 @@ class DetailingConfigInput:
     stirrup_dia_mm: float = 8.0
     stirrup_spacing_start_mm: float = 150.0
     stirrup_spacing_mid_mm: float = 200.0
+    stirrup_spacing_end_mm: float | None = None  # Uses start spacing when omitted
     is_seismic: bool = False
+    preferred_bar_dias: tuple[float, ...] = (12.0, 16.0, 20.0, 25.0)
+    max_bar_layers: int = 2
+    d_dash_mm: float = 50.0
+    asv_mm2: float = 100.0
 
     # Factory methods
     @classmethod
@@ -864,7 +1029,7 @@ class BeamInput:
 
     # Serialization
     def to_dict(self) -> dict
-    def to_json(self) -> str
+    def to_json(self, indent: int = 2) -> str
     def to_json_file(self, path: str | Path) -> Path
 
     @classmethod
@@ -875,9 +1040,49 @@ class BeamInput:
     def from_json_file(cls, path: str | Path) -> BeamInput
 ```
 
+#### Core section properties
+
+`RectangularSection(b, D, d=None, cover=40.0)` defaults effective depth to
+overall depth less clear cover, an 8 mm link, and half a 20 mm bar diameter.
+`TSection(bf, Df, bw, D, d=None)` and `LSection(bf, Df, bw, D, d=None)`
+default to `D - 50` mm. Here `bf` is total flange width, `Df` is flange
+depth, and `bw` is web width. Supply dimensions in mm. Each section exposes
+gross area, centroid from the bottom, second moment of area about the
+horizontal centroidal axis, and the bottom and top section moduli. A flanged
+section requires `bf >= bw`, `0 < Df <= D`, and `0 < d < D`.
+
+```python
+from structural_lib.core import RectangularSection, TSection
+from structural_lib.core.geometry import effective_flange_width
+
+rect = RectangularSection(b=300, D=500)
+assert rect.area == 150_000
+assert rect.d == 442
+flanged = TSection(bf=1000, Df=120, bw=300, D=600, d=545)
+assert flanged.area == 264_000
+assert abs(flanged.centroid_y - 376.36363636) < 1e-8
+assert effective_flange_width(6000, 300, 1500, beam_type="L") == 800
+```
+
+The legacy `effective_flange_width(span, bw, actual_flange, beam_type="T")`
+uses positive lengths in mm and limits the width to the lesser of
+`actual_flange` and `bw + span/6` for T or `bw + span/12` for L. Use the
+[flanged beam workflow](../cookbook/python/t-beam-member.md) for an
+engineering flange-width check that includes the selected structural basis.
+
 ### 1A.4.2 Design from Structured Input (`design_from_input`)
 
 Design using `BeamInput` dataclass instead of individual parameters.
+
+Supply either `loads` or a nonempty `load_cases` list with distinct case IDs.
+Geometry uses mm, strengths use N/mm², and actions use kN·m and kN. Flat data
+can use `mu_knm` and `vu_kn`, `Mu` and `Vu`, or `mu` and `vu`. An explicit
+zero survives parsing. The detailed result carries the selected case ID and
+its concurrent action pair. The `governing_moment` and `governing_shear`
+properties are separate maxima for display. When requesting detailing, use a
+bar and link basis that matches the resulting reinforcement centroid. If
+detailing is held for a depth mismatch, use `include_detailing=False` to
+inspect the strength check while reconciling the two depth bases.
 
 ```python
 def design_from_input(
@@ -897,7 +1102,7 @@ from structural_lib.api import (
 beam = BeamInput(
     beam_id="B1",
     story="GF",
-    geometry=BeamGeometryInput(b_mm=300, D_mm=500, span_mm=5000),
+    geometry=BeamGeometryInput(b_mm=300, D_mm=500, span_mm=5000, bar_dia_mm=16),
     materials=MaterialsInput.m25_fe500(),
     loads=LoadsInput(mu_knm=150, vu_kn=80),
 )
@@ -907,24 +1112,44 @@ print(result.summary())
 
 **Example (from JSON file):**
 ```python
-beam = BeamInput.from_json_file("inputs/B1.json")
-result = design_from_input(beam)
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from structural_lib.api import BeamInput
+
+payload = {
+    "beam_id": "B1", "story": "GF", "b": 300, "D": 500, "span": 5000,
+    "fck": 25, "fy": 500, "mu": 0, "vu": 70,
+}
+with TemporaryDirectory() as directory:
+    path = Path(directory) / "B1.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    beam = BeamInput.from_json_file(path)
+    assert beam.loads.mu_knm == 0
+    assert beam.loads.vu_kn == 70
 ```
 
-**Example (multi-case without detailing):**
+**Example (select and detail one governing case):**
 ```python
+from structural_lib.api import (
+    BeamGeometryInput, BeamInput, LoadCaseInput, MaterialsInput, design_from_input,
+)
+
 beam = BeamInput(
     beam_id="B2",
     story="1F",
-    geometry=BeamGeometryInput(b_mm=300, D_mm=600, span_mm=6000),
-    materials=MaterialsInput.m30_fe500(),
+    geometry=BeamGeometryInput(b_mm=300, D_mm=600, span_mm=6000, bar_dia_mm=16),
+    materials=MaterialsInput.m25_fe500(),
     load_cases=[
-        LoadCaseInput("1.5DL+1.5LL", mu_knm=200, vu_kn=100),
-        LoadCaseInput("1.2DL+EQ", mu_knm=220, vu_kn=110),
+        LoadCaseInput("ULS-1", mu_knm=110, vu_kn=70),
+        LoadCaseInput("ULS-2", mu_knm=150, vu_kn=95),
     ],
 )
 report = design_from_input(beam, include_detailing=False)
-print(f"Governing: {report.governing_case_id}")
+detailed = design_from_input(beam)
+assert report.governing_case_id == detailed.design.case_id == "ULS-2"
+assert (detailed.design.Mu_knm, detailed.design.Vu_kn) == (150, 95)
 ```
 
 ### 1A.4.3 Verification & Audit Trail (v0.17.0+)
@@ -958,7 +1183,7 @@ class CalculationHash:
 
 #### AuditTrail (`api.AuditTrail`)
 
-Manages immutable audit trail for design calculations.
+Collects calculation records and supports later comparison of their digests.
 
 ```python
 @dataclass
@@ -969,7 +1194,7 @@ class AuditTrail:
     library_version: str
 
     def log_design(self, beam_id: str, story: str, inputs: dict, outputs: dict, metadata: dict | None = None) -> AuditLogEntry
-    def log_verification(self, beam_id: str, story: str, original_hash: str, verification_result: bool) -> AuditLogEntry
+    def log_verification(self, beam_id: str, story: str, original_hash: str, verification_result: bool, metadata: dict | None = None) -> AuditLogEntry
     def get_entry_by_id(self, entry_id: str) -> AuditLogEntry | None
     def get_entries_for_beam(self, beam_id: str, story: str | None = None) -> list[AuditLogEntry]
     def verify_entry(self, entry_id: str, inputs: dict, outputs: dict) -> tuple[bool, str]
@@ -994,46 +1219,45 @@ def verify_calculation(inputs: dict, outputs: dict, certificate: dict) -> tuple[
 def compute_hash(data: dict) -> str
 ```
 
-**Example (audit trail usage):**
+**Example (save and verify an audit record):**
 ```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 from structural_lib import api
 
-# Create audit trail for project
 trail = api.AuditTrail(project_id="PROJECT-001")
-
-# After each design calculation
-result = api.design_beam_is456(...)
-entry = trail.log_design(
-    beam_id="B1",
-    story="GF",
-    inputs={"b_mm": 300, "D_mm": 500, ...},
-    outputs={"ast_required": 856, "is_ok": True, ...},
-)
-
-# Export for records
-trail.export_log("audit_log.json")
-
-# Later: verify a calculation hasn't been modified
-passed, message = trail.verify_entry(entry.entry_id, inputs, outputs)
+inputs = {"b_mm": 300, "D_mm": 500}
+outputs = {"illustrative_steel_area_mm2": 856}
+entry = trail.log_design("B1", "GF", inputs, outputs)
+with TemporaryDirectory() as directory:
+    path = trail.export_log(Path(directory) / "audit_log.json")
+    reopened = api.AuditTrail.from_json_file(path)
+    passed, message = reopened.verify_entry(entry.entry_id, inputs, outputs)
+    assert passed
 ```
 
-**Example (calculation certificate):**
+**Example (compare a retained certificate):**
 ```python
 from structural_lib import api
 
-# Create certificate for a calculation
+inputs = {"b_mm": 300, "D_mm": 500}
+outputs = {"illustrative_steel_area_mm2": 856}
 cert = api.create_calculation_certificate(
-    inputs={"b_mm": 300, "D_mm": 500},
-    outputs={"ast_required": 856},
+    inputs=inputs,
+    outputs=outputs,
     project_id="PROJECT-001",
     beam_id="B1",
     engineer="J. Smith",
 )
-
-# Later: verify the certificate
 passed, msg = api.verify_calculation(inputs, outputs, cert)
-# Returns: (True, "Verification passed: calculation is authentic")
+assert passed
+assert not api.verify_calculation(inputs, {"illustrative_steel_area_mm2": 900}, cert)[0]
 ```
+
+Verification compares the input, output, and combined SHA-256 digests to a
+retained certificate. Project ID, beam ID, and engineer are descriptive fields.
+Use the separate qualification and approval workflow for engineering sign-off.
 
 ### 1A.4.4 Calculation Report Generation (v0.17.0+) (`api.CalculationReport`)
 
@@ -1199,128 +1423,157 @@ report.export_html("B1_verified.html")
 
 ### 1A.4.5 Engineering Testing Utilities (v0.17.0+)
 
-Professional testing utilities for structural engineering calculations.
-
-**Available classes:** `testing_strategies.ToleranceSpec`, `testing_strategies.BoundaryValueGenerator`, `testing_strategies.BeamParameterRanges`, `testing_strategies.PropertyBasedTester`, `testing_strategies.RegressionTestSuite`
-
-**Predefined tolerances:** `AREA_TOLERANCE`, `LENGTH_TOLERANCE`, `FORCE_TOLERANCE`, `STRESS_TOLERANCE`, `RATIO_TOLERANCE`
-
-**Optional extras:** `dev` (Hypothesis), `report` (Jinja2 templates), `validation` (jsonschema helpers). Core stays stdlib-only.
+Import these helpers from `structural_lib.services.testing_strategies` or
+the compatibility path `structural_lib.testing_strategies`. They use the
+Python standard library. Their results support software verification.
 
 #### ToleranceSpec
 
-Numerical tolerance specification for engineering comparisons.
+| Argument | Default | Meaning |
+|---|---|---|
+| `relative` | `0.001` | Fraction of the magnitude of the expected value. |
+| `absolute` | `0.1` | Fixed tolerance in the units of the compared quantity. |
+| `description` | `""` | Human-readable description. |
+
+`is_close(actual, expected)` compares the absolute difference against
+`absolute + relative * abs(expected)` and returns false for nonfinite
+values. `assert_close(actual, expected, message="")` raises
+`AssertionError` on failure. The predefined specifications below list
+relative tolerance first and absolute tolerance second.
+
+| Constant | Relative | Absolute |
+|---|---:|---:|
+| `AREA_TOLERANCE` | 0.001 | 1.0 mm² |
+| `LENGTH_TOLERANCE` | 0.001 | 0.1 mm |
+| `FORCE_TOLERANCE` | 0.001 | 0.01 kN |
+| `STRESS_TOLERANCE` | 0.01 | 0.1 N/mm² |
+| `RATIO_TOLERANCE` | 0.001 | 0.0001 |
 
 ```python
-@dataclass(frozen=True)
-class ToleranceSpec:
-    relative: float = 0.001  # 0.1% relative tolerance
-    absolute: float = 0.1    # 0.1 absolute tolerance
-    description: str = ""
+from structural_lib.testing_strategies import AREA_TOLERANCE, ToleranceSpec
 
-    def is_close(self, actual: float, expected: float) -> bool
-    def assert_close(self, actual: float, expected: float, message: str = "") -> None
+AREA_TOLERANCE.assert_close(1017.88, 1018.0, message="Steel area")
+exact = ToleranceSpec(relative=0, absolute=0.05, description="mm")
+assert exact.is_close(4.01, 4)
+assert not exact.is_close(4, float("inf"))
 ```
 
 #### BoundaryValueGenerator
 
-Generate boundary values for testing (min, min+ε, typical, max-ε, max).
+`BoundaryValueGenerator(min_val, max_val, typical_val=None, epsilon=None,
+include_invalid=False)` uses the midpoint for an omitted `typical_val`
+and 0.001 of the range width for an omitted `epsilon`. `generate()`
+returns the bounds, nearby inner values and the typical value. Set
+`include_invalid=True` to add one epsilon outside each bound.
 
 ```python
-@dataclass
-class BoundaryValueGenerator:
-    min_val: float
-    max_val: float
-    typical_val: float | None = None
-    include_invalid: bool = False
+from structural_lib.testing_strategies import BoundaryValueGenerator
 
-    def generate(self) -> list[float]
+values = BoundaryValueGenerator(
+    min_val=20, max_val=80, typical_val=40, epsilon=1, include_invalid=True,
+).generate()
+assert values == [19, 20, 21, 40, 79, 80, 81]
 ```
 
 #### PropertyBasedTester
 
-Property-based testing using stdlib random (Hypothesis optional via `.[dev]`).
+`PropertyBasedTester(seed=None)` and `reset(seed=None)` use a generated
+seed when omitted. Supply an integer seed for reproducibility on the same
+library version. `generate_beam_cases(n=100, ranges=None)` returns
+`RandomTestCase(seed, inputs, expected_properties=[])` records. Cases
+contain millimetre geometry, material strengths in N/mm², moment in kN·m
+and shear in kN. Pass `units="IS456"` when forwarding the inputs to
+`api.design_beam_is456`. The labels in `expected_properties` describe
+potential checks for a caller that also supplies a provided-steel layout.
+
+`BeamParameterRanges()` accepts the following optional minimum and maximum
+arguments. These are sample ranges. Custom ranges must admit a feasible
+sampled geometry and include a supported sample grade. `get_boundary_generator(param)`
+supports the parameter names in the first column. Span is available there
+for boundary sampling.
+
+| Parameter | Optional minimum field and default | Optional maximum field and default | Units |
+|---|---|---|---|
+| `b` | `b_min=200` | `b_max=600` | mm |
+| `D` | `D_min=300` | `D_max=1000` | mm |
+| `d` | `d_min=250` | `d_max=950` | mm |
+| `span` | `span_min=2000` | `span_max=10000` | mm |
+| `cover` | `cover_min=25` | `cover_max=75` | mm |
+| `fck` | `fck_min=20` | `fck_max=50` | N/mm² |
+| `fy` | `fy_min=415` | `fy_max=550` | N/mm² |
+| `mu` | `mu_min=10` | `mu_max=500` | kN·m |
+| `vu` | `vu_min=5` | `vu_max=300` | kN |
 
 ```python
-class PropertyBasedTester:
-    def __init__(self, seed: int | None = None)
-    def generate_beam_cases(self, n: int = 100, ranges: BeamParameterRanges | None = None) -> list[RandomTestCase]
-    def reset(self, seed: int | None = None) -> None
-```
+from structural_lib import api
+from structural_lib.testing_strategies import (
+    BeamParameterRanges,
+    PropertyBasedTester,
+    assert_beam_design_valid,
+)
 
-**Optional:** If `hypothesis` is installed (via `pip install -e ".[dev]"`), you can use it
-directly for richer generators while keeping this module stdlib-only.
+ranges = BeamParameterRanges(
+    D_min=500, D_max=550, d_min=400, d_max=450,
+    fck_min=25, fck_max=30, fy_min=500, fy_max=500,
+    mu_min=75, mu_max=100, vu_min=30, vu_max=50,
+)
+tester = PropertyBasedTester(seed=42)
+cases = tester.generate_beam_cases(n=5, ranges=ranges)
+for case in cases:
+    assert 400 <= case.inputs["d_mm"] <= 450
+    assert case.inputs["fck_nmm2"] in (25, 30)
+    result = api.design_beam_is456(units="IS456", **case.inputs)
+    assert_beam_design_valid(result)
+tester.reset(seed=42)
+assert tester.generate_beam_cases(n=5, ranges=ranges) == cases
+```
 
 #### RegressionTestSuite
 
-Manage regression test baselines for comparing across versions.
+`RegressionTestSuite(baseline_dir)` loads named JSON baselines from a string
+or path. `add_baseline(name, inputs, outputs, version="", tolerances=None)`
+adds a `RegressionBaseline` to the suite, and `save()` writes the files.
+`compare(name, actual_outputs)` returns `(field, passed, message)` tuples
+for the expected fields. Missing fields fail. Numerical fields use the
+given tolerance or the `ToleranceSpec()` defaults. Other fields use
+equality. An unknown name raises `ValueError`.
+
+`RegressionBaseline(version, inputs, outputs, tolerances={}, hash="")`
+uses a fresh tolerance mapping if omitted and derives a short fingerprint
+from version, inputs and outputs when `hash` is empty.
+`RegressionBaseline.from_dict(data)` restores saved fields, and
+`baseline.to_dict()` serializes them. `create_test_case_id(inputs)`
+derives a short identifier from the JSON input mapping.
 
 ```python
-class RegressionTestSuite:
-    def __init__(self, baseline_dir: str | Path)
-    def add_baseline(self, name: str, inputs: dict, outputs: dict, version: str = "") -> RegressionBaseline
-    def compare(self, name: str, actual_outputs: dict) -> list[tuple[str, bool, str]]
-    def save(self) -> None
+from tempfile import TemporaryDirectory
+
+from structural_lib.testing_strategies import RegressionTestSuite, ToleranceSpec
+
+with TemporaryDirectory() as folder:
+    suite = RegressionTestSuite(folder)
+    suite.add_baseline(
+        name="steel-area", inputs={"b_mm": 300}, outputs={"ast_mm2": 800.0},
+        version="0.32.1", tolerances={"ast_mm2": ToleranceSpec(0, 1)},
+    )
+    suite.save()
+    restored = RegressionTestSuite(folder)
+    assert restored.compare("steel-area", {"ast_mm2": 800.5})[0][1]
+    assert not restored.compare("steel-area", {"ast_mm2": 802.0})[0][1]
 ```
 
 #### BeamDesignInvariants
 
-Standard engineering invariants for beam design validation.
-
-```python
-class BeamDesignInvariants:
-    @staticmethod
-    def get_all() -> list[InvariantCheck]
-    @staticmethod
-    def check_all(result) -> list[tuple[bool, str]]
-
-# Convenience function
-def assert_beam_design_valid(result) -> None  # Raises AssertionError on failure
-```
-
-**Example (tolerance testing):**
-```python
-from structural_lib.testing_strategies import AREA_TOLERANCE
-
-# Compare steel area with engineering tolerance
-AREA_TOLERANCE.assert_close(
-    actual=1017.88,
-    expected=1018.0,
-    message="Steel area check"
-)  # Passes (0.1% tolerance)
-```
-
-**Example (property-based testing):**
-```python
-from structural_lib.testing_strategies import PropertyBasedTester
-from structural_lib import api
-
-tester = PropertyBasedTester(seed=42)  # Reproducible
-cases = tester.generate_beam_cases(n=100)
-
-for case in cases:
-    result = api.design_beam_is456(**case.inputs)
-    assert result.flexure.ast_provided >= result.flexure.ast_required
-```
-
-**Example (regression testing):**
-```python
-from structural_lib.testing_strategies import RegressionTestSuite
-
-suite = RegressionTestSuite("tests/baselines/")
-suite.add_baseline(
-    name="standard_beam",
-    inputs={"b_mm": 300, "D_mm": 500},
-    outputs={"ast_required": 856},
-    version="0.16.0"
-)
-suite.save()
-
-# Later: compare against baseline
-results = suite.compare("standard_beam", {"ast_required": 857})
-for name, passed, msg in results:
-    print(f"{name}: {'✓' if passed else '✗'} - {msg}")
-```
+`BeamDesignInvariants.check_all(result)` checks the native beam
+`ComplianceCaseResult` for successful flexure and shear and finite
+calculated tension steel within its returned bounds. It also accepts
+legacy result objects that expose their provided steel as
+`flexure.ast_provided`; `get_all()` lists the six legacy checks. The
+`InvariantCheck(name, description, check_fn, severity="critical")`
+carrier exposes `check(result)`, returning `(passed, message)`.
+`assert_beam_design_valid(result)` raises `AssertionError` when the
+applicable checks fail. Review the detailing result separately for provided
+steel and cage geometry.
 
 ### 1A.5 API Helpers
 
@@ -1543,6 +1796,273 @@ distance. Stirrup quantity and cost are not implied by the supplied leg area.
 - `validate_inputs_quick(...) -> ValidationSummary`
 - `estimate_cost_quick(...) -> CostEstimate`
 - `derive_default_inputs(...) -> BeamInput`
+
+
+### 1A.7 Project beam batches
+
+Import the batch functions from `structural_lib.services.batch`. Each
+takes the required `beams` iterable and optional keyword-only
+`units="IS456"`. The versioned operations accept mappings matching the
+`project-beam-design/v1` schema or `ProjectBeamDesignInputV1` objects.
+The legacy operations also accept rows with recognized aliases and
+preserve conflicts as blocked input.
+
+| Function | Return value |
+|---|---|
+| `validate_project_beam_batch_v1` | Tuple of input validation records. It checks all identities and records blocked inputs before any design work. |
+| `design_project_beams_v1` | `ProjectBeamBatchResultV1` with ordered member outcomes and the batch summary. Call `to_dict()` for transport. |
+| `design_project_beams_iter_v1` | Ordered member outcomes. The call validates the whole batch, then each iteration evaluates the next accepted member. |
+| `design_beams` | Legacy `results`, `errors` and `summary` dictionary. The two legacy functions also remain available from `structural_lib.batch`. |
+| `design_beams_iter` | Legacy per-member dictionaries. `success=True` reports completed calculation and the `engineering_status` field carries the engineering disposition. |
+
+Required member keys are `schema_version`, `member_id`, `b_mm`, `D_mm`,
+`mu_knm`, `vu_kn`, `fck_nmm2` and `fy_nmm2`. Use a unique member ID and
+one effective-depth source. Provide `d_mm` in mm or
+`effective_depth_basis` with `clear_cover_mm`, `stirrup_diameter_mm` and
+`tension_bar_diameter_mm`. Optional `source_metadata` is a mapping. The
+versioned operations retain blocked rows in order with their issue codes.
+A completed member calculation can carry engineering `PASS` or `FAIL`.
+A blocked input can leave other accepted rows ready to calculate.
+
+```python
+from structural_lib.services.batch import (
+    design_beams,
+    design_beams_iter,
+    design_project_beams_iter_v1,
+    design_project_beams_v1,
+    validate_project_beam_batch_v1,
+)
+
+row = {
+    "schema_version": "project-beam-design/v1", "member_id": "B1",
+    "b_mm": 300, "D_mm": 500, "d_mm": 442,
+    "mu_knm": 100, "vu_kn": 50, "fck_nmm2": 25, "fy_nmm2": 500,
+}
+rows = [row, {**row, "member_id": "B2", "d_mm": 600}]
+validations = validate_project_beam_batch_v1(rows, units="IS456")
+assert [item.is_valid for item in validations] == [True, False]
+batch = design_project_beams_v1(rows).to_dict()
+assert [r["overall_status"] for r in batch["members"]] == ["PASS", "BLOCKED"]
+stream = [member.to_dict() for member in design_project_beams_iter_v1(rows)]
+assert [r["member_id"] for r in stream] == ["B1", "B2"]
+assert [r["overall_status"] for r in stream] == ["PASS", "BLOCKED"]
+assert stream[0]["calculation"]["flexure"] == batch["members"][0]["calculation"]["flexure"]
+assert design_beams(rows)["summary"]["status"] == "BLOCKED"
+assert [item["success"] for item in design_beams_iter(rows)] == [True, False]
+```
+
+
+### 1A.8 In-process beam review workflow
+
+Import these operations from `structural_lib.services.workflow_runner`.
+This runner executes the fixed, single-beam template `is456.beam.review`
+at workflow version `1.1.0`. Use the separate CLI `job` command for an
+output directory and a multi-case design report.
+
+| Operation | Arguments and defaults | Result |
+|---|---|---|
+| `get_beam_workflow_template_document()` | None | Fresh template mapping with the five ordered steps. |
+| `serialize_beam_workflow_template()` | None | Deterministic template JSON string. |
+| `validate_workflow_definition(definition)` | Required template mapping | Canonical template or `WorkflowDefinitionError` for unsupported identity, order, bindings or limits. |
+| `WorkflowRunner(max_concurrency=1, clock=time.monotonic)` | Keyword-only options. The concurrency limit is fixed at one; `clock` supplies monotonic seconds. | A runner with an in-memory cache for up to 128 results. |
+| `runner.run(definition=…, inputs=…, run_id=…, review_acknowledged=False, timeout_ms=1500)` | `definition`, `inputs` and `run_id` are required keyword-only arguments. Use 1–64 letters, digits, underscores or hyphens for `run_id`. Set a boolean acknowledgment and use an integer timeout from 0 to 2,000 ms. | Status, step results, result envelope, hashes and optional export payload. A cached repeat sets `idempotent_replay=True`. A different request under a cached run ID raises `WorkflowIdempotencyError`. |
+| `runner.cancel(run_id)` | Required active run ID | True when cancellation was requested for that run. The runner observes the request at step boundaries. |
+
+| Input | Units and accepted values |
+|---|---|
+| `width`, `depth` | Required overall dimensions in mm. Width 150–2,000 and depth 250–3,000. |
+| `clear_cover`, `stirrup_dia_mm`, `main_bar_dia_mm` | Required in mm. Cover 20–75, stirrup diameter 6–16, main bar diameter 8–36. |
+| `effective_depth` | Optional explicit depth in mm. Must be positive and below the overall depth. If omitted, the runner derives it from cover and bar diameters. |
+| `moment`, `shear` | Required factored moment 0–2,000 kN·m and shear 0–1,000 kN. |
+| `fck`, `fy` | Required strengths in N/mm². Concrete 15, 20, 25, 30, 35 or 40; steel 415, 500 or 550. |
+
+A passing calculation stops at `REVIEW_REQUIRED` unless the request
+acknowledges review. Acknowledging review changes the request fingerprint,
+so use a new run ID for the acknowledged run. `UNSAFE`, `CANCELLED`
+and `TIMED_OUT` withhold export. Timeout or cancellation after the design
+step retains that step's actual calculation evidence. A failed check with
+unavailable utilization reports it as `None` in Python and `null` in
+JSON. The export payload keeps the qualified-review requirement.
+
+Invalid calculation inputs, timeout values or run identifiers raise
+`WorkflowInputError` before an export can be produced. An active run may
+cause another request to raise `WorkflowBusyError`. Run state and replay
+history live for the lifetime of the runner.
+
+```python
+from structural_lib.services.workflow_runner import (
+    WorkflowRunner,
+    get_beam_workflow_template_document,
+)
+
+runner = WorkflowRunner()
+template = get_beam_workflow_template_document()
+beam = {
+    "width": 300, "depth": 500, "clear_cover": 40,
+    "stirrup_dia_mm": 8, "main_bar_dia_mm": 16,
+    "moment": 150, "shear": 75, "fck": 25, "fy": 500,
+}
+held = runner.run(definition=template, inputs=beam, run_id="B1-review")
+assert held["status"] == "REVIEW_REQUIRED"
+assert held["export"] is None
+accepted = runner.run(
+    definition=template, inputs=beam, run_id="B1-acknowledged",
+    review_acknowledged=True, timeout_ms=1500,
+)
+assert accepted["status"] == "COMPLETED"
+assert accepted["export"]["qualified_review_required"]
+```
+
+
+### 1A.9 Persisted beam jobs
+
+The Python job runner and `python -m structural_lib job JOB -o OUTPUT`
+check one rectangular IS 456 beam against the load cases in a schema-1
+job. The job requires `schema_version=1`, a nonempty `job_id`,
+`code="IS456"`, `units="IS456"`, a `beam` object and a `cases` array.
+
+| Object | Required fields | Optional fields and defaults |
+|---|---|---|
+| `beam` | `b_mm`, `D_mm`, `d_mm`, `fck_nmm2`, `fy_nmm2` | `d_dash_mm=50.0` is compression steel depth in mm. `asv_mm2=100.0` is the shear-reinforcement area. `pt_percent=None` uses the design's longitudinal reinforcement percentage. `deflection_defaults=None` and `crack_width_defaults=None` accept the matching serviceability parameter mappings. |
+| each entry in `cases` | Unique `case_id`, factored `mu_knm` in kN·m and `vu_kn` in kN | See the case-specific serviceability fields under [Check beam compliance](#1a2-multi-case-compliance-check_beam_is456) when the job needs those checks. |
+
+Import the first four operations from `structural_lib.services.job_runner`
+and the paired reader from `structural_lib.services.report`.
+
+| Operation | Arguments and defaults | Return value |
+|---|---|---|
+| `load_job_json(path)` | Required JSON path | Original job mapping. |
+| `load_job_spec(path)` | Required JSON path | Job envelope with normalized schema and units. Beam design validation happens when the job runs. |
+| `run_job(job_path=…, out_dir=…)` | Required keyword-only path to the JSON job and output directory | Run summary including the job ID, governing case, utilization and case count. |
+| `run_job_is456(job=…, out_dir=…, copy_inputs=True)` | Required keyword-only job mapping and output directory. `copy_inputs` controls retention of a copy at `inputs/job.json`. | Same run summary. With `copy_inputs=False`, a pre-existing input snapshot can be reused when it matches the job's input fingerprint. A different snapshot raises `ValueError`. |
+| `load_report_data(output_dir, *, job_path=None, results_path=None)` | Required output directory. Optional override paths default to `inputs/job.json` and `design/design_results.json` under that directory. | Paired report data. The saved job ID and input fingerprint bind the job to the results when present. |
+
+A successful job writes `parsed/beam.json`, `parsed/cases.json`,
+`design/design_results.json` and `design/compliance_summary.csv`, plus
+`inputs/job.json` when copying is enabled. It stages the new files before
+replacing them. The writer restores the previous generated files if a
+replacement fails and rollback completes. A publication that is active
+or needs recovery blocks other job writers and paired report readers.
+An incomplete rollback retains recovery files and reports their location.
+
+```python
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from structural_lib.services.job_runner import run_job, run_job_is456
+from structural_lib.services.report import load_report_data
+
+job = {
+    "schema_version": 1, "job_id": "B1-check", "code": "IS456", "units": "IS456",
+    "beam": {"b_mm": 300, "D_mm": 500, "d_mm": 450, "fck_nmm2": 25, "fy_nmm2": 500},
+    "cases": [{"case_id": "ULS", "mu_knm": 100, "vu_kn": 50}],
+}
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    job_path = root / "job.json"
+    job_path.write_text(json.dumps(job), encoding="utf-8")
+    summary = run_job(job_path=job_path, out_dir=root / "with-input")
+    assert summary["governing_case_id"] == "ULS"
+    assert load_report_data(root / "with-input").job_id == "B1-check"
+
+    out = root / "no-copy"
+    run_job_is456(job=job, out_dir=out, copy_inputs=False)
+    assert load_report_data(out, job_path=job_path).governing_case_id == "ULS"
+```
+
+When using a job folder without a copied input, pass the original job
+with `report OUTPUT --job JOB` or `critical OUTPUT --job JOB`. The
+reader verifies that the original input matches the results.
+
+
+### 1A.10 Lossless CSV intake and prepared floors
+
+The CSV operations are in `structural_lib.services.imports`. Use one
+combined geometry-and-actions source or two files with separate roles.
+Keep the source ledger alongside the returned batch. The overall
+status is `ACCEPTED` only when there is a calculable batch, otherwise it
+is `BLOCKED` and the result has issues and no batch.
+
+| Operation | Required arguments | Optional arguments and defaults |
+|---|---|---|
+| `build_import_design_defaults` | Keyword-only `fck_mpa`, `fy_mpa`, `cover_mm`, `stirrup_dia_mm` | None. Cover and stirrup diameter are in mm. Material values are in N/mm². |
+| `parse_single_csv_lossless` | `combined_csv` path | Keyword-only `format_hint=None`, `defaults=None`, `artifact_name=None`. |
+| `parse_dual_csv_lossless` | `geometry_csv` and `forces_csv` paths | Keyword-only `format_hint=None`, `defaults=None`, `geometry_artifact_name=None`, `forces_artifact_name=None`. |
+| `parse_dual_csv` | `geometry_csv` and `forces_csv` paths | Keyword-only `format_hint=None`, `defaults=None`. Returns a batch and compatibility warnings on acceptance. A refused batch raises `LosslessImportBlockedError` with the full result. |
+| `merge_geometry_forces` | `geometry_list` and `forces_list` iterables | None. Matches records in geometry order and rejects duplicate member IDs. |
+| `validate_import` | `batch` | None. Returns `ValidationReport` with errors and counts for matched and unmatched records. |
+
+`format_hint` accepts `"generic"`, `"etabs"`, `"safe"`, `"staad"` or
+`"auto"`. The default detects the adapter only when the match is unique.
+Supply an explicit project material, cover and stirrup basis to specialised
+adapters using `defaults`. A generic input explicitly supplies its
+materials and geometry in its rows. Source names default to the path
+names, with overrides available for the ledger. Ledger SHA-256 values
+fingerprint the captured file bytes. The source rows retain signed
+values, while generic design force records carry design magnitudes.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from structural_lib.services.imports import (
+    parse_dual_csv_lossless,
+    parse_single_csv_lossless,
+    validate_import,
+)
+
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    geometry = root / "geometry.csv"
+    forces = root / "forces.csv"
+    combined = root / "combined.csv"
+    header = "beam_id,b_mm,D_mm,span_mm,fck,fy,cover_mm"
+    row = "B1,300,500,6000,25,500,40"
+    geometry.write_text(f"{header}\n{row}\n", encoding="utf-8")
+    forces.write_text("beam_id,mu_knm,vu_kn,Load Case\nB1,-150,80,ULS\n", encoding="utf-8")
+    combined.write_text(f"{header},mu_knm,vu_kn\n{row},-150,80\n", encoding="utf-8")
+
+    paired = parse_dual_csv_lossless(geometry, forces, format_hint="generic")
+    assert paired.status == "ACCEPTED" and paired.batch is not None
+    assert validate_import(paired.batch).details["matched"] == 1
+    single = parse_single_csv_lossless(combined, format_hint="generic")
+    assert single.status == "ACCEPTED" and single.ledger.totals.source_rows == 1
+
+    forces.write_text("beam_id,mu_knm,vu_kn,Load Case\nB2,-150,80,ULS\n", encoding="utf-8")
+    refusal = parse_dual_csv_lossless(geometry, forces, format_hint="generic")
+    assert refusal.status == "BLOCKED" and refusal.batch is None
+```
+
+`load_prepared_floor_v1(path, *, source_format)` in
+`structural_lib.services.floor_prepared` takes a file with
+`source_format="csv"`, `"json"` or `"xlsx"` and matching extension. It
+returns `CLIDesignIntakeV1` with the source hash, source row count, and
+records for supplied design actions. XLSX uses the `xlsx` extra and
+requires the literal values and exact columns specified for the
+`Beams` worksheet. Prepared floors retain a supplied moment and shear
+pair without filling in an analysis station or load combination.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from structural_lib.services.floor_prepared import (
+    PREPARED_WORKSHEET_HEADERS,
+    load_prepared_floor_v1,
+)
+
+with TemporaryDirectory() as folder:
+    source = Path(folder) / "beams.csv"
+    header = ",".join(PREPARED_WORKSHEET_HEADERS)
+    source.write_text(
+        f"{header}\nB1,L1,300,500,20,6000,40,25,500,-150,80,8,150\n",
+        encoding="utf-8",
+    )
+    intake = load_prepared_floor_v1(source, source_format="csv")
+    assert intake.source_rows == 1
+    assert (intake.records[0].Mu, intake.records[0].Vu) == (-150.0, 80.0)
+```
 
 ---
 
@@ -2884,31 +3404,41 @@ Calculates reinforcement detailing parameters per IS 456:2000 and SP 34:1987.
 **Python:**
 ```python
 def calculate_development_length(
-    bar_dia: float,           # mm
-    fy: float,                # N/mm² (250, 415, 500, 550)
-    fck: float,               # N/mm² (15-50)
-    bar_type: str = "deformed", # "deformed" or "plain"
-    is_compression: bool = False
-) -> float  # Returns Ld in mm
+    bar_dia: float,
+    fck: float,
+    fy: float,
+    bar_type: str = "deformed",
+    stress_ratio: float = 0.87,
+) -> float
 ```
 
-**Formula:** `Ld = (φ × σs) / (4 × τbd)`
-- σs = 0.87 × fy (tension) or 0.67 × fy (compression)
-- τbd from bond stress table with 60% increase for deformed bars
+Pass a positive bar diameter in mm and concrete and steel strengths in N/mm².
+`bar_type` selects plain or deformed bars. `stress_ratio` supplies σs/fy.
+The result uses `φ × σs / (4 × τbd)` on the tension bond-stress basis and
+rounds to the nearest mm for display. Use the unrounded primitive in
+[Anchorage Functions](#921-anchorage-functions-v0175) for an exact tension
+requirement. The explicit `beam.development_length` operation accepts
+`StressState.COMPRESSION` and applies the compression bond basis.
 
 ### 9.2 Lap Length
 **Python:**
 ```python
 def calculate_lap_length(
     bar_dia: float,
-    fy: float,
     fck: float,
+    fy: float,
     bar_type: str = "deformed",
-    lap_zone: str = "tension"  # "tension" or "compression"
-) -> float  # Returns lap length in mm
+    splice_percent: float = 50.0,
+    is_seismic: bool = False,
+    in_tension: bool = True,
+) -> float
 ```
 
-**Multiplier:** 1.5× for tension zones, 1.0× for compression zones.
+Use the same diameter, material units and bar types as for development
+length. The routine rounds the lap up to a whole mm. A tension lap uses
+`Ld`, `1.3 × Ld` above 50% spliced, or `1.5 × Ld` with `is_seismic=True`,
+with a minimum of 30 diameters. With `in_tension=False`, the routine uses
+the compression development length and a minimum of 24 diameters.
 
 ### 9.2.1 Anchorage Functions (v0.17.5+)
 
@@ -2952,6 +3482,8 @@ def calculate_development_length_unrounded(
     fy: float,
     bar_type: str = "deformed",
     stress_ratio: float = 0.87,
+    *,
+    in_compression: bool = False,
 ) -> float
 
 def evaluate_tension_bar_anchorage_v1(
@@ -2967,6 +3499,11 @@ def evaluate_tension_bar_anchorage_v1(
     stress_ratio: float = 0.87,
 ) -> TensionBarAnchorageResultV1
 ```
+
+The unrounded function uses the same diameter, material, bar-type and stress
+inputs as `calculate_development_length`. Set the keyword-only
+`in_compression=True` to apply the 1.25 compression bond factor at the
+specified stress ratio.
 
 `api.TensionBarAnchorageResultV1` retains the exact required length, straight
 length, bend/hook anchorage value, total available length, shortfall,
@@ -3070,9 +3607,21 @@ def create_beam_detailing(
     stirrup_spacing_start: float = 150,
     stirrup_spacing_mid: float = 200,
     stirrup_spacing_end: float = 150,
-    is_seismic: bool = False
+    is_seismic: bool = False,
+    preferred_tension_bar_dia: float | None = None,
+    preferred_compression_bar_dia: float | None = None,
+    nominal_top_steel_ratio: float = 0.25,
+    stirrup_legs: int | None = None,
+    torsion_primary_required: float | None = None,
+    torsion_opposite_required: float = 0.0,
+    torsion_max_stirrup_spacing: float | None = None,
+    side_face_bar_dia: float | None = None,
+    primary_tension_face: Literal["TOP", "BOTTOM"] = "BOTTOM",
 ) -> BeamDetailingResult
 ```
+
+The short argument names above use the units and roles in the
+[public detailing wrapper](#1a3-detailing-output-detail_beam_is456).
 
 **BeamDetailingResult Fields:**
 | Field | Type | Description |
@@ -3083,11 +3632,12 @@ def create_beam_detailing(
 | `top_bars` | List[BarArrangement] | [start, mid, end] |
 | `bottom_bars` | List[BarArrangement] | [start, mid, end] |
 | `stirrups` | List[StirrupArrangement] | [start, mid, end] |
-| `ld_tension` | float | Development length (mm) |
-| `ld_compression` | float | Compression Ld (mm) |
+| `ld_tension` | float | Tension development length based on the largest selected longitudinal diameter, rounded to the nearest mm. |
+| `ld_compression` | float | Compression development length for the same diameter, using the 1.25 compression bond-stress factor and rounded up to a whole mm. |
 | `lap_length` | float | Lap splice length (mm) |
 | `is_valid` | bool | Validity status |
 | `remarks` | str | Notes/warnings |
+| `torsion` | TorsionDetailingResult or None | Selected corner and side reinforcement for the supported torsion route. |
 
 ---
 
@@ -3348,6 +3898,10 @@ def generate_bbs_document(
 These compatibility functions consume existing detailing. The optional
 `member_id` labels a summary. `project_name` labels the combined document,
 whose schedule uses story-qualified member IDs when member labels repeat.
+The estimated schedule uses the tension development allowance for
+longitudinal bars. For ordinary top bars the allowance also retains any
+larger caller-supplied compression length. Torsion side bars contribute
+to the governing diameter and use the tension allowance.
 For accepted canonical results, call `beam.bbs(result)` with one accepted
 detailing or design-and-detail result, or a non-empty list of accepted
 detailings. The returned `BeamBBSResultV1` includes qualified member IDs and
@@ -3746,228 +4300,184 @@ The data types are also available as `api.ETABSForceRow` and `api.ETABSEnvelopeR
 The visualization module provides 3D coordinate computation for rendering
 reinforced concrete beams in Three.js, PyVista, or similar 3D engines.
 
+
 ### 15.1 Core Concept
 
-Structural design gives us **WHAT** reinforcement is needed (4-16φ bars).
-This module adds **WHERE** in 3D space those bars are placed.
-
-```
-┌─────────────────┐     JSON      ┌─────────────────┐
-│ Python Backend  │ ───────────►  │ Three.js Viewer │
-│ BeamDetailingR. │               │ (WebGL)         │
-│ + geometry_3d   │               │                 │
-└─────────────────┘               └─────────────────┘
-```
+Use `beam_to_3d_geometry` for a rectangular beam detailing preview and
+`building_to_3d_geometry` for a building-level line view. The beam preview
+draws straight longitudinal bars and closed two-leg hoops. Use the checked
+detailing and bar bending schedule for anchorage, hooks, bar cutoffs and
+fabrication lengths.
 
 ### 15.2 Coordinate System
 
-```
-+Z (up, height)
-│     +Y (front, width)
-│    /
-│   /
-O──────► +X (along span)
-```
-
-- **X:** Along beam span (0 = left support)
-- **Y:** Across beam width (0 = center, +Y = front face)
-- **Z:** Beam height (0 = soffit, +Z = up)
-- **Units:** All coordinates in millimeters (mm)
+Beam-local X starts at the left support and follows the span. Y is across
+the width, positive toward the front. Z starts at the soffit and points up.
+The building view uses the original model axes with Z as elevation. Output
+coordinates, centreline lengths, diameters, cover and spacing are in mm.
 
 ### 15.3 Core Data Classes
 
+| Type | Required arguments | Optional arguments and defaults | Useful results |
+|---|---|---|---|
+| `Point3D` | `x`, `y`, `z` in mm | None | Vector addition and subtraction, `scale(factor)`, `distance_to(other)`, `to_tuple()` and `to_dict()` with coordinates rounded to 0.01 mm. |
+| `RebarSegment` | `start` and `end` points, `diameter` in mm | `segment_type="straight"` | `length` is the distance between endpoints, including when the segment carries a bend or hook label. |
+| `RebarPath` | `bar_id`, `segments`, `diameter` in mm | `bar_type="bottom"`, `zone="full"` | `total_length` sums the segment lengths. `start_point` and `end_point` give the first and last endpoints or the origin for an empty path. |
+| `StirrupLoop` | `position_x` in mm, `path` of corner points, `diameter` in mm | `legs=2`, `hook_type="90"` | `perimeter` sums the polygon edges, including the closing edge. |
+| `Beam3DGeometry` | `beam_id`, `story`, `dimensions` with `b`, `D`, `span`, `concrete_outline`, `rebars`, `stirrups` | `metadata` defaults to an empty dictionary | `to_dict()` produces the beam JSON contract. |
+| `BuildingBeam3D` | `beam_id`, `story`, `frame_type`, `start`, `end` | None | `to_dict()` produces one named line. |
+| `Building3DGeometry` | `beams`, `bounding_box`, `center` | `metadata` defaults to an empty dictionary | `to_dict()` produces the building JSON contract. |
+
 ```python
-from structural_lib.api import (
-    Point3D,
-    RebarSegment,
-    RebarPath,
-    StirrupLoop,
-    Beam3DGeometry,
-)
+from structural_lib.api import Point3D, RebarPath, RebarSegment, StirrupLoop
+from structural_lib.api import compute_stirrup_path
 
-# Point3D — Immutable 3D coordinate
-p = Point3D(x=0.0, y=50.0, z=56.0)
-p.to_dict()  # {"x": 0.0, "y": 50.0, "z": 56.0}
-p.distance_to(other_point)  # Euclidean distance
-
-# RebarSegment — Single straight bar segment
-seg = RebarSegment(
-    start=Point3D(0, 50, 56),
-    end=Point3D(4000, 50, 56),
-    diameter=16.0,
-    segment_type="straight"
+start = Point3D(0, 50, 56)
+end = Point3D(4000, 50, 56)
+segment = RebarSegment(start=start, end=end, diameter=16)
+bar = RebarPath(bar_id="B1", segments=[segment], diameter=16)
+loop = StirrupLoop(
+    position_x=150,
+    path=compute_stirrup_path(300, 450, 40, 8, 150),
+    diameter=8,
 )
-seg.length  # 4000.0
-
-# RebarPath — Complete bar with multiple segments
-path = RebarPath(
-    bar_id="B1",
-    segments=[seg],
-    diameter=16.0,
-    bar_type="bottom",
-    zone="full"
-)
-path.total_length  # Sum of all segment lengths
-
-# StirrupLoop — Closed stirrup at X position
-stirrup = StirrupLoop(
-    position_x=150.0,
-    path=[corner1, corner2, corner3, corner4],
-    diameter=8.0,
-    legs=2,
-    hook_type="135"
-)
-stirrup.perimeter  # Cutting length
-
-# Beam3DGeometry — Complete visualization data
-geometry = Beam3DGeometry(
-    beam_id="B1",
-    story="GF",
-    dimensions={"b": 300, "D": 450, "span": 4000},
-    concrete_outline=[...],  # 8 corner points
-    rebars=[...],
-    stirrups=[...],
-    metadata={"cover": 40, "isValid": True, "remarks": "Detailing complete"}
-)
-geometry.to_dict()  # JSON for Three.js
+assert start.distance_to(end) == bar.total_length == 4000
+assert loop.perimeter == 1148
+assert bar.to_dict()["barType"] == "bottom"
 ```
 
 ### 15.4 Coordinate Computation Functions
 
+| Operation | Required arguments | Optional arguments and defaults | Result and validation |
+|---|---|---|---|
+| `compute_rebar_positions` | `beam_width`, `beam_depth`, `cover`, `bar_count`, `bar_dia`, `stirrup_dia` | `is_top=False` measures from the soffit. Use `True` for the top face. `layers=1` is the number of available layers. | Returns centres at `x=0`. Nonpositive counts return an empty list. With bars present, invalid geometry, overlap or insufficient space raises `ValueError`. The drawn vertical gap between adjacent layers is 25 mm. |
+| `compute_stirrup_path` | `beam_width`, `beam_depth`, `cover`, `stirrup_dia`, `position_x` | `legs=2` | Returns four centreline corners in order from bottom left. Invalid dimensions or a different leg count raise `ValueError`. |
+| `compute_stirrup_positions` | `span`, `stirrup_spacing_start`, `stirrup_spacing_mid`, `stirrup_spacing_end` | `zone_length=None` uses one quarter of the span at each end. Supplied lengths are capped at half of the span. | Returns schematic X coordinates rounded to 0.1 mm. The first candidate station is half of the start spacing. Nonpositive or nonfinite dimensions and spacings raise `ValueError`. |
+| `compute_beam_outline` | `beam_width`, `beam_depth`, `span` | None | Returns four bottom corners followed by four top corners. Dimensions must be positive and finite. |
+
 ```python
 from structural_lib.api import (
+    Point3D,
+    compute_beam_outline,
     compute_rebar_positions,
     compute_stirrup_path,
     compute_stirrup_positions,
-    compute_beam_outline,
-    beam_to_3d_geometry,
 )
 
-# Compute Y-Z positions for bars in cross-section
-positions = compute_rebar_positions(
-    beam_width=300,
-    beam_depth=450,
-    cover=40,
-    bar_count=4,
-    bar_dia=16,
-    stirrup_dia=8,
-    is_top=False,  # bottom bars
-    layers=1
+bars = compute_rebar_positions(
+    beam_width=300, beam_depth=450, cover=40, bar_count=4,
+    bar_dia=16, stirrup_dia=8, is_top=True, layers=2,
 )
-# Returns: [Point3D(0, -96, 56), Point3D(0, -32, 56), ...]
-
-# Compute stirrup corner points
-path = compute_stirrup_path(
-    beam_width=300,
-    beam_depth=450,
-    cover=40,
-    stirrup_dia=8,
-    position_x=150,
-    legs=2
+loop = compute_stirrup_path(
+    beam_width=300, beam_depth=450, cover=40, stirrup_dia=8,
+    position_x=150, legs=2,
 )
-# Returns: [Point3D(150, -106, 44), ...]
-
-# Compute X positions for stirrups along span
-x_positions = compute_stirrup_positions(
-    span=4000,
-    stirrup_spacing_start=100,
-    stirrup_spacing_mid=150,
-    stirrup_spacing_end=100
+stations = compute_stirrup_positions(
+    span=4000, stirrup_spacing_start=100, stirrup_spacing_mid=150,
+    stirrup_spacing_end=100, zone_length=800,
 )
-# Returns: [50.0, 150.0, 250.0, ...]
-
-# Compute 8 corners of concrete bounding box
-corners = compute_beam_outline(
-    beam_width=300,
-    beam_depth=450,
-    span=4000
-)
-# Returns 8 Point3D objects
+outline = compute_beam_outline(beam_width=300, beam_depth=450, span=4000)
+assert bars[0] == Point3D(0, -94, 394)
+assert bars[-1].z == 353
+assert loop[0] == Point3D(150, -106, 44)
+assert stations[:3] == [50, 150, 250]
+assert len(outline) == 8
 ```
 
 ### 15.5 Integration with Detailing
 
+`beam_to_3d_geometry(detailing, is_seismic=False)` takes a
+`BeamDetailingResult` with three zones and returns `Beam3DGeometry`. Use
+`is_seismic=True` to label the hoops with 135° hooks. The default label
+is 90°. Explicit checked stirrup stations are copied when supplied by the
+detailing result. Ordinary preview stations use the start-zone length at
+both ends and draw each hoop using its zone's diameter. Longitudinal bars
+are drawn along the full span for the preview.
+
 ```python
-from structural_lib.codes.is456.detailing import create_beam_detailing
-from structural_lib.api import beam_to_3d_geometry
 import json
 
-# Step 1: Create detailing result
-detailing = create_beam_detailing(
-    beam_id="B1",
-    story="GF",
-    b=300, D=450, span=4000,
-    cover=40, fck=25, fy=500,
-    ast_start=904, ast_mid=904, ast_end=904,
+from structural_lib.api import beam_to_3d_geometry
+from structural_lib.codes.is456.beam.detailing import create_beam_detailing
+
+detail = create_beam_detailing(
+    beam_id="B1", story="GF", b=300, D=450, span=4000,
+    cover=40, fck=25, fy=500, ast_start=904, ast_mid=904, ast_end=904,
 )
-
-# Step 2: Convert to 3D geometry
-geometry = beam_to_3d_geometry(detailing, is_seismic=True)
-
-# Step 3: Export to JSON for Three.js
-json_data = json.dumps(geometry.to_dict(), indent=2)
-
-# Shortcut: generate JSON directly from detailing
-json_payload = detailing.to_3d_json(is_seismic=True)
+geometry = beam_to_3d_geometry(detail, is_seismic=True)
+payload = json.loads(json.dumps(geometry.to_dict(), allow_nan=False))
+assert payload["beamId"] == "B1"
+assert payload["dimensions"] == {"b": 300, "D": 450, "span": 4000}
+assert payload["stirrups"][0]["hookType"] == "135"
+assert payload["version"] == "1.0.0"
 ```
 
 ### 15.6 JSON Schema
 
-The `to_dict()` output follows the BeamGeometry3D schema.
-See [3d-json-contract.md](3d-json-contract.md) for full TypeScript definitions.
+See [3D JSON contract](3d-json-contract.md) for TypeScript types and field
+definitions. The Python visualization converters return dataclasses.
+Call `to_dict()` before using `json.dumps()`.
 
-```json
-{
-  "beamId": "B1",
-  "story": "GF",
-  "dimensions": {"b": 300, "D": 450, "span": 4000},
-  "concreteOutline": [...],
-  "rebars": [...],
-  "stirrups": [...],
-  "metadata": {...},
-  "version": "1.0.0"
-}
-```
+### 15.7 Building line geometry
 
-### 15.7 Streamlit Component
-
-For Streamlit apps, use the beam_viewer_3d component:
+`building_to_3d_geometry(beams, *, unit_scale=1000.0, include_frame_types=None)`
+takes an iterable of canonical `core.models.BeamGeometry` instances.
+`unit_scale` is the positive finite number of millimetres per source
+coordinate unit. The default converts metres to mm. A nonempty filter
+selects frame types such as `("beam", "column")`. `None` or an empty
+tuple includes all members. An invalid row raises `TypeError`, and a
+filter with no matching members raises `ValueError`.
 
 ```python
-from streamlit_app.components.beam_viewer_3d import render_beam_3d
+from structural_lib.core.models import BeamGeometry, Point3D, SectionProperties
+from structural_lib.visualization.geometry_3d import building_to_3d_geometry
 
-# Render with dict
-render_beam_3d(geometry.to_dict(), height=600)
-
-# Or render from detailing result
-from streamlit_app.components.beam_viewer_3d import render_beam_3d_from_detailing
-render_beam_3d_from_detailing(detailing, is_seismic=True, height=600)
+line = BeamGeometry(
+    id="B1", label="B1", story="L1",
+    point1=Point3D(x=0, y=0, z=3), point2=Point3D(x=5, y=0, z=3),
+    section=SectionProperties(width_mm=300, depth_mm=500, fck_mpa=25, fy_mpa=500),
+)
+building = building_to_3d_geometry(
+    [line], unit_scale=1000, include_frame_types=("beam",),
+)
+assert building.center.to_tuple() == (2500, 0, 3000)
+assert building.to_dict()["beams"][0]["end"]["x"] == 5000
 ```
-
-**Further Reading:**
-- [3D JSON Contract](3d-json-contract.md) — TypeScript types and schema
-- [3D Technology Research](../_archive/research/pre-v021/3d-technology-deep-dive-research.md) — Architecture decisions
 
 ### 15.8 API Module Exports
 
-All 3D visualization types and functions are available as `api.*` exports:
+The beam geometry types and converters are available on `structural_lib.api`.
+Import the building types and converter from
+`structural_lib.visualization.geometry_3d`. Core model points supplied to
+the building converter represent source coordinates in metres. Visualization
+points represent output coordinates in mm.
+
+### 15.9 Rebar configuration preview
+
+`validate_rebar_config(beam, config)` returns a `ValidationReport`.
+`apply_rebar_config(beam, config)` returns a dictionary with `success`,
+`message`, `validation` and `geometry`. A successful response also includes
+`ast_provided_mm2`. Both calls take a beam mapping or a model with a matching
+field layout, plus a configuration mapping.
+
+| Mapping | Required fields | Optional fields and defaults |
+|---|---|---|
+| `beam` | `b_mm` and overall `D_mm` | `cover_mm=40`, `span_mm=5000` (used by apply) |
+| `config` | `bar_count` (positive integer), `bar_dia_mm` | `stirrup_dia_mm=8`, `layers=1`, `is_top=False`, `agg_size_mm=20`, `stirrup_spacing_start=150`, `stirrup_spacing_mid=200`, and `stirrup_spacing_end` defaults to the selected start spacing. |
+
+Beam geometry and spacings use mm. Impossible bar placements produce a
+validation error. The preview omits geometry when the configuration fails.
+Spacing warnings accompany the preview for review.
 
 ```python
-from structural_lib import api
+from structural_lib.services.rebar import apply_rebar_config, validate_rebar_config
 
-# Data classes
-api.Point3D              # Immutable 3D coordinate
-api.RebarSegment         # Single straight bar segment
-api.RebarPath            # Complete bar with multiple segments
-api.StirrupLoop          # Closed stirrup at X position
-api.Beam3DGeometry       # Complete visualization data
-
-# Coordinate computation functions
-api.compute_rebar_positions(beam_width, beam_depth, cover, bar_count, ...)
-api.compute_stirrup_path(beam_width, beam_depth, cover, stirrup_dia, ...)
-api.compute_stirrup_positions(span, stirrup_spacing_start, ...)
-api.compute_beam_outline(beam_width, beam_depth, span)
-api.beam_to_3d_geometry(detailing, is_seismic=False)
+beam = {"b_mm": 300, "D_mm": 500, "cover_mm": 40, "span_mm": 4000}
+config = {"bar_count": 2, "bar_dia_mm": 16, "is_top": True}
+assert validate_rebar_config(beam, config).ok
+preview = apply_rebar_config(beam, config)
+assert preview["success"] and len(preview["geometry"]["rebars"]) == 2
+assert preview["geometry"]["rebars"][0]["segments"][0]["start"]["z"] == 444
 ```
 
 ---

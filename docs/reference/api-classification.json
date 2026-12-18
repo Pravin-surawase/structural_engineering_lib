@@ -7,7 +7,7 @@
     "new_or_changed_deviations": "FAIL_UNLESS_EXPLICITLY_REVIEWED"
   },
   "claim_surface_matrix_schema_version": "claim-surface-matrix/v1",
-  "generated": "2026-12-17",
+  "generated": "2026-12-18",
   "package_version": "0.32.1",
   "release_channel": "normal",
   "classifications": {
@@ -30538,7 +30538,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87) -> 'float'",
+            "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87, *, in_compression: 'bool' = False) -> 'float'",
             "docstring_sections": [
               "raises",
               "returns"
@@ -36430,7 +36430,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87) -> 'float'",
+            "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87, *, in_compression: 'bool' = False) -> 'float'",
             "docstring_sections": [
               "raises",
               "returns"
@@ -41391,7 +41391,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87) -> 'float'",
+            "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87, *, in_compression: 'bool' = False) -> 'float'",
             "docstring_sections": [
               "raises",
               "returns"

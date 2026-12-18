@@ -246,6 +246,19 @@ def test_any_criteria_change_invalidates_catalogue_binding() -> None:
         )
 
 
+def test_mandatory_serviceability_must_appear_in_candidate_checks() -> None:
+    criteria = _criteria_draft()
+    without_service = tuple(
+        check for check in criteria.mandatory_checks if check != "SERVICEABILITY"
+    )
+    with pytest.raises(
+        ValidationError, match="mandatory serviceability.*mandatory_checks"
+    ):
+        build_project_beam_criteria_v1(
+            criteria.model_copy(update={"mandatory_checks": without_service})
+        )
+
+
 def test_declaration_chronology_and_service_domain_fail_closed() -> None:
     with pytest.raises(ValidationError, match="declared before candidate inspection"):
         ProjectBeamCriteriaDraftV1.model_validate(

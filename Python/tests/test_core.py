@@ -21,6 +21,7 @@ from structural_lib.core import (
     TSection,
 )
 from structural_lib.core.base import DesignResult
+from structural_lib.core.geometry import effective_flange_width
 
 
 class TestDesignResult:
@@ -180,6 +181,11 @@ class TestRectangularSection:
         assert RectangularSection(b=300, D=500, cover=0).d == 482
         assert RectangularSection(b=300, D=500, cover=0, d=482).d == 482
 
+    @pytest.mark.parametrize("width", [0, -300, float("nan")])
+    def test_invalid_width_cannot_produce_section_properties(self, width):
+        with pytest.raises(ValueError, match="b must be"):
+            RectangularSection(b=width, D=500)
+
 
 class TestTSection:
     """Tests for T-beam geometry."""
@@ -214,3 +220,27 @@ class TestLSection:
         tsec = TSection(bf=1000, Df=120, bw=300, D=600)
         lsec = LSection(bf=650, Df=120, bw=300, D=600)
         assert lsec.area < tsec.area
+
+
+@pytest.mark.parametrize("section_type", [TSection, LSection])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"bf": float("inf")},
+        {"bf": 250},
+        {"bw": -300},
+        {"Df": 700},
+        {"d": 600},
+        {"d": 0},
+    ],
+)
+def test_flanged_section_rejects_impossible_dimensions(section_type, invalid):
+    with pytest.raises(ValueError):
+        section_type(**({"bf": 1000, "Df": 120, "bw": 300, "D": 600} | invalid))
+
+
+def test_simplified_flange_width_rejects_unknown_beam_type():
+    assert effective_flange_width(6000, 300, 1500, beam_type="T") == 1300
+    assert effective_flange_width(6000, 300, 1500, beam_type="L") == 800
+    with pytest.raises(ValueError, match="beam_type"):
+        effective_flange_width(6000, 300, 1500, beam_type="box")  # type: ignore[arg-type]

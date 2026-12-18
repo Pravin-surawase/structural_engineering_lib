@@ -6,14 +6,14 @@ Description:  Verification & Audit Trail for engineering calculations (TASK-278)
 
 Provides:
 - SHA-256 hashing for calculation integrity verification
-- Immutable audit logs for design decisions
+- Audit entries for design decisions and later digest checks
 - Reproducibility verification
 - Design session tracking
 
 Example:
     >>> from structural_lib.services.audit import AuditTrail, CalculationHash
     >>> trail = AuditTrail(project_id="PROJECT-001")
-    >>> trail.log_design(beam_input, design_result)
+    >>> entry = trail.log_design("B1", "GF", {"b_mm": 300}, {"is_ok": True})
     >>> trail.export_log("audit.json")
 """
 
@@ -195,7 +195,7 @@ class AuditLogEntry:
 
 @dataclass
 class AuditTrail:
-    """Manages immutable audit trail for design calculations.
+    """Collects audit entries for design calculations.
 
     Provides logging, verification, and export capabilities for
     engineering calculations requiring traceability.
@@ -397,17 +397,7 @@ class AuditTrail:
         if entry is None:
             return False, f"Entry {entry_id} not found"
 
-        input_ok = entry.hash.verify_inputs(inputs)
-        output_ok = entry.hash.verify_outputs(outputs)
-
-        if input_ok and output_ok:
-            return True, "Verification passed: inputs and outputs match"
-        elif not input_ok and not output_ok:
-            return False, "Verification failed: both inputs and outputs modified"
-        elif not input_ok:
-            return False, "Verification failed: inputs modified"
-        else:
-            return False, "Verification failed: outputs modified"
+        return _verify_stored_digests(inputs, outputs, entry.hash.to_dict())
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize audit trail to dictionary."""
@@ -510,9 +500,8 @@ def create_calculation_certificate(
 ) -> dict[str, Any]:
     """Create a calculation certificate for verification.
 
-    A certificate is a compact document that can be used to verify
-    that a calculation was performed with specific inputs and produced
-    specific outputs.
+    The certificate records digests of the supplied inputs and outputs for
+    later comparison against a retained copy.
 
     Args:
         inputs: Full input parameters
@@ -538,8 +527,8 @@ def create_calculation_certificate(
         "library_version": lib_version,
         "hash": calc_hash.to_dict(),
         "verification_instructions": (
-            "To verify this certificate, compute SHA-256 hashes of the "
-            "canonicalized JSON inputs and outputs. Compare with stored hashes."
+            "Use verify_calculation with the original calculation data and the "
+            "retained certificate to compare all three SHA-256 digests."
         ),
     }
 
@@ -549,7 +538,7 @@ def verify_calculation(
     outputs: dict[str, Any],
     certificate: dict[str, Any],
 ) -> tuple[bool, str]:
-    """Verify a calculation against a certificate.
+    """Compare calculation data with the digests in a retained certificate.
 
     Args:
         inputs: Inputs to verify
@@ -559,28 +548,34 @@ def verify_calculation(
     Returns:
         Tuple of (passed, message)
     """
-    hash_data = certificate.get("hash", {})
+    hash_data = certificate.get("hash")
+    if not isinstance(hash_data, dict):
+        return False, "Certificate missing hash data"
+    return _verify_stored_digests(inputs, outputs, hash_data)
+
+
+def _verify_stored_digests(
+    inputs: dict[str, Any], outputs: dict[str, Any], hash_data: dict[str, Any]
+) -> tuple[bool, str]:
     stored_input_hash = hash_data.get("input_hash", "")
     stored_output_hash = hash_data.get("output_hash", "")
+    stored_combined_hash = hash_data.get("combined_hash", "")
 
-    if not stored_input_hash or not stored_output_hash:
+    if not stored_input_hash or not stored_output_hash or not stored_combined_hash:
         return False, "Certificate missing hash data"
+    if hash_data.get("algorithm", "sha256") != "sha256":
+        return False, "Verification failed: unsupported hash algorithm"
 
-    # Compute current hashes
-    input_json = json.dumps(inputs, sort_keys=True, default=str)
-    output_json = json.dumps(outputs, sort_keys=True, default=str)
-
-    computed_input = hashlib.sha256(input_json.encode()).hexdigest()
-    computed_output = hashlib.sha256(output_json.encode()).hexdigest()
-
-    input_match = computed_input == stored_input_hash
-    output_match = computed_output == stored_output_hash
+    current = CalculationHash.from_calculation(inputs, outputs)
+    input_match = current.input_hash == stored_input_hash
+    output_match = current.output_hash == stored_output_hash
 
     if input_match and output_match:
-        return True, "Verification passed: calculation is authentic"
-    elif not input_match and not output_match:
+        if current.combined_hash != stored_combined_hash:
+            return False, "Verification failed: combined hash differs"
+        return True, "Verification passed: inputs and outputs match the stored digests"
+    if not input_match and not output_match:
         return False, "Verification failed: both inputs and outputs differ"
-    elif not input_match:
+    if not input_match:
         return False, "Verification failed: inputs have been modified"
-    else:
-        return False, "Verification failed: outputs have been modified"
+    return False, "Verification failed: outputs have been modified"

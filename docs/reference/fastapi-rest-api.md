@@ -303,6 +303,39 @@ null value returns 422. HTTP 200 carries the calculation result. Read
 `data.is_safe`, `data.warnings`, and the clause-related output quantities to
 review the checks.
 
+### `POST /api/v1/detailing/beam`
+
+Returns the selected start-section tension bars, requested compression bars,
+and link arrangement. Development lengths use the actual selected diameters
+and concrete strength. The response uses unrounded millimetres with the
+IS 456 Clause 26.2.1.1 bond basis for each stress state.
+
+| Request fields | Units, defaults and behavior |
+| --- | --- |
+| `width`, `depth`, `ast_required` | Required rectangular section dimensions in mm and tension steel area in mm². |
+| `asc_required` | Compression steel area in mm². Defaults to 0, which gives an empty compression list and `ld_compression=0`. |
+| `asv_required` | Required link area per unit length in mm²/mm. Defaults to 0. A positive value selects the compatibility profile's 100 mm start spacing, whose provided area must meet the requested value for `data.success=true`. |
+| `fck`, `fy`, `clear_cover` | Strengths in N/mm² and cover in mm. Default to 25, 500 and 25. The detailing calculation accepts fck from 15 to 80 and fy from 250 to 550. |
+| `preferred_bar_dia` | Defaults to `null`. The first entry, when supplied, sets the starting standard diameter in mm for tension bar selection. Compression uses automatic selection. |
+| `max_layers` | Defaults to 3. A returned start arrangement that exceeds the limit sets `data.success=false` and gives a warning. |
+| `span_length`, `is_continuous` | Span in mm defaults to `null`, which uses 12 times the section depth. The continuity flag defaults to `false` and is retained for compatibility with the start-section projection. |
+
+Run this example against the local development server. The response's
+`data` contains a 20 mm tension selection and a 12 mm compression selection,
+with `ld_tension=906.25` and `ld_compression=435.0`.
+
+```bash
+curl --fail-with-body -sS http://127.0.0.1:8000/api/v1/detailing/beam \
+  -H 'Content-Type: application/json' \
+  -d '{"width":300,"depth":500,"ast_required":850,"asc_required":300,
+       "fck":30,"fy":500,"preferred_bar_dia":[20],"max_layers":2}'
+```
+
+`anchorage_length` reports the required straight tension development length.
+Member-specific anchorage checks additionally use support geometry and bar
+paths. The response reports link area in mm² per metre, and bar spacing is
+the clear gap in mm between bars.
+
 ### Download responses
 
 | Operation | Successful media types |

@@ -6,7 +6,7 @@ import pytest
 
 from structural_lib import api
 from structural_lib.__main__ import main
-from structural_lib.services import job_runner
+from structural_lib.services import job_runner, report
 
 
 def _write_job(path: Path, job: dict) -> None:
@@ -200,6 +200,163 @@ def serviceability_job():
         },
         "cases": [{"case_id": "C1", "mu_knm": 80, "vu_kn": 60}],
     }
+
+
+_GENERATED_JOB_FILES = (
+    "inputs/job.json",
+    "parsed/beam.json",
+    "parsed/cases.json",
+    "design/design_results.json",
+    "design/compliance_summary.csv",
+)
+
+
+@pytest.mark.parametrize("phase", ["staging", "publication"])
+def test_job_output_failure_preserves_entire_previous_generation(
+    serviceability_job, tmp_path, monkeypatch, phase
+):
+    out = tmp_path / "out"
+    job_runner.run_job_is456(job=serviceability_job, out_dir=out)
+    preserved = out / "deliverables/notes.txt"
+    preserved.write_text("Reviewed elsewhere", encoding="utf-8")
+    job_log = out / "logs/run.log"
+    job_log.write_text("Kept separately", encoding="utf-8")
+    original = {name: (out / name).read_bytes() for name in _GENERATED_JOB_FILES}
+    retry = {
+        **serviceability_job,
+        "job_id": "retry-job",
+        "beam": {**serviceability_job["beam"], "b_mm": 350},
+        "cases": [{"case_id": "C2", "mu_knm": 100, "vu_kn": 90}],
+    }
+
+    with monkeypatch.context() as scope:
+        if phase == "staging":
+
+            def reject_csv(*_args, **_kwargs):
+                raise PermissionError("injected output failure")
+
+            scope.setattr(job_runner, "_write_csv", reject_csv)
+        else:
+            replace = Path.replace
+
+            def reject_csv_publish(path, destination):
+                if Path(destination) == out / "design/compliance_summary.csv":
+                    raise PermissionError("injected output failure")
+                return replace(path, destination)
+
+            scope.setattr(Path, "replace", reject_csv_publish)
+
+        with pytest.raises(PermissionError, match="injected output failure"):
+            job_runner.run_job_is456(job=retry, out_dir=out)
+
+    assert original == {
+        name: (out / name).read_bytes() for name in _GENERATED_JOB_FILES
+    }
+    assert report.load_report_data(out).job_id == serviceability_job["job_id"]
+
+    job_runner.run_job_is456(job=retry, out_dir=out)
+    data = report.load_report_data(out)
+    assert data.job_id == "retry-job"
+    assert data.governing_case_id == "C2"
+    assert preserved.read_text(encoding="utf-8") == "Reviewed elsewhere"
+    assert job_log.read_text(encoding="utf-8") == "Kept separately"
+
+
+def test_job_no_copy_cannot_leave_a_stale_default_job(serviceability_job, tmp_path):
+    out = tmp_path / "out"
+    job_runner.run_job_is456(job=serviceability_job, out_dir=out)
+    original = {name: (out / name).read_bytes() for name in _GENERATED_JOB_FILES}
+    mismatched = {**serviceability_job, "job_id": "different-job"}
+
+    with pytest.raises(ValueError, match="copy_inputs=False"):
+        job_runner.run_job_is456(job=mismatched, out_dir=out, copy_inputs=False)
+
+    job_runner.run_job_is456(job=serviceability_job, out_dir=out, copy_inputs=False)
+    assert original == {
+        name: (out / name).read_bytes() for name in _GENERATED_JOB_FILES
+    }
+
+
+def test_fresh_job_no_copy_preserves_explicit_cli_input(
+    serviceability_job, tmp_path, capsys
+):
+    out = tmp_path / "out"
+    original = tmp_path / "original.json"
+    _write_job(original, serviceability_job)
+    job_runner.run_job_is456(job=serviceability_job, out_dir=out, copy_inputs=False)
+    assert not (out / "inputs/job.json").exists()
+
+    for operation, output_format in (("report", "json"), ("critical", "csv")):
+        assert main([operation, str(out), f"--format={output_format}"]) == 1
+        assert "Job file not found" in capsys.readouterr().err
+        assert (
+            main(
+                [
+                    operation,
+                    str(out),
+                    f"--format={output_format}",
+                    "--job",
+                    str(original),
+                ]
+            )
+            == 0
+        )
+        assert capsys.readouterr().out
+
+
+def test_job_publication_holds_competing_writers_and_paired_readers(
+    serviceability_job,
+    tmp_path,
+    monkeypatch,
+):
+    out = tmp_path / "out"
+    job_runner.run_job_is456(job=serviceability_job, out_dir=out)
+    write_csv = job_runner._write_csv
+    observed = False
+
+    def observe_while_locked(*args, **kwargs):
+        nonlocal observed
+        if not observed:
+            observed = True
+            with pytest.raises(ValueError, match="Job output.*publication"):
+                job_runner.run_job_is456(job=serviceability_job, out_dir=out)
+            with pytest.raises(ValueError, match="Job output.*publication"):
+                report.load_report_data(out)
+        return write_csv(*args, **kwargs)
+
+    monkeypatch.setattr(job_runner, "_write_csv", observe_while_locked)
+    job_runner.run_job_is456(job=serviceability_job, out_dir=out)
+    assert observed
+    assert report.load_report_data(out).job_id == serviceability_job["job_id"]
+
+
+def test_incomplete_rollback_keeps_recovery_bytes_and_holds_readers(
+    serviceability_job,
+    tmp_path,
+    monkeypatch,
+):
+    out = tmp_path / "out"
+    job_runner.run_job_is456(job=serviceability_job, out_dir=out)
+    retry = {**serviceability_job, "job_id": "retry-job"}
+    original_input = (out / "inputs/job.json").read_bytes()
+    replace = Path.replace
+
+    def refuse_publish_and_restore(path, destination):
+        if Path(destination) == out / "design/compliance_summary.csv":
+            raise PermissionError("publication failure")
+        if "previous" in path.parts and path.name == "job.json":
+            raise PermissionError("restore failure")
+        return replace(path, destination)
+
+    monkeypatch.setattr(Path, "replace", refuse_publish_and_restore)
+    with pytest.raises(OSError, match="Retained recovery files"):
+        job_runner.run_job_is456(job=retry, out_dir=out)
+
+    marker = out / ".structlib-job-publication"
+    recovery = out / marker.read_text(encoding="utf-8").strip()
+    assert (recovery / "previous/inputs/job.json").read_bytes() == original_input
+    with pytest.raises(ValueError, match="Job output.*publication"):
+        report.load_report_data(out)
 
 
 @pytest.mark.parametrize("field", ["deflection_defaults", "crack_width_defaults"])

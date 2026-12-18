@@ -666,20 +666,14 @@ public static class Detailing
                 if (!pass) Fail("OBSTACLE.CLASH", "A reinforcement bar clashes with a resolved joint or construction obstacle.", $"obstacles[{o.ObstacleId}],bars[{b.BarId}]");
                 obstacleChecks.Add(new(o.ObstacleId, "bar", b.BarId, null, null, d, need, pass));
             }
-            foreach (var link in request.Links)
+            foreach (var (link, linkCheck) in request.Links.Zip(linkChecks))
             {
-                foreach (var (index, x1, y1, x2, y2) in LinkSegments(link))
+                if (!linkCheck.BendFitOk) continue;
+                var requiredDistance = o.DiameterMm / 2 +
+                    link.DiameterMm / 2 +
+                    o.RequiredClearanceMm;
+                foreach (var (kind, index, distance) in LinkObstacleDistances(o, link))
                 {
-                    var distance = PointSegmentDistance(
-                        o.XFromLeftMm,
-                        o.YFromTopMm,
-                        x1,
-                        y1,
-                        x2,
-                        y2);
-                    var requiredDistance = o.DiameterMm / 2 +
-                        link.DiameterMm / 2 +
-                        o.RequiredClearanceMm;
                     var passed = distance + 1e-9 >= requiredDistance;
                     if (!passed)
                     {
@@ -690,7 +684,7 @@ public static class Detailing
                     }
                     obstacleChecks.Add(new(
                         o.ObstacleId,
-                        "link_segment",
+                        kind,
                         null,
                         link.LinkId,
                         index,
@@ -781,12 +775,35 @@ public static class Detailing
         }
         return Math.Min(16 * path.Development.BarDiameterMm, path.Bends.Sum(b => 4 * path.Development.BarDiameterMm * b.AngleDegrees / 45));
     }
-    private static IEnumerable<(int Index, double X1, double Y1, double X2, double Y2)> LinkSegments(LinkCage l)
+    private static IEnumerable<(string Kind, int Index, double Distance)> LinkObstacleDistances(
+        CircularObstacle obstacle, LinkCage link)
     {
-        yield return (1, l.LeftCentreXMm, l.TopCentreYMm, l.RightCentreXMm, l.TopCentreYMm);
-        yield return (2, l.RightCentreXMm, l.TopCentreYMm, l.RightCentreXMm, l.BottomCentreYMm);
-        yield return (3, l.RightCentreXMm, l.BottomCentreYMm, l.LeftCentreXMm, l.BottomCentreYMm);
-        yield return (4, l.LeftCentreXMm, l.BottomCentreYMm, l.LeftCentreXMm, l.TopCentreYMm);
+        var radius = link.InternalBendRadiusMm + link.DiameterMm / 2;
+        var (left, right) = (link.LeftCentreXMm, link.RightCentreXMm);
+        var (top, bottom) = (link.TopCentreYMm, link.BottomCentreYMm);
+        var (x, y) = (obstacle.XFromLeftMm, obstacle.YFromTopMm);
+        yield return ("link_segment", 1, PointSegmentDistance(x, y, left + radius, top, right - radius, top));
+        yield return ("link_segment", 2, PointSegmentDistance(x, y, right, top + radius, right, bottom - radius));
+        yield return ("link_segment", 3, PointSegmentDistance(x, y, right - radius, bottom, left + radius, bottom));
+        yield return ("link_segment", 4, PointSegmentDistance(x, y, left, bottom - radius, left, top + radius));
+
+        var bends = new[]
+        {
+            (left + radius, top + radius, -1, -1),
+            (right - radius, top + radius, 1, -1),
+            (right - radius, bottom - radius, 1, 1),
+            (left + radius, bottom - radius, -1, 1)
+        };
+        for (var index = 0; index < bends.Length; index++)
+        {
+            var (centreX, centreY, outwardX, outwardY) = bends[index];
+            var dx = (x - centreX) * outwardX;
+            var dy = (y - centreY) * outwardY;
+            var distance = dx >= 0 && dy >= 0
+                ? Math.Abs(Distance(dx, dy) - radius)
+                : Math.Min(Distance(dx - radius, dy), Distance(dx, dy - radius));
+            yield return ("link_bend", index + 5, distance);
+        }
     }
     private static string RoleWireName(ReinforcementRole role) => role switch
     {

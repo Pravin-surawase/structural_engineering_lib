@@ -3,9 +3,10 @@
 """
 Bar Bending Schedule (BBS) Module — IS 2502:1999 / SP 34:1987
 
-This module generates Bar Bending Schedules (BBS) and Bill of Materials (BOM)
-from beam detailing results. Outputs are deterministic and suitable for
-fabrication and site use.
+This module generates deterministic bar bending and material estimates from
+beam detailing results. The estimated cut lengths use the declared span and
+development allowances. The resolved bar-path workflow carries explicit
+fabrication geometry and its associated check evidence.
 
 References:
 - IS 2502:1999 (Steel for Reinforcement)
@@ -704,7 +705,7 @@ def generate_bbs_from_detailing(
     detailing: BeamDetailingResult,
 ) -> list[BBSLineItem]:
     """
-    Generate BBS line items from a BeamDetailingResult.
+    Generate estimated BBS line items from a BeamDetailingResult.
 
     Args:
         detailing: Beam detailing result
@@ -716,6 +717,7 @@ def generate_bbs_from_detailing(
     items = []
 
     zones = ["start", "mid", "end"]
+    top_ld_mm = detailing.ld_tension
     if detailing.torsion is not None:
         bottom_schedule = [
             (max(detailing.bottom_bars, key=lambda item: item.count), "full")
@@ -724,6 +726,8 @@ def generate_bbs_from_detailing(
     else:
         bottom_schedule = list(zip(detailing.bottom_bars, zones, strict=False))
         top_schedule = list(zip(detailing.top_bars, zones, strict=False))
+        # This schedule has no stress-state evidence for individual bars.
+        top_ld_mm = max(top_ld_mm, detailing.ld_compression)
 
     # Process physical bottom bars. Torsion corner bars remain full-span.
     for bar_arr, zone in bottom_schedule:
@@ -767,11 +771,7 @@ def generate_bbs_from_detailing(
             cut_length = calculate_straight_bar_length(
                 span_mm=detailing.span,
                 cover_mm=detailing.cover,
-                ld_mm=(
-                    detailing.ld_tension
-                    if detailing.torsion is not None
-                    else detailing.ld_compression
-                ),
+                ld_mm=top_ld_mm,
                 location="top",
                 zone=zone,
             )

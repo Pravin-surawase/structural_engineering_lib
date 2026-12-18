@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-17",
+  "generated": "2026-12-18",
   "module": "structural_lib.api",
   "python": "3.11.15",
   "count": 250,
@@ -732,7 +732,7 @@
     {
       "name": "calculate_development_length_unrounded",
       "kind": "function",
-      "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87) -> 'float'"
+      "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87, *, in_compression: 'bool' = False) -> 'float'"
     },
     {
       "name": "calculate_effective_length_is456",

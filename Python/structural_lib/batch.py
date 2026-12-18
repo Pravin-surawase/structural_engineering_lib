@@ -1,8 +1,8 @@
-"""Backward compatibility stub.
+"""Compatibility path for the two legacy batch design functions.
 
-This module has been migrated to: structural_lib.services.batch
-All functionality is re-exported here for backward compatibility.
-Prefer importing directly from structural_lib.services.batch."""
+Import the versioned project batch and validation functions from
+``structural_lib.services.batch``.
+"""
 
 from __future__ import annotations
 

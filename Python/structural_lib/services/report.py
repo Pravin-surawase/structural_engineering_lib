@@ -48,6 +48,7 @@ from structural_lib.core.data_types import BeamGeometry, DesignSectionType, Load
 from structural_lib.core.result_contract import OverallStatus
 
 from . import report_svg
+from .job_runner import _assert_job_output_available
 
 # Utilization thresholds for scorecard warnings
 UTILIZATION_WARNING_THRESHOLD = 0.9
@@ -394,6 +395,7 @@ def load_report_data(
         ValueError: If files are malformed or the job and results disagree
     """
     out_root = Path(output_dir)
+    _assert_job_output_available(out_root)
 
     # Resolve paths
     job_file = Path(job_path) if job_path else out_root / "inputs" / "job.json"
@@ -437,6 +439,8 @@ def load_report_data(
 
     if not isinstance(results, dict):
         raise ValueError("Results file must contain a JSON object")
+
+    _assert_job_output_available(out_root)
 
     # Extract job metadata (prefer from results, fallback to job file)
     job_meta = _safe_dict(results.get("job"))

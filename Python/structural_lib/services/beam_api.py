@@ -3015,7 +3015,7 @@ def design_from_input(
             with design checks only.
 
     Returns:
-        DesignAndDetailResult if include_detailing=True (single case or envelope)
+        DesignAndDetailResult if include_detailing=True (single or governing case)
         ComplianceReport if include_detailing=False (one or multiple cases)
 
     Examples:
@@ -3123,6 +3123,7 @@ def design_from_input(
             stirrup_spacing_mid_mm=config.stirrup_spacing_mid_mm,
             stirrup_spacing_end_mm=config.stirrup_spacing_end,
             is_seismic=config.is_seismic,
+            case_id=governing_case.case_id,
         )
 
     # Single case
