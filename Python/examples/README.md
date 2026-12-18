@@ -998,6 +998,78 @@ These checks establish software agreement for synthetic inputs. They
 cannot establish site properties, actual restraint, seismic detailing,
 settlement, overall stability or professional approval.
 
+### D13 floor, roof and stair load paths
+
+Use a **matching development installation** with the repository examples.
+Run from the root. Keep original R1 and revised R2 as separate inputs.
+
+```bash
+./scripts/python_runtime.sh Python/examples/g1_reference/building_loads.py > /tmp/g1-loads.json
+./scripts/python_runtime.sh docs/verification/check_g1_d13_reference.py /tmp/g1-loads.json
+```
+
+The [model](g1_reference/reference.json) has 24 beams, 18 column segments,
+eight gross panels, 18 elevated intersections and nine base positions.
+R1 declares no stair, walls or openings. Its synthetic 1 m strips span 4 m
+in Y and deliver half their load to each X beam. A Y beam carries its own
+net weight even when it receives no strip reaction. Floor pressures already
+include slab weight, finishes and imposed loads. Add each column weight at
+its upper joint once. Keep pad weights outside the frame. Six single-step
+selectors probe concurrent actions. Load combination completeness is open.
+
+The [R2 schedule](../../docs/verification/g1-d13/inputs.json) adds a centred
+1 m by 4 m slot through the Y strips in RF-P-B2. Two disjoint pieces remain
+on **each** bearing. Two east wall loads and eight parapet loads enter the
+specified beams. These synthetic panels do not establish two-way behaviour,
+opening trimming, local capacity, serviceability or reinforcement.
+
+| Service gravity in kN | R1 | R2 |
+|---|---:|---:|
+| L1 and roof strips | 640 + 480 | 640 + 456 |
+| Net beams and column weights | 324 + 324 | 324 + 324 |
+| Walls and parapets | 0 | 32 + 54 |
+| Upper stair bearing on L1-X-1-AB | 0 | 64.570227 |
+| Nine frame supports combined | 1,768 | 1,894.570227 |
+| Separate lower stair bearing | absent | 63.916732 |
+| All gravity including the lower bearing | 1,768 | 1,958.486959 |
+
+R2 models a straight exterior flight by vertical bearing only. The 1,200 mm
+wide flight has 5,000 mm going, 3,200 mm rise and two full-share landings
+of 1,200 and 1,500 mm. The upper reaction is a centred 1,200 mm patch.
+The independent lower unit at grade receives only the lower reaction.
+Under U0 the flight and landings total 192.730439 kN. The peak is
+194.189071 kN·m across the full width at 3,847.788 mm from the lower seat.
+The staircase workflow remains `REVIEW_REQUIRED`. The
+[NPTEL worked example](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m9l20.pdf#page=16)
+is a separate rounded benchmark with different geometry and load shares.
+
+The service checks an independent intended schedule against the
+[application rows](../../docs/verification/g1-d13/assignments.json) and
+[signed actions](../../docs/verification/g1-d13/actions.json). Pin the
+schedule and export digests independently. Never generate both accepted
+digests from a submission under review. Identity includes source, recipient
+and loaded interval. A fresh row ID cannot legitimize a duplicate.
+Missing seats, changed ownership, stale revisions and failed member or
+joint equilibrium block all cases. The example tests fourteen altered
+exports, including an equal-weight swap and a missing external seat.
+
+For each revision, check 252 simultaneous end pairs, 162 joint balances
+and 432 beam stations. Positive axial force denotes compression. Local
+2 points up. Local 3 points along −Y on X beams and +X on Y beams.
+The independent check works from end j, with a separate load schedule
+and a bisection search for zero shear. It uses an absolute tolerance of
+1e-7 in the named units plus 1e-9 times the target magnitude. With the
+optional OpenSees and PyNite dependencies used for D03, reproduce R2 via
+`./scripts/python_runtime.sh docs/verification/g1-d13/solvers.py`.
+The two models use split and unsplit elements and different global axes.
+
+`RECONCILED` covers the specified synthetic paths. **Building HOLD**.
+Every R2 frame base has nonzero Mz. B2 at U+ changes from zero to
+−0.0547415852 kN·m. The D12E zero-torsion pad example stays bound to R1.
+The tenth support is a destination only. Its foundation is undesigned.
+Do not rank alternatives until strength, detailing and connected
+requirements have been checked under their own model revision.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

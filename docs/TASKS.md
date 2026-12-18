@@ -24,6 +24,10 @@ C2 bar trial and reconciles the punching cut under assumed basal shear.
 [Session 12E](planning/next-session-brief.md#next-work) separates joint and
 ground resistance, checks full development and retains the failing F1 detail.
 F2 passes the ordinary synthetic connection checks only.
+[Session 13](planning/next-session-brief.md#next-work) reconciles both floor
+and roof schedules and verifies the two external stair bearings in R2.
+Every revised frame base now carries torsion. D13A starts with whole-bar
+options for the original F2 benchmark. D13B qualifies combined beam actions.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).
