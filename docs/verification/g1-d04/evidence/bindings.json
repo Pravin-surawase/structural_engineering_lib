@@ -1,0 +1,37 @@
+{
+  "tag": "v0.33.0",
+  "commit": "89d7226a101ae6645f2eab90b44eb7c765377598",
+  "wheel_sha256": "a7ff26eb3ab892ac7b61722ece09ecff5465db31bd21ed1ef8690219a85d728b",
+  "inputs": {
+    "inputs/Python/examples/floor_review/etabs-paired/beam-forces.csv": "fd81880a4f5a8c848566d249b1bc881fd8ac7d30c4884054f6228a6573f964d1",
+    "inputs/Python/examples/floor_review/etabs-paired/column-forces.csv": "95722f607464d20a6095390984665aa5842abb116bb79e8f764b84b7f9501a82",
+    "inputs/Python/examples/floor_review/etabs-paired/packet.json": "c8b6544c88667985526cbe557befe12cb61c7509c8541acb77bed4e51c3da711",
+    "inputs/Python/examples/g1_reference/inventory.py": "bf4c1c10969764c56ef3098a9cb073fa459ac9c3c134f42a4c75d96869bac9da",
+    "inputs/Python/examples/g1_reference/reference.json": "f9c5b28bc4ce4db92d9b6588fed116c91154c3a209c89ef28753440d3c43bf5f",
+    "inputs/Python/examples/tied_rectangular_column_member.py": "699013fee9016d6e8fd6bc22372e108a6fae933215f714af4577b52e9e77d50c",
+    "inputs/docs/verification/check_g1_d03_reference.py": "8450cb388aa4d7b84b5c3bb49d4cc60ef632b0da51407aed269c7f59c4a3f8f6",
+    "inputs/docs/verification/check_library_027_references.py": "6a624e73c0d4a0f19bec7fb812bac3e57f3bad4fd2ee486086f83da9a61f6470",
+    "inputs/docs/verification/check_library_029_col02_reference.py": "3d9e56bd5ae946d76c46828967d4be5edf9b87e553fbd1f8ae51f09989feba20",
+    "inputs/docs/verification/g1-d03/actions.json": "d84d45142deb352514f29d0c405e734f6a061a779dd698155b9c0981a01a5512",
+    "inputs/docs/verification/g1-d03/basis.json": "6f8c19ff00edce0886039c002c7bd9363b45e19837b5809ec8af3a64e16ce42a",
+    "inputs/docs/verification/g1-d03/targets.json": "8499369024e4cc63d7fb34c7dd20907418ed28f7dbee7eda75fe86fe60bf717d",
+    "inputs/docs/verification/library-029-col02-rectangular-column.json": "8e5da107f0a49622a90e69f02d6fe329d285488b5daca5415e31f6c31ab828a9",
+    "inputs/docs/verification/library-0330-release-artifacts.json": "1ce3d7c3c3a5443ce03c1023ce197d33dbfee76022c7210490c9c67274c9aa6d",
+    "inputs/trial-c1.json": "20a4e956756ea60e70dc51406deb561a3f95d0b3994fdc56e4fff7526f0740d2",
+    "evidence/independent.json": "0c303dafa5717ad53a1d279b4c28653aee4a17a47167e14a2b080cac30570804"
+  },
+  "file_count": 424,
+  "installed_tree_sha256": "f925cbb0cd927f3bd906e49487e144407aaaad5be75609cdcb9c2eaa5a536a77",
+  "original_run": {
+    "python": "3.11.15",
+    "dependencies": {
+      "structural-lib-is456": "0.33.0",
+      "pydantic": "2.14.4",
+      "pydantic_core": "2.50.5",
+      "annotated-types": "0.8.0",
+      "typing_extensions": "4.16.0",
+      "typing-inspection": "0.4.5"
+    },
+    "wheel_url": "https://files.pythonhosted.org/packages/75/db/1e721edc345dad5e7a1fd6cd328617aea89452b5efde4d9e4ab2b7281a32/structural_lib_is456-0.33.0-py3-none-any.whl"
+  }
+}

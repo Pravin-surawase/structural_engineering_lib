@@ -1,0 +1,135 @@
+{
+  "source": {
+    "wheel_sha256": "a7ff26eb3ab892ac7b61722ece09ecff5465db31bd21ed1ef8690219a85d728b",
+    "tag": "v0.33.0",
+    "commit": "89d7226a101ae6645f2eab90b44eb7c765377598",
+    "package_files": 424,
+    "input_manifest_sha256": "9726b7ee0c909711643ea63a59b7f3e0d1a22fbde23ddc6d11d2806bd74a683a"
+  },
+  "software_replay": "MATCHED_FOR_COMPARED_QUANTITIES",
+  "engineering_approval": "UNREVIEWED",
+  "building": "HOLD",
+  "floor": {
+    "native_summary": {
+      "members": 3,
+      "engineering_statuses": {
+        "PASS": 1,
+        "FAIL": 1,
+        "NOT_EVALUATED": 1
+      },
+      "exceptions": {
+        "COLUMN_INTAKE_ONLY": 1,
+        "FLOOR.CHECK_FAIL": 1
+      }
+    },
+    "B2_failure": {
+      "utilization": 1.2992321642431,
+      "source_row_id": "beam:fd81880a4f5a8c848566d249b1bc881fd8ac7d30c4884054f6228a6573f964d1:13",
+      "combination": "ULS-G1",
+      "station_mm": 200.0,
+      "m3_nmm": -238000000,
+      "v2_n": 128000
+    },
+    "trial_ratios": {
+      "ULS-G1": 0.29793238369197206,
+      "ULS-G2": 0.3205903695324792
+    },
+    "trial_governing": "ULS-G2",
+    "service_peak_nmm2": 8.5732337330896,
+    "synthetic_overload": 1.9540097496054143,
+    "overload_controls": {
+      "overload": {
+        "status": "FAIL",
+        "issues": [
+          "COLUMN.PM_STRENGTH"
+        ],
+        "strength_reported": true
+      },
+      "overload_wide_tie": {
+        "status": "FAIL",
+        "issues": [
+          "COLUMN.TIE_SPACING"
+        ],
+        "strength_reported": false
+      },
+      "overload_no_tie": {
+        "status": "HOLD",
+        "issues": [
+          "COLUMN.TIE_REQUIRED"
+        ],
+        "strength_reported": false
+      }
+    },
+    "actual_C1": "HOLD",
+    "actual_floor": "HOLD",
+    "retained_failures": [
+      "L2/B2"
+    ]
+  },
+  "stack": {
+    "uls_ends": 12,
+    "sls_ends": 12,
+    "principal_ray_comparisons": 48,
+    "max_abs_M_kNm": 8.979498034022981e-09,
+    "max_abs_xu_mm": 1.4238651147024939e-08,
+    "max_abs_P_kN": 1.1418381973271607e-07,
+    "member": "HOLD",
+    "section_ratio": "NOT_EVALUATED",
+    "trial_hoop": [
+      "COLUMN.COVER",
+      "COLUMN.TIE_ENCLOSURE"
+    ]
+  },
+  "trace": {
+    "strip_area_comparison": {
+      "P1": "PASS",
+      "P2": "FAIL",
+      "P3": "PASS"
+    },
+    "slab_panel": "HOLD",
+    "beam_pure_bending": {
+      "B1": {
+        "capacity_knm": 188.1601812657532,
+        "trial": "PASS"
+      },
+      "B2": {
+        "capacity_knm": 161.22654280241147,
+        "trial": "FAIL"
+      }
+    },
+    "beam_line": "HOLD",
+    "beam_unadmitted_concurrent_sets": 12,
+    "joint": "HOLD",
+    "joint_ends_per_case": 6,
+    "pad": "HOLD",
+    "pad_gravity_matched": [
+      "X and Y moment demand",
+      "X one-way shear demand",
+      "punching stress"
+    ],
+    "pad_unverified": [
+      "Y one-way shear",
+      "eccentric contact",
+      "detailing",
+      "approval"
+    ]
+  },
+  "printed_comparison": {
+    "Mu_lim_kNm": {
+      "printed": "139.72",
+      "half_unit": 0.005,
+      "exact_printed_method": 139.725,
+      "installed": 139.688064,
+      "independent_same_block": 139.68806399999997,
+      "delta_vs_printed_method": -0.03693599999999719
+    },
+    "Ast_mm2": {
+      "printed": "895.84",
+      "half_unit": 0.005,
+      "exact_printed_method": 895.8413943650977,
+      "installed": 899.1855235801175,
+      "independent_same_block": 899.1855235801175,
+      "delta_vs_printed_method": 3.344129215019848
+    }
+  }
+}

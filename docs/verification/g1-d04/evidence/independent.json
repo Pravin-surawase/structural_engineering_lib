@@ -1,0 +1,91 @@
+{
+  "benchmark": "SYNTHETIC-G1/D03/1",
+  "target_path": "inputs/docs/verification/g1-d03/targets.json",
+  "col02_sha256": "8e5da107f0a49622a90e69f02d6fe329d285488b5daca5415e31f6c31ab828a9",
+  "c1": {
+    "ULS-G1": {
+      "line": 4,
+      "inputs": [
+        500,
+        -23,
+        -18.75
+      ],
+      "axes": {
+        "x": {
+          "xu_mm": 194.5627017869826,
+          "axial_residual_kn": 5.820766091346741e-14,
+          "capacity_knm": 152.54080194281187
+        },
+        "y": {
+          "xu_mm": 146.1556435088208,
+          "axial_residual_kn": -5.820766091346741e-14,
+          "capacity_knm": 102.73794604190624
+        }
+      },
+      "alpha": 1.0627409864652941,
+      "interaction": 0.29793238369197206,
+      "governing": 0.29793238369197206,
+      "strength": "PASS"
+    },
+    "ULS-G2": {
+      "line": 5,
+      "inputs": [
+        450,
+        -23,
+        -18.75
+      ],
+      "axes": {
+        "x": {
+          "xu_mm": 186.05968110660484,
+          "axial_residual_kn": 0.0,
+          "capacity_knm": 151.99810574438655
+        },
+        "y": {
+          "xu_mm": 140.2618681467913,
+          "axial_residual_kn": 0.0,
+          "capacity_knm": 102.57822491206058
+        }
+      },
+      "alpha": 1.0231335544854314,
+      "interaction": 0.3205903695324793,
+      "governing": 0.3205903695324793,
+      "strength": "PASS"
+    },
+    "CONTROL": {
+      "line": null,
+      "inputs": [
+        500,
+        -150,
+        -100
+      ],
+      "axes": {
+        "x": {
+          "xu_mm": 194.5627017869826,
+          "axial_residual_kn": 5.820766091346741e-14,
+          "capacity_knm": 152.54080194281187
+        },
+        "y": {
+          "xu_mm": 146.1556435088208,
+          "axial_residual_kn": -5.820766091346741e-14,
+          "capacity_knm": 102.73794604190624
+        }
+      },
+      "alpha": 1.0627409864652941,
+      "interaction": 1.9540097496054143,
+      "governing": 1.9540097496054143,
+      "strength": "FAIL"
+    }
+  },
+  "service_inputs": [
+    400,
+    -23,
+    -18.75
+  ],
+  "tolerance": {
+    "capacity_knm": 0.01,
+    "xu_mm": 0.01,
+    "axial_residual_kn": 0.01,
+    "interaction_ratio": 0.0001
+  },
+  "service_scope": "Synthetic elastic stress probe only. No independent service acceptance."
+}
