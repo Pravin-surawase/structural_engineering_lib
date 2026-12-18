@@ -28,7 +28,9 @@ F2 passes the ordinary synthetic connection checks only.
 and roof schedules and verifies the two external stair bearings in R2.
 Every revised frame base now carries torsion. [Session 13A](planning/next-session-brief.md#next-work)
 verifies five R1 F2 grids and retains both equal minimum volumes. The fixed
-pad credits only steel that fits. D13B now tackles combined beam actions.
+pad credits only steel that fits. [Session 13B](planning/next-session-brief.md#next-work)
+checks both L1-X-2 spans under six simultaneous actions. D13C starts with
+exterior anchorage and the R2 torsion detail before comparing connected options.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).

@@ -1161,6 +1161,79 @@ holds together. The example rebuilds every finalist from the retained
 original and replays the direct pad and connection reviews.
 **Foundation and building remain on HOLD.**
 
+### D13B Concurrent actions on both L1-X-2 spans
+
+With the matching development build, run the [two-span example](g1_reference/concurrent_beams.py)
+and its [independent comparator](../../docs/verification/check_g1_d13b_reference.py).
+
+```bash
+./scripts/python_runtime.sh Python/examples/g1_reference/concurrent_beams.py > /tmp/d13b.json
+./scripts/python_runtime.sh docs/verification/check_g1_d13b_reference.py /tmp/d13b.json
+```
+
+`review_concurrent_beams_v1` replays the signed D13 frame from pinned input
+bytes. Supply the review digests separately. A new schedule binds the two
+ordered spans and a single through cage to one exact analysis. Each revision
+has six selectors, two members and three cuts per member. Each row carries
+the original step, station side and concurrent `[P,V2,V3,T,M2,M3]` in kN
+and kN·m. The interior cut sets V2 to zero by equilibrium. V3, T and M2
+remain in the row. The original 36 D08 cut IDs link to R1 B1 only.
+
+Local 1 runs from i to j, local 2 points up and local 3 is their cross
+product. Section depth runs down, width increases along −3. Compression
+is positive. The moments compressing the top and left edges are −M3 and
++M2 respectively. The static trial uses a 300 × 550 mm unflanged M25
+rectangle, Fe500 straight bars and closed two-legged Fe415 Ø10 links
+at 150 mm. D10 supplies both matching X end schedules. B1 uses three
+Ø20 and B2 four Ø16 bars per face. Link closure, the same links on B2,
+a 40 mm end cover and reuse on R2 are explicit synthetic assumptions.
+The D10 J1 conflict and J2 nominal clearance describe those geometry
+trials only. No R2 joint acceptance carries over.
+
+| Maximum across the sampled ultimate cuts | R1 B1 | R1 B2 | R2 B1 | R2 B2 |
+|---|---:|---:|---:|---:|
+| Fixed-P biaxial demand / resistance | 47.74% | 55.91% | 48.39% | 56.68% |
+| Shared link demand / provided | 66.16% | 66.16% | 66.48% | 66.48% |
+
+- **Section equilibrium.** Solve the signed moment ray at the actual P
+  using the integrated [IS 456 Fig 21 and 23 laws](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=81)
+  with concrete displaced by each bar. Check the extreme tension strain.
+  Keep the established beam calculation at zero P. For B1 the rounded
+  0.36 and 0.42 block gives 188.160 kN·m and the integrated curve gives
+  188.241. Each has its own target. The analysis uses no column minimum
+  eccentricity or column code interaction exponent.
+- **Simultaneous shear and torque.** Keep the original plane. Also probe
+  [§41](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=88)
+  equivalent bending on each applicable face at unchanged P and M2.
+  Charge torque once on the major plane. Add the minor shear demand to
+  the same link budget with zero concrete credit. Screen summed nominal
+  shear stresses, spacing and minimum links. Separately superpose direct
+  shear and [closed-cell circulation](https://ae.iitm.ac.in/~nidish/courses/as3020/files/f25/as3020_mod5_v7.pdf#page=53)
+  on the corner-bar rectangle. Recover both shears and torque from the
+  signed wall flows. This is an equilibrium experiment. The additive
+  screens and single-cell idealization have no combined IS acceptance.
+- **Service.** Solve cracked elastic equilibrium with Ec 25,000 and Es
+  200,000 MPa. The example screens concrete compression and absolute bar
+  stresses against synthetic limits of 11.25 and 300 MPa respectively.
+  Cracking, deflection, twist and long-term behaviour remain open.
+- **Detailing.** The centred 450 mm exterior supports give 410 mm straight
+  reach from each exterior face. Full tension development needs 970.982 mm
+  for B1 or 776.786 mm for B2. Both straight trials fail at A2 and C2.
+  Actual anchorage needs verified stress, path and confinement evidence.
+  R2 explicitly designs for every nonzero torque. Both two-row trials
+  lack additional side bars for that [§26.5.1.7 detailing case](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=61).
+  The treatment of equilibrium versus compatibility torque needs review.
+
+The comparator starts at the other member end, integrates piecewise strips
+and solves the strain gradients by Newton iteration. The implementation
+uses clipped polygons, axial bisection and angular intersections. Software
+tolerances are 1e-8 for actions, 1e-10 for strain and 1e-6 otherwise in the
+reported units, plus 1e-9 relative. Printed values are for reading only.
+Overloads, sign reversal, compression, a shared link shortfall and a missing
+moment direction exercise failure and unsupported outcomes. The three cuts
+per span do not establish a continuous envelope. **Beam, joint and building
+remain on HOLD. No reinforcement is ranked.**
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

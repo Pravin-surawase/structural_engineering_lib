@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Concurrent beam actions
+
+[Replay both L1-X-2 spans](Python/examples/README.md#d13b-concurrent-actions-on-both-l1-x-2-spans)
+with signed axial force, both moments, both shears and torsion under two
+frame revisions. The synthetic trials expose short exterior development
+and missing side bars for the R2 torsion detail. Combined design remains
+on HOLD.
+
 ### Fixed footing reinforcement search
 
 [Compare centred bottom grids](Python/examples/README.md#d13a-automatic-bottom-grid-selection)
