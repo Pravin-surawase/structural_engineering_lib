@@ -1,0 +1,98 @@
+{
+  "schema_version": "paired-column-design/v1",
+  "design_revision": "D04-C1-T1",
+  "scope": "SYNTHETIC_TRIAL_ONLY",
+  "source_reference": "Tagged COL02 fixture. Member dimensions, bracing, steel and ties are hypothetical. Service moduli and 10 MPa reporting limit are supplied solely for a sensitivity probe.",
+  "binding": {
+    "packet_sha256": "c8b6544c88667985526cbe557befe12cb61c7509c8541acb77bed4e51c3da711",
+    "basis": {
+      "model_id": "SYNTHETIC-L2-GRAVITY",
+      "model_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "analysis_revision": "L2-RUN-014",
+      "section_stiffness_connectivity_revision": "L2-MODEL-010"
+    },
+    "capture_id": "L2-CAPTURE-014",
+    "member_id": "L2/C1",
+    "object_id": "201",
+    "analysis_element_id": "2001",
+    "axis_id": "201-AXES",
+    "section_axes": "Z_UP_X_RIGHT_Y_TOP",
+    "rows": [
+      {
+        "row_id": "action_row_id:pf4-canonical-json-v1:2ba7b3f1039077f6ad5daa0d42c94d0af317ed31c6d3574342b2dda870965369",
+        "load_case_id": "ULS-G1",
+        "object_station_mm": 500,
+        "design_use": "ultimate"
+      },
+      {
+        "row_id": "action_row_id:pf4-canonical-json-v1:21ad95b4aa3278143e7cef4d6e3905e0ad65fea2aef64bc02120333b0ef4d372",
+        "load_case_id": "ULS-G2",
+        "object_station_mm": 500,
+        "design_use": "ultimate"
+      },
+      {
+        "row_id": "action_row_id:pf4-canonical-json-v1:bec1afc384b2c61c9ba5ea643afcdee272356903ee1ae18233452d218c95025f",
+        "load_case_id": "SLS-G1",
+        "object_station_mm": 500,
+        "design_use": "service"
+      }
+    ]
+  },
+  "section": {
+    "geometry": {
+      "b_mm": 300,
+      "D_mm": 400,
+      "unsupported_length_mm": 3000,
+      "end_condition": "FIXED_FIXED",
+      "braced": true
+    },
+    "materials": {
+      "fck_nmm2": 25,
+      "fy_nmm2": 415
+    },
+    "reinforcement": {
+      "layout": "eight_bar",
+      "longitudinal_bar_diameter_mm": 20,
+      "bar_center_offset_mm": 60,
+      "nominal_cover_mm": 40,
+      "aggregate_size_mm": 20,
+      "project_required_cover_mm": 40,
+      "project_required_bend_radius_mm": 12,
+      "detailing_basis_reference": "Synthetic COL02 with open midpoint ties. D04 probe only, not supplied by ETABS.",
+      "tie": {
+        "tie_id": "HOOP",
+        "diameter_mm": 8,
+        "spacing_mm": 150,
+        "internal_bend_radius_mm": 12,
+        "closed": true,
+        "hook_angle_deg": 135,
+        "hook_tail_mm": 60
+      },
+      "cross_ties": [
+        {
+          "tie_id": "XT",
+          "restrained_bar_ids": [
+            "M_LEFT",
+            "M_RIGHT"
+          ],
+          "station_offset_mm": 12
+        },
+        {
+          "tie_id": "YT",
+          "restrained_bar_ids": [
+            "M_TOP",
+            "M_BOTTOM"
+          ],
+          "station_offset_mm": 24
+        }
+      ]
+    }
+  },
+  "service": {
+    "moduli": {
+      "ec_nmm2": 25000,
+      "es_nmm2": 200000
+    },
+    "concrete_linear_limit_nmm2": 10
+  }
+}
