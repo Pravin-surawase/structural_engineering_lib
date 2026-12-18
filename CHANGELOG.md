@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Interior joint equilibrium and continuity
+
+The [L1-B2 example](Python/examples/README.md#d10-l1-b2-interior-joint)
+checks six same-case ends and the nodal weight at their shared point.
+Opposed schedules retain their cage revisions. The original eight bar
+clashes and the changed trial’s smaller steel area remain visible.
+
 ### Two-segment column review
 
 The [B2 column stack](Python/examples/README.md#d09-b2-column-stack) now

@@ -589,6 +589,72 @@ missing evidence and the slender limit in either plane.
 actual restraints, end-zone tie coverage, confinement, splices or joint
 continuity. There is no new frame analysis or approval of a cage revision.
 
+### D10 L1-B2 interior joint
+
+**Development source only.** Review one synthetic interior joint with
+[the example](g1_reference/interior_joint.py). Run from the repository root.
+
+```bash
+work="$(mktemp -d)"
+./scripts/python_runtime.sh Python/examples/g1_reference/interior_joint.py > "$work/joint.json"
+./scripts/python_runtime.sh docs/verification/check_g1_d10_reference.py "$work/joint.json"
+# Optional, using the D03 solver environment described above
+PYTHONPATH="$deps" ./scripts/python_runtime.sh docs/verification/check_g1_d10_reference.py "$work/joint.json" --solvers
+```
+
+[`review_interior_joint_v1`](../structural_lib/services/interior_joint.py)
+takes the original D08 floor and D07 column captures, a separate current
+basis, the joint input and independently retained hashes. Each column
+schedule must agree with the pinned D09 trial on both legs. Connectivity
+determines the ends before the service evaluates a case.
+
+| Axis | Negative side, j end | Positive side, i end |
+|---|---|---|
+| X | L1-X-2-AB | L1-X-2-BC |
+| Y | L1-Y-B-12 | L1-Y-B-23 |
+| Z | C-B2-B0-L1 | C-B2-L1-RF |
+
+Read `equilibrium` separately from `straight_trial` and `joint_status`.
+The frame gives global joint-on-element forces and moments at the node.
+Negate all six components at **both** i and j to obtain the member actions
+on the joint. Add the factored 18 kN downward load at L1-B2 once.
+Under U0 the member resultant is +27 kN vertically and the nodal load is
+−27 kN. Slab and beam weights are already in the pairs. A D08 support
+face or D09 compression-positive section cut is a different free body.
+
+The [independent calculation](../../docs/verification/check_g1_d10_reference.py)
+uses the far end of each member, the signed lever arm and the member load
+at midspan to recover all 216 signed components. The local tolerance is
+1e−7 kN or kN·m. Solver comparisons add 1e−9 times the reference magnitude.
+A missing or stale end blocks the cut. A complete unbalanced cut retains
+the residuals and fails equilibrium.
+
+#### Opposite bar paths
+
+Match each straight trial across the two opposed schedules by mark,
+coordinates, diameter and revision. Beam offsets increase toward +Y for
+X beams and +X for Y beams. Depth is downward from beam top. Vertical bars
+use global X and Y offsets from the column axis. The local drawing origin
+is on that axis at beam top. The following gaps are nominal surface gaps.
+
+| Trial | X and Y bars per layer | Vertical bars | Through paths | Beam to column | X to Y |
+|---|---|---|---:|---:|---:|
+| J1 | 3 × 20 mm | C1 or C2 | 20 | −20 mm, eight clashes | 5 mm |
+| J2 | 4 × 16 mm | C1 or C2 | 24 | +16 mm, clear | 24 mm |
+
+Changing the inset from 55 to 60 mm leaves the four midpoint bars on the
+same transverse lines. J2 changes the beam rows, reducing steel per layer
+from 942.48 to 804.25 mm². Recheck the new beam design. The original C1
+trial closure still fails even where J2 clears the vertical bars.
+
+**Joint and building remain on HOLD.** These are assumed straight paths.
+Matching ends cannot prove anchorage, splices, joint links, installation
+tolerances or constructibility. The regular ductile profile uses one
+column width for both directions. The 450 × 500 mm column and unverified
+inflection positions prevent its use here. Joint shear and the
+column-to-beam strength hierarchy remain unverified. See the
+[negative controls](../tests/integration/test_interior_joint.py).
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |
