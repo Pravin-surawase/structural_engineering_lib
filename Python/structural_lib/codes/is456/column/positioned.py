@@ -8,7 +8,7 @@ from ._common import _calculate_puz
 from ._layered_section import SectionResult, rectangular_layered_section
 from .axial import min_eccentricity
 from .biaxial import _calculate_alpha_n
-from .four_corner import FourCornerBar, FourCornerCage
+from .four_corner import FourCornerBar, FourCornerCage, RectangularBarLayout
 
 
 @dataclass(frozen=True)
@@ -123,7 +123,7 @@ def positioned_member_strength(
     my_knm: float,
     fck_nmm2: float,
     fy_nmm2: float,
-    cage: FourCornerCage,
+    cage: RectangularBarLayout | FourCornerCage,
 ) -> PositionedMemberStrength:
     """Apply Cl. 39.6 to the actual principal capacities at the supplied load."""
     puz = _calculate_puz(b_mm, D_mm, fck_nmm2, fy_nmm2, cage.supplied_steel_area_mm2)

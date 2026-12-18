@@ -3,9 +3,9 @@
 > **Single source of truth for active work.** Keep it short and current.
 
 **Updated 2026-12-18.** [StructLib 0.33.0](getting-started/releases.md#v0330-published-and-verified)
-is the verified public release. [Session 4](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#d04-installed-0330-replay)
-reproduced a hidden column strength failure. The synthetic building remains
-on HOLD. See the [proposed repair](planning/next-session-brief.md#next-work).
+is the verified public release. [Session 5](cookbook/python/column-four-corner-member-check.md#reading-simultaneous-strength-and-restraint-results)
+preserves column strength failures alongside tie issues in development.
+The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).
 See [Up Next](#up-next) for the next-package checks and onboarding status.

@@ -209,7 +209,12 @@ def _disposition(b, d, diameter, schedule, offset):
     return "PASS", None
 
 
-def reference(request):
+def reference(request, *, include_section_diagnostics=False):
+    """Keep the historic fixture and optionally integrate its unreported rows.
+
+    _disposition independently verifies bar fit and steel ratio for every
+    catalogue entry before deciding whether the restraint is adequate.
+    """
     catalogue = []
     for size, diameter, schedule in product(
         request["sizes"], request["longitudinal_diameters_mm"], request["tie_options"]
@@ -250,7 +255,7 @@ def reference(request):
             request["actions"], key=lambda action: action["combination_id"]
         ):
             outcome = {"status": status}
-            if status == "PASS":
+            if status == "PASS" or include_section_diagnostics:
                 (cap_x, cap_y), alpha, minimum = _strength(
                     b,
                     d,
@@ -267,7 +272,7 @@ def reference(request):
                     + (abs(row["my_knm"]) / cap_y) ** alpha,
                 )
                 outcome.update(
-                    status="PASS" if utilization <= 1 else "FAIL",
+                    status=status if utilization <= 1 else "FAIL",
                     utilization=utilization,
                 )
             expected["combinations"][row["combination_id"]] = outcome
@@ -275,7 +280,7 @@ def reference(request):
         expected["status"] = (
             "FAIL" if "FAIL" in outcomes else "HOLD" if "HOLD" in outcomes else "PASS"
         )
-        if status == "PASS":
+        if status == "PASS" or include_section_diagnostics:
             worst = max(row["utilization"] for row in expected["combinations"].values())
             governing = min(
                 name

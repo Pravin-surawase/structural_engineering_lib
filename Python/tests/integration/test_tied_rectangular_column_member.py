@@ -187,7 +187,12 @@ def test_tied_member_fails_closed(control, code):
     assert result.engineering_status == _REFERENCE["controls"][control]
     assert code in {issue.code for issue in result.issues}
     strength = result.calculation["strength"]
-    assert strength is None or strength["governing_ratio"] is None
+    if control in {"slender", "outside_partial_compression", "axial_at_or_above_puz"}:
+        assert strength is None or strength["governing_ratio"] is None
+    else:
+        assert result.calculation["strength_status"] == "PASS"
+        assert strength["governing_ratio"] <= 1
+        assert result.calculation["restraint_status"] == result.engineering_status
     assert code in column.render_tied_rectangular_member_html(result)
     json.dumps(result.to_dict(), allow_nan=False)
 
@@ -207,4 +212,121 @@ def test_bars_far_inside_the_perimeter_do_not_pass_restraint():
     )
     assert result.engineering_status == "FAIL"
     assert "COLUMN.PERIMETER_RESTRAINT_INSET" in {issue.code for issue in result.issues}
+    assert result.calculation["strength_status"] == "PASS"
+    assert (
+        result.calculation["strength"]["axes"]["x"]["bars"][0][
+            "depth_from_compression_face_mm"
+        ]
+        == 65
+    )
+
+
+@pytest.mark.parametrize("case_id", ["ULS-G1", "ULS-G2", "CONTROL"])
+def test_d04_fixed_section_survives_tie_changes(case_id):
+    folder = _ROOT / "docs/verification/g1-d04"
+    trial = json.loads((folder / "inputs/trial-c1.json").read_text(encoding="utf-8"))
+    reference = json.loads(
+        (folder / "evidence/independent.json").read_text(encoding="utf-8")
+    )
+    expected = reference["c1"][case_id]
+    pu, mx, my = expected["inputs"]
+    trial_request = trial["uls"]
+    trial_request.update(
+        identity={
+            "family_id": "column",
+            "case_id": case_id,
+            "member_id": trial["member_id"],
+            "source_reference": trial["label"] + " synthetic trial",
+        },
+        actions={"pu_kn": pu, "mx_knm": mx, "my_knm": my, "check_station_mm": 500},
+    )
+    identities = set()
+    strengths = []
+    for pitch, restraint, issue in (
+        (150, "PASS", None),
+        (350, "FAIL", "COLUMN.TIE_SPACING"),
+        (None, "HOLD", "COLUMN.TIE_REQUIRED"),
+    ):
+        steel = trial_request["reinforcement"]
+        if pitch is None:
+            steel.update(tie=None, cross_ties=[])
+        else:
+            steel["tie"]["spacing_mm"] = pitch
+        result = column.check_tied_rectangular_member(
+            column.load_tied_rectangular_member(trial_request)
+        )
+        wire = json.loads(json.dumps(result.to_dict(), allow_nan=False))
+        calc = wire["calculation"]
+        digest = wire["envelope"]["result_identity"]["input_hash"]
+        identities.add(digest)
+        assert calc["strength_status"] == expected["strength"]
+        assert calc["restraint_status"] == restraint
+        member = "FAIL" if expected["strength"] == "FAIL" else restraint
+        assert wire["envelope"]["engineering_status"] == member
+        assert result.qualified_review_required
+        issues = {i.code for i in result.issues}
+        required = {issue} if issue else set()
+        if expected["strength"] == "FAIL":
+            required.add("COLUMN.PM_STRENGTH")
+        assert issues == required
+        strength = calc["strength"]
+        strengths.append(strength)
+        assert strength["governing_ratio"] == pytest.approx(
+            expected["governing"],
+            abs=reference["tolerance"]["interaction_ratio"],
+            rel=0,
+        )
+        for axis, face in (("x", "bottom"), ("y", "right")):
+            plane = strength["axes"][axis]
+            assert plane["compression_face"] == face
+            for field in ("capacity_knm", "xu_mm", "axial_residual_kn"):
+                assert plane[field] == pytest.approx(
+                    expected["axes"][axis][field],
+                    abs=reference["tolerance"][field],
+                    rel=0,
+                )
+        report = column.render_tied_rectangular_member_html(result)
+        assert digest in report
+        assert (
+            f"Section strength {expected['strength']} · Local restraint {restraint}"
+            in report
+        )
+        assert f"Engineering status {member}" in report
+        assert f"Governing ratio {expected['governing']:.5f}" in report
+        assert all(code in report for code in required)
+        assert report.count("<circle ") == 8
+        if pitch is None:
+            assert calc["cage"] is None and calc["cross_ties"] == []
+            assert "<line " not in report and report.count("<rect ") == 1
+    assert len(identities) == 3
+    assert strengths[0] == strengths[1] == strengths[2]
+
+
+@pytest.mark.parametrize(
+    ("group", "change", "code"),
+    [
+        ("geometry", {"unsupported_length_mm": 9000}, "COLUMN.SHORT_PROFILE"),
+        ("materials", {"fck_nmm2": 65}, "COLUMN.CONCRETE_PROFILE"),
+        ("reinforcement", {"bar_center_offset_mm": 9}, "COLUMN.BAR_FIT"),
+        ("reinforcement", {"bar_center_offset_mm": 135}, "COLUMN.BAR_FIT"),
+        ("reinforcement", {"bar_center_offset_mm": 150}, "COLUMN.BAR_CENTRES"),
+        ("reinforcement", {"longitudinal_bar_diameter_mm": 32}, "COLUMN.STEEL_MAX"),
+        ("reinforcement", {"longitudinal_bar_diameter_mm": 12}, "COLUMN.STEEL_MIN"),
+    ],
+)
+@pytest.mark.parametrize("with_hoop", [True, False])
+def test_tied_strength_requires_a_supported_section(group, change, code, with_hoop):
+    payload = _INPUT(mx_knm=-150, my_knm=-100)
+    payload[group].update(change)
+    if not with_hoop:
+        payload["reinforcement"].update(tie=None, cross_ties=[])
+    result = column.check_tied_rectangular_member(
+        column.load_tied_rectangular_member(payload)
+    )
+    assert code in {issue.code for issue in result.issues}
+    assert result.calculation["strength_status"] == "HOLD"
     assert result.calculation["strength"] is None
+    assert result.engineering_status != "PASS"
+    assert "COLUMN.PM_STRENGTH" not in column.render_tied_rectangular_member_html(
+        result
+    )

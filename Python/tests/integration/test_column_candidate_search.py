@@ -38,9 +38,16 @@ def test_catalogue_rejects_a_calculation_for_different_actions():
 
 
 @pytest.mark.parametrize("name", tuple(_CASES))
-def test_catalogue_matches_frozen_reference(name):
+def test_catalogue_matches_frozen_reference(name, monkeypatch):
     case = _CASES[name]
     expected = case["expected"]
+    # The 0.29 fixture intentionally omits ratios for rejected cages. Extend
+    # its independent strip integration without revising any frozen verdicts.
+    monkeypatch.syspath_prepend(str(_REFERENCE.parent))
+    independent = importlib.import_module("check_library_029_col06_reference")
+    diagnostics = independent.reference(
+        case["request"], include_section_diagnostics=True
+    )["evaluated"]
     request = column.load_column_catalogue(json.dumps(case["request"]))
     result = column.select_column_from_catalogue(request)
     payload = result.to_dict()
@@ -65,8 +72,13 @@ def test_catalogue_matches_frozen_reference(name):
             reference["bar_center_offset_mm"],
             abs=_FIXTURE["tolerances"]["dimension_mm"],
         )
-        assert actual["governing_combination_id"] == reference.get(
-            "governing_combination_id"
+        comparison = (
+            reference
+            if "governing_combination_id" in reference
+            else diagnostics[identifier]
+        )
+        assert (
+            actual["governing_combination_id"] == comparison["governing_combination_id"]
         )
         assert list(actual["combinations"]) == list(reference["combinations"])
         for combination_id, row in reference["combinations"].items():
@@ -74,12 +86,13 @@ def test_catalogue_matches_frozen_reference(name):
             assert check["status"] == row["status"]
             if "issue" in reference:
                 assert reference["issue"] in check["issue_codes"]
-            if "utilization" in row:
-                assert check["utilization"] == pytest.approx(
-                    row["utilization"], abs=_FIXTURE["tolerances"]["utilization"]
-                )
-            else:
-                assert check["utilization"] is None
+            ratio = comparison["combinations"][combination_id]["utilization"]
+            assert check["utilization"] == pytest.approx(
+                ratio, abs=_FIXTURE["tolerances"]["utilization"]
+            )
+            assert check["strength_status"] == ("FAIL" if ratio > 1 else "PASS")
+            if ratio > 1:
+                assert "COLUMN.PM_STRENGTH" in check["issue_codes"]
 
     report = column.render_column_catalogue_html(result)
     svg = column.render_column_catalogue_svg(result)

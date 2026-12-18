@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import json
+from copy import deepcopy
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -115,6 +116,50 @@ def test_col04_against_frozen_references(case):
         line.findtext("s:title", namespaces=_SVG_NS)
         for line in svg.findall("s:line", _SVG_NS)
     ] == [tie["tie_id"] for tie in calculation["cross_ties"]]
+
+
+@pytest.mark.parametrize("case", ["overload", "mixed"])
+@pytest.mark.parametrize("pitch", [350, None])
+def test_slender_strength_is_independent_of_restraint(case, pitch):
+    data = deepcopy(_CASES[case]["request"])
+    expected = _CASES[case]["expected"]
+    if pitch is None:
+        data["reinforcement"].update(tie=None, cross_ties=[])
+    else:
+        data["reinforcement"]["tie"]["spacing_mm"] = pitch
+    result = column.check_slender_rectangular_member(
+        column.load_slender_rectangular_member(data)
+    )
+    calc = result.calculation
+    assert calc["strength_status"] == expected["strength_status"]
+    assert calc["strength"]["governing_ratio"] == _approx(
+        expected["governing_ratio"], "ratio"
+    )
+    assert calc["restraint_status"] == ("HOLD" if pitch is None else "FAIL")
+    assert result.engineering_status == (
+        "HOLD" if pitch is None and case == "mixed" else "FAIL"
+    )
+    if case == "overload":
+        assert "COLUMN.PM_STRENGTH" in {issue.code for issue in result.issues}
+    drawing = column.render_slender_rectangular_member_svg(result)
+    assert drawing.count("<circle ") == len(calc["longitudinal_bars"])
+
+
+def test_slender_tie_failure_does_not_admit_a_stale_or_invalid_section():
+    for case, issue in (
+        ("stale_revision", "COLUMN.STALE_ANALYSIS"),
+        ("overload", "COLUMN.BAR_FIT"),
+    ):
+        data = deepcopy(_CASES[case]["request"])
+        data["reinforcement"]["tie"]["spacing_mm"] = 350
+        if case == "overload":
+            data["reinforcement"]["bar_center_offset_mm"] = data["geometry"]["b_mm"] / 2
+        result = column.check_slender_rectangular_member(
+            column.load_slender_rectangular_member(data)
+        )
+        assert issue in {i.code for i in result.issues}
+        assert result.calculation["strength_status"] == "HOLD"
+        assert result.calculation["strength"] is None
 
 
 def test_physical_column_profiles_are_discoverable_and_resolve():

@@ -28,6 +28,50 @@ _TWO_PLANE_CASES = json.loads(
 )["cases"]
 
 
+@pytest.mark.parametrize("fault", ["wide", "missing", "grid", "outside"])
+def test_d04_section_failure_survives_unusable_hoop_grid(fault):
+    data = deepcopy(_CASES["continuous"]["request"])
+    action = data["actions"][0]
+    action.update(mx_knm=-150, my_knm=-100, check_station_mm=500)
+    data["actions"] = [action]
+    if fault == "wide":
+        # 1,680 mm field zone with exactly four excessive intervals.
+        data["tie_zones"][1]["pitch_mm"] = 420
+        action["check_station_mm"] = 1080
+    elif fault == "missing":
+        data["reinforcement"].update(tie=None, cross_ties=[])
+    elif fault == "grid":
+        data["tie_zones"][0]["pitch_mm"] = 350
+    else:
+        action["check_station_mm"] = 10
+    result = column.check_column_member_detailing(
+        column.load_column_member_detailing(data)
+    )
+    calc = result.to_dict()["calculation"]
+    (row,) = calc["actions"]
+    assert row["action"] == action
+    assert result.engineering_status == "FAIL"
+    assert row["section"]["strength_status"] == "FAIL"
+    assert row["section"]["restraint_status"] == ("FAIL" if fault == "wide" else "HOLD")
+    assert row["section"]["utilization"] == pytest.approx(
+        1.9540097496054143, rel=0, abs=1e-4
+    )
+    statuses = {c["code"]: c["status"] for c in calc["checks"]}
+    assert statuses["COLUMN.PM_STRENGTH"] == "FAIL"
+    if fault == "missing":
+        assert statuses["COLUMN.TIE_REQUIRED"] == "HOLD"
+    elif fault == "wide":
+        assert statuses["COLUMN.TIE_SPACING"] == "FAIL"
+    else:
+        assert statuses["COLUMN.SHEAR_ZONE_REQUIRED"] == "HOLD"
+    assert row["shear"] is None
+    assert calc["bbs"] is None
+    assert column.render_column_member_bbs_csv(result) is None
+    assert "Strength FAIL · 1.95401" in column.render_column_member_detailing_html(
+        result
+    )
+
+
 def test_checked_artifact_requires_bound_member_and_current_schedule():
     request = column.load_column_member_detailing(_CASES["continuous"]["request"])
     result = column.check_column_member_detailing(request)

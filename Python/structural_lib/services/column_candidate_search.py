@@ -114,6 +114,8 @@ def _evaluate(
         ratio = strength["governing_ratio"] if strength is not None else None
         combinations[action.combination_id] = {
             "status": checked.engineering_status.value,
+            "strength_status": checked.calculation["strength_status"].value,
+            "restraint_status": checked.calculation["restraint_status"].value,
             "utilization": ratio,
             "check_station_mm": action.check_station_mm,
             "issue_codes": [issue.code for issue in checked.issues],
@@ -334,7 +336,8 @@ def render_column_catalogue_html(result: _Result) -> str:
             rows.append(
                 f'<tr><td>{escape(identifier)}</td><td>{option["status"]}</td><td>{escape(combination_id)}</td>'
                 f"<td>{row.check_station_mm:g}</td><td>{row.pu_kn:g} / {row.mx_knm:g} / {row.my_knm:g}</td>"
-                f'<td>{check["status"]}</td><td>{ratio_text}</td><td>{escape(", ".join(check["issue_codes"]))}</td></tr>'
+                f'<td>{check["status"]}</td><td>{check["strength_status"]}</td>'
+                f'<td>{check["restraint_status"]}</td><td>{ratio_text}</td><td>{escape(", ".join(check["issue_codes"]))}</td></tr>'
             )
     issues = "".join(f"<li>{escape(issue.message)}</li>" for issue in result.issues)
     limits = "".join(f"<li>{escape(limit)}</li>" for limit in result.limitations)
@@ -375,6 +378,6 @@ def render_column_catalogue_html(result: _Result) -> str:
         f"<p>Catalogue input: <code>{input_hash}</code></p><ul>{issues}</ul>{selection}"
         "<h2>Checks in catalogue rank order</h2><table><thead><tr><th>Candidate</th><th>Candidate status</th>"
         "<th>Combination</th><th>Station (mm)</th><th>Pu / Mx / My (kN / kNm / kNm)</th>"
-        f'<th>Check status</th><th>Utilization</th><th>Issues</th></tr></thead><tbody>{"".join(rows)}</tbody></table>'
+        f'<th>Check status</th><th>Strength</th><th>Restraint</th><th>Utilization</th><th>Issues</th></tr></thead><tbody>{"".join(rows)}</tbody></table>'
         f"<h2>Scope</h2><ul>{limits}</ul></html>"
     )
