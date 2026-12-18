@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [Reconcile the remaining G+1 inventory](#next-work) before extending coverage. The synthetic building stays on HOLD. |
+| **Next** | [Reconcile slab supports, load distribution and continuity](#next-work). D13D is paused by the owner. The synthetic building stays on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -13,6 +13,31 @@
 | **Real-floor ETABS comparison** | The pilot waits for authorized Windows and ETABS access and an office Excel review of the same model and export revision. Agree on signs, units, stations and tolerances for the comparison. Saved exports and synthetic fixtures support offline checks. PROJECT01/02 keep their matched project evidence requirements in the [beam and column programme](beam-column-programme-delivery.md). |
 
 ## Next work
+
+**D13D is on HOLD and has not started.** Four engineering reviews of
+the D13C baseline at `f4523b8d` changed the order of work. See the
+[calculations and limits](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#engineering-review-after-d13c).
+Keep the original inputs, outputs and failing controls for comparison.
+
+1. **Next review, SE5.** Establish how L1-A1 is built and supported.
+   Specify which edges bear, rotate and transfer moment, how the span is
+   measured, and which concrete volumes and service loads each member owns.
+   Compare the frozen one-way model with an independently analysed alternative.
+   Check panel moments, beam reactions, deflected supports and negative steel
+   together. Equal total gravity masked a large change on L1-Y-B-12.
+2. Revisit both slab options under the agreed load history, including creep,
+   shrinkage and post-finish movement. Keep immediate and final results
+   separate. Both 4 m trials exceed the final limit in the 28-day scenario.
+3. Redetail the four beams and both column segments at B2. Retain the
+   planar hook collisions as failed cases. Require complete bends, tails,
+   tolerances, placement and joint transfer before accepting a cage.
+   Check exterior restraint separately. Reanalyse changed stiffness,
+   supports, mass or load paths before reusing any signed forces.
+4. Keep R1 F2 as a zero-torque reference. Reconcile the contact and
+   restraint assumptions with the accepted frame before any R2 extension.
+   Resume D13D only on an explicit owner restart.
+
+### Evidence through D13C
 
 Keep the [D04 published controls](../verification/g1-d04/results/summary.json)
 and [trial column](../verification/g1-d04/inputs/trial-c1.json) as the
@@ -114,7 +139,12 @@ physical evidence. Both A1 options retain unresolved four-edge action,
 long-term service, joint transfer and coupled beam resistance. Keep
 P2, J1 and C1 failures. No connected alternative is eligible.
 
-Start **D13D** with all six concurrent R2 base actions at B0-B2. Freeze
+### Deferred D13D restart
+
+Retain the [R2 model](../verification/g1-d13/inputs.json) and
+[signed actions](../verification/g1-d13/actions.json) as a frozen benchmark.
+On restart, bind B0-B2 to F-B2 and R2-UNIT-B2 for S0, S±, U0 and U±.
+Keep Fx, Fy, Fz in kN and Mx, My, Mz in kN·m together at one origin. Freeze
 independent translation, vertical-axis torque, friction, contact and
 failure cases before expanding the foundation method. Verify combined
 horizontal force and torque against the same contact pressures. Keep
@@ -183,8 +213,8 @@ The installed replay below follows the published release.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-18
-- Next work is D13D, starting with the R2 foundation torsion method and then inventory coverage.
-- D13C verifies synthetic connected trials. Both alternatives and the building remain on HOLD.
+- D13D is paused. SE5 reviews the floor support and load model before connected redesign.
+- The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both connected options and the building remain on HOLD.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration
