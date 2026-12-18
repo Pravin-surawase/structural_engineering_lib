@@ -1,0 +1,19 @@
+{
+  "schema_version": "b2-restraint/v1",
+  "analysis_id": "ELASTIC-G1-R1",
+  "support_id": "F-B2",
+  "case_reference": "D12E/G1-A, floor/roof permanent 5/4 kPa, imposed 3/2 kPa. Fixed bases, uncracked linear D03 model.",
+  "node_count": 9,
+  "permanent_b2_kn": 278.862592032,
+  "storey_gravity_kn": 1768,
+  "storey_shear_xy_kn": [
+    36,
+    27
+  ],
+  "max_drift_xy_mm": [
+    0.220811699,
+    0.134007243
+  ],
+  "storey_height_mm": 3200,
+  "clear_height_mm": 2650
+}

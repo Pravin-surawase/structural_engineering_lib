@@ -898,6 +898,106 @@ and the conditional section model. They do not simulate soil behaviour,
 bond slip or physical punching failure. Software tolerance is 1e−7
 absolute plus 1e−9 times the reference magnitude in the stated units.
 
+### D12E synthetic B2 connection resistance
+
+**Development only.** The original F1 detail fails full development.
+The [revised example](g1_reference/pad_resistance.py) evaluates a separate
+F2 footing under the same six D03 fixed-base reactions. The **ordinary
+B2 connection** passes within these assumptions. The foundation and
+building remain on HOLD. Public 0.33.0 does not include this workflow.
+
+```bash
+work="$(mktemp -d)"
+./scripts/python_runtime.sh Python/examples/g1_reference/pad_resistance.py > "$work/b2.json"
+./scripts/python_runtime.sh docs/verification/check_g1_d12e_reference.py "$work/b2.json"
+# Optional, with the D03 OpenSees and PyNite dependencies
+PYTHONPATH="$deps" ./scripts/python_runtime.sh docs/verification/g1_d12e_solvers.py
+```
+
+Supply `resistance` and its independently retained SHA-256 together to
+[review_pad_connection_v1](../structural_lib/services/pad_connection.py).
+Without both optional arguments the D12D demand-only result is unchanged.
+The [resistance service](../structural_lib/services/pad_resistance.py)
+checks the linked column, detail, mesh, pad and analysis. Read
+`connection_status`, `checks`, `failed`, `holds` and `missing_inputs`
+together. BLOCKED means the inputs could not be reconciled. A known
+failure survives missing evidence. A case marked CHECKED has run the
+calculation. Read its resistance and governing outcome separately.
+
+#### Why the original detail fails
+
+| Case | Check | Outcome |
+|---|---|---|
+| F1 | 370 mm straight C2 extension in the original 500 mm pad | FAIL at full stress |
+| F2 | 1,000 mm extension below the face and 2,650 mm continuous above | PASS for the synthetic scope |
+| Short | 900 mm extension in F2 | FAIL in tension even though compression fits |
+| Weak joint | 28 kPa shear ceiling | FAIL at U±, service fits |
+| Weak ground | Friction coefficient 0.016 | FAIL at a sliding factor of 1.288 |
+| Short link zone | Last footing hoop only 250 mm deep | FAIL |
+| Missing ground or face steel | No supporting input | HOLD |
+| Excess drift or special confinement | Outside the ordinary no-sway method | HOLD |
+| Weak joint and missing ground | Independent outcomes | FAIL with ground still unresolved |
+| Inadequate side steel or clashing upper bars | Check both face area and clearances | FAIL |
+
+F2 is an illustrative 3,000 mm square pad, 1,150 mm thick, with Ø20 at
+150 mm both ways at the bottom. It was selected for a straight-bar
+benchmark and has not been optimized. Its own weight, contact, critical
+sections and moment arms are recomputed. Changing frame fixity or
+stiffness requires new analysis. At M25 and Fe500 the full compression
+and tension requirements are 776.786 and 970.982 mm. The 26 C2 hoop
+sets above the face continue through four additional stations at −50,
+−150, −250 and −350 mm. The 300 mm minimum extension and 100 mm pitch
+limit are project inputs for this ordinary case.
+
+Over 1 m thickness, check 360 mm²/m in each direction on each face in
+addition to minimum tension steel. F2 uses Ø12 at 220 mm in the upper
+layers, 82 and 94 mm deep. The minimum clearances are 39 mm to column
+bars and 22 mm to the staggered links. Each side face has five horizontal
+and fourteen vertical Ø12 bars. Side quantities establish nominal area
+only. Perimeter anchorage and fabrication details remain outside scope.
+See [IS 456:2000 §§26.2, 26.3, 26.5 and 34.4–34.5](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=79).
+
+#### Load and resistance assumptions
+
+- The [elastic frame inputs](g1_reference/b2_restraint.json) split L1 and
+  roof loads into permanent 5 and 4 kPa and imposed 3 and 2 kPa. Beam and
+  column weights remain permanent. The two solvers reproduce the separate
+  permanent and horizontal base reactions. Integrating lower-column
+  curvature independently recovers the first-storey displacements.
+- For [Annex E.2 and §25](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=105),
+  bound the stability indices by using the largest selected storey load,
+  2,652 kN, and matched elastic displacement over shear in each direction.
+  The indices are 0.005083 and 0.004113 against 0.04. Use the full
+  3,200 mm storey height without any rotational reduction for both axes.
+  The analysis base remains fixed.
+- The [resistance calculations](../structural_lib/codes/is456/footing/connection_resistance.py)
+  assume uniform tangential traction and compression everywhere. At the
+  prepared joint, resistance is the lesser of 150 kPa and 0.20 times
+  minimum concrete compression in kPa. At the dry underside use 0.35
+  times minimum ground pressure. These are separate **synthetic inputs**.
+  IS 456 §13.4 concerns construction joints and supplies neither coefficient.
+  No cohesion, passive resistance, dowel shear or groundwater adjustment
+  is credited. The [FHWA sliding discussion](https://www.fhwa.dot.gov/engineering/geotech/pubs/010943.pdf#page=105)
+  gives background on the friction model.
+- For [§20.2 sliding](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=46),
+  the adverse characteristic pair uses 0.9 times the permanent reaction
+  and pad weight once. Beneficial imposed load is omitted. Both directions
+  produce 483.851 kN normal and 6.008 kN horizontal. The friction-only
+  factor is 28.185 against 1.4. Local uniform traction and global sliding
+  are separate checks. These probes do not establish completeness of
+  project load combinations.
+
+[Independent references](../../docs/verification/check_g1_d12e_reference.py)
+use D03 signed actions, exterior Simpson integration, polynomial section
+equilibrium, face schedules and separate hand calculations. Compare
+unrounded values within 1e−7 absolute plus 1e−9 relative in the stated
+units. Printed examples use their own precision. The
+[optional solver comparison](../../docs/verification/g1_d12e_solvers.py)
+checks 108 reactions, 18 displacements and the permanent load total.
+These checks establish software agreement for synthetic inputs. They
+cannot establish site properties, actual restraint, seismic detailing,
+settlement, overall stability or professional approval.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

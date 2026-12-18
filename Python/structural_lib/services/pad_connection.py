@@ -23,6 +23,7 @@ from .contracts.beam_continuous import Identifier
 from .contracts.common import StrictPublicModel, model_validate_json_or_error
 from .contracts.frame_actions import _Digest
 from .fixed_pad import review_fixed_pad_v1
+from .pad_resistance import apply_resistance
 
 _Record = dict[str, Any]
 
@@ -177,11 +178,14 @@ def review_pad_connection_v1(
     expected_trial_sha256: str,
     detail: bytes,
     expected_detail_sha256: str,
+    resistance: bytes | None = None,
+    expected_resistance_sha256: str | None = None,
 ) -> _Record:
     """Recompute both sides from pinned sources. Never use an edited review as input.
 
     The assumed basal traction, full-compression section law and clear tie zone
-    are separate trial checks. Their agreement cannot approve the foundation.
+    are separate trial checks. An optional pinned synthetic resistance basis
+    limits the resulting verdict to the ordinary connection. No site approval.
     """
     digest = sha256(detail).hexdigest()
     result: _Record = {
@@ -193,6 +197,8 @@ def review_pad_connection_v1(
         "issues": [],
     }
     try:
+        if (resistance is None) != (expected_resistance_sha256 is None):
+            raise ValueError("Supply the resistance evidence and its digest together.")
         if digest != expected_detail_sha256:
             raise ValueError("Connection differs from the pinned detail.")
         data = model_validate_json_or_error(_Detail, detail)
@@ -295,4 +301,20 @@ def review_pad_connection_v1(
                 "First-order column trial. Actual restraint, confinement, construction joints and seismic detailing remain open.",
             ],
         )
+        if resistance is not None:
+            try:
+                apply_resistance(
+                    p, result, pad, stack, bases, resistance, expected_resistance_sha256
+                )
+            except InputContractError as exc:
+                result.update(
+                    status="BLOCKED", issues=[i.to_dict() for i in exc.issues]
+                )
+            except (ValueError, StructuralLibError) as exc:
+                result.update(
+                    status="BLOCKED",
+                    issues=[
+                        {"code": "CONNECTION.RESISTANCE_BLOCKED", "message": str(exc)}
+                    ],
+                )
     return result
