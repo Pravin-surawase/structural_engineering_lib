@@ -359,6 +359,50 @@ def _continuity(
     }
 
 
+def frame_trial_geometry(
+    joint: bytes,
+    *,
+    trial_id: str,
+    stack: _Record,
+    frame: _Record,
+    scope: _Record,
+    base_revision: str,
+) -> _Record:
+    """Check a reissued six-end schedule against a reconciled building frame.
+
+    Geometry only. No reuse of a prior joint decision across load revisions.
+    """
+    plan = model_validate_json_or_error(_Joint, joint)
+    ends = scope["incidents"][plan.node_id]
+    if (
+        frame["trace"] != "RECONCILED"
+        or plan.beam_sha256 != frame["capture_sha256"]
+        or stack["basis"] != frame["basis"]
+        or plan.column_sha256 != stack["capture_sha256"]
+        or plan.incident_ends != ends
+        or set(plan.cases) != set(frame["cases"])
+        or any(
+            c.model_dump() != frame["cases"][name]["selector"]
+            for name, c in plan.cases.items()
+        )
+    ):
+        raise ValueError("Inconsistent frame, stack or joint identity.")
+    legs = {}
+    for member, end in ends.items():
+        row = scope["members"][member]
+        axes = [
+            a for a, i, j in zip(_AXES, row["i_mm"], row["j_mm"], strict=True) if j > i
+        ]
+        if len(axes) != 1 or row[end + "_node"] != plan.node_id:
+            raise ValueError("Inconsistent incident member.")
+        legs[member] = {"axis": axes[0], "end": end}
+    if sorted((leg["axis"], leg["end"]) for leg in legs.values()) != [
+        (axis, end) for axis in _AXES for end in ("i", "j")
+    ]:
+        raise ValueError("Expected opposing ends in X, Y and Z.")
+    return _continuity(plan, legs, plan.trials[trial_id], base_revision, stack)
+
+
 def review_interior_joint_v1(
     beam_capture: bytes,
     column_capture: bytes,

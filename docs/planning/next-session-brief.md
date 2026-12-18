@@ -107,14 +107,19 @@ fixed-P biaxial resistance. Keep both shear components and torque in one
 row. The exterior straight development trials fail for both cages. R2
 also lacks side bars under the explicit torsion-detailing assumption.
 
-Start **D13C** with the actual exterior paths at A2 and C2 and a revised
-R2 side-bar and closed-link layout through B2. Recheck connected slabs,
-beams, cages, columns, joints and supports. Retain J1 interference,
-the failed details and unresolved combined resistance, cracking, twist
-and deformation. No beam ranking while those checks are on HOLD.
-**D13D** extends
-qualified methods across the inventory, including the external seat and
-revised foundation torsion. Hold any case without a supported method.
+[D13C](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#d13c-connected-beam-and-slab-trials)
+rechecks both exterior returns and the B3/J3 through cage. The synthetic
+500 kN row restraint and 2 mm minimum nominal tie gap still require
+physical evidence. Both A1 options retain unresolved four-edge action,
+long-term service, joint transfer and coupled beam resistance. Keep
+P2, J1 and C1 failures. No connected alternative is eligible.
+
+Start **D13D** with all six concurrent R2 base actions at B0-B2. Freeze
+independent translation, vertical-axis torque, friction, contact and
+failure cases before expanding the foundation method. Verify combined
+horizontal force and torque against the same contact pressures. Keep
+the R1 F2 replay separate. Then extend qualified methods across the
+inventory, including the external seat. Preserve unsupported cases.
 
 Build on existing beam and column candidate searches. Keep the four code
 layers. Use seven workflow stages from inputs through initial design, code
@@ -178,8 +183,8 @@ The installed replay below follows the published release.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-18
-- Next work is D13C connected alternatives, starting with exterior anchorage and torsion detailing.
-- D13B verifies concurrent section trials only. R2 foundation torsion and building acceptance remain on HOLD.
+- Next work is D13D, starting with the R2 foundation torsion method and then inventory coverage.
+- D13C verifies synthetic connected trials. Both alternatives and the building remain on HOLD.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration

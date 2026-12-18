@@ -1234,6 +1234,85 @@ moment direction exercise failure and unsupported outcomes. The three cuts
 per span do not establish a continuous envelope. **Beam, joint and building
 remain on HOLD. No reinforcement is ranked.**
 
+### D13C Connected beam and slab trials
+
+Run the [development example](g1_reference/connected_beams.py) with the
+matching library. The [reference](../../docs/verification/check_g1_d13c_reference.py)
+uses far-end cuts, independent strain integration and the earlier D09 column
+calculations. It does not import the example or the library.
+
+```bash
+./scripts/python_runtime.sh Python/examples/g1_reference/connected_beams.py > /tmp/d13c.json
+./scripts/python_runtime.sh docs/verification/check_g1_d13c_reference.py /tmp/d13c.json
+```
+
+The original D13B Ø16 straight path provides 410 mm at each exterior
+against 776.786 mm for full tensile development. The new ordinary synthetic
+trial retains four Ø16 bars on each face. It bends the upper row up and the
+lower row down inside explicit mirrored column fixtures at A2 and C2. The
+[anchorage checks](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=56)
+use M25, deformed Fe500 and 435 MPa steel stress.
+
+| Per exterior | Nominal trial |
+|---|---|
+| Return geometry | 360 mm reach, 260 mm inner radius, 268 mm centreline radius and 700 mm vertical tail |
+| Bond | 92 + 700 − 10 = 782 mm straight after the cut allowance. Additional 128 mm bend value reported separately |
+| Bearing | 21.025 MPa against 23.864 MPa using 56 mm for the spacing or cover term |
+| Restraint | 494.759 kN per four-bar row at the turn against a synthetic 500 kN simultaneous per-row rating |
+| Main cut | 11,975.947 mm including two arcs, counted once across both spans |
+
+A missing restraint rating gives HOLD. A deficient path or insufficient
+restraint fails. The 500 kN fixture rating is an explicit test input.
+The check does not establish this resistance from the column ties.
+
+**B3 through J3.** Each side gets two straight Ø8 bars at depths 175 and
+375 mm. All twelve X bars must match across the joint and match the
+section under analysis. The four additional bars provide 201.06 mm²
+against 165 mm² with a maximum 200 mm centre spacing. Net straight reach
+is 400 mm against 388.39 mm. Each clear span gets 31 closed Ø10 Fe415
+links at 150 mm with 135° ends and 100 mm extensions. See
+[§26.5.1.7](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=61)
+and [§41](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=88).
+The B2 geometry check includes both Y beams and both B2 column segments.
+The minimum longitudinal gap is 16 mm. Nominal tie-leg clearance reaches
+only 2 mm. Actual closure shapes, tolerances, congestion, confinement,
+joint transfer and construction approval remain unresolved.
+
+The [optional release experiment](../../docs/verification/check_g1_d13c_torsion.py)
+requires the D03 OpenSees and PyNite dependencies. Both models redistribute
+torque after removing torsional stiffness only from the two L1-X-2 spans.
+This identifies compatibility in this linear model. Every original
+concurrent action remains in the design trial. Recheck the revised cage
+on each D13 cut. Never substitute released forces or infer foundation
+torsion capacity from this experiment.
+
+**Connected options.** The A1 trial retains D13's simply supported Y
+strip under the same gross loads and stiffness. Count the actual bars over
+5 m, test the positive row at the X2 crossing and use the largest edge or
+half-pitch distance for the immediate crack screen. A synthetic 500 mm
+extension is available beyond the far face. The distribution row is Ø8
+at 200 mm. The calculations use a 4 m UDL, 150 mm M25 slab, Ec 25,000 MPa,
+20 mm cover, mild exposure and no tension stiffening. The instantaneous
+L/250 comparison leaves no allowance for future deformation.
+
+| Starting option | Ø10 Y bars | Positive capacity at 24 kN·m/m demand | Immediate deflection | Crack screen | Nominal crossing gap |
+|---|---:|---:|---:|---:|---:|
+| P1/J2/C2 | 33 | 25.81 kN·m/m | 14.12 mm | 0.232 mm | 5.0 mm |
+| P3/J2/C2 | 40 | 30.68 kN·m/m | 12.41 mm | 0.154 mm | 2.5 mm |
+
+Both options use the same revised B3/J3 trial. Ten other starting
+combinations retain P2 flexure, J1 interference or C1 cage failures.
+The comparator checks 72 beam cuts and 48 column cuts including service
+and ultimate rows. Numerical absolute tolerances are 1e−8 for input
+actions, 1e−10 for strain and 1e−6 otherwise, plus 1e−9 relative.
+Status, identity and membership comparisons are exact.
+
+Only R1 replays the synthetic F2 connection. R2 column and base torque,
+four-edge slab action, other edges, long-term service and coupled member
+resistance remain open. No mass or stiffness change has been analysed
+for the new steel. Reanalyse if the design assumptions change.
+**Both alternatives remain on HOLD. No selection or building approval.**
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

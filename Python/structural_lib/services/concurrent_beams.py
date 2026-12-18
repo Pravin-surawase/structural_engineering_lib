@@ -41,6 +41,8 @@ class _Trial(StrictPublicModel):
     diameter_mm: _Positive
     link_mm: _Positive
     pitch_mm: _Positive
+    side_rows_mm: list[_Positive] = Field(default_factory=list)
+    side_diameter_mm: float = Field(default=0, ge=0)
     end_cover_mm: _Positive
     service_steel_mpa: _Positive
     service_concrete_mpa: _Positive
@@ -54,6 +56,8 @@ class _Trial(StrictPublicModel):
             self.diameter_mm,
             self.link_mm,
             self.pitch_mm,
+            tuple(self.side_rows_mm),
+            self.side_diameter_mm,
         )
 
 
