@@ -1320,7 +1320,7 @@ for the new steel. Reanalyse if the design assumptions change.
 
 ### Engineering review after D13C
 
-Seven calculation reviews used the unchanged synthetic cases at `f4523b8d`.
+Eight calculation reviews used the unchanged synthetic cases at `f4523b8d`.
 They identify decisions that affect design. The checks below have no effect
 on the frozen comparison, the public package or the D13D pause.
 
@@ -1614,6 +1614,105 @@ separately. Obtain both beam link schedules, actual bend shapes, tolerances,
 bar supports, splices and a workable threading, tying and concreting
 sequence. Recheck effective depths, strength, torsion, anchorage and
 confinement together. Preserve SE6 failures and the D13D pause.
+
+#### SE8 · Signed torque transfer at B2
+
+**The revised actions balance. Both Y beams and the joint remain on HOLD.**
+An independent elastic frame solution used end flexibility, rotations
+relative to the chord and exact integrals of the line loads. These results
+were frozen before comparison with [R1](../../docs/verification/g1-d03/actions.json),
+[R2](../../docs/verification/g1-d13/actions.json) and the D13C wheel.
+The 72 Y records (two revisions, six selectors, two spans and three cuts)
+agree within 3 × 10⁻¹⁰ kN or kN·m. Preserve the step, station, cut side,
+load factors and all six actions together.
+
+**Read the signs first.** In L1-Y-B-12 and L1-Y-B-23 the local axes are
++Y, +Z, +X. P is positive in compression. V2 is vertical and M3 is
+negative in sagging. Move the i-end actions and intervening loads to
+the left cut, including each force lever arm. Independently recover the
+same cut from the other end. The R2 U0 values below use column faces
+250 mm from the joint axes.
+
+| Span at B2 | From i (mm) | P (kN) | V2 (kN) | V3 (kN) | T (kN·m) | M2 (kN·m) | M3 (kN·m) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| B-12 j face | 3750 | −2.669420 | −6.577432 | +0.109269 | −1.475548 | +0.189110 | +1.135595 |
+| B-23 i face | 250 | −2.656985 | +6.422005 | +0.011855 | −0.025759 | −0.007343 | +0.882182 |
+
+**Follow the torque into the node.** The j arm applies its left-cut
+action and the i arm the opposite action. Account for the loads inside
+each face and all r × F terms. The table gives unrounded-input results
+displayed to six decimals. Only the component about each member's own
+axis is torsion. Summing six local torques as scalars has no physical meaning.
+
+| Member acting on B2, R2 U0 | Global Mx (kN·m) | Global My (kN·m) | Global Mz (kN·m) |
+|---|---:|---:|---:|
+| L1-X-2-AB j | +0.000645 | −118.818905 | −0.101796 |
+| L1-X-2-BC i | −0.021893 | +117.450825 | −0.087540 |
+| L1-Y-B-12 j | +2.920578 | −1.475548 | +0.216427 |
+| L1-Y-B-23 i | −2.628308 | +0.025759 | +0.010306 |
+| C-B2-B0-L1 j | −0.213359 | −0.315495 | −0.068427 |
+| C-B2-L1-RF i | −0.057664 | +3.133363 | +0.031030 |
+
+About global Y the Y arms supply −1.449789, X bending −1.368079 and column
+bending +2.817869 kN·m. The 27 kN downward point load at B2 closes vertical
+equilibrium. R1 Y torsion is zero in all six cases. The R2 B-12 U0 torque
+comes principally from the stair reaction on L1-X-1-AB (−1.397220),
+with the roof slot (−0.074771) and wall (−0.003557). The symmetric
+parapets contribute zero. These terms follow from virtual work in the
+specified frame.
+
+**Changing restraint changes the answer.** Reducing GJ to 10% on these
+two spans alone changes B-12 torque to −0.153737 kN·m and reverses the
+small B-23 value. Suppressing GJ on the pair and resolving changes the
+X pair's My to −2.01935 kN·m. The coupled SE5 floor also applies nodal
+couples along the Y beams. Its torque varies by station. Before invoking
+redistribution under [IS 456 §41.1](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=87),
+establish equilibrium with the changed stiffness and the actual load
+eccentricities, restraint and cracking provisions.
+
+**Design implications.** For B-12 at B2, U0 gives Ve = 14.447 kN and
+Mt = 2.459 kN·m. Under the explicit torsion trial, the [§41.4.2](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=88)
+comparison includes the opposite face because Mt exceeds |M3| here. Retain signed P and M2 on both probes. Check §41.3.2 separately before
+inferring a requirement for specific torsion reinforcement. No general six-action
+strength interaction has been established. The original Y schedule has
+no side bars for the [§26.5.1.7](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=61)
+detail. The assumed Ø10 Fe415 links and four extra Ø8 side bars clear
+that screen. The planar SE7 hooks still clash. A catalogue alternative
+with Ø12 at depths 94 and 456, inner x = ±28, also clashes by 4 and 8 mm.
+The exterior 460 mm straight length falls short of 776.8 mm for Ø16 and
+582.6 mm for Ø12 under the full-stress trial. Keep the fits, anchorage,
+joint capacity, service checks and the building on HOLD.
+
+#### SE8 · Results requiring a separate repair
+
+**Recheck displayed stirrup spacing before using combined beam outputs.**
+A separate in-process beam API comparison used b = 300, D = 500, d = 450 mm,
+M25, Fe500, Mu = 195 kN·m, Vu = 210 kN and Tu = 0.5 kN·m with two Ø8 legs.
+The [output projection](../structural_lib/services/beam_api.py) replaces
+the 125 mm shear result with 150 mm from torsion. Using τc = 0.614345 MPa,
+the physical link area and the [§40.4 shear limit](https://www.cracindia.in/admin/uploads/IS-456.pdf#page=86)
+of 415 MPa, the displayed spacing gives 82.937 + 108.890 = 191.827 kN.
+The endpoint returned success. Check both demands against the same
+provided link. This finding concerns the ordinary design route. The
+[concurrent section](../structural_lib/codes/is456/beam/concurrent.py)
+uses an explicit Fe415 trial.
+
+**A smaller pitch alone is insufficient.** The same API with M25,
+Fe415, 120 kN·m, 130 kN, zero torque and Ø6 links gives d = 452 mm.
+The shear calculation uses 100 mm². Two Ø6 legs have only 56.549 mm².
+At the returned 275 mm pitch the displayed 130.286 kN becomes 104.500 kN
+with that physical area. Resolve diameter, number of legs and grade
+before calculating either demand. Recheck the actual reinforcement and
+retain a failure if the offered pitches cannot satisfy it.
+
+Also preserve the failed L/d = 8000/350 check. A stale 450 mm depth
+or a null row override can let the job pass. Reconcile crack-limit and
+strain policies across the typed and compatibility paths. The cracked
+section iteration can stall on its first step in axial tension. Alternate
+initialisation recovered the four R2 service stalls on the original B
+line in an isolated experiment. The unmodified results retain HOLD.
+These findings set the [next work](../../docs/planning/next-session-brief.md#next-work).
+D13D remains paused.
 
 ## Recommended order
 
