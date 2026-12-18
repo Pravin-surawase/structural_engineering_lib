@@ -1339,7 +1339,7 @@ class TestColumnDetailingValidation:
         from structural_lib.codes.is456.column.detailing import check_bar_spacing
         from structural_lib.core.errors import DimensionError
 
-        with pytest.raises(DimensionError, match="Number of bars"):
+        with pytest.raises(DimensionError, match="num_bars must be a positive integer"):
             check_bar_spacing(
                 b_mm=300, D_mm=400, cover_mm=40, bar_dia_mm=16, num_bars=0
             )
@@ -4724,7 +4724,7 @@ class TestCreateColumnDetailingValidation:
         from structural_lib.codes.is456.column.detailing import create_column_detailing
         from structural_lib.core.errors import DimensionError
 
-        with pytest.raises(DimensionError, match="Number of bars must be >= 1"):
+        with pytest.raises(DimensionError, match="num_bars must be a positive integer"):
             create_column_detailing(
                 b_mm=300,
                 D_mm=400,
@@ -4740,7 +4740,7 @@ class TestCreateColumnDetailingValidation:
         from structural_lib.codes.is456.column.detailing import create_column_detailing
         from structural_lib.core.errors import DimensionError
 
-        with pytest.raises(DimensionError, match="Number of bars must be >= 1"):
+        with pytest.raises(DimensionError, match="num_bars must be a positive integer"):
             create_column_detailing(
                 b_mm=300,
                 D_mm=400,

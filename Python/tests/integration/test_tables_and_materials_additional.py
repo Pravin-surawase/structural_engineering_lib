@@ -284,28 +284,34 @@ def test_flexure_flanged_beam_hits_yf_clamp_and_ast_max_exceeded():
     assert res_solver.ast_required > 0
 
 
-def test_flexure_flanged_beam_solver_hits_minimum_steel_branch_low_fck():
-    # Use a very low fck to make required Ast small relative to Ast_min,
-    # while still forcing the web-neutral-axis solver path.
+def test_flexure_flanged_beam_solver_hits_minimum_steel_branch():
+    # A shallow flange puts the neutral axis in the web at a supported grade.
     from structural_lib import flexure
 
     res = flexure.design_flanged_beam(
         bw=300,
         bf=300,
         d=1000,
-        Df=205,
+        Df=20,
         d_total=1200,
-        mu_knm=25.0,
-        fck=1.0,
+        mu_knm=100.0,
+        fck=25,
         fy=415,
     )
 
-    assert res.ast_required > 0
-    # Check for minimum steel info in errors list
-    assert any(
-        "minimum" in err.message.lower() or "min" in err.message.lower()
-        for err in res.errors
+    assert res.is_safe and res.xu > 20
+    assert res.Ast_required == pytest.approx(0.85 * 300 * 1000 / 415)
+    assert any(error.code == "E_FLEXURE_002" for error in res.errors)
+
+
+def test_flexure_flanged_beam_rejects_unsupported_grade_before_solving():
+    from structural_lib import flexure
+
+    res = flexure.design_flanged_beam(
+        bw=300, bf=300, d=1000, Df=205, d_total=1200, mu_knm=25.0, fck=1.0, fy=415
     )
+    assert not res.is_safe and res.Ast_required == 0
+    assert any(error.code == "E_INPUT_018" for error in res.errors)
 
 
 def test_flexure_flanged_beam_solver_hits_ast_max_exceeded_branch():
@@ -525,9 +531,7 @@ def test_dxf_export_importerror_sets_ezdxf_unavailable(monkeypatch):
     assert restored.EZDXF_AVAILABLE is expected_available
 
 
-def test_flexure_flanged_bisection_else_branch_with_nan_mu():
-    # Use NaN Mu to ensure the bisection loop never meets the convergence check
-    # (abs(NaN) < tol is False) and the for-else fallback executes.
+def test_flexure_flanged_rejects_nan_mu_before_bisection():
     from structural_lib import flexure
 
     res = flexure.design_flanged_beam(
@@ -543,4 +547,4 @@ def test_flexure_flanged_bisection_else_branch_with_nan_mu():
 
     assert math.isfinite(res.xu)
     assert res.is_safe is False
-    assert any(error.code == "E_FLEXURE_005" for error in res.errors)
+    assert any(error.code == "E_INPUT_017" for error in res.errors)

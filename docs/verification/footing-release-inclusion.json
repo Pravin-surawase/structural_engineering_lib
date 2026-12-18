@@ -12,8 +12,8 @@
   ],
   "scope": "FOOT-ISO-RC-V1 phases A-D1 plus reviewed exact-arithmetic, canonical transport, public-domain validation, LIB-PRO-002-E assumption/provenance, and LIB-PRO-007-P3 supported end-anchorage changes: concentric isolated-footing service, detailing, FastAPI route, and React workbench. The 0.32 refresh covers the gross-section minimum steel screen and punching applicability for a full interior perimeter.",
   "scope_boundary": "Report/export and catalogue closeout were not implemented in D1 and are not claimed by this receipt. The end-anchorage refresh is limited to straight bars, 90-degree bends, and standard 180-degree U-hooks with explicit approved geometry; other arrangements, mechanical anchorage, curtailment, laps, coordinates, and complete bar-bending schedules remain held. Edge and corner punching remain outside the full-interior method.",
-  "latest_reviewed_head": "7cd6cb2f17f6a16b8b3f5d95e82e5109d50d190d",
-  "latest_reviewed_tree": "def222f0d6e68783f40c29cf51ea997d20188d07",
+  "latest_reviewed_head": "3734e0219f305f295abf353003a10f7dc919dce1",
+  "latest_reviewed_tree": "d50a76891167946da32761fa0aea66cbce15d84c",
   "reviewed_refreshes": [
     {
       "task": "INDIA-2-CLOSEOUT",
@@ -54,16 +54,21 @@
       "task": "RELEASE-READY-032",
       "commit": "7cd6cb2f17f6a16b8b3f5d95e82e5109d50d190d",
       "basis": "PR #1139 holds unavailable full-interior punching perimeters, preserves independent failures and mixed-depth evidence, and transports punching applicability through FastAPI."
+    },
+    {
+      "task": "RELEASE-0330-FOOTING",
+      "commit": "f4a5d6a70f44cd9b3e89dc0c4eb8fb9e4f45c870",
+      "basis": "PR #1173 preserves known bearing and transfer failures alongside unresolved checks and rejects coerced numeric inputs and approvals at the HTTP boundary. The same four files passed 43 isolated-footing service and API tests. Scope is unchanged."
     }
   ],
   "required_owned_file_sha256": {
     "Python/structural_lib/codes/is456/footing/detailing.py": "a85e4fd602918adee4fbef9a573cd8b814cf0e0999f185140a11c77e42cb9551",
-    "Python/structural_lib/services/footing_api.py": "ba3c6ec9eaae90521ccdccdefd07eee4029bcc163a2f1f580c7b55aa18c9f85a",
-    "Python/tests/test_footing_api.py": "f9c076f10cbbe2773258f2b563f24be5718812851713957513cb9195f07f21b8",
+    "Python/structural_lib/services/footing_api.py": "fbfe3591c9ba0bb902ef87c9f70ec1d60d6b0f9ab86349afddeb32e59979ad93",
+    "Python/tests/test_footing_api.py": "27f306b4a3a721fc761ede1a23ac203edb17f7f04ad7d04aad3c7a571ced81fe",
     "Python/tests/test_footing_detailing.py": "d0975e751bf176122e83b91e8469439f269aab1785e3b2950d151cc75418f851",
-    "fastapi_app/models/footing.py": "2acb090c3f81045e63bad5b75e2c0e7160926e0e4928f7165fa8c8ebf8795b27",
+    "fastapi_app/models/footing.py": "23dc13e338361aee309e3d86eb9a04b5eb587e835af7ea938d37461176f86ac7",
     "fastapi_app/routers/footing.py": "b141176f189ceccc9591a37b2743042e2a4be65c25ccff6dd88e3b58f1d4320f",
-    "fastapi_app/tests/test_footing.py": "eb135608a354a95ee5f251260c62a521ea03cdcf463725a5cc75e1ea8852fe44",
+    "fastapi_app/tests/test_footing.py": "eed374cc3b722ea67f39e933c89d462376659c65f1d165ab83cd665cfb782d83",
     "react_app/src/features/footing/ConcentricIsolatedFootingPage.tsx": "7065be7cb39be4dd0008cadbcb05ba708d31ba13a65b530608f0f527f042d1a6",
     "react_app/src/features/footing/FootingInputForm.tsx": "d6144c17ad02c1d2d7c23bb6c5fc7299f529dd0fd4c1f1cd6ebf92497ce6270a",
     "react_app/src/features/footing/FootingResults.tsx": "37aef3eb3e90101251c17b16c09022bfa2db49882f38edbb8e112a0be35fce97",

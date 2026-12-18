@@ -5,8 +5,8 @@
     "title": "Plain and Reinforced Concrete - Code of Practice",
     "version": "2000 (Reaffirmed 2021)",
     "source": "Bureau of Indian Standards",
-    "last_updated": "2026-09-30",
-    "total_clauses": 180,
+    "last_updated": "2026-12-18",
+    "total_clauses": 181,
     "includes_references": [
       "IS 13920:2016"
     ],
@@ -1425,14 +1425,23 @@
         "pt"
       ]
     },
-    "40.3": {
-      "title": "Enhanced Shear Strength Near Supports",
+    "40.2.3": {
+      "title": "Maximum Shear Stress",
       "section": "40 - Limit State of Collapse: Shear",
       "category": "shear",
       "keywords": [
-        "enhanced shear",
-        "near support",
-        "critical section"
+        "maximum shear",
+        "τc_max",
+        "shear limit"
+      ]
+    },
+    "40.3": {
+      "title": "Minimum Shear Reinforcement",
+      "section": "40 - Limit State of Collapse: Shear",
+      "category": "shear",
+      "keywords": [
+        "minimum shear",
+        "minimum stirrups"
       ]
     },
     "40.4": {
@@ -1447,13 +1456,13 @@
       ]
     },
     "40.5.1": {
-      "title": "Maximum Shear Stress",
+      "title": "Enhanced Shear Strength Near Supports",
       "section": "40 - Limit State of Collapse: Shear",
       "category": "shear",
       "keywords": [
-        "maximum shear",
-        "τc_max",
-        "shear limit"
+        "enhanced shear",
+        "near support",
+        "critical section"
       ]
     },
     "41.1": {
@@ -1933,6 +1942,7 @@
     "Table 20": {
       "title": "Maximum Shear Stress",
       "referenced_in": [
+        "40.2.3",
         "40.5.1"
       ]
     },

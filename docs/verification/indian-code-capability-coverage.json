@@ -332,11 +332,11 @@
         }
       ],
       "registration_summary": {
-        "known_references": 179,
+        "known_references": 180,
         "registered_known_references": 103,
-        "metadata_only_references": 76,
+        "metadata_only_references": 77,
         "registration_only_references": 0,
-        "registration_pct": 57.5
+        "registration_pct": 57.2
       },
       "references": [
         {
@@ -1736,15 +1736,22 @@
           ]
         },
         {
+          "reference_id": "IS456:2000:40.2.3",
+          "reference": "40.2.3",
+          "reference_type": "clause",
+          "title": "Maximum Shear Stress",
+          "category": "shear",
+          "registration_status": "METADATA_ONLY",
+          "functions": []
+        },
+        {
           "reference_id": "IS456:2000:40.3",
           "reference": "40.3",
           "reference_type": "clause",
-          "title": "Enhanced Shear Strength Near Supports",
+          "title": "Minimum Shear Reinforcement",
           "category": "shear",
-          "registration_status": "REGISTERED",
-          "functions": [
-            "structural_lib.codes.is456.beam.shear.enhanced_shear_strength"
-          ]
+          "registration_status": "METADATA_ONLY",
+          "functions": []
         },
         {
           "reference_id": "IS456:2000:40.4",
@@ -1763,10 +1770,13 @@
           "reference_id": "IS456:2000:40.5.1",
           "reference": "40.5.1",
           "reference_type": "clause",
-          "title": "Maximum Shear Stress",
+          "title": "Enhanced Shear Strength Near Supports",
           "category": "shear",
-          "registration_status": "METADATA_ONLY",
-          "functions": []
+          "registration_status": "REGISTERED",
+          "functions": [
+            "structural_lib.codes.is456.beam.shear.design_shear",
+            "structural_lib.codes.is456.beam.shear.enhanced_shear_strength"
+          ]
         },
         {
           "reference_id": "IS456:2000:41.1",
