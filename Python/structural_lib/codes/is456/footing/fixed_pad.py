@@ -125,6 +125,16 @@ def _direction(
     }
 
 
+def perimeter_moment(
+    first_knm: float, span_m: float, width_m: float, depth_mm: float
+) -> tuple[float, float]:
+    """Cl. 31.3.3 and 31.6.2.2. Return shear couple (kN.m) and edge increment (MPa)."""
+    inertia = span_m**3 / 6 + width_m * span_m**2 / 2
+    alpha = 1 / (1 + 2 / 3 * math.sqrt(span_m / width_m))
+    shear = (1 - alpha) * first_knm
+    return shear, shear * (span_m / 2) / (inertia * depth_mm)
+
+
 def _punch(
     p: FixedPadSection, pu: float, gx: float, gy: float, eccentric: bool
 ) -> _Record:
@@ -152,15 +162,8 @@ def _punch(
     a, b = (p.column_x_mm + depth) / 1000, (p.column_y_mm + depth) / 1000
     side = p.side_mm / 1000
 
-    def edge_increment(gradient: float, span: float, width: float) -> float:
-        # First moment outside d/2 (kN.m), perimeter second moment (m³).
-        first = gradient * (side**4 - width * span**3) / 12
-        inertia = span**3 / 6 + width * span**2 / 2
-        alpha = 1 / (1 + 2 / 3 * math.sqrt(span / width))
-        return (1 - alpha) * first * (span / 2) / (inertia * depth)
-
-    x = edge_increment(gx, a, b)
-    y = edge_increment(gy, b, a)
+    _, x = perimeter_moment(gx * (side**4 - b * a**3) / 12, a, b, depth)
+    _, y = perimeter_moment(gy * (side**4 - a * b**3) / 12, b, a, depth)
     stresses = [direct.tau_v_nmm2 + i * x + j * y for i in (-1, 1) for j in (-1, 1)]
     maximum = max(map(abs, stresses))
     return {

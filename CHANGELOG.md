@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### B2 column to footing transfer
+
+[The connection example](Python/examples/README.md#d12d-b2-column-to-footing-connection)
+checks straight continuous C2 bars under the applied compression and
+separates horizontal force transfer from the earlier pressure-only
+punching estimate. Full-stress dowel failure and missing lateral evidence
+remain visible.
+
 ### Directional footing checks and the connected B2 example
 
 [The fixed-pad example](Python/examples/README.md#d12-fixed-pad-and-connected-trace)

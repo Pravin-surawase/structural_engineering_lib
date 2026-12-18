@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [Resolve the B2 interface](#next-work) before expanding the connected example. The synthetic building stays on HOLD. |
+| **Next** | [Reconcile the remaining G+1 inventory](#next-work) before extending coverage. The synthetic building stays on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -65,13 +65,21 @@ loaded sides reverse. The [independent calculation](../verification/check_g1_d12
 checks the original and reversed demands. The complete trace preserves
 earlier findings. Removing the upper B2 leg blocks the trace.
 
-Next, **D12D** should establish an independently checked transfer case
-before D13 expands coverage. Keep the failed full-stress straight dowel
-trial. Bind a buildable column-to-pad arrangement to the actual cage and
-both end lengths. Establish the unbalanced moments and horizontal load path
-at the punching section before claiming eccentric resistance. The pressure
-sensitivity alone cannot verify this connection. Keep site and stability
-evidence separate.
+[D12D](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#d12d-b2-column-to-footing-connection)
+checks a synthetic unspliced C2 extension under applied compression.
+The 370 mm extension satisfies that demand only. Both the original
+straight dowel trial and the full-stress requirement remain failures.
+[Independent checks](../verification/check_g1_d12d_reference.py)
+reconcile the cut moments including the horizontal couple. Uniform basal
+traction is an assumption. A missing path withholds lateral results.
+
+Next, start **D13** with the remaining floors, roof, stair and load
+ownership inventory. Reconcile the analysed model and intended coverage
+before extending methods to new locations. Keep missing supports and
+duplicated loads as controls. Do not copy B2's assumed restraint, dowel
+detail, basal traction or soil capacity to another support. The open B2
+physical transfer case needs a supplied shear-resistance basis, actual
+restraints and an approved end-zone arrangement.
 
 For this G+1 programme, review completed evidence and the next dependency
 before and after every session. Update the roadmap and this brief when
@@ -119,8 +127,8 @@ The installed replay below follows the published release.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-18
-- Focus: Resolve the PAD-B2 transfer detail and eccentric connection demand.
-- Completed: D12A–C checked both pad axes and traced six cases. The straight dowel trial fails. Foundation and building stay on HOLD.
+- Focus: Reconcile the remaining floor, roof, stair and support inventory and load ownership.
+- Completed: D12D checked conditional C2 continuity and horizontal moment transfer. The full-stress trial fails. Foundation and building stay on HOLD.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration

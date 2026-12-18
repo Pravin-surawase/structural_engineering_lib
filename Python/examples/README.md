@@ -812,6 +812,92 @@ the straight dowel trial retain their failures. C2 assumes restraints and
 J2 changes steel. **TRACED describes the source path. Foundation and
 building remain on HOLD.**
 
+### D12D B2 column to footing connection
+
+**Development source only.** [Replay the connection](g1_reference/pad_connection.py)
+from the repository root. The D12C full-stress trial remains a failure.
+The new trial checks a different load path on the same F1 geometry.
+
+```bash
+work="$(mktemp -d)"
+./scripts/python_runtime.sh Python/examples/g1_reference/pad_connection.py > "$work/b2.json"
+./scripts/python_runtime.sh docs/verification/check_g1_d12d_reference.py "$work/b2.json"
+# Optional, using the OpenSees dependencies from D03 above
+PYTHONPATH="$deps" ./scripts/python_runtime.sh docs/verification/check_g1_d12d_reference.py "$work/b2.json" --solvers
+```
+
+#### Steel and development
+
+The original pad has no specified dowels. Eight straight 20 mm dowels at
+full stress need 776.786 mm for compression and 970.982 mm for tension.
+The 440 mm cover-based upper bound already fails before mesh interference.
+
+[The new trial](../structural_lib/services/pad_connection.py) continues
+the eight C2 bars directly into F1 without a splice between 370 mm below
+the face and 2,650 mm above it. No lap, bend, hook or coupler contributes
+to the checked length. This keeps 2,513 mm² of transfer steel against the
+1,125 mm² minimum. Ties at 100 mm run from 50 to 2,550 mm with link
+offsets of 12 and 24 mm. The nearest bottom mesh gap is 58.85 mm against
+a 25 mm placement trial. C2 is a separate braced trial, with unverified
+actual restraint, end confinement, construction joints and upper continuity.
+
+[The applied-action calculation](../structural_lib/codes/is456/footing/column_connection.py)
+solves for an affine strain plane using the first compression branch of
+the design stress curve, net steel and both signed moments. It requires
+compression everywhere and elastic steel. Four additional local probes
+reverse both moment signs with the minimum eccentricity bounds. These
+probes never change the analysed forces. The highest bar stress in the
+probes is 56.96 MPa, giving 101.710 mm compression development at 2.8 MPa
+bond stress. The 370 mm extension meets this **demand-only** comparison.
+It cannot develop full stress. Loss of full compression, an unverified
+basis or a missing bar path cannot authorize a shorter anchorage.
+
+The basis is [IS 456:2000 §§26.2, 34.4 and 38.1](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=55).
+[IIT Kharagpur Lesson 29, p. 9](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m11l29.pdf#page=9)
+gives an independent axial continuation example. Its stated 129.978 MPa
+gives 270.7875 mm, within half the last printed unit of 270.8 mm. Its
+axial excess-load allocation is specific to that example.
+
+#### Free bodies and horizontal actions
+
+For the centred 874 × 924 mm punching rectangle, use a vertical shear
+section of depth 424 mm. Its centroid is 212 mm below the column face
+and 288 mm above the underside. Transport the column action and the
+interior base reactions to that centroid. Include both tangential forces
+at the underside and subtract uniform pad weight once. Independently
+integrating the exterior tractions recovers the same six actions.
+
+| U+ plane, reaction sense | Fx (kN) | Fy (kN) | Fz (kN) | Mx (kN·m) | My (kN·m) | Mz (kN·m) |
+|---|---:|---:|---:|---:|---:|---:|
+| Support on frame | −5.768 | −4.326 | 458.502 | 8.295 | −11.065 | 0 |
+| Outer pad on central plug | −4.959 | −3.720 | 394.218 | 9.170 | −12.262 | 0 |
+| Ground on pad, gross | −5.768 | −4.326 | 544.902 | 10.458 | −13.949 | 0 |
+
+The cut moment is split into the shear and flexural fractions under
+[§§31.3.3 and 31.6.2.2](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=71).
+The direct and unbalanced stresses are retained separately. U± give
+0.277316 MPa on opposite corners under the declared **uniform tangential
+base traction**. D12B's 0.279504 MPa pressure-only sensitivity remains
+available separately. Without the traction basis, all four lateral cases
+stay on HOLD even if the net underside moment is zero.
+
+The output reports the horizontal resultant divided by area and the
+[friction ratio](https://engineeringstatics.org/pdf/statics.pdf#page=326)
+it would require at the least compressed point under uniform traction.
+No soil coefficient or joint shear resistance has been supplied. The
+column hoop check does not establish sliding or interface capacity.
+The building, foundation and connection remain on HOLD.
+
+[Independent targets](../../docs/verification/check_g1_d12d_reference.py)
+use the frozen D03 reactions and pressure corners, analytic polynomial
+section integrals and numerical perimeter integration. Optional
+[OpenSees checks](../../docs/verification/g1_d12d_solvers.py) apply
+the top and base loads at their own elevations on a separate supported
+free body and solve a nonlinear fibre section. They verify equilibrium
+and the conditional section model. They do not simulate soil behaviour,
+bond slip or physical punching failure. Software tolerance is 1e−7
+absolute plus 1e−9 times the reference magnitude in the stated units.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |
