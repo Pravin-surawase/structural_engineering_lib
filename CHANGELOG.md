@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Building load paths
+
+[Trace the G+1 floors, roof and stair](Python/examples/README.md#d13-floor-roof-and-stair-load-paths)
+under two signed model revisions. Missing seats, duplicate or misdirected
+loads and unbalanced joints block the trace. The revised foundation actions
+include torsion and remain outside the earlier pad example.
+
 ### Synthetic B2 resistance and full development
 
 [Compare F1 and F2](Python/examples/README.md#d12e-synthetic-b2-connection-resistance)

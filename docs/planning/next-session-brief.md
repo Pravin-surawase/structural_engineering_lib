@@ -80,16 +80,42 @@ permanent sliding pair. Separate joint and soil assumptions, upper and side
 reinforcement, the linked cage and elastic drifts are explicit. The
 foundation and building remain on HOLD.
 
-Next, start **D13** with the remaining floors, roof, stair and load
-ownership inventory. Reconcile the analysed model and intended coverage
-before extending methods to new locations. Keep missing supports and
-duplicated loads as controls. Do not copy B2's assumed restraint, dowel
-detail, basal traction or soil capacity to another support. The open B2
-physical transfer case needs a supplied shear-resistance basis, actual
-restraints and an approved end-zone arrangement.
+[D13](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#d13-floor-roof-and-stair-load-paths)
+reconciles all 77 original inventory entries under R1 and a separate R2.
+R2 adds a roof slot, two walls, parapets, an external straight stair and
+ten support destinations. Fourteen negative controls include a missing
+lower seat, duplicated gravity and a swap with no change in total load.
+R2 gives all nine frame bases nonzero Mz. Keep the R1 pad check separate.
+The revised foundations need a qualified torsion-resisting load path
+or a justified change to the support model followed by fresh analysis.
+Keep actual shear resistance, restraint, confinement and soil evidence open.
+
+Start **D13A** with a fixed R1 F2 footing reinforcement search. Reproduce
+the 24 and 104 option screens. Account for actual whole bars, pitch, cover,
+edges and delivered area before ranking. Only five of 104 passed preliminary
+screens. Both Ø20 options at 215 and 220 mm use 14 bars per direction.
+The 30% saving is confined to the bottom grid. Recheck finalists through
+all pad and connection checks and keep a rejected-option record. Test missing
+inputs, stale analysis, clashes, anchorage and a search with no valid result.
+
+**D13B** qualifies concurrent axial force, biaxial bending, both shears
+and torsion before beam selection. Both revisions have tension in every
+L1 beam and compression in every roof beam under the six probes. Include
+zero axial force, reversal, service and anchorage targets. **D13C** rechecks
+connected slabs, beams, cages, columns, joints and supports. **D13D** extends
+qualified methods across the inventory, including the external seat and
+revised foundation torsion. Hold any case without a supported method.
+
+Build on existing beam and column candidate searches. Keep the four code
+layers. Use seven workflow stages from inputs through initial design, code
+checks, actual bars, connected checks, ranking and independent replay.
+Recheck local reinforcement, then connected members. Changes to mass,
+stiffness, load path or restraints require new analysis. Keep user-supplied
+checks and generated options reproducible with the same verifiers. Defer
+presentation work while keeping physical detailing in scope.
 
 **D14** checks perimeter, lateral, stability and service conditions.
-**D15** keeps the original G1-A failures, targets a separate complete
+**D15** runs whole-building design and optimisation. It keeps the original G1-A failures, targets a separate complete
 passing G1-B and verifies incomplete G1-C. **D16** reproduces all three
 from an installed package with developer examples and supported reports,
 quantities and drawings. From **D17** expand the reference collection by
@@ -142,8 +168,8 @@ The installed replay below follows the published release.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-18
-- Focus: Reconcile the remaining floor, roof, stair and support inventory and load ownership.
-- Completed: D12E verified the synthetic F2 connection and retained failed, missing and unsupported controls. Foundation and building stay on HOLD.
+- Next work is D13A fixed-footing reinforcement search against the R1 F2 benchmark.
+- D13 verified both load schedules. R2 foundation torsion and building acceptance remain on HOLD.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration

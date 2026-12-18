@@ -1,0 +1,117 @@
+{
+  "schema_version": "building-gravity-inputs/v1",
+  "model_id": "SYNTHETIC-G1",
+  "revision": 2,
+  "parent_model_sha256": "f9c5b28bc4ce4db92d9b6588fed116c91154c3a209c89ef28753440d3c43bf5f",
+  "parent_basis_sha256": "6f8c19ff00edce0886039c002c7bd9363b45e19837b5809ec8af3a64e16ce42a",
+  "analysis_id": "ELASTIC-G1-R2",
+  "load_revision": "STRIPS-R2",
+  "scope": "Separate synthetic G1-B load-path trial. Same gross fixed-base frame and six selectors. Roof slot spans the complete Y strip. Exterior straight stair acts by vertical bearing only. No imposed stair stiffness. No other walls, openings or foundation loads enter the frame.",
+  "pressure_kpa": {
+    "L1": 8,
+    "RF": 6
+  },
+  "strip_direction": "Y",
+  "net_beam_kn_m": 3,
+  "column_top_kn": 18,
+  "roof_node_kn": [
+    4,
+    3,
+    0
+  ],
+  "walls_kn_m": {
+    "L1-Y-C-12": 4,
+    "L1-Y-C-23": 4
+  },
+  "parapets_kn_m": {
+    "RF-X-1-AB": 1.5,
+    "RF-X-1-BC": 1.5,
+    "RF-X-3-AB": 1.5,
+    "RF-X-3-BC": 1.5,
+    "RF-Y-A-12": 1.5,
+    "RF-Y-A-23": 1.5,
+    "RF-Y-C-12": 1.5,
+    "RF-Y-C-23": 1.5
+  },
+  "opening": {
+    "id": "RF-SLOT",
+    "panel": "RF-P-B2",
+    "start_mm": 2000,
+    "end_mm": 3000,
+    "span": "full_y"
+  },
+  "stair": {
+    "lower": "STAIR-BASE",
+    "upper": "L1-X-1-AB",
+    "lower_xyz_mm": [
+      2500,
+      -7700,
+      0
+    ],
+    "upper_xyz_mm": [
+      2500,
+      0,
+      3200
+    ],
+    "request": {
+      "identity_source": {
+        "identity": {
+          "family_id": "stair",
+          "case_id": "R2-STAIR-U0",
+          "member_id": "STAIR-01",
+          "story": "L1",
+          "source_reference": "SYNTHETIC-G1/R2"
+        },
+        "load_basis_reference": "STRIPS-R2, service kPa includes finishes and imposed load, concrete separate."
+      },
+      "geometry_topology": {
+        "lower_landing_effective_length_mm": 1200,
+        "going_mm": 5000,
+        "upper_landing_effective_length_mm": 1500,
+        "flight_width_mm": 1200,
+        "riser_mm": 160,
+        "tread_mm": 250,
+        "waist_thickness_mm": 300,
+        "landing_thickness_mm": 300,
+        "support_case": "landings_span_with_flight",
+        "span_direction": "longitudinal",
+        "landings_collinear": true,
+        "has_stringer_beams": false,
+        "is_cast_in_situ_solid": true
+      },
+      "actions": {
+        "lower_landing_superimposed_service_load_kn_per_m2": 4,
+        "flight_superimposed_service_load_kn_per_m2": 4,
+        "upper_landing_superimposed_service_load_kn_per_m2": 5,
+        "lower_landing_load_share": 1,
+        "upper_landing_load_share": 1,
+        "concrete_unit_weight_kn_per_m3": 25,
+        "ultimate_load_factor": 1.5
+      },
+      "materials_reinforcement": {
+        "fck_nmm2": 25,
+        "fy_nmm2": 500,
+        "effective_depth_mm": 262,
+        "main_bar_diameter_mm": 16,
+        "main_bar_spacing_mm": 100,
+        "distribution_bar_diameter_mm": 10,
+        "distribution_bar_spacing_mm": 175
+      },
+      "evidence_review": {
+        "qualified_review_required": true
+      }
+    }
+  },
+  "units": {
+    "F-A1": "R2-UNIT-A1",
+    "F-A2": "R2-UNIT-A2",
+    "F-A3": "R2-UNIT-A3",
+    "F-B1": "R2-UNIT-B1",
+    "F-B2": "R2-UNIT-B2",
+    "F-B3": "R2-UNIT-B3",
+    "F-C1": "R2-UNIT-C1",
+    "F-C2": "R2-UNIT-C2",
+    "F-C3": "R2-UNIT-C3",
+    "STAIR-BASE": "R2-STAIR-UNIT"
+  }
+}
