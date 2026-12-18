@@ -100,13 +100,19 @@ exposes a false X flexure pass when credit was based on pitch alone.
 Missing evidence, a stale source, clashes, short embedment and no feasible
 alternative all withhold selection. The revised R2 frame remains separate.
 
-Start **D13B** on the two L1-X-2 spans. Bind concurrent actions from the
-verified D13 stations. Freeze independent zero-axial, tension, compression,
-reversal, both-axis and torsion cases before changing the beam checker.
-Keep any unsupported combination or missing reinforcement on HOLD. Both revisions have tension in every
-L1 beam and compression in every roof beam under the six probes. Include
-zero axial force, reversal, service and anchorage targets. **D13C** rechecks
-connected slabs, beams, cages, columns, joints and supports. **D13D** extends
+[D13B](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#d13b-concurrent-actions-on-both-l1-x-2-spans)
+checks 36 signed cuts per revision on both L1-X-2 spans with each of two
+through cages. Independent strip integration checks service stresses and
+fixed-P biaxial resistance. Keep both shear components and torque in one
+row. The exterior straight development trials fail for both cages. R2
+also lacks side bars under the explicit torsion-detailing assumption.
+
+Start **D13C** with the actual exterior paths at A2 and C2 and a revised
+R2 side-bar and closed-link layout through B2. Recheck connected slabs,
+beams, cages, columns, joints and supports. Retain J1 interference,
+the failed details and unresolved combined resistance, cracking, twist
+and deformation. No beam ranking while those checks are on HOLD.
+**D13D** extends
 qualified methods across the inventory, including the external seat and
 revised foundation torsion. Hold any case without a supported method.
 
@@ -172,8 +178,8 @@ The installed replay below follows the published release.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-18
-- Next work is D13B concurrent beam actions on both L1-X-2 spans.
-- D13A selected two equal-volume R1 F2 grids. R2 foundation torsion and building acceptance remain on HOLD.
+- Next work is D13C connected alternatives, starting with exterior anchorage and torsion detailing.
+- D13B verifies concurrent section trials only. R2 foundation torsion and building acceptance remain on HOLD.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration
