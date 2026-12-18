@@ -31,6 +31,7 @@ from structural_lib.services.column_positioned_member import (
     evaluate_positioned_rectangular_cage,
 )
 from structural_lib.services.column_tied_member import (
+    combined_column_status,
     evaluate_tied_rectangular_cage,
     rectangular_section_markup,
 )
@@ -51,27 +52,22 @@ _PASS, _FAIL, _HOLD = (
 )
 
 
-def _combined(*statuses: EngineeringStatus) -> EngineeringStatus:
-    if _FAIL in statuses:
-        return _FAIL
-    return _HOLD if _HOLD in statuses else _PASS
-
-
 def _cage(
     request: SlenderRectangularColumnInputV1, record: Callable[..., None]
 ) -> tuple[
-    tuple[PositionedColumnBar, ...], dict[str, Any] | None, tuple[dict[str, Any], ...]
+    tuple[PositionedColumnBar, ...],
+    dict[str, Any] | None,
+    tuple[dict[str, Any], ...],
+    bool,
 ]:
     geometry, steel = request.geometry, request.reinforcement
     if isinstance(steel, RectangularColumnCageV1):
-        tied, paths = evaluate_tied_rectangular_cage(
+        layout, tied, paths = evaluate_tied_rectangular_cage(
             b_mm=geometry.b_mm,
             D_mm=geometry.D_mm,
             steel=steel,
             record=record,
         )
-        if tied is None:
-            return (), None, paths
         bars = tuple(
             PositionedColumnBar(
                 bar.bar_id,
@@ -80,9 +76,14 @@ def _cage(
                 bar.diameter_mm,
                 "outer",
             )
-            for bar in tied.bars
+            for bar in layout.bars
         )
-        return bars, asdict(tied), paths
+        return (
+            bars,
+            asdict(tied) if tied is not None else None,
+            paths,
+            layout.strength_supported,
+        )
 
     bars = tuple(PositionedColumnBar(**bar.model_dump()) for bar in steel.bars)
     ratio, minimum_ok, maximum_ok, _ = check_longitudinal_limits(
@@ -104,7 +105,12 @@ def _cage(
         ratio=ratio,
         record=record,
     )
-    return bars, cage, tuple(asdict(path) for path in link_paths)
+    return (
+        bars,
+        cage,
+        tuple(asdict(path) for path in link_paths),
+        minimum_ok and maximum_ok,
+    )
 
 
 def _slender_section_strength(
@@ -227,8 +233,9 @@ def _check_slender_rectangular_member(
         if status is not _PASS:
             issues.append(StructuralIssueV1(code, path, message))
 
-    bars, cage, links = _cage(request, record)
-    restraint_status = _combined(*(check["status"] for check in checks))
+    bars, cage, links, section_supported = _cage(request, record)
+    restraint_status = combined_column_status(*(check["status"] for check in checks))
+    first_action = len(checks)
     first_order = isinstance(actions, FirstOrderColumnActionsV1)
     planes = {}
     for axis, restraint, dimension in (
@@ -333,15 +340,11 @@ def _check_slender_rectangular_member(
             "This profile admits concrete through M60.",
         )
 
-    action_status = _combined(
-        *(
-            check["status"]
-            for check in checks
-            if not check["path"].startswith("reinforcement")
-        )
+    action_status = combined_column_status(
+        *(check["status"] for check in checks[first_action:])
     )
     strength_status, strength = _HOLD, None
-    if bars and restraint_status is not _FAIL and action_status is _PASS:
+    if section_supported and action_status is _PASS:
         strength_rows = (
             rows
             if strength_station_ids is None
@@ -380,6 +383,7 @@ def _check_slender_rectangular_member(
             "strength_status": strength_status,
             "restraint_status": restraint_status,
             "cage": cage,
+            "longitudinal_bars": tuple(asdict(bar) for bar in bars),
             "cross_ties": links,
             "section_quantities": {
                 "longitudinal_count_by_diameter_mm": dict(
@@ -391,7 +395,9 @@ def _check_slender_rectangular_member(
             "checks": checks,
         },
         workflow_id=_WORKFLOW,
-        engineering_status=_combined(restraint_status, action_status, strength_status),
+        engineering_status=combined_column_status(
+            restraint_status, action_status, strength_status
+        ),
         assumptions=(
             "Compression is positive. Positive Mx compresses the top and positive My compresses the left.",
             "Each check uses one concurrent combination with the same axial force at the supplied stations.",
@@ -430,7 +436,11 @@ def render_slender_rectangular_member_svg(result: _Result) -> str:
     width, depth = request.geometry.b_mm, request.geometry.D_mm
     calculation = result.calculation
     section, _ = rectangular_section_markup(
-        calculation["cage"], calculation["cross_ties"], width, depth
+        calculation["cage"],
+        calculation["cross_ties"],
+        width,
+        depth,
+        longitudinal_bars=calculation["longitudinal_bars"],
     )
     case = escape(request.identity.case_id)
     hoop = request.reinforcement.tie

@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Column strength and restraint
+
+Tied rectangular column checks now retain a calculable strength failure
+when ties are inadequate or missing. Inspect `strength_status` and
+`restraint_status` alongside the combined result. Recheck affected 0.33.0
+HOLD or FAIL results before relying on the list of defects. Unverified
+restraint still prevents acceptance.
+
 <a id="0330--prepared-candidate-unreleased-on-hold"></a>
 
 ## [0.33.0] — 2026-12-18

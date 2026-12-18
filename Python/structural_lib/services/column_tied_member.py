@@ -13,7 +13,9 @@ from structural_lib.codes.is456.column._strain_compatibility import (
 from structural_lib.codes.is456.column.axial import classify_column, effective_length
 from structural_lib.codes.is456.column.four_corner import (
     FourCornerCage,
-    evaluate_four_corner_cage,
+    RectangularBarLayout,
+    evaluate_rectangular_restraint,
+    resolve_rectangular_bars,
 )
 from structural_lib.codes.is456.column.midpoint_ties import (
     MidpointCrossTie,
@@ -43,17 +45,35 @@ _MIDPOINT_AXES: dict[str, tuple[Literal["x", "y"], ...]] = {
 }
 
 
+def combined_column_status(*statuses: EngineeringStatus) -> EngineeringStatus:
+    """Keep a known failure visible even when another check lacks evidence."""
+    if EngineeringStatus.FAIL in statuses:
+        return EngineeringStatus.FAIL
+    if EngineeringStatus.HOLD in statuses:
+        return EngineeringStatus.HOLD
+    return EngineeringStatus.PASS
+
+
 def evaluate_tied_rectangular_cage(
     *,
     b_mm: float,
     D_mm: float,
     steel: RectangularColumnCageV1,
     record: Callable[..., None],
-) -> tuple[FourCornerCage | None, tuple[dict[str, Any], ...]]:
+) -> tuple[RectangularBarLayout, FourCornerCage | None, tuple[dict[str, Any], ...]]:
     """Evaluate the actual tied cage independently of its axial action."""
+    layout = resolve_rectangular_bars(
+        b_mm=b_mm,
+        D_mm=D_mm,
+        bar_diameter_mm=steel.longitudinal_bar_diameter_mm,
+        bar_center_offset_mm=steel.bar_center_offset_mm,
+        midpoint_axes=_MIDPOINT_AXES[steel.layout],
+        aggregate_size_mm=steel.aggregate_size_mm,
+    )
     cage = None
     paths: tuple[dict[str, Any], ...] = ()
     tie = steel.tie
+    inset_supported = False
     if tie is None:
         record(
             "COLUMN.TIE_REQUIRED",
@@ -81,13 +101,11 @@ def evaluate_tied_rectangular_cage(
             limit=2,
             source_reference="Bounded COL02 perimeter restraint profile",
         )
-        cage = evaluate_four_corner_cage(
+        cage = evaluate_rectangular_restraint(
             b_mm=b_mm,
             D_mm=D_mm,
-            bar_diameter_mm=steel.longitudinal_bar_diameter_mm,
+            layout=layout,
             nominal_cover_mm=steel.nominal_cover_mm,
-            corner_inset_mm=inset,
-            aggregate_size_mm=steel.aggregate_size_mm,
             project_required_cover_mm=steel.project_required_cover_mm,
             project_required_bend_radius_mm=steel.project_required_bend_radius_mm,
             tie_diameter_mm=tie.diameter_mm,
@@ -96,58 +114,63 @@ def evaluate_tied_rectangular_cage(
             tie_closed=tie.closed,
             tie_hook_angle_deg=tie.hook_angle_deg,
             tie_hook_tail_mm=tie.hook_tail_mm,
-            midpoint_axes=_MIDPOINT_AXES[steel.layout],
         )
-        for check in cage.checks:
+
+    section_checks = layout.checks if cage is None else cage.checks
+    for check in section_checks:
+        record(
+            check.code,
+            EngineeringStatus.PASS if check.passed else EngineeringStatus.FAIL,
+            "reinforcement",
+            check.code.removeprefix("COLUMN.").replace("_", " ").lower(),
+            actual=check.actual,
+            limit=check.limit,
+            source_reference=check.source_reference,
+        )
+    if (
+        tie is not None
+        and cage is not None
+        and inset_supported
+        and all(check.passed for check in cage.checks)
+    ):
+        restraint = check_midpoint_ties(
+            cage=cage,
+            b_mm=b_mm,
+            D_mm=D_mm,
+            nominal_cover_mm=steel.nominal_cover_mm,
+            tie_id=tie.tie_id,
+            diameter_mm=tie.diameter_mm,
+            pitch_mm=tie.spacing_mm,
+            bend_radius_mm=tie.internal_bend_radius_mm,
+            hook_angle_deg=tie.hook_angle_deg,
+            hook_tail_mm=tie.hook_tail_mm,
+            cross_ties=tuple(
+                MidpointCrossTie(
+                    item.tie_id, item.restrained_bar_ids, item.station_offset_mm
+                )
+                for item in steel.cross_ties
+            ),
+        )
+        paths = tuple(asdict(path) for path in restraint.paths)
+        for check in restraint.checks:
             record(
                 check.code,
                 EngineeringStatus.PASS if check.passed else EngineeringStatus.FAIL,
-                "reinforcement",
+                "reinforcement.cross_ties",
                 check.code.removeprefix("COLUMN.").replace("_", " ").lower(),
                 actual=check.actual,
                 limit=check.limit,
                 source_reference=check.source_reference,
             )
-
-        if inset_supported and all(check.passed for check in cage.checks):
-            restraint = check_midpoint_ties(
-                cage=cage,
-                b_mm=b_mm,
-                D_mm=D_mm,
-                nominal_cover_mm=steel.nominal_cover_mm,
-                tie_id=tie.tie_id,
-                diameter_mm=tie.diameter_mm,
-                pitch_mm=tie.spacing_mm,
-                bend_radius_mm=tie.internal_bend_radius_mm,
-                hook_angle_deg=tie.hook_angle_deg,
-                hook_tail_mm=tie.hook_tail_mm,
-                cross_ties=tuple(
-                    MidpointCrossTie(
-                        item.tie_id, item.restrained_bar_ids, item.station_offset_mm
-                    )
-                    for item in steel.cross_ties
-                ),
+        if restraint.missing_pairs:
+            record(
+                "COLUMN.MIDPOINT_TIE_REQUIRED",
+                EngineeringStatus.HOLD,
+                "reinforcement.cross_ties",
+                "Each retained face-midpoint pair requires its own open cross-tie.",
+                missing_pairs=restraint.missing_pairs,
             )
-            paths = tuple(asdict(path) for path in restraint.paths)
-            for check in restraint.checks:
-                record(
-                    check.code,
-                    EngineeringStatus.PASS if check.passed else EngineeringStatus.FAIL,
-                    "reinforcement.cross_ties",
-                    check.code.removeprefix("COLUMN.").replace("_", " ").lower(),
-                    actual=check.actual,
-                    limit=check.limit,
-                    source_reference=check.source_reference,
-                )
-            if restraint.missing_pairs:
-                record(
-                    "COLUMN.MIDPOINT_TIE_REQUIRED",
-                    EngineeringStatus.HOLD,
-                    "reinforcement.cross_ties",
-                    "Each retained face-midpoint pair requires its own open cross-tie.",
-                    missing_pairs=restraint.missing_pairs,
-                )
-    return cage, paths
+    return layout, cage, paths
 
 
 def check_tied_rectangular_member(
@@ -205,12 +228,18 @@ def check_tied_rectangular_member(
         "strength": None,
         "checks": checks,
     }
-    cage, paths = evaluate_tied_rectangular_cage(
+    first_detail = len(checks)
+    layout, cage, paths = evaluate_tied_rectangular_cage(
         b_mm=geometry.b_mm, D_mm=geometry.D_mm, steel=steel, record=record
     )
     calculation["cage"] = asdict(cage) if cage is not None else None
     calculation["cross_ties"] = paths
-    if cage is not None and not issues:
+    calculation["longitudinal_bars"] = tuple(asdict(bar) for bar in layout.bars)
+    restraint_status = combined_column_status(
+        *(item["status"] for item in checks[first_detail:])
+    )
+    strength_status = EngineeringStatus.HOLD
+    if short and supported_materials and layout.strength_supported:
         strength = positioned_member_strength(
             b_mm=geometry.b_mm,
             D_mm=geometry.D_mm,
@@ -220,13 +249,14 @@ def check_tied_rectangular_member(
             my_knm=actions.my_knm,
             fck_nmm2=materials.fck_nmm2,
             fy_nmm2=materials.fy_nmm2,
-            cage=cage,
+            cage=layout,
         )
         calculation["strength"] = asdict(strength)
         if actions.pu_kn >= strength.puz_kn:
+            strength_status = EngineeringStatus.FAIL
             record(
                 "COLUMN.AXIAL_LIMIT",
-                EngineeringStatus.FAIL,
+                strength_status,
                 "actions.pu_kn",
                 "The compression reaches or exceeds the Cl. 39.6 axial limit.",
                 actual=actions.pu_kn,
@@ -242,13 +272,14 @@ def check_tied_rectangular_member(
                 source_reference=_STRENGTH_SOURCE,
             )
         else:
+            strength_status = (
+                EngineeringStatus.PASS
+                if strength.governing_ratio <= 1
+                else EngineeringStatus.FAIL
+            )
             record(
                 "COLUMN.PM_STRENGTH",
-                (
-                    EngineeringStatus.PASS
-                    if strength.governing_ratio <= 1
-                    else EngineeringStatus.FAIL
-                ),
+                strength_status,
                 "actions",
                 "The supplied pair and separate minimum-eccentricity checks must pass.",
                 actual=strength.governing_ratio,
@@ -257,16 +288,9 @@ def check_tied_rectangular_member(
                 source_reference=_STRENGTH_SOURCE,
             )
 
-    statuses = {item["status"] for item in checks}
-    status = (
-        EngineeringStatus.FAIL
-        if EngineeringStatus.FAIL in statuses
-        else (
-            EngineeringStatus.HOLD
-            if EngineeringStatus.HOLD in statuses
-            else EngineeringStatus.PASS
-        )
-    )
+    calculation["strength_status"] = strength_status
+    calculation["restraint_status"] = restraint_status
+    status = combined_column_status(strength_status, restraint_status)
     result = canonical_family_result(
         request,
         calculation,
@@ -278,6 +302,7 @@ def check_tied_rectangular_member(
             "The supplied project cover and bend reference apply to this station.",
         ),
         limitations=(
+            "Section strength uses the declared longitudinal bars. Member acceptance also requires valid restraint.",
             "Covers the three symmetric equal-bar layouts and partial-compression strength at one station.",
             "The section schematic identifies restraint paths. Joint and splice detailing, fabrication lengths and member-wide scheduling require separate evidence.",
             "Slender and seismic members, general P–M–M and automatic design require separate checks.",
@@ -310,6 +335,8 @@ def rectangular_section_markup(
     cross_ties: tuple[dict[str, Any], ...] | list[dict[str, Any]],
     width: float,
     depth: float,
+    *,
+    longitudinal_bars: tuple[dict[str, Any], ...] | list[dict[str, Any]] = (),
 ) -> tuple[list[str], list[str]]:
     """Project the checked bars and paths to SVG and labelled bar rows."""
     section = []
@@ -342,14 +369,15 @@ def rectangular_section_markup(
                     f'<path d="M {sx} {sy} A {radius} {radius} 0 0 {sweep} '
                     f'{ex} {ey} L {tx} {ty}" fill="none" stroke="#17616b"/>'
                 )
-        for bar in cage["bars"]:
-            x, y = bar["x_from_left_mm"], bar["y_from_top_mm"]
-            bar_id = escape(bar["bar_id"])
-            section.append(
-                f'<circle cx="{x}" cy="{y}" r="{bar["diameter_mm"] / 2}" fill="#172b4d">'
-                f"<title>{bar_id}</title></circle>"
-            )
-            bars.append(f"<li>{bar_id} · x {x:g} mm · y {y:g} mm</li>")
+        longitudinal_bars = cage["bars"]
+    for bar in longitudinal_bars:
+        x, y = bar["x_from_left_mm"], bar["y_from_top_mm"]
+        bar_id = escape(bar["bar_id"])
+        section.append(
+            f'<circle cx="{x}" cy="{y}" r="{bar["diameter_mm"] / 2}" fill="#172b4d">'
+            f"<title>{bar_id}</title></circle>"
+        )
+        bars.append(f"<li>{bar_id} · x {x:g} mm · y {y:g} mm</li>")
     return section, bars
 
 
@@ -368,7 +396,11 @@ def _render_rectangular_section(
     input_hash = payload["envelope"]["result_identity"]["input_hash"]
     cage = calculation["cage"]
     section, bars = rectangular_section_markup(
-        cage, calculation["cross_ties"], width, depth
+        cage,
+        calculation["cross_ties"],
+        width,
+        depth,
+        longitudinal_bars=calculation.get("longitudinal_bars", ()),
     )
 
     rows = "".join(
@@ -393,13 +425,12 @@ def _render_rectangular_section(
         )
     title = "Tied rectangular column member check"
     page_title = "Tied rectangular column check"
-    check_status = ""
-    if "restraint_status" in calculation:
+    if result.workflow_id != _WORKFLOW:
         title = page_title = "Positioned rectangular column member check"
-        check_status = (
-            f"<p>Section strength {calculation['strength_status']} · "
-            f"Local restraint {calculation['restraint_status']}</p>\n"
-        )
+    check_status = (
+        f"<p>Section strength {calculation['strength_status']} · "
+        f"Local restraint {calculation['restraint_status']}</p>\n"
+    )
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>{page_title}</title>
 <style>body{{font:16px system-ui,sans-serif;margin:2rem;color:#162238}}

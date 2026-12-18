@@ -136,9 +136,44 @@ and both end hooks for the open midpoint links. Identify each link by its
 two opposite midpoint bars and axial offset within the pitch. The perimeter
 tie and links occupy separate levels. The supported corner inset past the
 inside tie face and bar radius is 0–2 mm. The checks cover bar fit, restraint
-span, hook fit and clear spacing. Missing tie evidence produces HOLD and an
-inadequate supplied detail produces FAIL. The scoped strength check is also
-held if either axis is outside partial compression.
+span, hook fit and clear spacing.
+
+### Reading simultaneous strength and restraint results
+
+**Development change after 0.33.0.** The tied member uses the supplied bar
+centre offset, dimensions, layout and diameter to resolve the longitudinal
+bars independently of the hoop. Inspect `result.calculation["strength_status"]`
+and `result.calculation["restraint_status"]` together. A known failure
+governs the combined engineering status. Otherwise any unresolved check
+holds the member. Both checks must pass for this scoped member to pass.
+
+The [Session 4 trial](../../verification/g1-d04/inputs/trial-c1.json) is
+synthetic. At 500 mm, use 500 kN compression, Mx = −150 kN·m and My = −100
+kN·m for the separate overload control. Its
+[independent strength ratio](../../verification/g1-d04/evidence/independent.json)
+is 1.954010. The [published 0.33.0 observations](../../verification/g1-d04/results/summary.json)
+retain the previous behavior.
+
+| Tie schedule | Section strength | Local restraint | Combined result |
+|---|---|---|---|
+| 150 mm | FAIL at 1.954010 | PASS | FAIL |
+| Only pitch changed to 350 mm | FAIL at 1.954010 | FAIL | FAIL with both issues |
+| Tie schedule missing | FAIL at 1.954010 | HOLD | FAIL with the missing evidence recorded |
+| Tie schedule missing, moments changed to −23 and −18.75 kN·m | PASS at 0.297932 | HOLD | HOLD |
+
+With no hoop, `cage` is absent and `longitudinal_bars` retains the actual
+coordinates. The schematic draws no assumed links. A conditional capacity
+cannot qualify the restraint. Missing restraint also prevents a catalogue
+option from qualifying. An unresolved hoop grid withholds the dependent
+shear check and bar schedule.
+
+The short-member method still requires a braced short section, concrete
+through M60, a supported 0.8–4% steel ratio and distinct, non-overlapping
+bars inside the section. The axial limit can fail independently. If either
+axis lacks a converged partial-compression solution below that limit, the
+strength result stays on HOLD. The four-corner input above derives its bar
+positions from the tie itself, so omitting that tie leaves the positions
+unresolved.
 
 The JSON and HTML share the request hash, bar IDs and restraint paths. The
 section schematic shows the checked cross section. Member-wide scheduling,

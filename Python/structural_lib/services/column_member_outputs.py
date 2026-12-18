@@ -448,6 +448,13 @@ def render_column_member_detailing_html(result: Result) -> str:
         a = row["action"]
         section = row["section"]
         section_status = section["status"] if section else "—"
+        if section and "strength_status" in section:
+            ratio = section["utilization"]
+            ratio_text = "" if ratio is None else f" · {ratio:.5f}"
+            section_status += (
+                f"<br>Strength {section['strength_status']}{ratio_text}"
+                f"<br>Restraint {section['restraint_status']}"
+            )
         section_hash = section["input_hash"] if section else ""
         shear = row["shear"]
         if shear is None:

@@ -273,6 +273,8 @@ def input_paths(repo: Path) -> tuple[Path, ...]:
                 *(repo / name for name in (*TESTS, *EXAMPLES, *CHECKERS)),
                 *(repo / "docs/verification").glob("library-027-*.json"),
                 repo / "docs/verification/library-029-col02-rectangular-column.json",
+                repo / "docs/verification/g1-d04/inputs/trial-c1.json",
+                repo / "docs/verification/g1-d04/evidence/independent.json",
                 repo / BEAM01_REFERENCE,
                 repo / BEAM02_REFERENCE,
                 repo / BEAM_SECTION_REFERENCE,

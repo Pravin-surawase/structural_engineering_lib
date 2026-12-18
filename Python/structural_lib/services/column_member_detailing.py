@@ -91,7 +91,11 @@ MINIMUM_SHEAR_LINK_CHECK = "COLUMN.SHEAR_MINIMUM_REINFORCEMENT"
 _Cage = TypeVar("_Cage", RectangularColumnCageV1, PositionedColumnCageV1)
 
 
-def _zone_cage(steel: _Cage, zone: ColumnTieZoneV1) -> _Cage:
+def _zone_cage(steel: _Cage, zone: ColumnTieZoneV1 | None) -> _Cage:
+    if zone is None:
+        # No local pitch is known. Retain the longitudinal section without
+        # crediting a default hoop, link path or shear resistance.
+        return steel.model_copy(update={"tie": None, "cross_ties": ()})
     if steel.tie is None:
         return steel
     return steel.model_copy(
@@ -329,7 +333,10 @@ def _check_actions(
             "shear": None,
         }
         rows.append(summary)
-        if not grid or not matching:
+        zone = (
+            max(matching, key=lambda item: item.pitch_mm) if grid and matching else None
+        )
+        if zone is None:
             record(
                 "COLUMN.SHEAR_ZONE_REQUIRED",
                 _HOLD,
@@ -337,9 +344,8 @@ def _check_actions(
                 "The station needs a resolved tie interval within the grid.",
                 _TIE,
             )
-            continue
-        zone = max(matching, key=lambda item: item.pitch_mm)
-        summary["zone_id"] = zone.zone_id
+        else:
+            summary["zone_id"] = zone.zone_id
         actions = RectangularColumnActionsV1.model_validate(
             action.model_dump(exclude={"combination_id", "vx_kn", "vy_kn"})
         )
@@ -368,6 +374,8 @@ def _check_actions(
         strength = local.calculation["strength"]
         summary["section"] = {
             "status": local.engineering_status.value,
+            "strength_status": local.calculation["strength_status"].value,
+            "restraint_status": local.calculation["restraint_status"].value,
             "input_hash": identity.input_hash,
             "utilization": strength["governing_ratio"] if strength else None,
         }
@@ -433,15 +441,26 @@ def _check_actions(
                 "IS 456:2000 Cl. 39.6 and checked contact assembly",
             )
         elif local.engineering_status is not _PASS:
-            for issue in local.issues:
+            for check in local.calculation["checks"]:
+                if check["status"] is _PASS:
+                    continue
+                if zone is None and check["code"] == "COLUMN.TIE_REQUIRED":
+                    # The missing local interval is already reported above.
+                    continue
                 record(
-                    issue.code,
-                    local.engineering_status,
+                    check["code"],
+                    check["status"],
                     path,
-                    issue.message,
-                    "Physical tied rectangular member check",
+                    check["message"],
+                    check.get(
+                        "source_reference", "Physical tied rectangular member check"
+                    ),
                 )
-        if tie is not None and all(item.zone_id in valid_zones for item in matching):
+        if (
+            zone is not None
+            and tie is not None
+            and all(item.zone_id in valid_zones for item in matching)
+        ):
             summary["shear"] = _check_rectangular_shear(
                 request, action, zone, path, record, splice
             )
@@ -790,14 +809,15 @@ def _slender_detailing_actions(
             else None
         ),
     )
-    for issue in result.issues:
-        record(
-            issue.code,
-            result.engineering_status,
-            issue.path,
-            issue.message,
-            "Checked COL04 member",
-        )
+    for check in result.calculation["checks"]:
+        if check["status"] is not _PASS:
+            record(
+                check["code"],
+                check["status"],
+                check["path"],
+                check["message"],
+                check.get("source_reference", "Checked COL04 member"),
+            )
     section = result.calculation["strength"]
     upper_section = None
     if splice is not None and section is not None:
@@ -843,6 +863,8 @@ def _slender_detailing_actions(
             "action": action.model_dump(),
             "section": {
                 "status": result.engineering_status.value,
+                "strength_status": result.calculation["strength_status"].value,
+                "restraint_status": result.calculation["restraint_status"].value,
                 "input_hash": section_identity.input_hash,
                 "utilization": (
                     section["evaluated"].get(station_id, {}).get("ratio")
@@ -1150,7 +1172,7 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
             )
             cross_ties = tuple(asdict(link) for link in positioned_links)
         else:
-            tied_cage, cross_ties = evaluate_tied_rectangular_cage(
+            _, tied_cage, cross_ties = evaluate_tied_rectangular_cage(
                 b_mm=geometry.b_mm,
                 D_mm=geometry.D_mm,
                 steel=_zone_cage(steel, zone),
