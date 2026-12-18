@@ -42,7 +42,7 @@ def test_deflection_support_condition_non_string_does_not_raise():
     res = check_deflection_span_depth(
         span_mm=4000.0, d_mm=500.0, support_condition=None
     )
-    assert res.is_ok is True
+    assert res.is_ok is False
     assert any("invalid support condition" in a.lower() for a in res.assumptions)
 
 
@@ -56,7 +56,10 @@ def test_crack_width_computation_with_explicit_strain_and_params():
     # Choose parameters to produce a stable, positive denominator.
     res = check_crack_width(
         exposure_class="moderate",
-        limit_mm=0.3,
+        limit_mm=0.2,
+        fy_nmm2=500,
+        d_mm=450,
+        fs_service_nmm2=200,
         acr_mm=50.0,
         cmin_mm=25.0,
         h_mm=500.0,
@@ -359,6 +362,9 @@ def test_invalid_crack_width_inputs_are_structured_failures(overrides, field):
         "h_mm": 500,
         "x_mm": 200,
         "epsilon_m": 0.001,
+        "d_mm": 450,
+        "fy_nmm2": 500,
+        "fs_service_nmm2": 200,
     }
     assert check_crack_width(**inputs).is_ok
     result = check_crack_width(**(inputs | overrides))

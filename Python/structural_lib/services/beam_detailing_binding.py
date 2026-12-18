@@ -8,7 +8,10 @@ from dataclasses import asdict, dataclass, replace
 from typing import Any, Literal
 
 from structural_lib.beam.reinforcement import Face
+from structural_lib.codes.is456 import compliance
+from structural_lib.codes.is456.beam import shear
 from structural_lib.codes.is456.beam.detailing import BeamDetailingResult
+from structural_lib.core.data_types import ComplianceCaseResult, ComplianceReport
 from structural_lib.core.errors import InputContractError, InputIssueV1
 from structural_lib.core.result_contract import (
     CalculationStatus,
@@ -59,6 +62,115 @@ def _require_matching_design_inputs(
             )
     if issues:
         raise InputContractError(issues)
+
+
+def _replay_accepted_beam(beam: dict[str, Any]) -> ComplianceCaseResult:
+    """Recompute decision-bearing outputs, including both saved shear schemas."""
+    inputs = beam["design_inputs"]
+    envelope = beam.get("result_envelope") or {}
+    identity = envelope.get("result_identity") or {}
+    normalized = normalize_beam_design_inputs(inputs)
+
+    def reject(path: str) -> None:
+        raise InputContractError(
+            (
+                InputIssueV1(
+                    code="DETAILING_DESIGN_BASIS_MISMATCH",
+                    path=path,
+                    message="Saved beam results disagree with the current calculation for the original inputs.",
+                    suggestion="Recalculate the complete design before reuse.",
+                ),
+            )
+        )
+
+    if not isinstance(identity, dict):
+        reject("result_envelope.result_identity")
+    if "member_case_ids" in inputs:
+        reject("design_inputs.member_case_ids")
+    if identity.get("contract_version") != BEAM_RESULT_CONTRACT_VERSION or identity.get(
+        "input_hash"
+    ) != _sha256_json(normalized):
+        reject("result_envelope.result_identity")
+    if normalized["include_serviceability"] != any(
+        inputs.get(name) is not None
+        for name in ("deflection_params", "crack_width_params")
+    ):
+        reject("design_inputs.include_serviceability")
+    if inputs.get("deflection_params") is not None and (
+        inputs["deflection_params"].get("span_mm") != beam["geometry"].get("span_mm")
+    ):
+        reject("geometry.span_mm")
+    # Only normalized, consumed values can enter the calculation.
+    args = {
+        k: v
+        for k, v in normalized.items()
+        if k not in ("workflow", "units", "include_serviceability")
+    }
+    replay = compliance.check_compliance_case(**args)
+    if not replay.is_ok or beam.get("failed_checks"):
+        reject("is_ok")
+    flex, sh = replay.flexure, replay.shear
+    checks: dict[str, dict[str, Any]] = {
+        "flexure": {
+            "ast_required_mm2": flex.Ast_required,
+            "asc_required_mm2": flex.Asc_required,
+            "xu_mm": flex.xu,
+            "xu_max_mm": flex.xu_max,
+            "mu_lim_knm": flex.Mu_lim,
+            "xu_d_ratio": flex.xu / normalized["d_mm"],
+            "is_safe": flex.is_safe,
+            "utilization": replay.utilizations.get("flexure", 0.0),
+        },
+        "shear": {
+            "tau_v": sh.tau_v,
+            "tau_c": sh.tau_c,
+            "tau_c_max": sh.tau_c_max,
+            "Vus": sh.Vus,
+            "spacing": sh.spacing,
+            "sv_required_mm": sh.spacing,
+            "tau_v_nmm2": sh.tau_v,
+            "tau_c_nmm2": sh.tau_c,
+            "tau_c_max_nmm2": sh.tau_c_max,
+            "vus_kn": sh.Vus,
+            "is_safe": sh.is_safe,
+            "utilization": replay.utilizations.get("shear", 0.0),
+        },
+    }
+    if not {"ast_required_mm2", "asc_required_mm2"} <= beam["flexure"].keys():
+        reject("flexure")
+    if not {"spacing", "sv_required_mm"}.intersection(beam["shear"]):
+        reject("shear")
+    if "serviceability" in beam:
+        if not isinstance(beam["serviceability"], dict):
+            reject("serviceability")
+        checks["serviceability"] = {}
+        for name, result in (
+            ("deflection", replay.deflection),
+            ("crack_width", replay.crack_width),
+        ):
+            checks["serviceability"].update(
+                {
+                    name + "_ok": result.is_ok if result else None,
+                    name + "_status": "ok" if result else "not_run",
+                    name + "_utilization": replay.utilizations.get(name),
+                }
+            )
+            if (
+                result
+                and not {name + "_ok", name + "_status", name + "_utilization"}
+                <= beam["serviceability"].keys()
+            ):
+                reject("serviceability." + name)
+    for group, fields in checks.items():
+        for key, expected in fields.items():
+            if key in beam[group] and beam[group][key] != expected:
+                reject(group + "." + key)
+    if (
+        beam.get("governing_utilization", replay.governing_utilization)
+        != replay.governing_utilization
+    ):
+        reject("governing_utilization")
+    return replay
 
 
 def _serialized_detailing_basis(
@@ -133,10 +245,11 @@ def _serialized_detailing_basis(
     # The existing unmodified span/depth screen needs geometry, not bar-revision
     # evidence. Preserve that CLI journey only for the same checked span/depth.
     if deflection and any(
-        not math.isclose(value, params[target], rel_tol=1e-9, abs_tol=1e-6)
+        not isinstance(value, (float, int))
+        or not math.isclose(value, params[target], rel_tol=1e-9, abs_tol=1e-6)
         for value, target in (
             (deflection["span_mm"], "span"),
-            (deflection["d_mm"], "d"),
+            (deflection.get("d_mm", inputs["d_mm"]), "d"),
         )
     ):
         raise InputContractError(
@@ -188,24 +301,8 @@ def _serialized_detailing_basis(
                 ),
             )
         )
-    identity = envelope.get("result_identity")
-    if (
-        not isinstance(identity, dict)
-        or identity.get("contract_version") != BEAM_RESULT_CONTRACT_VERSION
-        or identity.get("input_hash")
-        != _sha256_json(normalize_beam_design_inputs(inputs))
-    ):
-        raise InputContractError(
-            (
-                InputIssueV1(
-                    code="DETAILING_DESIGN_BASIS_MISMATCH",
-                    path="result_envelope.result_identity",
-                    message="The original result identity must match the consumed design inputs.",
-                    suggestion="Rerun the design for the active inputs before generating detailing.",
-                ),
-            )
-        )
-    return inputs, float(spacing)
+    replay = _replay_accepted_beam(beam)
+    return inputs, replay.shear.spacing
 
 
 def _generated_depth_issues(
@@ -386,9 +483,93 @@ def _layout_hash(detailing: BeamDetailingResult) -> str:
     # Project mark qualification may prefix the label with the story. A change
     # to any physical input (including individual stirrup stations) needs replay.
     values = asdict(detailing)
-    for name in ("verified_layout_sha256", "beam_id", "story", "remarks"):
+    if not detailing.case_checks:
+        values.pop("case_checks")
+        values.pop("beam_id")
+        values.pop("story")
+    for name in ("verified_layout_sha256", "remarks"):
         values.pop(name)
     return _sha256_json(values)
+
+
+def _physical_flexure_evidence(
+    detailing: BeamDetailingResult,
+    *,
+    moment_knm: float,
+    fck_nmm2: float,
+    fy_nmm2: float,
+    primary_tension_face: Literal["TOP", "BOTTOM"] = "BOTTOM",
+    opposite_moment_knm: float = 0.0,
+) -> tuple[list[dict[str, Any]], list[StructuralIssueV1], bool]:
+    """Keep physical bending evidence independent of the transverse verdict."""
+    primary = Face[primary_tension_face]
+    actions = [(primary, moment_knm)]
+    if opposite_moment_knm > 0:
+        actions.append(
+            (Face.BOTTOM if primary is Face.TOP else Face.TOP, opposite_moment_knm)
+        )
+    input_hash = _sha256_json(
+        {
+            "layout": asdict(detailing),
+            "actions": actions,
+            "fck_nmm2": fck_nmm2,
+            "fy_nmm2": fy_nmm2,
+        }
+    )
+    evidence: list[dict[str, Any]] = []
+    issues: list[StructuralIssueV1] = []
+    held = False
+    for zone, top, bottom, link in zip(
+        ("start", "mid", "end"),
+        detailing.top_bars,
+        detailing.bottom_bars,
+        detailing.stirrups,
+        strict=True,
+    ):
+        path = f"detailing.{zone}"
+        if top.layers != 1 or bottom.layers != 1:
+            held = True
+            issues.append(
+                StructuralIssueV1(
+                    code="DETAILING_EFFECTIVE_DEPTH_UNVERIFIED",
+                    path=path,
+                    message="Physical flexure needs explicit layer positions on both faces.",
+                )
+            )
+            continue
+        layers = {
+            Face.TOP: LongitudinalBarLayersV1(top.diameter, (top.count,)),
+            Face.BOTTOM: LongitudinalBarLayersV1(bottom.diameter, (bottom.count,)),
+        }
+        for face, moment in actions:
+            opposite = Face.BOTTOM if face is Face.TOP else Face.TOP
+            check, diagnostics = _evaluate_physical_flexure(
+                tension=layers[face],
+                compression=layers[opposite],
+                profile_id="beam-generated-detailing/v1",
+                input_hash=input_hash,
+                face=face,
+                moment_knm=moment,
+                width_mm=detailing.b,
+                depth_mm=detailing.D,
+                fck_nmm2=fck_nmm2,
+                fy_nmm2=fy_nmm2,
+                cover_mm=detailing.cover,
+                stirrup_dia_mm=link.diameter,
+            )
+            evidence.append({"zone": zone, **check})
+            if check["status"] == "PASS":
+                continue
+            held |= check["status"] == "HOLD"
+            issues.extend(
+                StructuralIssueV1(
+                    code=item["code"],
+                    path=f"{path}.{face.value}_bars",
+                    message=item["message"],
+                )
+                for item in diagnostics
+            )
+    return evidence, issues, held
 
 
 def _verify_generated_detailing(
@@ -477,73 +658,14 @@ def _verify_generated_detailing(
         ast_mm2_for_shear=ast_mm2_for_shear,
         primary_tension_face=primary_tension_face,
     )
-    primary = Face[primary_tension_face]
-    actions = [(primary, moment_knm)]
-    if opposite_moment_knm > 0:
-        actions.append(
-            (Face.BOTTOM if primary is Face.TOP else Face.TOP, opposite_moment_knm)
-        )
-    input_hash = _sha256_json(
-        {
-            "layout": asdict(detailing),
-            "actions": actions,
-            "fck_nmm2": fck_nmm2,
-            "fy_nmm2": fy_nmm2,
-        }
+    evidence, issues, held = _physical_flexure_evidence(
+        detailing,
+        moment_knm=moment_knm,
+        fck_nmm2=fck_nmm2,
+        fy_nmm2=fy_nmm2,
+        primary_tension_face=primary_tension_face,
+        opposite_moment_knm=opposite_moment_knm,
     )
-    evidence: list[dict[str, Any]] = []
-    issues: list[StructuralIssueV1] = []
-    held = False
-    for zone, top, bottom, link in zip(
-        ("start", "mid", "end"),
-        detailing.top_bars,
-        detailing.bottom_bars,
-        detailing.stirrups,
-        strict=True,
-    ):
-        path = f"detailing.{zone}"
-        if top.layers != 1 or bottom.layers != 1:
-            held = True
-            issues.append(
-                StructuralIssueV1(
-                    code="DETAILING_EFFECTIVE_DEPTH_UNVERIFIED",
-                    path=path,
-                    message="Physical flexure needs explicit layer positions on both faces.",
-                )
-            )
-            continue
-        layers = {
-            Face.TOP: LongitudinalBarLayersV1(top.diameter, (top.count,)),
-            Face.BOTTOM: LongitudinalBarLayersV1(bottom.diameter, (bottom.count,)),
-        }
-        for face, moment in actions:
-            opposite = Face.BOTTOM if face is Face.TOP else Face.TOP
-            check, diagnostics = _evaluate_physical_flexure(
-                tension=layers[face],
-                compression=layers[opposite],
-                profile_id="beam-generated-detailing/v1",
-                input_hash=input_hash,
-                face=face,
-                moment_knm=moment,
-                width_mm=detailing.b,
-                depth_mm=detailing.D,
-                fck_nmm2=fck_nmm2,
-                fy_nmm2=fy_nmm2,
-                cover_mm=detailing.cover,
-                stirrup_dia_mm=link.diameter,
-            )
-            evidence.append({"zone": zone, **check})
-            if check["status"] == "PASS":
-                continue
-            held |= check["status"] == "HOLD"
-            issues.extend(
-                StructuralIssueV1(
-                    code=item["code"],
-                    path=f"{path}.{face.value}_bars",
-                    message=item["message"],
-                )
-                for item in diagnostics
-            )
     failed = any(row["status"] == "FAIL" for row in evidence)
     if held or failed:
         reasons = dict.fromkeys(f"{issue.code} {issue.message}" for issue in issues)
@@ -565,3 +687,135 @@ def _verify_generated_detailing(
         tuple(issues),
         held,
     )
+
+
+def _check_case_layout(
+    detailing: BeamDetailingResult,
+    report: ComplianceReport,
+    *,
+    d_mm: float,
+    d_dash_mm: float,
+    fck_nmm2: float,
+    fy_nmm2: float,
+    assumed_asv_mm2: float,
+) -> BeamDetailingResult:
+    """Verify one uniform gravity proposal for each concurrent M/V pair.
+
+    BeamInput supplies unsigned, bottom-tension actions without station data.
+    Apply every pair to all three zones. Credit only the continuous tension
+    bars of the common proposal, using their actual area for Table 19.
+    """
+    records: list[dict[str, object]] = []
+    failures: list[str] = []
+    for row in report.cases:
+        zones: list[dict[str, object]] = []
+        pitches = []
+        for zone, bars, link in zip(
+            ("start", "mid", "end"),
+            detailing.bottom_bars,
+            detailing.stirrups,
+            strict=True,
+        ):
+            area = link.legs * math.pi * link.diameter**2 / 4
+            steel = bars.count * math.pi * bars.diameter**2 / 4
+            result = shear.design_shear(
+                vu_kn=row.Vu_kn,
+                b=detailing.b,
+                d=d_mm,
+                fck=fck_nmm2,
+                fy=fy_nmm2,
+                asv=area,
+                pt=100 * steel / (detailing.b * d_mm),
+            )
+            resistance = min(
+                result.tau_c_max * detailing.b * d_mm / 1000,
+                result.tau_c * detailing.b * d_mm / 1000
+                + shear.shear_reinforcement_component_kn(
+                    area, fy_nmm2, d_mm, 90, link.spacing
+                ),
+            )
+            pitches.append(result.spacing)
+            zones.append(
+                {
+                    "zone": zone,
+                    "spacing_mm": link.spacing,
+                    "selected_limit_mm": result.spacing,
+                    "capacity_kn": resistance,
+                    "asv_mm2": area,
+                    "ast_mm2": steel,
+                    "shear_ok": result.is_safe
+                    and link.spacing <= result.spacing
+                    and (
+                        resistance >= row.Vu_kn
+                        or math.isclose(
+                            resistance, row.Vu_kn, rel_tol=4 * math.ulp(1.0)
+                        )
+                    ),
+                }
+            )
+        # The proposal has identical bar groups throughout. Preserve the existing
+        # effective-depth, installed-area and actual-position flexure checks.
+        shear_ok = all(zone["shear_ok"] for zone in zones)
+        verified = _verify_generated_detailing(
+            detailing,
+            strength_passed=row.is_ok and shear_ok,
+            d_mm=d_mm,
+            d_dash_mm=d_dash_mm,
+            compression_required_mm2=row.flexure.Asc_required,
+            assumed_asv_mm2=assumed_asv_mm2,
+            maximum_spacing_mm=min(pitches),
+            flexural_ast_mm2=row.flexure.Ast_required,
+            moment_knm=row.Mu_knm,
+            fck_nmm2=fck_nmm2,
+            fy_nmm2=fy_nmm2,
+        )
+        ok = verified.engineering_status == EngineeringStatus.PASS
+        physical = verified.physical_flexure
+        extra_issues: list[StructuralIssueV1] = []
+        if (
+            not physical
+            and not ok
+            and detailing.is_valid
+            and not (row.is_ok and shear_ok)
+        ):
+            # A rejected link arrangement still has a measurable bending capacity.
+            measured, extra_issues, _ = _physical_flexure_evidence(
+                detailing,
+                moment_knm=row.Mu_knm,
+                fck_nmm2=fck_nmm2,
+                fy_nmm2=fy_nmm2,
+            )
+            physical = tuple(measured)
+        reasons = [
+            *row.failed_checks,
+            *(["provided stirrup spacing"] if not shear_ok else []),
+            *(issue.message for issue in verified.issues),
+            *(issue.message for issue in extra_issues),
+        ]
+        records.append(
+            {
+                "case_id": row.case_id,
+                "mu_knm": row.Mu_knm,
+                "vu_kn": row.Vu_kn,
+                "sizing_ok": row.is_ok,
+                "zones": zones,
+                "physical_flexure": physical,
+                "status": verified.engineering_status.value,
+                "reasons": reasons,
+            }
+        )
+        if not ok:
+            failures.append(
+                f"{row.case_id}: {', '.join(reasons) or 'layout unverified'}"
+            )
+    accepted = bool(records) and report.is_ok and not failures
+    checked = replace(
+        detailing,
+        is_valid=detailing.is_valid and accepted,
+        design_accepted=accepted,
+        case_checks=tuple(records),
+        remarks=" ".join([detailing.remarks, *failures]).strip(),
+    )
+    if accepted:
+        checked.verified_layout_sha256 = _layout_hash(checked)
+    return checked

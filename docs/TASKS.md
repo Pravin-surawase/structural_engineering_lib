@@ -39,8 +39,10 @@ SE6 found that earlier partitions can fail even when a later finish passes.
 SE7 confirmed both YT clashes. A shifted cage also conflicts with the
 slab and the 100 mm hoop schedule. SE8 verified signed B2 transfer.
 SE8A reconciles physical link area, grade and spacing in source.
-Recheck older outputs before use. SE8B next binds deflection depth,
-required checks and crack limits. Verify service recovery before ranking.
+SE8B checks the proposed layout against every concurrent beam case,
+replays saved designs, and binds service evidence to the evaluated section.
+Regenerate affected results before use. Next verify cracked-section solver
+recovery independently, then resume SE9. Optimiser rankings stay preliminary.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).

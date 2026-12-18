@@ -43,6 +43,7 @@ from structural_lib.core.result_contract import (
 from structural_lib.core.validation import UnitsValidationError as UnitsValidationError
 from structural_lib.core.validation import require_positive_real, validate_units
 from structural_lib.services.beam_detailing_binding import (
+    _replay_accepted_beam,
     _verify_generated_detailing,
 )
 from structural_lib.services.project_beam import (
@@ -324,6 +325,22 @@ class BeamDesignOutput:
                 raise ValueError(
                     "Pipeline result 'is_ok' contradicts its failed detailing."
                 )
+
+        if is_ok:
+            if detailing_payload is not None and detailing_payload["is_valid"] is True:
+                # This path also replays strength and the original service inputs.
+                from .beam_api import compute_detailing
+
+                fresh = compute_detailing({"beams": [dict(restored_payload)]})[0]
+                if (
+                    not fresh.design_accepted
+                    or asdict(_pipeline_detailing_output(fresh)) != detailing_payload
+                ):
+                    raise ValueError(
+                        "Saved reinforcement differs from the verified beam layout."
+                    )
+            else:
+                _replay_accepted_beam(dict(restored_payload))
 
         return cls(
             schema_version=SCHEMA_VERSION,
@@ -672,6 +689,43 @@ def _auto_construct_deflection_params(
     )
 
 
+def _pipeline_detailing_output(
+    detailing_result: detailing.BeamDetailingResult,
+) -> DetailingOutput:
+    """Use one projection for freshly designed and replayed reinforcement."""
+    return DetailingOutput(
+        ld_tension_mm=detailing_result.ld_tension,
+        lap_length_mm=detailing_result.lap_length,
+        bottom_bars=[
+            {
+                "count": bar.count,
+                "diameter": bar.diameter,
+                "callout": bar.callout(),
+            }
+            for bar in detailing_result.bottom_bars
+        ],
+        top_bars=[
+            {
+                "count": bar.count,
+                "diameter": bar.diameter,
+                "callout": bar.callout(),
+            }
+            for bar in detailing_result.top_bars
+        ],
+        stirrups=[
+            {
+                "diameter": stir.diameter,
+                "legs": stir.legs,
+                "spacing": stir.spacing,
+                "callout": stir.callout(),
+            }
+            for stir in detailing_result.stirrups
+        ],
+        is_valid=detailing_result.is_valid,
+        remarks=detailing_result.remarks,
+    )
+
+
 def design_single_beam(
     *,
     units: str,
@@ -767,6 +821,25 @@ def design_single_beam(
             span_mm=span_mm,
             d_mm=resolved_d_mm,
             support_condition=support_condition,
+        )
+
+    if include_serviceability and deflection_params is None:
+        raise ValueError(
+            "Missing required deflection_params for the evaluated span and depth."
+        )
+    if deflection_params is not None and deflection_params.get("span_mm") != span_mm:
+        raise ValueError(
+            "deflection_params.span_mm must match the evaluated beam span."
+        )
+    if include_detailing and (
+        crack_width_params is not None
+        or any(
+            (deflection_params or {}).get(k) not in (None, 1.0)
+            for k in ("mf_tension_steel", "mf_compression_steel", "mf_flanged")
+        )
+    ):
+        raise ValueError(
+            "SERVICEABILITY_DETAILING_SCOPE_HOLD: verify bar-dependent service inputs against the generated layout before reuse."
         )
 
     # Import the owning beam API only after this pipeline module has initialized.
@@ -944,37 +1017,7 @@ def design_single_beam(
                 pt_percent=pt_percent,
             )
             detailing_result = verified.detailing
-            detailing_output = DetailingOutput(
-                ld_tension_mm=detailing_result.ld_tension,
-                lap_length_mm=detailing_result.lap_length,
-                bottom_bars=[
-                    {
-                        "count": bar.count,
-                        "diameter": bar.diameter,
-                        "callout": bar.callout(),
-                    }
-                    for bar in detailing_result.bottom_bars
-                ],
-                top_bars=[
-                    {
-                        "count": bar.count,
-                        "diameter": bar.diameter,
-                        "callout": bar.callout(),
-                    }
-                    for bar in detailing_result.top_bars
-                ],
-                stirrups=[
-                    {
-                        "diameter": stir.diameter,
-                        "legs": stir.legs,
-                        "spacing": stir.spacing,
-                        "callout": stir.callout(),
-                    }
-                    for stir in detailing_result.stirrups
-                ],
-                is_valid=detailing_result.is_valid,
-                remarks=detailing_result.remarks,
-            )
+            detailing_output = _pipeline_detailing_output(detailing_result)
 
     # The design identity and numeric utilization describe the strength checks.
     # The pipeline verdict also includes the requested arrangement.
@@ -1077,6 +1120,18 @@ def design_multiple_beams(
     fail_count = 0
 
     for beam_params in beams:
+        required = beam_params.get("required_checks", [])
+        if not isinstance(required, (list, tuple)) or any(
+            name not in ("deflection", "crack_width") for name in required
+        ):
+            raise ValueError("required_checks must list deflection and/or crack_width.")
+        for name in required:
+            if not beam_params.get(name + "_params") and not (
+                name == "deflection"
+                and beam_params.get("include_serviceability")
+                and "deflection_params" not in beam_params
+            ):
+                raise ValueError(f"Missing required {name}_params.")
         result = design_single_beam(
             units=validated_units,
             beam_id=beam_params.get("beam_id", "BEAM"),

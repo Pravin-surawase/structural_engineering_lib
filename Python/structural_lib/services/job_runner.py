@@ -130,6 +130,21 @@ def load_job_spec(path: str | Path) -> JobSpec:
     except beam_pipeline.UnitsValidationError as e:
         raise ValueError(f"units validation failed: {e}") from e
 
+    if code.upper() == "IS456" and (
+        any(
+            beam.get(k) is not None
+            for k in ("required_checks", "deflection_defaults", "crack_width_defaults")
+        )
+        or any(
+            isinstance(row, dict)
+            and any(
+                k in row
+                for k in ("required_checks", "deflection_params", "crack_width_params")
+            )
+            for row in cases
+        )
+    ):
+        _calculate_job_report(job, units)
     return {
         "job_id": job_id,
         "schema_version": schema_version_int,
@@ -271,6 +286,51 @@ def _write_job_outputs(
                 lock_path.unlink()
 
 
+def _calculate_job_report(
+    job: Mapping[str, Any], units: str
+) -> compliance.ComplianceReport:
+    """Use the identical calculation for fresh jobs and retained result verification."""
+    beam = job["beam"]
+    cases = job["cases"]
+    for row in cases:
+        if not isinstance(row, dict):
+            raise ValueError("Each case must be a mapping.")
+        for source in (beam.get("deflection_defaults"), row.get("deflection_params")):
+            if (
+                isinstance(source, dict)
+                and "span_mm" in beam
+                and source.get("span_mm", beam["span_mm"]) != beam["span_mm"]
+            ):
+                raise ValueError("Service span_mm must match the job beam span_mm.")
+    required = beam.get("required_checks", [])
+    if not isinstance(required, list):
+        raise ValueError("beam.required_checks must be an array.")
+    if required:
+        cases = [
+            {**row, "required_checks": [*required, *row.get("required_checks", [])]}
+            for row in cases
+        ]
+    # Import the owning beam API only at the call boundary. The public
+    # services.api facade imports this runner, so a module-level facade import
+    # would create a reverse, partially initialized dependency.
+    from .beam_api import check_beam_is456
+
+    return check_beam_is456(
+        units=units,
+        cases=cases,
+        b_mm=float(beam["b_mm"]),
+        D_mm=float(beam["D_mm"]),
+        d_mm=float(beam["d_mm"]),
+        fck_nmm2=float(beam["fck_nmm2"]),
+        fy_nmm2=float(beam["fy_nmm2"]),
+        d_dash_mm=float(beam.get("d_dash_mm", 50.0)),
+        asv_mm2=float(beam.get("asv_mm2", 100.0)),
+        pt_percent=(float(pt) if (pt := beam.get("pt_percent")) is not None else None),
+        deflection_defaults=beam.get("deflection_defaults"),
+        crack_width_defaults=beam.get("crack_width_defaults"),
+    )
+
+
 def run_job_is456(
     *,
     job: JobSpec,
@@ -328,25 +388,7 @@ def run_job_is456(
     if not isinstance(cases, list):
         raise ValueError("cases must be an array")
 
-    # Import the owning beam API only at the call boundary. The public
-    # services.api facade imports this runner, so a module-level facade import
-    # would create a reverse, partially initialized dependency.
-    from .beam_api import check_beam_is456
-
-    report = check_beam_is456(
-        units=units,
-        cases=cases,  # type: ignore[arg-type]  # LoadCase is compatible with Dict[str, Any]
-        b_mm=float(beam["b_mm"]),
-        D_mm=float(beam["D_mm"]),
-        d_mm=float(beam["d_mm"]),
-        fck_nmm2=float(beam["fck_nmm2"]),
-        fy_nmm2=float(beam["fy_nmm2"]),
-        d_dash_mm=float(beam.get("d_dash_mm", 50.0)),
-        asv_mm2=float(beam.get("asv_mm2", 100.0)),
-        pt_percent=(float(pt) if (pt := beam.get("pt_percent")) is not None else None),
-        deflection_defaults=beam.get("deflection_defaults"),
-        crack_width_defaults=beam.get("crack_width_defaults"),
-    )
+    report = _calculate_job_report(job, units)
 
     # Canonical machine output
     job_input_id = semantic_hash("job_input_id", job)

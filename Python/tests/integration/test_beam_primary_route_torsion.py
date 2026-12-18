@@ -122,6 +122,7 @@ def test_service_contract_returns_existing_serviceability_results(
             "h_mm": 500.0,
             "x_mm": 150.0,
             "fs_service_nmm2": 180.0,
+            "epsilon_m": 0.0009,
         },
     )
 

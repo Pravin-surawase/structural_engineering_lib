@@ -1094,6 +1094,14 @@ bar and link basis that matches the resulting reinforcement centroid. If
 detailing is held for a depth mismatch, use `include_detailing=False` to
 inspect the strength check while reconciling the two depth bases.
 
+With `load_cases`, the largest bending case seeds one proposed cage. Verify
+`result.is_ok`, `result.detailing.design_accepted` and the evidence in
+`result.detailing.case_checks`. Each concurrent pair must work at the start,
+middle and end zones. Use the complete accepted result for `compute_bbs`.
+The selected calculation alone cannot authorize a multi-case schedule.
+The structured input covers nonnegative M and V only. For explicit
+service checks use the compliance or typed beam interface.
+
 ```python
 def design_from_input(
     beam: BeamInput,
@@ -1692,7 +1700,12 @@ Notes:
   Set `has_lateral_restraint=True` when slab provides lateral support to compression flange.
 - `check_compliance_report()` assumes IS456 units (mm, N/mm², kN, kN·m) and does
   not accept a `units` argument. Use `check_beam_is456()` when you want explicit
-  unit validation at the API boundary.
+  unit validation at the API boundary. Rows can specify `required_checks`
+  containing `deflection` and/or `crack_width`. Omit an optional check.
+  A null override, inconsistent depth or missing required evidence raises
+  a validation error. A valid check exceeding its limit returns a failure.
+  The span/depth screen uses the design depth. Reinforcement-dependent
+  inputs need fresh evidence when a layout changes.
 - `api.optimize_beam_cost()` returns the lowest-cost valid candidate plus
   alternatives, baseline cost, savings, and metadata. Exact concrete/steel
   grades, section grid, effective-depth deduction, supplied stirrup area, and
@@ -2865,8 +2878,7 @@ def check_deflection_span_depth(
 **Python:**
 ```python
 def check_crack_width(
-        *,
-        exposure_class: ExposureClass | str = ExposureClass.MODERATE,
+        exposure_class: str = "moderate",
         limit_mm: float | None = None,
         acr_mm: float | None = None,
         cmin_mm: float | None = None,
@@ -2875,12 +2887,23 @@ def check_crack_width(
         epsilon_m: float | None = None,
         fs_service_nmm2: float | None = None,
         es_nmm2: float = 200000.0,
+        *,
+        fy_nmm2: float | None = None,
+        d_mm: float | None = None,
+        cracking_harmful: bool = False,
 ) -> CrackWidthResult
 ```
 
 **Behavior (Level A):**
 - Computes an Annex-F-style crack width estimate using the configured inputs.
-- If `epsilon_m` is not provided, it can be estimated as `fs_service_nmm2 / es_nmm2` and recorded as an assumption.
+- For acceptance supply mean surface strain `epsilon_m`, service stress
+  `fs_service_nmm2`, steel grade `fy_nmm2` and effective depth `d_mm`.
+  An estimate from stress alone remains diagnostic. Check
+  `computed["applicable"]` before using a numerical width.
+- The library profile uses 0.3 mm for mild exposure, 0.2 mm for moderate
+  or severe exposure or harmful cracking, and 0.1 mm for very severe
+  or extreme exposure. Stricter limits govern. Service stress above
+  0.8 fy, inconsistent geometry and excessive mean strain block acceptance.
 - If required parameters are missing, returns `is_ok=False` with a clear remark (no guessing).
 - `acr_mm` is the distance from the point considered to the nearest bar surface (mm).
 

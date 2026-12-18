@@ -349,7 +349,18 @@ def _crack(
         h_mm=depth,
         x_mm=x,
         epsilon_m=surface_strain,
+        fs_service_nmm2=steel_strain * _ES_NMM2,
+        fy_nmm2=section.fy_nmm2,
+        es_nmm2=_ES_NMM2,
+        d_mm=d,
     )
+    if not width.computed.get("applicable"):
+        return {
+            **trace,
+            "status": "HOLD",
+            "method": "annex_f_not_applicable",
+            "width_mm": None,
+        }
     return {
         **trace,
         "status": "PASS" if width.is_ok else "FAIL",

@@ -16,7 +16,6 @@ Design constraints:
 
 from __future__ import annotations
 
-import logging
 import math
 from collections.abc import Sequence
 from dataclasses import replace
@@ -42,8 +41,6 @@ from structural_lib.core.errors import E_SHEAR_006, Severity
 from structural_lib.core.validation import require_finite_real, validate_finite_reals
 
 from .beam import flexure, serviceability, shear, torsion
-
-_logger = logging.getLogger(__name__)
 
 __all__ = [
     "check_compliance_case",
@@ -125,61 +122,112 @@ def _compute_crack_utilization(cr: CrackWidthResult) -> float:
 
 
 def _safe_deflection_check(params: Any) -> DeflectionResult:
-    """Run deflection check with exception safety.
-
-    Returns a failed DeflectionResult on invalid input or exception.
-    """
-    if not isinstance(params, dict):
-        return DeflectionResult(
-            is_ok=False,
-            remarks="Invalid deflection_params: expected a dict.",
-            support_condition=SupportCondition.SIMPLY_SUPPORTED,
-            assumptions=["deflection_params was not a dict"],
-            inputs={"deflection_params": params},
-            computed={"ld_ratio": 1.0, "allowable_ld": 0.0},
-        )
-
+    """Compatibility diagnostic. No artificial utilization on invalid input."""
     try:
+        if not isinstance(params, dict):
+            raise TypeError("expected a dict")
         return serviceability.check_deflection_span_depth(**params)
-    except Exception as exc:
-        _logger.exception("Deflection check failed for params=%s", params)
+    except TypeError as exc:
         return DeflectionResult(
             is_ok=False,
-            remarks=f"Deflection check failed: {exc}",
+            remarks=f"Deflection input validation failed: {exc}",
             support_condition=SupportCondition.SIMPLY_SUPPORTED,
-            assumptions=["deflection check raised an exception"],
-            inputs={"deflection_params": params},
-            computed={"ld_ratio": 1.0, "allowable_ld": 0.0},
+            assumptions=[],
+            inputs={},
+            computed={},
         )
 
 
 def _safe_crack_width_check(params: Any) -> CrackWidthResult:
-    """Run crack width check with exception safety.
-
-    Returns a failed CrackWidthResult on invalid input or exception.
-    """
-    if not isinstance(params, dict):
-        return CrackWidthResult(
-            is_ok=False,
-            remarks="Invalid crack_width_params: expected a dict.",
-            exposure_class=ExposureClass.MODERATE,
-            assumptions=["crack_width_params was not a dict"],
-            inputs={"crack_width_params": params},
-            computed={"wcr_mm": 1.0, "limit_mm": 0.0},
-        )
-
+    """Compatibility diagnostic. Applicability is checked by the member caller."""
     try:
+        if not isinstance(params, dict):
+            raise TypeError("expected a dict")
         return serviceability.check_crack_width(**params)
-    except Exception as exc:
-        _logger.exception("Crack width check failed for params=%s", params)
+    except TypeError as exc:
         return CrackWidthResult(
             is_ok=False,
-            remarks=f"Crack width check failed: {exc}",
+            remarks=f"Crack input validation failed: {exc}",
             exposure_class=ExposureClass.MODERATE,
-            assumptions=["crack width check raised an exception"],
-            inputs={"crack_width_params": params},
-            computed={"wcr_mm": 1.0, "limit_mm": 0.0},
+            assumptions=[],
+            inputs={},
+            computed={},
         )
+
+
+def _case_service_params(
+    case: dict[str, Any],
+    name: str,
+    defaults: Any,
+) -> Any:
+    """Distinguish absence from a supplied but erased mandatory calculation."""
+    key = name + "_params"
+    required = case.get("required_checks", ())
+    if not isinstance(required, (tuple, list)) or any(
+        check not in ("deflection", "crack_width") for check in required
+    ):
+        raise ValueError("required_checks must list deflection and/or crack_width.")
+    if key not in case:
+        if defaults is None and name in required:
+            raise ValueError(f"Missing required {key}.")
+        return defaults
+    supplied = case[key]
+    if not isinstance(supplied, dict) or not supplied:
+        raise ValueError(f"{key} must be a nonempty object. Omit optional checks.")
+    merged = {**(defaults or {}), **supplied}
+    if defaults and name == "crack_width":
+        if "exposure_class" in defaults and "exposure_class" in supplied:
+            parent, parent_error = serviceability._normalize_exposure_class(
+                defaults["exposure_class"]
+            )
+            child, child_error = serviceability._normalize_exposure_class(
+                supplied["exposure_class"]
+            )
+            if (
+                parent_error
+                or child_error
+                or serviceability.crack_ceiling_mm(child.name, False)
+                > serviceability.crack_ceiling_mm(parent.name, False)
+            ):
+                raise ValueError("A case cannot relax the project crack exposure.")
+        project = defaults.get("limit_mm")
+        if project is not None and (
+            merged["limit_mm"] is None or merged["limit_mm"] > project
+        ):
+            raise ValueError("A case cannot relax the project crack width limit_mm.")
+        if defaults.get("cracking_harmful") and not merged.get("cracking_harmful"):
+            raise ValueError("A case cannot disable cracking_harmful.")
+    return merged
+
+
+def _bound_service_check(
+    params: Any,
+    *,
+    section: dict[str, float],
+    crack: bool,
+) -> Any:
+    """Resolve section-owned values once, before producing a calculated verdict."""
+    label = "crack_width_params" if crack else "deflection_params"
+    if not isinstance(params, dict) or not params:
+        raise ValueError(f"{label} must be a nonempty object.")
+    for name, value in section.items():
+        if name in params and params[name] != value:
+            raise ValueError(
+                f"{label}.{name} must match the evaluated beam section ({value})."
+            )
+    bound = {**params, **section}
+    try:
+        if crack:
+            width = serviceability.check_crack_width(**bound)
+            if not width.computed.get("applicable"):
+                raise ValueError(f"{label}: {width.remarks}")
+            return width
+        result = serviceability.check_deflection_span_depth(**bound)
+        if "allowable_ld" not in result.computed:
+            raise ValueError(f"{label}: {result.remarks}")
+        return result
+    except TypeError as exc:
+        raise ValueError(f"Invalid {label}: {exc}") from exc
 
 
 def check_compliance_case(
@@ -448,10 +496,20 @@ def check_compliance_case(
     crack: CrackWidthResult | None = None
 
     if deflection_params is not None:
-        defl = _safe_deflection_check(deflection_params)
+        defl = _bound_service_check(
+            deflection_params, section={"d_mm": d_mm}, crack=False
+        )
+        assert defl is not None
+        assumptions.append(defl.remarks)
 
     if crack_width_params is not None:
-        crack = _safe_crack_width_check(crack_width_params)
+        crack = _bound_service_check(
+            crack_width_params,
+            section={"h_mm": D_mm, "d_mm": d_mm, "fy_nmm2": fy_nmm2},
+            crack=True,
+        )
+        assert crack is not None
+        assumptions.append(crack.remarks)
 
     # Determine pass/fail.
     if not flex.is_safe:
@@ -601,11 +659,15 @@ def check_compliance_report(
     if crack_width_defaults is not None and not isinstance(crack_width_defaults, dict):
         raise ValueError("crack_width_defaults must be a dict when provided.")
 
+    seen: set[str] = set()
     for i, c in enumerate(cases):
         if not isinstance(c, dict):
             raise ValueError("Each case must be a dict.")
 
         case_id = str(c.get("case_id", "") or f"CASE_{i + 1}")
+        if case_id.strip() in seen:
+            raise ValueError("cases must have unique case_id values.")
+        seen.add(case_id.strip())
         if "tu_knm" in c:
             torsion_knm = require_finite_real(c["tu_knm"], f"case {case_id!r} tu_knm")
             if torsion_knm != 0:
@@ -624,8 +686,8 @@ def check_compliance_report(
         mu_knm = float(mu_raw)
         vu_kn = float(vu_raw)
 
-        defl_params = c.get("deflection_params", deflection_defaults)
-        crack_params = c.get("crack_width_params", crack_width_defaults)
+        defl_params = _case_service_params(c, "deflection", deflection_defaults)
+        crack_params = _case_service_params(c, "crack_width", crack_width_defaults)
         ast_for_shear = c.get("ast_mm2_for_shear")
         fy_transverse = c.get("fy_transverse_nmm2")
 

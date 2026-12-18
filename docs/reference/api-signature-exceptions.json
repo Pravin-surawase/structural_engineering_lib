@@ -104,11 +104,11 @@
     {
       "public_name": "check_crack_width",
       "canonical_owner": "structural_lib.services.beam_api.check_crack_width",
-      "signature": "(exposure_class: 'str' = 'moderate', limit_mm: 'float | None' = None, acr_mm: 'float | None' = None, cmin_mm: 'float | None' = None, h_mm: 'float | None' = None, x_mm: 'float | None' = None, epsilon_m: 'float | None' = None, fs_service_nmm2: 'float | None' = None, es_nmm2: 'float' = 200000.0) -> 'serviceability.CrackWidthResult'",
+      "signature": "(exposure_class: 'str' = 'moderate', limit_mm: 'float | None' = None, acr_mm: 'float | None' = None, cmin_mm: 'float | None' = None, h_mm: 'float | None' = None, x_mm: 'float | None' = None, epsilon_m: 'float | None' = None, fs_service_nmm2: 'float | None' = None, es_nmm2: 'float' = 200000.0, *, fy_nmm2: 'float | None' = None, d_mm: 'float | None' = None, cracking_harmful: 'bool' = False) -> 'serviceability.CrackWidthResult'",
       "positional_parameters": 9,
       "disposition": "RETAIN_POSITIONAL_COMPATIBILITY",
-      "reason": "Existing positional callers retain argument binding; new callers use documented explicit keyword arguments. No keyword-only conversion or removal is selected in S3.",
-      "review": "LIB-S3-20261029"
+      "reason": "The existing nine parameters retain their positions. SE8B adds keyword-only grade, effective depth and cracking consequence for the bounded Annex F decision.",
+      "review": "SE8B-20261219"
     },
     {
       "public_name": "check_deflection_span_depth",

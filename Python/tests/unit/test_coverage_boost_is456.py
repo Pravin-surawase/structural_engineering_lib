@@ -589,9 +589,14 @@ class TestComplianceUtilization:
                 "d_mm": 450,
                 "support_condition": "simply_supported",
             },
-            crack_width_params={  # type: ignore[arg-type]
+            crack_width_params={
                 "exposure_class": "moderate",
-                "limit_mm": 0.3,
+                "limit_mm": 0.2,
+                "acr_mm": 50,
+                "cmin_mm": 25,
+                "x_mm": 200,
+                "epsilon_m": 0.001,
+                "fs_service_nmm2": 200,
             },
         )
         assert result.case_id == "TEST"
@@ -3477,6 +3482,9 @@ class TestServiceabilityBranchCoverage:
             x_mm=150,
             fs_service_nmm2=150,
             es_nmm2=200000,
+            d_mm=450,
+            fy_nmm2=500,
+            epsilon_m=0.00075,
         )
         assert result.is_ok
         assert "OK" in result.remarks
@@ -3492,6 +3500,9 @@ class TestServiceabilityBranchCoverage:
             x_mm=100,
             fs_service_nmm2=300,
             es_nmm2=200000,
+            d_mm=450,
+            fy_nmm2=500,
+            epsilon_m=0.00075,
             limit_mm=0.01,  # Very tight limit
         )
         assert not result.is_ok

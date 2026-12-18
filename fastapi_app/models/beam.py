@@ -43,6 +43,7 @@ class BeamCrackWidthParams(BaseModel):
 
     model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
 
+    cracking_harmful: bool = False
     exposure_class: Literal["mild", "moderate", "severe", "very_severe"] = Field(
         default="moderate"
     )
@@ -51,8 +52,8 @@ class BeamCrackWidthParams(BaseModel):
     cmin_mm: float = Field(gt=0)
     h_mm: float = Field(gt=0)
     x_mm: float = Field(gt=0)
-    epsilon_m: float | None = Field(default=None, gt=0)
-    fs_service_nmm2: float | None = Field(default=None, ge=0)
+    epsilon_m: float = Field(ge=0, description="Mean strain at the tension surface")
+    fs_service_nmm2: float = Field(ge=0)
     es_nmm2: float = Field(default=200000.0, gt=0)
 
     @model_validator(mode="after")
@@ -60,8 +61,7 @@ class BeamCrackWidthParams(BaseModel):
         """Reject inputs that the maintained crack-width service cannot use."""
         if self.h_mm <= self.x_mm:
             raise ValueError("h_mm must be greater than x_mm.")
-        if self.epsilon_m is None and self.fs_service_nmm2 is None:
-            raise ValueError("epsilon_m or fs_service_nmm2 is required.")
+
         return self
 
 
@@ -267,6 +267,11 @@ class BeamDesignRequest(BaseModel):
                     "TORSION_SCOPE_HOLD: cover and stirrup diameter leave no "
                     "positive closed-stirrup core."
                 )
+        if (
+            self.crack_width_params is not None
+            and "include_serviceability" not in self.model_fields_set
+        ):
+            raise ValueError("crack_width_params requires include_serviceability=True.")
         if self.include_serviceability:
             if self.span_mm is None or self.span_mm <= 0:
                 raise ValueError(

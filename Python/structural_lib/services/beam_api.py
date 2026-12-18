@@ -39,6 +39,7 @@ from structural_lib.core.validation import (
 )
 from structural_lib.services import bbs
 from structural_lib.services.beam_detailing_binding import (
+    _check_case_layout,
     _require_matching_design_inputs,
     _serialized_detailing_basis,
     _verify_generated_detailing,
@@ -179,8 +180,8 @@ def _extract_beam_params_from_schema(beam: dict[str, Any]) -> dict[str, Any]:
     fck = mat.get("fck_nmm2") or mat.get("fck", 25)
     fy = mat.get("fy_nmm2") or mat.get("fy", 500)
 
-    ast = flex.get("ast_required_mm2") or flex.get("ast_req", 0)
-    asc = flex.get("asc_required_mm2") or flex.get("asc_req", 0)
+    ast = flex.get("ast_required_mm2", flex.get("ast_req", 0))
+    asc = flex.get("asc_required_mm2", flex.get("asc_req", 0))
 
     ld_tension = None
     lap_length = None
@@ -373,6 +374,8 @@ def build_detailing_input(
         ... )
         >>> detailed = compute_detailing(detailing_input)
     """
+    if "member_case_ids" in result.design_inputs:
+        raise ValueError("Use the complete multi-case result for detailing and BBS.")
     flexure = result.flexure
     shear = result.shear
     _require_matching_design_inputs(
@@ -1451,17 +1454,21 @@ def check_crack_width(
     epsilon_m: float | None = None,
     fs_service_nmm2: float | None = None,
     es_nmm2: float = 200000.0,
+    *,
+    fy_nmm2: float | None = None,
+    d_mm: float | None = None,
+    cracking_harmful: bool = False,
 ) -> serviceability.CrackWidthResult:
     """Check crack width using an Annex-F-style estimate.
 
     Args:
         exposure_class: Exposure class string or enum.
-        limit_mm: Crack width limit (mm), overrides defaults.
+        limit_mm: Supplied limit in mm, no higher than the exposure ceiling.
         acr_mm: Distance from point considered to nearest bar surface (mm).
         cmin_mm: Minimum cover to bar surface (mm).
         h_mm: Member depth (mm).
         x_mm: Neutral axis depth (mm).
-        epsilon_m: Mean strain at reinforcement level.
+        epsilon_m: Mean strain at the tension surface.
         fs_service_nmm2: Steel stress at service (N/mm²).
         es_nmm2: Modulus of elasticity of steel (N/mm²).
 
@@ -1479,6 +1486,9 @@ def check_crack_width(
         epsilon_m=epsilon_m,
         fs_service_nmm2=fs_service_nmm2,
         es_nmm2=es_nmm2,
+        fy_nmm2=fy_nmm2,
+        d_mm=d_mm,
+        cracking_harmful=cracking_harmful,
     )
 
 
@@ -1820,6 +1830,16 @@ def _design_beam_is456_calculation(
     )
     _require_table_19_concrete_domain(fck_nmm2)
 
+    if (
+        crack_width_params is not None
+        and cover_mm is not None
+        and stirrup_dia_mm is not None
+    ):
+        cmin = crack_width_params.get("cmin_mm")
+        if cmin is not None and cmin < cover_mm + stirrup_dia_mm:
+            raise ValueError(
+                "crack_width_params.cmin_mm must include cover to the longitudinal bars inside the links."
+            )
     result = compliance.check_compliance_case(
         case_id=case_id,
         mu_knm=mu_knm,
@@ -2470,6 +2490,7 @@ def _design_and_detail_beam_is456_calculation(
     primary_tension_face: Literal["TOP", "BOTTOM"] = "BOTTOM",
     stirrup_spacing_end_mm: float | None = None,
     case_id: str | None = None,
+    case_report: ComplianceReport | None = None,
 ) -> DesignAndDetailResult:
     """Design AND detail a beam in one call (IS 456:2000).
 
@@ -2616,26 +2637,47 @@ def _design_and_detail_beam_is456_calculation(
         primary_tension_face=primary_tension_face,
     )
 
-    detail_result = _verify_generated_detailing(
-        detail_result,
-        strength_passed=design_result.is_ok,
-        d_mm=d_mm,
-        d_dash_mm=d_dash_mm,
-        compression_required_mm2=asc_required,
-        # The compatibility route accepts an additional minimum installed area.
-        assumed_asv_mm2=max(asv_mm2 or 0.0, design_result.design_inputs["asv_mm2"]),
-        maximum_spacing_mm=design_result.shear.spacing,
-        flexural_ast_mm2=ast_required,
-        moment_knm=mu_knm,
-        fck_nmm2=fck_nmm2,
-        fy_nmm2=fy_nmm2,
-        primary_tension_face=primary_tension_face,
-    ).detailing
+    if case_report is not None:
+        detail_result = _check_case_layout(
+            detail_result,
+            case_report,
+            d_mm=d_mm,
+            d_dash_mm=d_dash_mm,
+            fck_nmm2=fck_nmm2,
+            fy_nmm2=fy_nmm2,
+            assumed_asv_mm2=max(asv_mm2 or 0.0, design_result.design_inputs["asv_mm2"]),
+        )
+        # A selected sizing row must never be recycled as the complete request.
+        design_result.design_inputs["member_case_ids"] = [
+            row.case_id for row in case_report.cases
+        ]
+    else:
+        detail_result = _verify_generated_detailing(
+            detail_result,
+            strength_passed=design_result.is_ok,
+            d_mm=d_mm,
+            d_dash_mm=d_dash_mm,
+            compression_required_mm2=asc_required,
+            # The compatibility route accepts an additional minimum installed area.
+            assumed_asv_mm2=max(asv_mm2 or 0.0, design_result.design_inputs["asv_mm2"]),
+            maximum_spacing_mm=design_result.shear.spacing,
+            flexural_ast_mm2=ast_required,
+            moment_knm=mu_knm,
+            fck_nmm2=fck_nmm2,
+            fy_nmm2=fy_nmm2,
+            primary_tension_face=primary_tension_face,
+        ).detailing
 
     # Combine results
     is_ok = design_result.is_ok and detail_result.is_valid
     remarks_parts = []
-    if design_result.remarks:
+    if case_report is not None:
+        remarks_parts.append(
+            "All cases verified."
+            if is_ok
+            else "Layout rejected for the submitted cases."
+        )
+    elif design_result.remarks:
         remarks_parts.append(design_result.remarks)
     if detail_result.remarks:
         remarks_parts.append(detail_result.remarks)
@@ -3040,7 +3082,7 @@ def design_from_input(
             with design checks only.
 
     Returns:
-        DesignAndDetailResult if include_detailing=True (single or governing case)
+        DesignAndDetailResult if include_detailing=True (one layout for all cases)
         ComplianceReport if include_detailing=False (one or multiple cases)
 
     Examples:
@@ -3125,15 +3167,11 @@ def design_from_input(
         if not include_detailing:
             return compliance_report
 
-        # Create detailing using governing case
-        governing = compliance_report.governing_case_id
-        governing_case = next(
-            (c for c in compliance_report.cases if c.case_id == governing),
-            compliance_report.cases[0] if compliance_report.cases else None,
+        # The largest bending row seeds the bars. It cannot establish coverage.
+        governing_case = max(
+            compliance_report.cases,
+            key=lambda row: (row.Mu_knm, row.Vu_kn, row.case_id),
         )
-
-        if governing_case is None:
-            raise ValueError("No valid load cases in report")
 
         return design_and_detail_compatibility(
             units=beam.units,
@@ -3156,6 +3194,7 @@ def design_from_input(
             stirrup_spacing_end_mm=config.stirrup_spacing_end,
             is_seismic=config.is_seismic,
             case_id=governing_case.case_id,
+            case_report=compliance_report,
         )
 
     # Single case

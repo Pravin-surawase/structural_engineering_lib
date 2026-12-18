@@ -6,6 +6,7 @@ from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
+from structural_lib.codes.is456.serviceability_limits import crack_ceiling_mm
 from structural_lib.services.contracts.common import StrictPublicModel
 
 
@@ -56,11 +57,7 @@ class BeamAnnexFCrackCheckV1(StrictPublicModel):
     @model_validator(mode="after")
     def validate_limit_and_cover(self) -> Self:
         # Cl 35.3.2 with Amendment 4: particularly aggressive categories 0.1 mm.
-        ceiling = (
-            0.1
-            if self.exposure_class in ("VERY_SEVERE", "EXTREME")
-            else 0.2 if self.cracking_harmful or self.exposure_class != "MILD" else 0.3
-        )
+        ceiling = crack_ceiling_mm(self.exposure_class, self.cracking_harmful)
         if self.limit_mm > ceiling:
             raise ValueError(
                 f"limit_mm exceeds the supported Cl 35.3.2 ceiling {ceiling}"

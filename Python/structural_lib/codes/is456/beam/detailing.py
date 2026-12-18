@@ -189,6 +189,8 @@ class BeamDetailingResult:
     # Filled by the design service only. Standalone drafting carries no strength verdict.
     design_accepted: bool | None = field(default=None, kw_only=True, repr=False)
     verified_layout_sha256: str | None = field(default=None, kw_only=True, repr=False)
+    # All requested rows follow the same physical schedule into quantity consumers.
+    case_checks: tuple[dict[str, object], ...] = field(default=(), kw_only=True)
 
     def to_3d_json(self, is_seismic: bool = False) -> dict:
         """

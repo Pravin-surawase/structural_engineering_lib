@@ -207,6 +207,7 @@ def typed_audit_request():
             tension_face=row.tension_face,
         )
         payload["deflection"]["effective_span_mm"] = 3000.0
+        payload["crack_width"]["cmin_mm"] = 48.0  # 40 mm clear plus the 8 mm link
         rows.append(
             audit.BeamAuditServiceabilityRowV1(
                 action_row_id=row.action.row_id,

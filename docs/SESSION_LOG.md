@@ -5,6 +5,37 @@
 
 ---
 
+## 2026-12-19 — Session: SE8B beam verification and saved results
+
+**Task:** STRUCTLIB-SE8B
+**Agent:** MAIN
+**Branch:** `codex/se8b-beam-verification`
+**Focus:** Require one physical beam arrangement to satisfy all submitted concurrent load cases. Verify the basis of saved results and service checks.
+
+### Completed
+
+- Verified the [multi-case and saved-result controls](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1211). Of 24 ordered layout trials, 10 retain schedules, 8 newly reject and 6 stay rejected.
+- Reconciled 108 depth and 192 crack controls and preserved 1,968 SE8A decisions. Keep the building and D13D on HOLD.
+
+### Issues encountered
+
+- A single sizing case lost other shear demands. Saved spacing and service assumptions could disagree with the original calculation.
+- The SE8B handoff date had no matching session entry in the first documentation check.
+
+### Root causes and resolutions
+
+Check the same bars and links for each pair, replay the consumed inputs and bind service geometry and limits before accepting results. The dated handoff and decision record move together. Verify both with the session consistency check.
+
+### Rework and recurrence
+
+- RR-004 occurrences=38 minutes=unknown. Added the missing dated decision record for the updated roadmap.
+
+### What next
+
+Verify cracked-section recovery independently before SE9. Recalculate affected outputs. The published package is unchanged.
+
+---
+
 ## 2026-12-18 — Session: integrated 0.33.0 release qualification
 
 **Task:** STRUCTLIB-RELEASE-NEXT

@@ -127,7 +127,9 @@ def test_verification_serviceability_crack_width_case_06():
         epsilon_m=0.001,
     )
 
-    assert res.is_ok is True
+    # Historical arithmetic remains reproducible. The 0.3 mm limit exceeds
+    # this profile's moderate-exposure ceiling and omits the stress basis.
+    assert not res.is_ok and not res.computed["applicable"]
     assert r9(res.computed["wcr_mm"]) == 0.128571429
     assert r9(res.computed["limit_mm"]) == 0.3
 

@@ -44,6 +44,8 @@ _HIGH_UTILIZATION_THRESHOLD = 0.85
 _SUPPORTED_OBJECTIVES = frozenset({"cost", "steel_weight", "utilization"})
 _DEFAULT_ASV_MM2 = 100.53  # two-legged 8 mm stirrup
 _PARETO_LIMITATIONS = (
+    "Preliminary sizing only. is_safe covers sizing and shear. The selected bars, physical flexure and constructability require verification before use.",
+    "Cost uses required longitudinal area. Weight uses rounded bar area. The cost ranking is preliminary.",
     "Torsion and torsion-shear interaction are not evaluated.",
     "Serviceability is not evaluated.",
     "Stirrup mass and cost are excluded because perimeter and anchorage inputs are absent.",
@@ -70,7 +72,7 @@ class ParetoCandidate:
         flexural_utilization: Flexural limiting-capacity utilization
         shear_utilization: Maximum concrete shear-stress utilization
         stirrup_utilization: Required-to-provided stirrup utilization
-        is_safe: Whether design meets IS 456 requirements
+        is_safe: Whether preliminary sizing and shear checks pass
         governing_clauses: IS 456 clauses that govern this design
         rank: Pareto rank (1 = best front)
         crowding_distance: NSGA-II crowding distance

@@ -591,7 +591,9 @@ def design_cli_project_v1(
                     if validation.value.effective_depth_basis is None
                     else None
                 ),
-                include_detailing=True,
+                # A supplied strain belongs to the caller's section. Automatic
+                # drafting cannot carry it to a newly selected arrangement.
+                include_detailing=crack_width_params is None,
                 stirrup_dia_mm=record.stirrup_dia,
                 stirrup_spacing_start_mm=record.stirrup_spacing,
                 stirrup_spacing_mid_mm=record.stirrup_spacing * 1.33,

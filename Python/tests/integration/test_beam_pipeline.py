@@ -397,7 +397,8 @@ class TestDesignMultipleBeams:
                         "cmin_mm": 25,
                         "h_mm": 500,
                         "x_mm": 150,
-                        "epsilon_m": 0.002,
+                        "epsilon_m": 0.0015,
+                        "fs_service_nmm2": 300,
                     }
                 },
                 "crack_width",
@@ -434,7 +435,7 @@ class TestDesignMultipleBeams:
             ("CANTILEVER", "fail", 7),
             (" cont ", "ok", 26),
             ("SIMPLY_SUPPORTED", "ok", 20),
-            ("unknown", "ok", 20),
+            ("unknown", "reject", None),
         ],
     )
     def test_automatic_deflection_preserves_support(
@@ -443,6 +444,12 @@ class TestDesignMultipleBeams:
         params = dict(
             two_beam_cases[0], include_serviceability=True, support_condition=support
         )
+        if status == "reject":
+            with pytest.raises(ValueError, match="support_condition"):
+                beam_pipeline.design_multiple_beams(
+                    units="IS456", include_detailing=False, beams=[params]
+                )
+            return
         single = beam_pipeline.design_single_beam(
             units="IS456", include_detailing=False, **params
         )
@@ -453,8 +460,6 @@ class TestDesignMultipleBeams:
         assert result == batch.beams[0].serviceability
         assert result.deflection_status == status
         assert result.deflection_utilization == pytest.approx(5000 / 457 / limit)
-        if support == "unknown":
-            assert "Defaulted to SIMPLY_SUPPORTED" in result.deflection_remarks
 
     def test_explicit_deflection_basis_takes_precedence(self, two_beam_cases):
         params = dict(two_beam_cases[0], support_condition="cant")

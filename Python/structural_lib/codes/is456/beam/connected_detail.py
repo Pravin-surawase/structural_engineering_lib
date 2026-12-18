@@ -338,7 +338,12 @@ def panel_strip(
         h_mm=thickness_mm,
         x_mm=x,
         epsilon_m=curvature * (thickness_mm - x),
+        fs_service_nmm2=stress,
+        fy_nmm2=500,
+        d_mm=d,
     )
+    if moment > mcr and not crack.computed.get("applicable"):
+        return result
     width = crack.computed["wcr_mm"] if moment > mcr else 0.0
     result.update(
         instant_mm=instant,

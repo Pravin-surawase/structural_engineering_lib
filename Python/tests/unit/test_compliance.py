@@ -95,7 +95,8 @@ def test_compliance_report_ok_when_all_checks_pass():
         },
         crack_width_defaults={
             "exposure_class": "moderate",
-            "limit_mm": 0.3,
+            "limit_mm": 0.2,
+            "fs_service_nmm2": 200.0,
             "acr_mm": 50.0,
             "cmin_mm": 25.0,
             "h_mm": 500.0,
@@ -134,7 +135,7 @@ def test_compliance_flexure_utilization_safe_doubly_is_one():
     assert report.cases[0].utilizations["flexure"] == 1.0
 
 
-@pytest.mark.parametrize("failed_case_id", ["OVERLOADED", "NOMINAL"])
+@pytest.mark.parametrize("failed_case_id", ["OVERLOADED", "NOMINAL-2"])
 def test_unavailable_check_serializes_without_changing_failure_or_case_ranking(
     failed_case_id,
 ):

@@ -86,6 +86,7 @@ def test_explicit_serviceability_inputs_are_composed_without_geometry_drift(
             "h_mm": 550.0,
             "x_mm": 150.0,
             "fs_service_nmm2": 180.0,
+            "epsilon_m": 0.0009,
         },
     )
 
