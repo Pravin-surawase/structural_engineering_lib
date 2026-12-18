@@ -6,7 +6,10 @@ import math
 from dataclasses import dataclass
 from enum import StrEnum
 
-from structural_lib.codes.is456.serviceability_limits import crack_ceiling_mm
+from structural_lib.codes.is456.serviceability_limits import (
+    annex_f_stress_limit_mpa,
+    crack_ceiling_mm,
+)
 from structural_lib.codes.is456.serviceability_limits import (
     elastic_surface_strain as _elastic_surface_strain,
 )
@@ -943,7 +946,7 @@ def check_crack_width(request: CrackWidthCheckRequest) -> OperationResult:
             ),
             provenance=provenance,
         )
-    stress_limit = 0.8 * request.steel_yield_strength_n_per_mm2
+    stress_limit = annex_f_stress_limit_mpa(request.steel_yield_strength_n_per_mm2)
     if request.service_steel_stress_n_per_mm2 > stress_limit:
         return rejected_result(
             CRACK_WIDTH_CHECK_OPERATION,

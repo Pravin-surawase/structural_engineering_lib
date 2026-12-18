@@ -18,3 +18,16 @@ def elastic_surface_strain(
 ) -> float:
     """Unmodified elastic surface strain given 0 < x < d < h."""
     return stress / modulus * (height - neutral_axis) / (depth - neutral_axis)
+
+
+def annex_f_stress_limit_mpa(fy_nmm2: float) -> float:
+    """Steel stress corresponding to the Annex F strain bound."""
+    return 0.8 * fy_nmm2
+
+
+def annex_f_stress_exceeded(stress: float, fy_nmm2: float) -> str:
+    """Give the measured stress and its bound in transport-safe units."""
+    return (
+        f"Annex F service steel stress {stress:g} MPa exceeds the "
+        f"0.8 fy limit of {annex_f_stress_limit_mpa(fy_nmm2):g} MPa."
+    )

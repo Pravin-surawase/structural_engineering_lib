@@ -14,7 +14,11 @@ from pydantic_core import PydanticCustomError
 from structural_lib.codes.is456.beam.shear import (
     _require_consistent_shear_steel_basis,
 )
-from structural_lib.codes.is456.serviceability_limits import elastic_surface_strain
+from structural_lib.codes.is456.serviceability_limits import (
+    annex_f_stress_exceeded,
+    annex_f_stress_limit_mpa,
+    elastic_surface_strain,
+)
 from structural_lib.services.contracts.beam_serviceability import (
     BeamServiceabilityChecksV1,
 )
@@ -306,9 +310,11 @@ class BeamDesignInputV1(StrictPublicModel):
                         "mean surface strain exceeds the supplied elastic tension strain"
                     )
             if isinstance(materials, IS456MaterialsV1):
-                if crack.fs_service_nmm2 > 0.8 * materials.fy_nmm2:
+                if crack.fs_service_nmm2 > annex_f_stress_limit_mpa(materials.fy_nmm2):
                     raise ValueError(
-                        "Annex F tension-reinforcement strain limit 0.8 fy/Es exceeded"
+                        annex_f_stress_exceeded(
+                            crack.fs_service_nmm2, materials.fy_nmm2
+                        )
                     )
         return value
 

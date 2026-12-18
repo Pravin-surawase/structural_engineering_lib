@@ -21,6 +21,8 @@ from dataclasses import asdict
 from typing import Any
 
 from structural_lib.codes.is456.serviceability_limits import (
+    annex_f_stress_exceeded,
+    annex_f_stress_limit_mpa,
     crack_ceiling_mm,
     elastic_surface_strain,
 )
@@ -500,8 +502,8 @@ def check_crack_width(
         0 < x_mm < d_mm < h_mm and 0 < cmin_mm < h_mm - d_mm and acr_mm >= cmin_mm
     ):
         reason = "Annex F requires 0 < x_mm < d_mm < h_mm and consistent longitudinal cover and acr_mm."
-    elif fs_service_nmm2 > 0.8 * fy_nmm2:
-        reason = "Annex F tension-reinforcement strain limit 0.8 fy/Es exceeded."
+    elif fs_service_nmm2 > annex_f_stress_limit_mpa(fy_nmm2):
+        reason = annex_f_stress_exceeded(fs_service_nmm2, fy_nmm2)
     elif (
         epsilon_m
         > elastic_surface_strain(fs_service_nmm2, es_nmm2, h_mm, d_mm, x_mm) + 1e-12

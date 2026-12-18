@@ -532,4 +532,7 @@ def test_standalone_crack_domain_is_explicit(client):
         dict(epsilon_m=None),
         dict(fy_nmm2=None),
     ]:
-        assert client.post(path, json=values | changes).status_code == 422
+        invalid = client.post(path, json=values | changes)
+        assert invalid.status_code == 422
+        if "fs_service_nmm2" in changes:
+            assert "410 MPa" in invalid.text and "400 MPa" in invalid.text
