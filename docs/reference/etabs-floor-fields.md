@@ -40,7 +40,7 @@ requires that the caller explicitly list its approved exclusions.
 | Field | Accepted values | If omitted (JSON) |
 | --- | --- | --- |
 | `review_story` | string (length ≥ 1, length ≤ 120) | Required |
-| `current_basis` | `_RunBasis` | Required |
+| `current_basis` | `EtabsRunBasisV1` | Required |
 | `schema_version` | `'floor-etabs-snapshot-packet/v1'` | Required |
 | `geometry` | `_CapturedFile` | Required |
 | `forces` | `_CapturedFile` | Required |
@@ -125,17 +125,9 @@ Selected load case, combination, or source envelope identity.
 | `envelope_basis` | `'INDEPENDENT_ABSOLUTE_EXTREMA_WITH_CONCURRENT_VALUES'`, `'SOURCE_PRECOMPUTED_EXTREMA'` | Required |
 | `selection_reference` | string (length ≥ 1) | Required |
 
-## `_CapturedFile`
+## `EtabsRunBasisV1`
 
-| Field | Accepted values | If omitted (JSON) |
-| --- | --- | --- |
-| `file` | string (length ≥ 1, length ≤ 500) | Required |
-| `sha256` | string | Required |
-| `capture_id` | string (length ≥ 1, length ≤ 120) | Required |
-| `basis` | `_RunBasis` | Required |
-| `worksheet` | string (length ≥ 1, length ≤ 120) or `None` | `null` |
-
-## `_RunBasis`
+Identity of one analysis of a specific model and stiffness revision.
 
 | Field | Accepted values | If omitted (JSON) |
 | --- | --- | --- |
@@ -143,6 +135,16 @@ Selected load case, combination, or source envelope identity.
 | `model_sha256` | string | Required |
 | `analysis_revision` | string (length ≥ 1, length ≤ 120) | Required |
 | `section_stiffness_connectivity_revision` | string (length ≥ 1, length ≤ 120) | Required |
+
+## `_CapturedFile`
+
+| Field | Accepted values | If omitted (JSON) |
+| --- | --- | --- |
+| `file` | string (length ≥ 1, length ≤ 500) | Required |
+| `sha256` | string | Required |
+| `capture_id` | string (length ≥ 1, length ≤ 120) | Required |
+| `basis` | `EtabsRunBasisV1` | Required |
+| `worksheet` | string (length ≥ 1, length ≤ 120) or `None` | `null` |
 
 ## `_SnapshotDefaults`
 
@@ -160,7 +162,7 @@ Selected load case, combination, or source envelope identity.
 | Field | Accepted values | If omitted (JSON) |
 | --- | --- | --- |
 | `review_story` | string (length ≥ 1, length ≤ 120) | Required |
-| `current_basis` | `_RunBasis` | Required |
+| `current_basis` | `EtabsRunBasisV1` | Required |
 | `schema_version` | `'floor-etabs-paired-packet/v1'` | Required |
 | `etabs_release` | string (length ≥ 1, length ≤ 120) | Required |
 | `beam_table` | `_CapturedFile` | Required |
