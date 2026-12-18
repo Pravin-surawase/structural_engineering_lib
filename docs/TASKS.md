@@ -19,6 +19,8 @@ equilibrium at L1-B2 and compares four straight reinforcement trials.
 reaction and separates fixed-pad contact from structural design.
 [Session 12](planning/next-session-brief.md#next-work) checks both footing axes,
 reversed pressures and the first connected trace. The straight dowel trial fails.
+[Session 12D](planning/next-session-brief.md#next-work) checks a continuous
+C2 bar trial and reconciles the punching cut under assumed basal shear.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).
