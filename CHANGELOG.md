@@ -4,7 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-## [0.33.0] — Prepared candidate (unreleased; on hold)
+<a id="0330--prepared-candidate-unreleased-on-hold"></a>
+
+## [0.33.0] — TestPyPI authorization (2026-12-18)
 
 ### Recheck saved beam results
 

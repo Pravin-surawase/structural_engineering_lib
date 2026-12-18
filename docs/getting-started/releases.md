@@ -2348,3 +2348,9 @@ The source release also includes the application, Excel and .NET changes.
 Native application acceptance, real-project checks and professional review
 remain separate. The [qualification checklist](../planning/pre-release-checklist.md)
 tracks the required stages.
+
+## v0.33.0 — TestPyPI release authorized (2026-12-18)
+
+The owner authorized a TestPyPI rehearsal using the exact wheel and source archive from [PR #1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188). Verify both downloaded files before integration. Production publication, the public GitHub Release and the tag require a separate decision. The current public release is 0.32.1.
+
+[Retained archive record](../verification/library-0330-release-artifacts.json) · [Independent software review](../verification/library-0330-exact-candidate-review.json) · [Owner decision](../verification/release-publication-authorization.json)
