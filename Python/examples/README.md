@@ -1320,7 +1320,7 @@ for the new steel. Reanalyse if the design assumptions change.
 
 ### Engineering review after D13C
 
-Five calculation reviews used the unchanged synthetic cases at `f4523b8d`.
+Six calculation reviews used the unchanged synthetic cases at `f4523b8d`.
 They identify decisions that affect design. The checks below have no effect
 on the frozen comparison, the public package or the D13D pause.
 
@@ -1475,6 +1475,75 @@ the model. The coupled solution has no independent full-building
 qualification. Keep cracked stiffness, overlap of concrete volumes,
 support details, loading history, reinforcement and physical acceptance
 on HOLD. Do not mix actions from different rows at B2.
+
+#### SE6 · Staged slab deflection
+
+**Preserve the P1 and P3 failures.** A final check alone can hide damage
+after the installation of partitions or finishes. Compare movement from
+the as-cast support line with L/250. For each vulnerable installation,
+compare subsequent movement at the same stations with the smaller of
+L/350 and 20 mm. Retain the actual dates and any earlier peaks. These
+[IS 456 §23.2](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=50)
+limits address different intervals. Immediate deflection is a component.
+
+Use the SE2 one-metre simple Y strip, 33 or 40 Ø10 bars over 5 m,
+150 mm slab, d = 125 mm, M25, zero compression steel and zero thermal
+movement. Assume all permanent load at 28 days, 5 kPa sustained, 3 kPa
+transient, ultimate creep coefficient 1.6 and adverse shrinkage strain
+0.0003. This is a synthetic R1 split. R2 specifies combined pressure.
+The early scenario attaches sensitive items immediately after the
+permanent load. The late trial assumes 60% of ultimate creep and 70%
+of shrinkage have already occurred at attachment, before transient
+loading. These fractions are supplied assumptions.
+
+| Fixed seats, mm | Immediate at 8 kPa | Added creep | Shrinkage | Final / limit | After early / late attachment | Post limit |
+|---|---:|---:|---:|---:|---:|---:|
+| P1, 4,000 | 14.122 | 3.793 | 1.855 | 19.770 / 16.000 | 17.399 / 13.826 | 11.429 |
+| P3, 4,000 | 12.413 | 3.793 | 2.042 | 18.248 / 16.000 | 15.877 / 12.172 | 11.429 |
+| P1, 3,825 | 10.752 | 3.171 | 1.696 | 15.619 / 15.300 | 13.637 / 10.547 | 10.929 |
+| P3, 3,825 | 9.507 | 3.171 | 1.867 | 14.546 / 15.300 | 12.564 / 9.354 | 10.929 |
+
+Only the separate shorter P3 trial passes the final limit. It **fails**
+after early attachment. A later finish cannot clear an earlier partition.
+At 7 days first loading the same short P3 final rises to 15.735 mm.
+With 7 of the 8 kPa sustained at 28 days it also fails. Neither a
+shorter effective span nor later installation is established for the floor.
+
+**Cracking and creep.** The 13.125 kN·m/m cracking moment separates
+the 5 and 8 kPa states in both geometries. The 4 m P1 immediate change
+from 5 to 8 kPa is 11.752 mm. Analysing 3 kPa alone gives 1.422 mm
+and misses the stiffness change. Evaluate sustained movement again
+with the effective modulus and subtract the initial sustained response
+under [Annex C](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=101).
+For P3 at 4 m and 7 kPa sustained this gives 4.935 mm added creep.
+Four of twelve sustained-load trials exceed the default stress range
+and remain on HOLD. Unloading after early cracking requires a recovery
+model or measured history.
+
+**Movement.** At x = 2.5 m the two X beams bounding A1 in the **simple
+strip** R2 model move down 1.036 and 0.834 mm at 8 kPa. Relative to
+the moving chord the 4 m P3 immediate result is 12.413 mm. Relative
+to the as-cast supports its peak is 13.348 mm. This trial has no beam
+creep. With separate imposed movements of 0 and 2 mm at the 3,825 mm
+seats, P3 reaches 15.560 mm against 15.300 even though the chord
+calculation still gives 14.546. A continuous strip also redistributes
+moment. A 1 mm middle settlement changes the two-span gross support
+moment from −16.000 to −14.682 kN·m/m at 8/8 kPa. Both exceed the
+cracking moment in magnitude. Negative steel, restraint and a compatible
+two-way cracked model are unresolved.
+
+**Evidence boundary.** Closed-form fields and a separate numerical
+section and beam calculation agreed within 0.000002 mm for the 26
+staged trials. The D13C development wheel reproduced the supported
+[Annex C components](../structural_lib/codes/is456/beam/serviceability.py).
+Its [component check](../structural_lib/beam/serviceability.py) uses
+one supplied installation reading per call and reports downward movement.
+Preserve signed changes and check each installation separately.
+The [IIT Kharagpur example](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m7l17.pdf#page=10)
+gave 21.115 mm versus the printed 21.116 mm using the lesson's T-beam
+inertias. Its second arithmetic check supplies no measured installation
+datum for this slab. No model, reinforcement option or physical building
+is accepted. D13D remains on HOLD.
 
 ## Recommended order
 
