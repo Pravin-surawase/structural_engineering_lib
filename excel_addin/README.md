@@ -23,7 +23,15 @@ The HTTPS server exposes `https://localhost:3000/taskpane.html` and proxies same
 
 ## Safety boundary
 
+For the selected-table mapping, runnable CLI example and Python review bundle,
+see the [Excel Routine Workbench V1 reference](../docs/specs/excel-routine-workbench-v1.md).
+For native Mac testing, use the [Excel sideload procedure](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/sideload-an-office-add-in-on-mac)
+with the installed desktop host and a trusted local HTTPS origin. The legacy
+Python UDF module uses [xlwings for Windows](https://docs.xlwings.org/en/stable/udfs.html).
+
 - Any change on `Beam_Workbench` immediately marks retained output stale, clears the reviewed mapping, and disables Run.
+- If the selected table changes during a Run, freshness check, or review-bundle export, approve a new preview or recheck retained evidence before using the result.
+- The pane writes output cells with typed values. Header and member text that begins with formula characters remains literal text.
 - If the exact E1 worksheet/table is not open, the pane may prove the local API identity but remains read-only: it does not create document settings, register events, or enable calculation controls.
 - A Run is rejected unless the current selected-table snapshot equals the previewed snapshot and the 64-character mapping hash is confirmed.
 - The Office document settings retain the workbook instance ID, four-hash freshness evidence, and stale flag across task-pane sessions; complete ledgers, results, and passports remain in their workbook tables.

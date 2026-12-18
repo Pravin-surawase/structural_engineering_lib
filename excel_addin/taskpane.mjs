@@ -27,6 +27,7 @@ import {
   officeErrorDetail,
   registerWorksheetChange,
   saveDocumentSettings,
+  toCellValueMatrix,
   writeEtabsBaselineResults,
   writeEtabsPilotResults,
 } from "./taskpane-office.mjs";
@@ -46,6 +47,7 @@ const state = {
   freshnessVerified: false,
   confirmedMappingHash: null,
   inputRevision: 0,
+  busy: false,
   eventRegistered: false,
   workbookSurfaceAvailable: false,
   etabsBridgeStatus: null,
@@ -61,12 +63,14 @@ function setStatus(kind, title, detail = "") {
   ui.statusDetail.textContent = detail;
 }
 
-function setBusy(busy) {
+function setBusy(busy = state.busy) {
+  state.busy = busy;
   const unavailable = !state.workbookSurfaceAvailable;
   ui.preview.disabled = busy || unavailable;
   ui.freshness.disabled = busy || unavailable || !state.previousEvidence;
   ui.review.disabled = busy || unavailable || !state.mapping || state.mapping.is_blocked;
-  ui.run.disabled = busy || unavailable || !ui.review.checked || state.stale;
+  ui.run.disabled = busy || unavailable || !state.previewRequest
+    || !state.mapping || state.mapping.is_blocked || !ui.review.checked;
   ui.export.disabled = !reviewBundleExportEligible({
     workbookSurfaceAvailable: !unavailable,
     busy,
@@ -288,11 +292,16 @@ async function runEtabsBaseline() {
   }
 }
 
-async function persistEvidence(evidence, stale) {
-  const settings = Office.context.document.settings;
-  settings.set(SETTINGS_KEYS.previousEvidence, evidence);
-  settings.set(SETTINGS_KEYS.stale, stale);
-  await saveDocumentSettings(Office);
+let evidenceWrite = Promise.resolve();
+function persistEvidence(evidence, stale) {
+  const write = evidenceWrite.catch(() => {}).then(() => {
+    const settings = Office.context.document.settings;
+    settings.set(SETTINGS_KEYS.previousEvidence, evidence);
+    settings.set(SETTINGS_KEYS.stale, stale);
+    return saveDocumentSettings(Office);
+  });
+  evidenceWrite = write;
+  return write;
 }
 
 async function captureInput() {
@@ -334,9 +343,9 @@ async function replaceTableRows(context, sheetName, tableName, rows) {
   );
   await context.sync();
   const body = table.getDataBodyRange();
-  body.values = rows.length
+  body.valuesAsJson = toCellValueMatrix(rows.length
     ? rows
-    : [Array.from({ length: header.columnCount }, () => null)];
+    : [Array.from({ length: header.columnCount }, () => null)]);
 }
 
 async function writeMapping(preview) {
@@ -377,9 +386,9 @@ async function writeRunResult(result) {
     }
     await context.sync();
     for (const spec of specs) {
-      spec.table.getDataBodyRange().values = spec.rows.length
+      spec.table.getDataBodyRange().valuesAsJson = toCellValueMatrix(spec.rows.length
         ? spec.rows
-        : [Array.from({ length: spec.header.columnCount }, () => null)];
+        : [Array.from({ length: spec.header.columnCount }, () => null)]);
     }
     await context.sync();
   });
@@ -397,11 +406,31 @@ function markStale() {
   ui.mapping.textContent = "Mapping review required after the latest input edit.";
   ui.exportDetail.textContent = "Export is disabled until the edited table is recalculated.";
   setStatus("hold", "STALE", "Preview and review the mapping before running again.");
-  setBusy(false);
+  setBusy();
   clearTimeout(staleTimer);
   staleTimer = setTimeout(() => {
-    if (state.previousEvidence) void persistEvidence(state.previousEvidence, true);
+    if (state.previousEvidence) {
+      void persistEvidence(state.previousEvidence, true).catch(() => {
+        ui.exportDetail.textContent = "Excel could not save the stale flag. Check freshness after reopening.";
+      });
+    }
   }, 300);
+}
+
+function assertInputRevision(revision) {
+  if (state.inputRevision !== revision) {
+    throw new Error("The selected table changed. Preview it again.");
+  }
+}
+
+async function assertCurrentInput(revision, expected) {
+  assertInputRevision(revision);
+  const current = await captureInput();
+  assertInputRevision(revision);
+  if (!sameSourceSnapshot(current, expected)) {
+    markStale();
+    throw new Error("The selected table changed. Preview it again.");
+  }
 }
 
 async function registerInputChange() {
@@ -416,6 +445,7 @@ async function registerInputChange() {
 async function previewMapping() {
   setBusy(true);
   setStatus("working", "Reading selected table", "No calculation is running yet.");
+  const revision = state.inputRevision;
   try {
     const request = await captureInput();
     const preview = await postWorkbenchApi(
@@ -424,7 +454,9 @@ async function previewMapping() {
       request,
       { token: ui.token.value },
     );
+    assertInputRevision(revision);
     await writeMapping(preview);
+    assertInputRevision(revision);
     state.previewRequest = request;
     state.mapping = preview;
     state.stale = true;
@@ -444,14 +476,15 @@ async function previewMapping() {
         : "Confirm that the displayed mapping is correct.",
     );
   } catch (error) {
-    setStatus("blocked", "PREVIEW FAILED", error.message);
+    if (state.inputRevision === revision) {
+      setStatus("blocked", "PREVIEW FAILED", error.message);
+    }
   } finally {
     setBusy(false);
   }
 }
 
 function mappingReviewChanged() {
-  state.stale = !ui.review.checked;
   setStatus(
     ui.review.checked ? "ready" : "hold",
     ui.review.checked ? "READY TO RUN" : "REVIEW REQUIRED",
@@ -459,14 +492,17 @@ function mappingReviewChanged() {
       ? "Run will use the current selected-table snapshot and reviewed mapping hash."
       : "Confirm the mapping before calculation.",
   );
-  setBusy(false);
+  setBusy();
 }
 
 async function runCalculation() {
   setBusy(true);
   setStatus("working", "Running canonical library", "Excel is not calculating structural formulas.");
+  state.freshnessVerified = false;
+  const revision = state.inputRevision;
   try {
     const current = await captureInput();
+    assertInputRevision(revision);
     if (!sameSourceSnapshot(current, state.previewRequest)) {
       markStale();
       throw new Error("The selected table changed after preview. Preview it again.");
@@ -478,17 +514,23 @@ async function runCalculation() {
       request,
       { token: ui.token.value },
     );
+    await assertCurrentInput(revision, current);
     const summary = reconciliationSummary(result);
     await writeRunResult(result);
+    await assertCurrentInput(revision, current);
     state.previousEvidence = retainEvidence(result);
+    clearTimeout(staleTimer);
+    await persistEvidence(state.previousEvidence, false);
+    assertInputRevision(revision);
     state.stale = false;
     state.freshnessVerified = true;
     state.confirmedMappingHash = result.mapping.mapping_hash;
-    await persistEvidence(state.previousEvidence, false);
     ui.exportDetail.textContent = "The current result is eligible for deterministic evidence export.";
     setStatus("ready", "RESULT CURRENT", `${summary}. Qualified review remains required.`);
   } catch (error) {
-    setStatus("blocked", "RUN FAILED", error.message);
+    if (state.inputRevision === revision) {
+      setStatus("blocked", "RUN FAILED", error.message);
+    }
   } finally {
     setBusy(false);
   }
@@ -497,6 +539,7 @@ async function runCalculation() {
 async function checkFreshness() {
   setBusy(true);
   setStatus("working", "Checking freshness", "Comparing retained evidence with the selected table.");
+  const revision = state.inputRevision;
   try {
     const current = await captureInput();
     const check = await postWorkbenchApi(
@@ -505,6 +548,7 @@ async function checkFreshness() {
       { previous_evidence: state.previousEvidence, current_request: current },
       { token: ui.token.value },
     );
+    await assertCurrentInput(revision, current);
     state.stale = check.freshness_status === "STALE";
     state.freshnessVerified = !state.stale;
     state.confirmedMappingHash = state.stale ? null : check.current_mapping_hash;
@@ -522,10 +566,12 @@ async function checkFreshness() {
       state.stale ? check.reasons.join(", ") : "Source, mapping, and library identity match.",
     );
   } catch (error) {
-    state.freshnessVerified = false;
-    state.confirmedMappingHash = null;
-    ui.exportDetail.textContent = "Freshness could not be verified; export remains disabled.";
-    setStatus("blocked", "FRESHNESS CHECK FAILED", error.message);
+    if (state.inputRevision === revision) {
+      state.freshnessVerified = false;
+      state.confirmedMappingHash = null;
+      ui.exportDetail.textContent = "Freshness could not be verified; export remains disabled.";
+      setStatus("blocked", "FRESHNESS CHECK FAILED", error.message);
+    }
   } finally {
     setBusy(false);
   }
@@ -552,7 +598,8 @@ async function exportReviewBundle() {
       request,
       { token: ui.token.value },
     );
-    if (state.inputRevision !== revision || state.stale) {
+    await assertCurrentInput(revision, current);
+    if (state.stale) {
       throw new Error("The selected table changed during export; no file was saved.");
     }
     downloadReviewBundle(download);
@@ -563,11 +610,13 @@ async function exportReviewBundle() {
       "The complete current JSON evidence was verified before download. Qualified review remains required.",
     );
   } catch (error) {
-    state.freshnessVerified = false;
-    state.confirmedMappingHash = null;
-    ui.exportDetail.textContent = "Check freshness or recalculate before trying export again.";
-    setStatus("blocked", "EXPORT BLOCKED", error.message);
-    ui.status.focus();
+    if (state.inputRevision === revision) {
+      state.freshnessVerified = false;
+      state.confirmedMappingHash = null;
+      ui.exportDetail.textContent = "Check freshness or recalculate before trying export again.";
+      setStatus("blocked", "EXPORT BLOCKED", error.message);
+      ui.status.focus();
+    }
   } finally {
     setBusy(false);
   }
