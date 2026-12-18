@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed footing reinforcement search
+
+[Compare centred bottom grids](Python/examples/README.md#d13a-automatic-bottom-grid-selection)
+for the same signed pad and column connection. Flexure and one-way shear
+now limit reinforcement credit to the steel that fits inside cover. The
+search retains tied minima, failed options and unresolved evidence.
+
 ### Building load paths
 
 [Trace the G+1 floors, roof and stair](Python/examples/README.md#d13-floor-roof-and-stair-load-paths)

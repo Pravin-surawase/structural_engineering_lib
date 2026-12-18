@@ -1070,6 +1070,97 @@ The tenth support is a destination only. Its foundation is undesigned.
 Do not rank alternatives until strength, detailing and connected
 requirements have been checked under their own model revision.
 
+### D13A automatic bottom-grid selection
+
+Use a matching development installation. The [search example](g1_reference/pad_search.py)
+reuses the original R1 F2 connection inputs. The 3,000 mm square pad,
+1,150 mm thickness, 60 mm bottom and end cover, six signed cases, C2
+column extensions and all other reinforcement are fixed. R2 has torsion
+outside this benchmark.
+
+```bash
+./scripts/python_runtime.sh Python/examples/g1_reference/pad_search.py > /tmp/g1-search.json
+./scripts/python_runtime.sh docs/verification/check_g1_d13a_reference.py /tmp/g1-search.json
+```
+
+To use the service from Python, supply the same raw keyword arguments and
+retained hashes as `review_pad_connection_v1`, including the bound synthetic
+resistance basis. This example loads the source files from the repository root.
+
+```python
+import runpy
+from structural_lib.services.pad_candidate_search import select_fixed_pad_mesh_v1
+
+source = runpy.run_path("Python/examples/g1_reference/pad_resistance.py")
+result = select_fixed_pad_mesh_v1(
+    baseline=source["inputs"]("F2"),
+    diameters_mm=[12, 16, 20, 25],
+    pitches_mm=list(range(100, 226, 5)),
+    steel_density_kg_m3=7850,
+)
+print(result["status"], result["selected"], result["minimum_ties"])
+if result["selected"] is not None:
+    print(result["candidates"][result["selected"]])
+    print(result["reviews"][result["selected"]]["governing"])
+```
+
+| Ø20 pitch (mm) | Bars per direction | Side clear (mm) | Both directions (m) | Mass (kg) |
+|---:|---:|---:|---:|---:|
+| 150, original | 20 | 65 | 115.20 | 284.10 |
+| 190 | 16 | 65 | 92.16 | 227.28 |
+| 200 | 15 | 90 | 86.40 | 213.08 |
+| 215 | 14 | 92.5 | 80.64 | 198.87 |
+| 220 | 14 | 60 | 80.64 | 198.87 |
+
+The 25 mm increment gives two eligible layouts out of 24. The 5 mm
+increment gives five out of 104. All 24 shared results agree. Volume uses
+whole straight bars cut to 2,880 mm. A common assumed steel density converts
+this to mass. Equal volumes remain tied, with diameter then pitch ascending
+to pick a reproducible representative. Ø20 at 215 mm and 220 mm both save
+85.23 kg (30%) **in the bottom grid only**. No allowance for waste, pricing
+or other steel is included. The result is a minimum within this catalogue.
+
+#### How the checks work
+
+For side B, cover c, diameter d and pitch s in mm, count
+`1 + floor((B − 2c − d) / s)` bars in each direction, centre the array and
+check both edges. Multiply by the area per bar for the steel across B.
+Require 4,140 mm² per direction for this trial and verify the full nominal
+strip quantity separately. The latter is a modelling safeguard. It is
+not a separate code minimum. Of 104 layouts, 85 miss the nominal area,
+44 miss minimum steel and 26 miss straight Y anchorage. Reasons overlap.
+The selector preserves all reasons and fully reviews the five survivors.
+
+The fixed-pad calculation now limits flexure and steel-dependent shear
+credit to the lesser of the supplied full-width rate and the pitch rate.
+A separate 7,500 kN sensitivity probe on Ø20 at 210 mm exposes the defect.
+The X face demand of 677.344 kN·m/m exceeds the actual 669.783 capacity.
+Pitch alone had implied 683.056. The original detailing rejection remains
+visible. This probe never enters the F2 selection.
+
+The [independent calculation](../../docs/verification/check_g1_d13a_reference.py)
+counts bars from the centre, sums cut lengths and integrates net pressure
+on both sides of X and Y. It reuses the D12E external punching cut and joint
+targets because the finalists keep the same effective depths. U0 governs
+both X faces and full punching. S+ and S− govern gross service pressure.
+The search requires shear to fit even at the lowest Table 19 row. The
+eccentric normal-pressure diagnostic stays on HOLD. Its replacement for
+selection is the balanced full connection cut. Every application still
+needs its own bar continuity, resistance and analysis evidence.
+
+See [IS 456:2000 §§26, 31.6, 34, 38 and 40](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=78),
+[Table 19](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=86)
+and [IIT Kharagpur Lesson 28](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m11l28.pdf#page=21).
+Software comparisons use 1e-7 absolute in the named units plus 1e-9 relative.
+Counts, identities, verdicts and rankings must match exactly.
+
+`SELECTED` is conditional on the synthetic connection evidence. A stale
+source is `BLOCKED`. Missing resistance returns `HOLD`. If all options
+fail, `NO_FEASIBLE` has no winner. Inspect per-candidate failures and
+holds together. The example rebuilds every finalist from the retained
+original and replays the direct pad and connection reviews.
+**Foundation and building remain on HOLD.**
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |
