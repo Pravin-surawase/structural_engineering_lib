@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [Session 4](#next-work) will use the public package to trace the paired ETABS column and attempt the independent references separately. Keep the synthetic G+1 inventory on HOLD. |
+| **Next** | [Preserve column strength results](#next-work) when tie spacing fails. [Session 4](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#d04-installed-0330-replay) reproduced the missing strength failure on 0.33.0. The synthetic G+1 building stays on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -14,12 +14,18 @@
 
 ## Next work
 
-Run `STRUCTLIB-D04` in a fresh environment with the published 0.33.0 wheel.
-Trace the column in the [paired ETABS fixture](https://github.com/Pravin-surawase/structural_engineering_lib/blob/v0.33.0/Python/examples/floor_review/etabs-paired/packet.json)
-from intake to a check through public Python APIs. Separately attempt the
-[Session 3 reference cases](../verification/g1-d03/basis.json). Record inputs,
-build identity, outcomes and any missing evidence. Keep calculation formulas
-out of the consumer and defer product changes to later sessions.
+Start with the [D04 overload controls](../verification/g1-d04/results/summary.json)
+and [trial column](../verification/g1-d04/inputs/trial-c1.json). The proposed
+repair separates section strength from transverse restraint evidence. Retain
+the 1.954010 strength failure when only tie spacing fails. Missing ties
+must still prevent member acceptance. Withhold any result whose own inputs
+are missing. Keep the 0.33.0 replay as the historical comparison.
+
+The [paired ETABS fixture](https://github.com/Pravin-surawase/structural_engineering_lib/blob/v0.33.0/Python/examples/floor_review/etabs-paired/packet.json)
+supplies no C1 design. Bind any future supplied design to the original signed
+rows and revision. Preserve the B2 failure and C1 intake status in the raw
+review. Keep the [separate G+1 reference](../verification/g1-d03/basis.json)
+on HOLD. No member or building approval follows from the section comparisons.
 
 Use the public package and tagged samples for onboarding. The
 [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
@@ -57,14 +63,14 @@ install reproduced nine beam and gravity checks.
 For the next version, qualify its own retained archives, preserve separate
 staging and production decisions, and verify public delivery again.
 
-The release handoff below supersedes the earlier implementation notes.
+The installed replay below follows the published release.
 
 ## Latest Handoff (auto)
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-18
-- Focus: Start Session 4 from the verified 0.33.0 public release.
-- Completed: Merged the audits and Sessions 1–3 in #1188. Verified the tag, downloads and clean installation.
+- Focus: Preserve independently supported column strength failures alongside tie issues.
+- Completed: D04 replayed the public 0.33.0 wheel and checked the independent reference cases. Product changes remain open.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration

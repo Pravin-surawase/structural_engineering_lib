@@ -298,6 +298,114 @@ procedure](../../docs/verification/library-027-comparator-reference.md)
 with its original project metadata and a compatible interpreter. Keep the
 external results separate from future installed StructLib observations.
 
+### D04 installed 0.33.0 replay
+
+**The synthetic G+1 building remains on HOLD.** The paired floor and the G+1
+frame are separate fixtures. [Recorded results](../../docs/verification/g1-d04/results/summary.json)
+and [pinned inputs](../../docs/verification/g1-d04/evidence/bindings.json)
+identify the PyPI wheel, tag, Python environment and data. The CLI and
+Python API returned the same floor review. No live ETABS model was used.
+
+#### Paired floor and trial column
+
+[Floor review](../structural_lib/services/floor_review.py) preserves the signed
+column actions but explicitly returns `COLUMN_INTAKE_ONLY`. The
+[paired packet](floor_review/etabs-paired/packet.json) supplies no verified
+column section, reinforcement or restraints. L2/B1 passes its scoped check.
+**L2/B2 fails** at ULS-G1, 200 mm, with hogging utilization 1.29923. The
+L2/C1 result stays `NOT_EVALUATED` in that review.
+
+The [consumer](../../docs/verification/g1-d04/use_wheel.py) checks the model
+and capture revisions, source hashes, axes, object, element, station, case
+and all six signed actions. For this vertical member only, local +2 points
+right and +3 points up on the section. With compression positive, the mapping
+is `Pu = −P`, `Mx = M2`, `My = −M3` after converting N and N·mm to kN and
+kN·m. See [CSI frame forces, Fig. 39](https://docs.csiamerica.com/manuals/etabs/Analysis%20Reference.pdf#page=165).
+Keep V2, V3 and T with each row. They remain unchecked here.
+
+The [trial cage](../../docs/verification/g1-d04/inputs/trial-c1.json) uses
+the synthetic eight-bar COL02 example. It cannot establish the actual C1 design.
+All three [rows](floor_review/etabs-paired/column-forces.csv) are at 500 mm
+with Mx = −23 and My = −18.75 kN·m.
+
+| Row | Combination | Compression | Installed result for the trial only |
+|---|---|---|---|
+| 4 | ULS-G1 | 500 kN | Strength ratio 0.297932, PASS |
+| 5 | ULS-G2 | 450 kN | Strength ratio 0.320590, governing PASS |
+| 6 | SLS-G1 | 400 kN | Peak concrete stress 8.573 MPa, within the assumed 10 MPa limit. A 5 MPa limit gives HOLD. |
+
+The two strength results agree with the [separate fixed-load calculation](../../docs/verification/g1-d04/evidence/independent.json).
+The service probe checks equilibrium only. Choosing the largest axial
+load would miss the governing pair. Mixed captures and missing cases held
+the intake. Duplicated rows and changed file contents blocked it.
+
+#### Failure hidden by detailing
+
+A separate overload uses 500 kN, −150 and −100 kN·m with the same longitudinal
+bars. It is deliberately absent from the ETABS table.
+
+| Tie evidence | Member result in 0.33.0 | Strength returned |
+|---|---|---|
+| 150 mm pitch | FAIL, `COLUMN.PM_STRENGTH` | 1.954010 |
+| Only pitch changed to 350 mm | FAIL, `COLUMN.TIE_SPACING` | None |
+| Tie and cross-tie evidence removed | HOLD, `COLUMN.TIE_REQUIRED` | None |
+
+The [tied member checker](https://github.com/Pravin-surawase/structural_engineering_lib/blob/v0.33.0/Python/structural_lib/services/column_tied_member.py#L208-L228)
+requires a cage and an empty list of issues before strength runs. A spacing
+failure therefore suppresses an independently reproducible overload.
+Without tie data even the cage is absent. A repair should separate the
+evidence for bar positions and section applicability from the tie checks.
+Keep any independently established failure visible alongside missing evidence.
+Withhold strength if the section itself is indeterminate. Never infer a
+member pass from a partial check.
+
+#### Separate D03 comparison
+
+| Scope | What the installed wheel established | What stays open |
+|---|---|---|
+| B2 column stack | 12 ultimate end cuts matched 48 signed principal-axis capacities at fixed compression. Twelve service cuts closed equilibrium. | A slice does not check the applied moment pair. The two-face approximation changes the bars. The trial hoop fails cover and enclosure. Restraints and member acceptance remain unresolved. |
+| L1-P-A1 | The one-metre strip gives PASS, FAIL, PASS for P1, P2, P3 at 24 kN·m/m. | The gross panel ratio of 1.25 falls outside the one-way method. |
+| L1 X spans | Pure bending controls at ±175 kN·m give B1 PASS and B2 FAIL. | All 12 simultaneous span cases include axial force outside the signed beam request. These B1/B2 design revisions are unrelated to the paired floor IDs. |
+| L1-B2 | Six member ends per case were retained. Removing the upper column prevents a complete cut. | The independent J1 clashes remain. J2 clears only those intersections. Joint applicability and detailing remain unverified. |
+| PAD-B2 | U0 matched X and Y flexural demand, X one-way shear demand and punching stress. | The governing shear result is X at both depths. Y shear, eccentric S± contact, detailing and ground approval remain open. |
+
+The [comparator](../../docs/verification/g1-d04/compare.py) separates
+printed precision from calculation method. Lesson 6 gives 895.841394 mm²
+using the printed coefficients. Independent bisection using the same stress
+block as the wheel gives 899.185524 mm², matching the wheel. The 3.344 mm²
+difference comes from the method. The D03 tolerances and targets are unchanged.
+
+#### Run outside the checkout
+
+From the repository root with the `v0.33.0` tag available, copy the
+verification scripts and extract only the tagged inputs. Use Python 3.11
+as in the original run. No external frame solver is needed for this replay.
+
+```bash
+work="$(mktemp -d)"
+cp -R docs/verification/g1-d04 "$work/run"
+git archive v0.33.0 \
+  Python/examples/floor_review/etabs-paired Python/examples/g1_reference \
+  Python/examples/tied_rectangular_column_member.py \
+  docs/verification/g1-d03 docs/verification/check_g1_d03_reference.py \
+  docs/verification/check_library_027_references.py \
+  docs/verification/check_library_029_col02_reference.py \
+  docs/verification/library-029-col02-rectangular-column.json \
+  docs/verification/library-0330-release-artifacts.json | tar -x -C "$work/run/inputs"
+./scripts/python_runtime.sh -m venv "$work/venv"
+py="$work/venv/bin/python"
+"$py" -I -m pip --isolated install --index-url https://pypi.org/simple/ \
+  --only-binary=:all: --no-cache-dir --report "$work/install.json" structural-lib-is456==0.33.0
+"$py" -I -B "$work/run/replay.py" --output "$work/out"
+```
+
+[Replay](../../docs/verification/g1-d04/replay.py) checks the 424 installed
+package files, input identities, preview, CLI review and API output. The
+[reference step](../../docs/verification/g1-d04/independent.py) runs without
+site packages. Inspect `summary.json`, `observations.json` and `differences.json`
+under `$work/out`. A successful replay includes the expected failures and
+holds. Independent engineering review remains open.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |
