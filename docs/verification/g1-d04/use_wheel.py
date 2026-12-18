@@ -20,7 +20,7 @@ EX = ROOT / "inputs/Python/examples"
 REF = ROOT / "inputs/docs/verification"
 PACKET = EX / "floor_review/etabs-paired/packet.json"
 D03 = REF / "g1-d03"
-SHA = "6900345792e6bec56b974db948ddd4328e67395ff1d8cf0874defdff2b93c4c9"
+SHA = "9726b7ee0c909711643ea63a59b7f3e0d1a22fbde23ddc6d11d2806bd74a683a"
 
 
 def require(condition, reason):
