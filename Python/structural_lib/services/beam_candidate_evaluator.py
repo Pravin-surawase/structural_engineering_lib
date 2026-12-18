@@ -20,6 +20,7 @@ from pydantic import (
     model_validator,
 )
 
+from structural_lib.beam.reinforcement import _has_single_hoop_geometry
 from structural_lib.beam.semantics import OperationResult
 from structural_lib.core.analysis_contracts import BeamActionRowV1
 from structural_lib.services.beam_audit import canonical_beam_action_row_sha256_v1
@@ -212,15 +213,15 @@ class BeamCandidateCompositionV2(StrictPublicModel):
     bottom_horizontal_clear_spacing_mm: float
     between_faces_clear_spacing_mm: float
     longitudinal_mass_kg: float = Field(gt=0)
-    transverse_mass_kg: float = Field(gt=0)
-    total_steel_mass_kg: float = Field(gt=0)
-    stirrup_count: int = Field(ge=2)
+    transverse_mass_kg: float | None = Field(gt=0)
+    total_steel_mass_kg: float | None = Field(gt=0)
+    stirrup_count: int | None = Field(ge=2)
     concrete_volume_m3: float = Field(gt=0)
     formwork_area_m2: float = Field(gt=0)
-    total_cost: float = Field(ge=0)
+    total_cost: float | None = Field(ge=0)
     currency: str = Field(min_length=3, max_length=12)
-    congestion_score: float = Field(gt=0)
-    bar_mark_count: int = Field(ge=3)
+    congestion_score: float | None = Field(gt=0)
+    bar_mark_count: int | None = Field(ge=3)
     quantity_basis: tuple[str, ...] = Field(min_length=1)
     issues: tuple[str, ...]
     composition_sha256: str = Field(pattern=_SHA)
@@ -230,6 +231,20 @@ class BeamCandidateCompositionV2(StrictPublicModel):
         expected = _digest(self.model_dump(mode="json", exclude={"composition_sha256"}))
         if self.composition_sha256 != expected:
             raise ValueError("composition_sha256 does not match composition")
+        dependent = (
+            self.transverse_mass_kg,
+            self.total_steel_mass_kg,
+            self.stirrup_count,
+            self.total_cost,
+            self.congestion_score,
+            self.bar_mark_count,
+        )
+        if any(value is None for value in dependent) and (
+            self.status == "PASS" or any(value is not None for value in dependent)
+        ):
+            raise ValueError(
+                "Link-dependent quantities must be complete or held together"
+            )
         if self.status == "PASS" and self.issues:
             raise ValueError("passing composition cannot contain issues")
         if self.status != "PASS" and not self.issues:
@@ -450,43 +465,12 @@ def check_beam_candidate_composition_v2(
     longitudinal_mass = (
         (top_area + bottom_area) * schedule.span_mm * _DENSITY_KG_PER_MM3
     )
-    stirrup_count = 1 + sum(
-        math.ceil((zone.end_mm - zone.start_mm) / zone.spacing_mm)
-        for zone in schedule.transverse_zones
-    )
-    transverse_mass = 0.0
-    for zone in schedule.transverse_zones:
-        zone_spaces = math.ceil((zone.end_mm - zone.start_mm) / zone.spacing_mm)
-        zone_count = zone_spaces + (1 if zone is schedule.transverse_zones[0] else 0)
-        centre_cover = candidate.clear_cover_mm + zone.stirrup_diameter_mm / 2.0
-        perimeter_mm = 2.0 * (
-            property_value.width_t2_mm
-            - 2.0 * centre_cover
-            + property_value.depth_t3_mm
-            - 2.0 * centre_cover
-        )
-        transverse_mass += (
-            zone_count
-            * zone.legs
-            / 2.0
-            * perimeter_mm
-            * math.pi
-            * zone.stirrup_diameter_mm**2
-            / 4.0
-            * _DENSITY_KG_PER_MM3
-        )
     span_m = schedule.span_mm / 1000.0
     width_m = property_value.width_t2_mm / 1000.0
     depth_m = property_value.depth_t3_mm / 1000.0
     concrete_volume = width_m * depth_m * span_m
     formwork_area = (width_m + 2.0 * depth_m) * span_m
     cost = catalogue.cost_basis
-    total_cost = (
-        concrete_volume * cost.concrete_per_m3
-        + longitudinal_mass * cost.longitudinal_steel_per_kg
-        + transverse_mass * cost.transverse_steel_per_kg
-        + formwork_area * cost.formwork_per_m2
-    )
     issues: list[str] = []
     status: CandidateVerdict = "PASS"
     if min(top_clear, bottom_clear) <= 0:
@@ -498,14 +482,58 @@ def check_beam_candidate_composition_v2(
     if effective_depth <= 0:
         issues.append("primary layer centroid leaves no positive effective depth")
         status = "FAIL"
-    if any(zone.legs != 2 for zone in schedule.transverse_zones):
+    transverse_mass: float | None
+    total_mass: float | None
+    total_cost: float | None
+    congestion: float | None
+    stirrup_count: int | None
+    marks: int | None
+    # A leg area cannot specify the number of hoops, ties or bends.
+    if all(_has_single_hoop_geometry(zone.legs) for zone in schedule.transverse_zones):
+        stirrup_count = 1 + sum(
+            math.ceil((zone.end_mm - zone.start_mm) / zone.spacing_mm)
+            for zone in schedule.transverse_zones
+        )
+        transverse_mass = 0.0
+        for zone in schedule.transverse_zones:
+            zone_spaces = math.ceil((zone.end_mm - zone.start_mm) / zone.spacing_mm)
+            zone_count = zone_spaces + (
+                1 if zone is schedule.transverse_zones[0] else 0
+            )
+            centre_cover = candidate.clear_cover_mm + zone.stirrup_diameter_mm / 2.0
+            perimeter_mm = 2.0 * (
+                property_value.width_t2_mm
+                - 2.0 * centre_cover
+                + property_value.depth_t3_mm
+                - 2.0 * centre_cover
+            )
+            transverse_mass += (
+                zone_count
+                * perimeter_mm
+                * math.pi
+                * zone.stirrup_diameter_mm**2
+                / 4.0
+                * _DENSITY_KG_PER_MM3
+            )
+        total_cost = (
+            concrete_volume * cost.concrete_per_m3
+            + longitudinal_mass * cost.longitudinal_steel_per_kg
+            + transverse_mass * cost.transverse_steel_per_kg
+            + formwork_area * cost.formwork_per_m2
+        )
+        total_mass = longitudinal_mass + transverse_mass
+        congestion = (
+            top.bar_count + bottom.bar_count + stirrup_count / max(span_m, 1e-9)
+        )
+        marks = 2 + len(schedule.transverse_zones)
+    else:
         issues.append(
             "transverse mass is held because multi-leg link geometry is not typed"
         )
         if status != "FAIL":
             status = "HOLD"
-    total_mass = longitudinal_mass + transverse_mass
-    congestion = top.bar_count + bottom.bar_count + stirrup_count / max(span_m, 1e-9)
+        transverse_mass = total_mass = total_cost = congestion = None
+        stirrup_count = marks = None
     payload: dict[str, Any] = {
         "schema_version": "beam-candidate-composition/v2",
         "status": status,
@@ -527,7 +555,7 @@ def check_beam_candidate_composition_v2(
         "total_cost": total_cost,
         "currency": cost.currency,
         "congestion_score": congestion,
-        "bar_mark_count": 2 + len(schedule.transverse_zones),
+        "bar_mark_count": marks,
         "quantity_basis": (
             "Longitudinal layers are full-span with no curtailment or lap allowance.",
             "Two-leg transverse zones use one closed centreline perimeter per link.",

@@ -200,11 +200,25 @@ class BeamCandidateProjectionV1(StrictPublicModel):
     evaluation_sha256: str = Field(pattern=_SHA)
     verdict: Literal["PASS", "FAIL", "HOLD"]
     existing_property_id: str
-    steel_mass_kg: float = Field(gt=0)
-    total_cost: float = Field(ge=0)
-    congestion_score: float = Field(gt=0)
+    steel_mass_kg: float | None = Field(gt=0)
+    total_cost: float | None = Field(ge=0)
+    congestion_score: float | None = Field(gt=0)
     maximum_utilization: float | None = Field(ge=0)
-    bar_mark_count: int = Field(ge=3)
+    bar_mark_count: int | None = Field(ge=3)
+
+    @model_validator(mode="after")
+    def validate_quantities(self) -> Self:
+        if self.route != "DIRECT" or self.verdict == "PASS":
+            if None in (
+                self.steel_mass_kg,
+                self.total_cost,
+                self.congestion_score,
+                self.bar_mark_count,
+            ):
+                raise ValueError(
+                    "Ranked or passing projections require complete quantities"
+                )
+        return self
 
 
 class BeamCandidateSearchResultV1(StrictPublicModel):
@@ -349,6 +363,12 @@ def _projection(
     )
 
 
+def _ranking_value(value: float | None) -> float:
+    if value is None:
+        raise ValueError("Cannot rank an unresolved reinforcement quantity")
+    return value
+
+
 def _tie_key(
     candidate: BeamCandidateDefinitionV2,
     result: BeamCandidateEvaluationResultV2,
@@ -360,7 +380,7 @@ def _tie_key(
             utilization = _maximum_utilization(result)
             values.append(float("inf") if utilization is None else utilization)
         elif tie_break == "FEWER_BAR_MARKS":
-            values.append(result.composition.bar_mark_count)
+            values.append(_ranking_value(result.composition.bar_mark_count))
         else:
             values.append(candidate.existing_property_id)
     values.append(candidate.candidate_sha256)
@@ -375,7 +395,7 @@ def _objective_values(
         "COST": result.composition.total_cost,
         "CONGESTION": result.composition.congestion_score,
     }
-    return tuple(values[name] for name in criteria.objectives)
+    return tuple(_ranking_value(values[name]) for name in criteria.objectives)
 
 
 def _dominates(left: tuple[float, ...], right: tuple[float, ...]) -> bool:
@@ -397,7 +417,7 @@ def _ranked_pairs(
     return sorted(
         accepted,
         key=lambda item: (
-            item[1].composition.total_cost,
+            _ranking_value(item[1].composition.total_cost),
             *_tie_key(item[0], item[1], criteria),
         ),
     )

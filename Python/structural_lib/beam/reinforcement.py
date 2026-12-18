@@ -25,6 +25,11 @@ GEOMETRY_OPERATION = "structural.reinforcement_geometry.evaluate/v1"
 CODE_DATA_REVISION = "is456-wp01-v1"
 
 
+def _has_single_hoop_geometry(legs: int) -> bool:
+    """Only a two-leg link has a defined path in the rectangular zone model."""
+    return isinstance(legs, int) and legs == 2
+
+
 class Face(StrEnum):
     TOP = "top"
     BOTTOM = "bottom"

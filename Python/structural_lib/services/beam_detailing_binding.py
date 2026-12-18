@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: MIT
-"""Bind generated reinforcement geometry to the depths used for strength."""
+"""Verify generated reinforcement against the design basis and physical actions."""
 
 from __future__ import annotations
 
 import math
+from dataclasses import asdict, dataclass, replace
 from typing import Any, Literal
 
+from structural_lib.beam.reinforcement import Face
 from structural_lib.codes.is456.beam.detailing import BeamDetailingResult
 from structural_lib.core.errors import InputContractError, InputIssueV1
 from structural_lib.core.result_contract import (
@@ -14,6 +16,11 @@ from structural_lib.core.result_contract import (
     FreshnessStatus,
     IntakeStatus,
     OverallStatus,
+    StructuralIssueV1,
+)
+from structural_lib.services.beam_reinforcement import (
+    LongitudinalBarLayersV1,
+    _evaluate_physical_flexure,
 )
 from structural_lib.services.evidence import (
     BEAM_RESULT_CONTRACT_VERSION,
@@ -201,15 +208,15 @@ def _serialized_detailing_basis(
     return inputs, float(spacing)
 
 
-def _require_generated_detailing_depth(
+def _generated_depth_issues(
     detailing: BeamDetailingResult,
     *,
     d_mm: float,
     d_dash_mm: float,
     compression_required_mm2: float,
     primary_tension_face: Literal["TOP", "BOTTOM"] = "BOTTOM",
-) -> None:
-    """Reject a passing joint result whose generated bars cannot prove its depths.
+) -> list[InputIssueV1]:
+    """Collect missing or mismatched strength depths for the generated bars.
 
     The legacy arrangement records a layer count without row positions. Only
     single-layer strength-bearing faces have a recoverable centroid. Nominal
@@ -256,8 +263,7 @@ def _require_generated_detailing_depth(
                         suggestion="Reconcile the section depth, clear cover, link and longitudinal bar sizes, then rerun design and detailing.",
                     )
                 )
-    if issues:
-        raise InputContractError(issues)
+    return issues
 
 
 def _require_generated_detailing_shear(
@@ -349,3 +355,189 @@ def _require_generated_detailing_shear(
             )
     if issues:
         raise InputContractError(issues)
+
+
+@dataclass(frozen=True)
+class _GeneratedDetailingCheck:
+    detailing: BeamDetailingResult
+    engineering_status: EngineeringStatus
+    physical_flexure: tuple[dict[str, Any], ...] = ()
+    issues: tuple[StructuralIssueV1, ...] = ()
+    held: bool = False
+
+
+def _layout_hash(detailing: BeamDetailingResult) -> str:
+    # Project mark qualification may prefix the label with the story. A change
+    # to any physical input (including individual stirrup stations) needs replay.
+    values = asdict(detailing)
+    for name in ("verified_layout_sha256", "beam_id", "story", "remarks"):
+        values.pop(name)
+    return _sha256_json(values)
+
+
+def _verify_generated_detailing(
+    detailing: BeamDetailingResult,
+    *,
+    strength_passed: bool,
+    d_mm: float,
+    d_dash_mm: float,
+    compression_required_mm2: float,
+    assumed_asv_mm2: float,
+    maximum_spacing_mm: float,
+    flexural_ast_mm2: float,
+    moment_knm: float,
+    fck_nmm2: float,
+    fy_nmm2: float,
+    primary_tension_face: Literal["TOP", "BOTTOM"] = "BOTTOM",
+    opposite_moment_knm: float = 0.0,
+    pt_percent: float | None = None,
+    ast_mm2_for_shear: float | None = None,
+) -> _GeneratedDetailingCheck:
+    """Bind sizing, shear and actual cage resistance before accepting a design.
+
+    The three drafting zones receive the same supplied action. They are not
+    three independently analysed stations. An opposite torsion action reverses
+    the faces of the very same cage.
+    """
+    depth_issues = (
+        _generated_depth_issues(
+            detailing,
+            d_mm=d_mm,
+            d_dash_mm=d_dash_mm,
+            compression_required_mm2=compression_required_mm2,
+            primary_tension_face=primary_tension_face,
+        )
+        if strength_passed
+        else []
+    )
+    # Missing row positions make the basis unknowable. A measurable depth
+    # discrepancy can be reported alongside an already failed spacing check.
+    if depth_issues and (
+        detailing.is_valid
+        or any(
+            issue.code == "DETAILING_EFFECTIVE_DEPTH_UNVERIFIED"
+            for issue in depth_issues
+        )
+    ):
+        raise InputContractError(depth_issues)
+    if not strength_passed or not detailing.is_valid:
+        # Preserve drafting validity separately. An extracted layout must
+        # retain the design rejection even after losing its enclosing result.
+        failures = (
+            [
+                StructuralIssueV1(
+                    code="BEAM_DETAILING_CHECK_FAILED",
+                    path="detailing",
+                    message=detailing.remarks,
+                )
+            ]
+            if not detailing.is_valid
+            else []
+        )
+        failures.extend(
+            StructuralIssueV1(code=item.code, path=item.path, message=item.message)
+            for item in depth_issues
+        )
+        return _GeneratedDetailingCheck(
+            replace(detailing, design_accepted=False),
+            EngineeringStatus.FAIL,
+            issues=tuple(failures),
+        )
+    _require_generated_detailing_shear(
+        detailing,
+        assumed_asv_mm2=assumed_asv_mm2,
+        maximum_spacing_mm=maximum_spacing_mm,
+        d_mm=d_mm,
+        flexural_ast_mm2=flexural_ast_mm2,
+        pt_percent=pt_percent,
+        ast_mm2_for_shear=ast_mm2_for_shear,
+        primary_tension_face=primary_tension_face,
+    )
+    primary = Face[primary_tension_face]
+    actions = [(primary, moment_knm)]
+    if opposite_moment_knm > 0:
+        actions.append(
+            (Face.BOTTOM if primary is Face.TOP else Face.TOP, opposite_moment_knm)
+        )
+    input_hash = _sha256_json(
+        {
+            "layout": asdict(detailing),
+            "actions": actions,
+            "fck_nmm2": fck_nmm2,
+            "fy_nmm2": fy_nmm2,
+        }
+    )
+    evidence: list[dict[str, Any]] = []
+    issues: list[StructuralIssueV1] = []
+    held = False
+    for zone, top, bottom, link in zip(
+        ("start", "mid", "end"),
+        detailing.top_bars,
+        detailing.bottom_bars,
+        detailing.stirrups,
+        strict=True,
+    ):
+        path = f"detailing.{zone}"
+        if top.layers != 1 or bottom.layers != 1:
+            held = True
+            issues.append(
+                StructuralIssueV1(
+                    code="DETAILING_EFFECTIVE_DEPTH_UNVERIFIED",
+                    path=path,
+                    message="Physical flexure needs explicit layer positions on both faces.",
+                )
+            )
+            continue
+        layers = {
+            Face.TOP: LongitudinalBarLayersV1(top.diameter, (top.count,)),
+            Face.BOTTOM: LongitudinalBarLayersV1(bottom.diameter, (bottom.count,)),
+        }
+        for face, moment in actions:
+            opposite = Face.BOTTOM if face is Face.TOP else Face.TOP
+            check, diagnostics = _evaluate_physical_flexure(
+                tension=layers[face],
+                compression=layers[opposite],
+                profile_id="beam-generated-detailing/v1",
+                input_hash=input_hash,
+                face=face,
+                moment_knm=moment,
+                width_mm=detailing.b,
+                depth_mm=detailing.D,
+                fck_nmm2=fck_nmm2,
+                fy_nmm2=fy_nmm2,
+                cover_mm=detailing.cover,
+                stirrup_dia_mm=link.diameter,
+            )
+            evidence.append({"zone": zone, **check})
+            if check["status"] == "PASS":
+                continue
+            held |= check["status"] == "HOLD"
+            issues.extend(
+                StructuralIssueV1(
+                    code=item["code"],
+                    path=f"{path}.{face.value}_bars",
+                    message=item["message"],
+                )
+                for item in diagnostics
+            )
+    failed = any(row["status"] == "FAIL" for row in evidence)
+    if held or failed:
+        reasons = dict.fromkeys(f"{issue.code} {issue.message}" for issue in issues)
+        remarks = " ".join([detailing.remarks, *reasons]).strip()
+        detailing = replace(
+            detailing, is_valid=False, design_accepted=False, remarks=remarks
+        )
+    else:
+        detailing = replace(detailing, design_accepted=True)
+        detailing.verified_layout_sha256 = _layout_hash(detailing)
+    return _GeneratedDetailingCheck(
+        detailing,
+        (
+            EngineeringStatus.FAIL
+            if failed
+            else EngineeringStatus.HOLD if held else EngineeringStatus.PASS
+        ),
+        tuple(evidence),
+        tuple(issues),
+        held,
+    )

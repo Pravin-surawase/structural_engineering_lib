@@ -82,6 +82,7 @@ def _signed_section(
     moment_knm: float,
     layers: list[tuple[str, int, float, float, tuple[float, ...]]],
     *,
+    width_mm: float = 300,
     torsion_knm: float = 0.0,
 ):
     """The same synthetic section checked with explicit bar coordinates."""
@@ -93,7 +94,7 @@ def _signed_section(
                 "current_analysis_revision": "A1",
                 "reinforcement_revision": "R1",
                 "source_reference": "Synthetic matched section",
-                "width_mm": 300,
+                "width_mm": width_mm,
                 "depth_mm": 500,
                 "fck_nmm2": 25,
                 "fy_nmm2": 500,

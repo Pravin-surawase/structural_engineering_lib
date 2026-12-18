@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-08
+last_updated: 2026-12-18
 doc_type: guide
 complexity: intermediate
 tags: [canonical-api, family-facades, lib-pro-012-r0]
@@ -242,6 +242,35 @@ selected single-layer bar geometry.
 | `stirrup_diameter_mm` | 6 to 16 mm inclusive |
 | `stirrup_legs` | Integer from 2 to 6. Positive torsion requires 2. |
 | `stirrup_spacing_support_mm`, `stirrup_spacing_mid_mm` | Positive spacing in mm. Design checks determine adequacy. |
+
+### Checking the selected bars and issuing quantities
+
+The development candidate checks the selected top and bottom bars after
+sizing. Inspect `result.design.is_ok` for sizing and `result.is_ok` for the
+combined result. `result.detailing.physical_flexure` records the face, signed
+demand, equilibrium and limiting neutral axes, resistance and calculation
+identity in each zone. The same member action applies to all three drafting
+zones. A torsion check also uses the opposite equivalent action when required.
+A missing check can leave the result on HOLD alongside a recorded failure.
+Changing a verified layout requires a fresh design and detailing run.
+
+The zone schedule and DXF can describe one closed two-legged hoop per
+station. Three or more legs may contribute to the shear check, but the count
+alone leaves the inner paths, hooks and lengths unknown. These outputs raise
+`InputContractError` with `STIRRUP_PATH_REQUIRED`. Keep the design leg count
+and use explicitly resolved transverse paths and placement zones for the
+[physical schedule](../../library/reference/wp07-construction-calculation-package.md).
+Candidate search withholds dependent quantities and cost as JSON `null`
+when link geometry is missing. Keep those values unknown in downstream tools.
+
+**Rechecking saved work.** The published 0.32.1 package reproduced both
+discrepancies. Earlier versions have not been assessed here. Rerun generated
+rectangular beam layouts from the original actions and materials, including
+any saved report, ranking or gravity calculation that depends on the same
+reinforcement. Check each failure or HOLD before reusing its outputs.
+Reconcile multi-leg schedules, drawings and totals against explicit link
+geometry. A historical PASS or a reprinted schedule cannot establish that
+the installed reinforcement is adequate. Qualified review remains required.
 
 ### Serviceability evidence
 

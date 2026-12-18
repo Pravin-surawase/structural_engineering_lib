@@ -93,9 +93,10 @@ def test_failed_combined_design_cannot_generate_bbs():
         d_mm=444,
     )
     assert not result.is_ok and result.detailing.is_valid
-    with pytest.raises(InputContractError) as error:
-        api.compute_bbs(result)
-    assert _codes(error) == {"CONSUMER_RESULT_NOT_ACCEPTED"}
+    for source in (result, result.detailing):
+        with pytest.raises(InputContractError) as error:
+            api.compute_bbs(source)
+        assert _codes(error) == {"CONSUMER_RESULT_NOT_ACCEPTED"}
 
 
 def test_explicit_spacing_is_rejected_instead_of_silently_reduced():
@@ -280,3 +281,19 @@ def test_dxf_uses_same_high_shear_schedule_as_bbs(tmp_path, monkeypatch):
     assert cli.main(["dxf", str(source), "-o", str(output)]) == 0
     assert output.stat().st_size > 0
     assert [s.spacing for s in observed] == [100, 100, 100]
+
+
+def test_serialized_four_leg_layout_cannot_be_downgraded_to_one_hoop():
+    document = _document(vu_kn=80)
+    zones = [{"legs": 4, "diameter": 8, "spacing": 150} for _ in range(3)]
+    document["beams"][0]["detailing"] = {"is_valid": True, "stirrups": zones}
+    details = api.compute_detailing(document)
+    assert [link.legs for link in details[0].stirrups] == [4, 4, 4]
+    with pytest.raises(InputContractError) as error:
+        api.compute_bbs(details)
+    assert _codes(error) == {"STIRRUP_PATH_REQUIRED"}
+    with pytest.raises(ValueError, match="Stirrup legs"):
+        api.compute_detailing(document, config={"stirrup_legs": 2})
+    zones[1]["legs"] = 2
+    with pytest.raises(ValueError, match="Stirrup legs"):
+        api.compute_detailing(document)

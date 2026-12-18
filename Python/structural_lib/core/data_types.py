@@ -81,6 +81,7 @@ class StirrupDict(TypedDict):
     """Stirrup arrangement dictionary."""
 
     diameter: float
+    legs: int
     spacing: float
     callout: str
 

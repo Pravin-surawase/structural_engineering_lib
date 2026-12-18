@@ -121,6 +121,11 @@ def test_top_primary_face_is_preserved_through_detailing_and_bbs():
     detailed = beam.detail(strength, detailing_standard=beam.DetailingStandard.IS456)
     assert detailed.detailing.torsion is not None
     assert detailed.detailing.torsion.primary_tension_face == "TOP"
+    assert len(detailed.physical_flexure) == 6
+    assert {row["signed_moment_knm"] for row in detailed.physical_flexure} == {
+        -strength.calculation.torsion.Me_knm,
+        strength.calculation.torsion.Me_opposite_knm,
+    }
     assert all(item.callout() == "2-20φ" for item in detailed.detailing.top_bars)
     assert all(
         item.count * math.pi * item.diameter**2 / 4

@@ -184,6 +184,9 @@ class BeamDetailingResult:
     is_valid: bool
     remarks: str
     torsion: TorsionDetailingResult | None = None
+    # Filled by the design service only. Standalone drafting carries no strength verdict.
+    design_accepted: bool | None = field(default=None, kw_only=True, repr=False)
+    verified_layout_sha256: str | None = field(default=None, kw_only=True, repr=False)
 
     def to_3d_json(self, is_seismic: bool = False) -> dict:
         """

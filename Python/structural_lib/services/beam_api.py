@@ -39,10 +39,9 @@ from structural_lib.core.validation import (
 )
 from structural_lib.services import bbs
 from structural_lib.services.beam_detailing_binding import (
-    _require_generated_detailing_depth,
-    _require_generated_detailing_shear,
     _require_matching_design_inputs,
     _serialized_detailing_basis,
+    _verify_generated_detailing,
 )
 from structural_lib.services.common_api import (
     _require_finite_real,
@@ -449,6 +448,7 @@ def compute_detailing(
             materials (fck, fy), and reinforcement (ast, asc).
         config: Optional configuration dictionary with keys:
             - stirrup_dia_mm (float): Stirrup diameter in mm (default: 8)
+            - stirrup_legs (int): Uniform leg count when no layout is supplied
             - stirrup_spacing_start_mm (float): Spacing at ends (default: 150)
             - stirrup_spacing_mid_mm (float): Spacing at midspan (default: 200)
             - stirrup_spacing_end_mm (float): Spacing at ends (default: 150)
@@ -497,6 +497,16 @@ def compute_detailing(
 
         stirrups = det.get("stirrups") if isinstance(det, dict) else []
 
+        stirrup_legs = cfg.get("stirrup_legs")
+        if isinstance(stirrups, list) and stirrups:
+            legs = [zone.get("legs") for zone in stirrups]
+            if any(value is not None for value in legs):
+                if stirrup_legs is None:
+                    stirrup_legs = legs[0]
+                if any(value != stirrup_legs for value in legs):
+                    raise ValueError(
+                        "Stirrup legs must be uniform and match all serialized zones."
+                    )
         stirrup_dia = cfg.get("stirrup_dia_mm")
         if stirrup_dia is None and isinstance(stirrups, list) and stirrups:
             stirrup_dia = stirrups[0].get("diameter") or stirrups[0].get("diameter_mm")
@@ -545,6 +555,7 @@ def compute_detailing(
             asc_mid=params["asc"],
             asc_end=params["asc"],
             stirrup_dia=float(stirrup_dia),
+            stirrup_legs=stirrup_legs,
             preferred_tension_bar_dia=tension_dia,
             preferred_compression_bar_dia=tension_dia if params["asc"] > 0 else None,
             stirrup_spacing_start=float(spacing_start),
@@ -555,21 +566,21 @@ def compute_detailing(
 
         if basis is not None:
             inputs, maximum_spacing = basis
-            _require_generated_detailing_depth(
+            detailing_result = _verify_generated_detailing(
                 detailing_result,
+                strength_passed=True,
                 d_mm=inputs["d_mm"],
                 d_dash_mm=inputs["d_dash_mm"],
                 compression_required_mm2=params["asc"],
-            )
-            _require_generated_detailing_shear(
-                detailing_result,
                 assumed_asv_mm2=inputs["asv_mm2"],
                 maximum_spacing_mm=maximum_spacing,
-                d_mm=inputs["d_mm"],
                 flexural_ast_mm2=params["ast"],
+                moment_knm=inputs["mu_knm"],
+                fck_nmm2=params["fck"],
+                fy_nmm2=params["fy"],
                 pt_percent=inputs.get("pt_percent"),
                 ast_mm2_for_shear=inputs.get("ast_mm2_for_shear"),
-            )
+            ).detailing
         detailing_list.append(detailing_result)
 
     return detailing_list
@@ -940,6 +951,9 @@ def compute_dxf(
                 ),
             )
         )
+
+    for layout in normalized:
+        bbs._require_zone_output_geometry(layout)
 
     from structural_lib.services import dxf_export as _dxf_export
 
@@ -2578,22 +2592,20 @@ def _design_and_detail_beam_is456_calculation(
         primary_tension_face=primary_tension_face,
     )
 
-    if design_result.is_ok and detail_result.is_valid:
-        _require_generated_detailing_depth(
-            detail_result,
-            d_mm=d_mm,
-            d_dash_mm=d_dash_mm,
-            compression_required_mm2=asc_required,
-            primary_tension_face=primary_tension_face,
-        )
-        _require_generated_detailing_shear(
-            detail_result,
-            assumed_asv_mm2=asv_mm2,
-            maximum_spacing_mm=design_result.shear.spacing,
-            d_mm=d_mm,
-            flexural_ast_mm2=ast_required,
-            primary_tension_face=primary_tension_face,
-        )
+    detail_result = _verify_generated_detailing(
+        detail_result,
+        strength_passed=design_result.is_ok,
+        d_mm=d_mm,
+        d_dash_mm=d_dash_mm,
+        compression_required_mm2=asc_required,
+        assumed_asv_mm2=asv_mm2,
+        maximum_spacing_mm=design_result.shear.spacing,
+        flexural_ast_mm2=ast_required,
+        moment_knm=mu_knm,
+        fck_nmm2=fck_nmm2,
+        fy_nmm2=fy_nmm2,
+        primary_tension_face=primary_tension_face,
+    ).detailing
 
     # Combine results
     is_ok = design_result.is_ok and detail_result.is_valid

@@ -271,6 +271,8 @@ def generate_beam_schedule_table(
     - bottom_steel: e.g., "4-T20"
     - stirrups: e.g., "8φ@150 c/c"
     """
+    for detailing in detailings:
+        bbs._require_zone_output_geometry(detailing)
     groups = group_similar_beams(detailings)
     schedule = []
 
@@ -1239,6 +1241,7 @@ def generate_beam_dxf(
         ValueError: A multilayer arrangement lacks resolved physical paths.
             Use generate_physical_beam_dxf with a bound path/package result.
     """
+    bbs._require_zone_output_geometry(detailing)
     check_ezdxf()
 
     # Create new DXF document (R2010 for compatibility)
@@ -1517,6 +1520,8 @@ def generate_multi_beam_dxf(
     if columns < 1:
         raise ValueError("columns must be >= 1")
 
+    for detailing in detailings:
+        bbs._require_zone_output_geometry(detailing)
     detailings = bbs.qualify_combined_detailing_ids(detailings)
 
     # Group similar beams if requested (industry standard)

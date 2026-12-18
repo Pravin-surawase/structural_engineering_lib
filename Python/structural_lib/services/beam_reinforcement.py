@@ -16,8 +16,15 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
+from structural_lib.beam.flexure import (
+    _BarDepth,
+    _flexural_capacity,
+    _flexure_decision,
+    _RectangularDepthSection,
+)
+from structural_lib.beam.reinforcement import Face
 from structural_lib.codes.is456.beam.detailing import (
     AnchorageCheckResult,
     calculate_bar_spacing,
@@ -322,6 +329,126 @@ def _layer_centres_from_face_mm(
     for spacing in arrangement.vertical_center_spacings_mm:
         centres.append(centres[-1] + spacing)
     return tuple(centres)
+
+
+def _bar_depths(
+    arrangement: LongitudinalBarLayersV1,
+    centres_mm: tuple[float, ...],
+    face: Face,
+    depth_mm: float,
+) -> tuple[_BarDepth, ...]:
+    """Expand the declared layers inward from their physical face."""
+    return tuple(
+        _BarDepth(
+            bar_id=f"{face.value}-{layer}-{index}",
+            diameter_mm=arrangement.diameter_mm,
+            y_from_top_mm=centre if face is Face.TOP else depth_mm - centre,
+            face=face,
+            layer=layer,
+        )
+        for layer, (count, centre) in enumerate(
+            zip(arrangement.bars_per_layer, centres_mm, strict=True), start=1
+        )
+        for index in range(1, count + 1)
+    )
+
+
+def _evaluate_physical_flexure(
+    *,
+    tension: LongitudinalBarLayersV1,
+    compression: LongitudinalBarLayersV1,
+    profile_id: str,
+    input_hash: str,
+    face: Face,
+    moment_knm: float,
+    width_mm: float,
+    depth_mm: float,
+    fck_nmm2: float,
+    fy_nmm2: float,
+    cover_mm: float,
+    stirrup_dia_mm: float,
+    compression_centres_mm: tuple[float, ...] | None = None,
+) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """Check the actual bars on both faces with the section equilibrium owner."""
+    opposite = Face.BOTTOM if face is Face.TOP else Face.TOP
+    tension_centres = _layer_centres_from_face_mm(
+        tension, cover_mm=cover_mm, stirrup_dia_mm=stirrup_dia_mm
+    )
+    if compression_centres_mm is None:
+        compression_centres_mm = _layer_centres_from_face_mm(
+            compression,
+            cover_mm=cover_mm,
+            stirrup_dia_mm=stirrup_dia_mm,
+        )
+    capacity = _flexural_capacity(
+        _RectangularDepthSection(
+            profile_id=profile_id,
+            web_width_mm=width_mm,
+            depth_mm=depth_mm,
+            concrete_strength_n_per_mm2=fck_nmm2,
+            steel_yield_strength_n_per_mm2=fy_nmm2,
+            bars=_bar_depths(tension, tension_centres, face, depth_mm)
+            + _bar_depths(
+                compression,
+                compression_centres_mm,
+                opposite,
+                depth_mm,
+            ),
+            tension_face=face,
+        )
+    )
+    signed_moment = -moment_knm if face is Face.TOP else moment_knm
+    decision = _flexure_decision(capacity, signed_moment)
+    evidence: dict[str, Any] = {
+        "status": "HOLD" if decision is None else "PASS" if decision.passed else "FAIL",
+        "execution": capacity.execution.value,
+        "applicability": capacity.applicability.value,
+        "tension_face": face.value,
+        "signed_moment_knm": signed_moment,
+        "input_hash": input_hash,
+        "capacity_result_id": capacity.result_id,
+        "method_revision_id": capacity.provenance.method_revision_id,
+        "code_data_revision_id": capacity.provenance.code_data_revision_id,
+        "source_references": list(capacity.provenance.source_references),
+        "capacity_knm": capacity.outputs.get("capacity_knm"),
+        "effective_depth_mm": capacity.outputs.get("effective_depth_mm"),
+        "compression_steel_depth_mm": capacity.outputs.get(
+            "compression_steel_depth_mm"
+        ),
+        "over_reinforced": capacity.outputs.get("over_reinforced"),
+        "equilibrium_neutral_axis_depth_mm": capacity.outputs.get(
+            "equilibrium_neutral_axis_depth_mm"
+        ),
+        "limiting_neutral_axis_depth_mm": capacity.outputs.get(
+            "limiting_neutral_axis_depth_mm"
+        ),
+        "utilization": decision.utilization if decision else None,
+        "minimum_steel_pass": decision.minimum_steel_pass if decision else None,
+        "maximum_steel_pass": decision.maximum_steel_pass if decision else None,
+        "moment_pass": decision.moment_pass if decision else None,
+    }
+    issues = [
+        {"code": item.code, "path": "reinforcement", "message": item.message}
+        for item in capacity.diagnostics
+    ]
+    if decision is not None:
+        if not decision.minimum_steel_pass or not decision.maximum_steel_pass:
+            issues.append(
+                {
+                    "code": "FLEXURE.STEEL_LIMIT",
+                    "path": "reinforcement",
+                    "message": "The physical section violates a longitudinal steel area limit.",
+                }
+            )
+        if not decision.moment_pass:
+            issues.append(
+                {
+                    "code": "FLEXURE.MOMENT_EXCEEDED",
+                    "path": "actions.mu_knm",
+                    "message": "The factored moment exceeds the supplied section resistance.",
+                }
+            )
+    return evidence, issues
 
 
 def _weighted_centroid_from_face_mm(

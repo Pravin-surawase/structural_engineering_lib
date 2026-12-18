@@ -10,12 +10,14 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from structural_lib.beam.reinforcement import _has_single_hoop_geometry
 from structural_lib.codes.is456.beam.detailing import (
     BeamDetailingWithStirrupStations,
     calculate_bar_spacing,
 )
 from structural_lib.core.errors import InputContractError, StructuralLibError
 from structural_lib.services.bbs import generate_bbs_from_detailing
+from structural_lib.services.beam_detailing_binding import _layout_hash
 from structural_lib.services.canonical_beam import (
     BeamDesignAndDetailResultV1,
     design,
@@ -83,13 +85,15 @@ def _bind_stirrup_stations(
     result: BeamDesignAndDetailResultV1,
 ) -> BeamDesignAndDetailResultV1:
     """Check the supported cage and place one uniform, centred hoop run."""
+    if not result.is_ok:
+        raise ValueError("Stirrup placement requires a current accepted beam layout.")
     layout = result.detailing.detailing
     if any(bar.layers != 1 for bar in (*layout.bottom_bars, *layout.top_bars)):
         raise ValueError(
             "The imported workbench requires a single bar layer on each face."
         )
     stirrups = layout.stirrups
-    if any(stirrup.legs != 2 for stirrup in stirrups):
+    if any(not _has_single_hoop_geometry(stirrup.legs) for stirrup in stirrups):
         raise ValueError("The workbench requires two-legged closed hoops.")
     spacing = stirrups[0].spacing
     if any(
@@ -117,7 +121,15 @@ def _bind_stirrup_stations(
     stationed = BeamDetailingWithStirrupStations(
         **vars(layout), stirrup_stations_by_zone_mm=tuple(map(tuple, zones))
     )
-    return replace(result, detailing=replace(result.detailing, detailing=stationed))
+    stationed.verified_layout_sha256 = _layout_hash(stationed)
+    return replace(
+        result,
+        detailing=replace(
+            result.detailing,
+            detailing=stationed,
+            layout_sha256=stationed.verified_layout_sha256,
+        ),
+    )
 
 
 def _check_request(

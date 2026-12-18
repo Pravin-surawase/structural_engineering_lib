@@ -38,6 +38,7 @@ def _variant(
     candidate_id: str,
     tension_count: int,
     tension_diameter_mm: float = 20.0,
+    legs: int = 2,
 ):
     schedule_draft = BeamMemberReinforcementScheduleDraftV1.model_validate(
         candidate.schedule.model_dump(
@@ -66,6 +67,10 @@ def _variant(
             update={
                 "schedule_id": f"fixture:schedule:{candidate_id}",
                 "longitudinal_layers": layers,
+                "transverse_zones": tuple(
+                    zone.model_copy(update={"legs": legs})
+                    for zone in schedule_draft.transverse_zones
+                ),
             }
         ),
         criteria=criteria,
@@ -125,6 +130,34 @@ def _search(criteria, catalogue, domain, *, maximum: int, bind_sources: bool = T
         catalogue=catalogue,
         source_results=sources,
         service_action_rows=rows,
+    )
+
+
+def test_held_link_geometry_never_becomes_a_numeric_price_or_mass() -> None:
+    criteria, catalogue, base = _candidate()
+    unknown = _variant(
+        criteria,
+        catalogue,
+        base,
+        candidate_id="missing-paths",
+        tension_count=4,
+        legs=4,
+    )
+    domain = _domain(criteria, catalogue, (unknown,))
+    result = _search(criteria, catalogue, domain, maximum=1, bind_sources=False)
+    quantities = result.evaluations[0].composition
+    assert quantities.status == "HOLD"
+    assert quantities.longitudinal_mass_kg > 0
+    assert quantities.transverse_mass_kg is quantities.stirrup_count is None
+    assert quantities.total_cost is quantities.total_steel_mass_kg is None
+    assert quantities.congestion_score is quantities.bar_mark_count is None
+    assert result.direct[0].total_cost is result.direct[0].steel_mass_kg is None
+    assert not result.cost_ranked and not result.pareto_front
+    assert (
+        BeamCandidateSearchResultV1.model_validate_json(
+            result.model_dump_json(), strict=False
+        )
+        == result
     )
 
 

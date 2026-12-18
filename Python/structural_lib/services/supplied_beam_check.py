@@ -7,12 +7,6 @@ import json
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-from structural_lib.beam.flexure import (
-    _BarDepth,
-    _flexural_capacity,
-    _flexure_decision,
-    _RectangularDepthSection,
-)
 from structural_lib.beam.reinforcement import Face
 from structural_lib.codes.is456.beam.shear import (
     _exact_vertical_stirrup_limit_mm,
@@ -32,9 +26,9 @@ from structural_lib.services.beam_api import check_beam_is456
 from structural_lib.services.beam_reinforcement import (
     BeamReinforcementEvaluationV1,
     BeamReinforcementSelectionConstraintsV1,
-    LongitudinalBarLayersV1,
     SuppliedBeamReinforcementV1,
     _arrangement_payload,
+    _evaluate_physical_flexure,
     _evaluate_reinforcement,
     _layer_centres_from_face_mm,
     _weighted_centroid_from_face_mm,
@@ -56,28 +50,6 @@ BEAM_SUPPLIED_CHECK_RESULT_SCHEMA_VERSION = "beam-supplied-check-result/v2"
 BeamSuppliedTerminalStatus = Literal["PASS", "FAIL", "HOLD", "ERROR"]
 
 
-def _bar_depths(
-    arrangement: LongitudinalBarLayersV1,
-    centres_mm: tuple[float, ...],
-    face: Face,
-    depth_mm: float,
-) -> tuple[_BarDepth, ...]:
-    """Expand the declared layers inward from their physical face."""
-    return tuple(
-        _BarDepth(
-            bar_id=f"{face.value}-{layer}-{index}",
-            diameter_mm=arrangement.diameter_mm,
-            y_from_top_mm=centre if face is Face.TOP else depth_mm - centre,
-            face=face,
-            layer=layer,
-        )
-        for layer, (count, centre) in enumerate(
-            zip(arrangement.bars_per_layer, centres_mm, strict=True), start=1
-        )
-        for index in range(1, count + 1)
-    )
-
-
 def _with_physical_flexure(
     longitudinal: BeamReinforcementEvaluationV1,
     *,
@@ -95,84 +67,21 @@ def _with_physical_flexure(
     compression_centres_mm: tuple[float, ...] | None = None,
 ) -> BeamReinforcementEvaluationV1:
     """Combine the supplied layers with the moment magnitude for this action."""
-    opposite = Face.BOTTOM if face is Face.TOP else Face.TOP
-    tension_centres = _layer_centres_from_face_mm(
-        supplied.tension, cover_mm=cover_mm, stirrup_dia_mm=stirrup_dia_mm
+    evidence, issues = _evaluate_physical_flexure(
+        tension=supplied.tension,
+        compression=supplied.compression_or_hanger,
+        profile_id=profile_id,
+        input_hash=input_hash,
+        face=face,
+        moment_knm=moment_knm,
+        width_mm=width_mm,
+        depth_mm=depth_mm,
+        fck_nmm2=fck_nmm2,
+        fy_nmm2=fy_nmm2,
+        cover_mm=cover_mm,
+        stirrup_dia_mm=stirrup_dia_mm,
+        compression_centres_mm=compression_centres_mm,
     )
-    if compression_centres_mm is None:
-        compression_centres_mm = _layer_centres_from_face_mm(
-            supplied.compression_or_hanger,
-            cover_mm=cover_mm,
-            stirrup_dia_mm=stirrup_dia_mm,
-        )
-    capacity = _flexural_capacity(
-        _RectangularDepthSection(
-            profile_id=profile_id,
-            web_width_mm=width_mm,
-            depth_mm=depth_mm,
-            concrete_strength_n_per_mm2=fck_nmm2,
-            steel_yield_strength_n_per_mm2=fy_nmm2,
-            bars=_bar_depths(supplied.tension, tension_centres, face, depth_mm)
-            + _bar_depths(
-                supplied.compression_or_hanger,
-                compression_centres_mm,
-                opposite,
-                depth_mm,
-            ),
-            tension_face=face,
-        )
-    )
-    signed_moment = -moment_knm if face is Face.TOP else moment_knm
-    decision = _flexure_decision(capacity, signed_moment)
-    evidence: dict[str, Any] = {
-        "status": "HOLD" if decision is None else "PASS" if decision.passed else "FAIL",
-        "execution": capacity.execution.value,
-        "applicability": capacity.applicability.value,
-        "tension_face": face.value,
-        "signed_moment_knm": signed_moment,
-        "input_hash": input_hash,
-        "capacity_result_id": capacity.result_id,
-        "method_revision_id": capacity.provenance.method_revision_id,
-        "code_data_revision_id": capacity.provenance.code_data_revision_id,
-        "source_references": list(capacity.provenance.source_references),
-        "capacity_knm": capacity.outputs.get("capacity_knm"),
-        "effective_depth_mm": capacity.outputs.get("effective_depth_mm"),
-        "compression_steel_depth_mm": capacity.outputs.get(
-            "compression_steel_depth_mm"
-        ),
-        "over_reinforced": capacity.outputs.get("over_reinforced"),
-        "equilibrium_neutral_axis_depth_mm": capacity.outputs.get(
-            "equilibrium_neutral_axis_depth_mm"
-        ),
-        "limiting_neutral_axis_depth_mm": capacity.outputs.get(
-            "limiting_neutral_axis_depth_mm"
-        ),
-        "utilization": decision.utilization if decision else None,
-        "minimum_steel_pass": decision.minimum_steel_pass if decision else None,
-        "maximum_steel_pass": decision.maximum_steel_pass if decision else None,
-        "moment_pass": decision.moment_pass if decision else None,
-    }
-    issues = [
-        {"code": item.code, "path": "reinforcement", "message": item.message}
-        for item in capacity.diagnostics
-    ]
-    if decision is not None:
-        if not decision.minimum_steel_pass or not decision.maximum_steel_pass:
-            issues.append(
-                {
-                    "code": "FLEXURE.STEEL_LIMIT",
-                    "path": "reinforcement",
-                    "message": "The physical section violates a longitudinal steel area limit.",
-                }
-            )
-        if not decision.moment_pass:
-            issues.append(
-                {
-                    "code": "FLEXURE.MOMENT_EXCEEDED",
-                    "path": "actions.mu_knm",
-                    "message": "The factored moment exceeds the supplied section resistance.",
-                }
-            )
     # An unevaluated compression depth is a gap, not a measured discrepancy.
     failed = (
         longitudinal.status == "FAIL"
@@ -185,7 +94,7 @@ def _with_physical_flexure(
         )
     )
     missing_demand = longitudinal.checks.get("flexural_demand_evaluated") is False
-    partial = longitudinal.status == "HOLD" or decision is None
+    partial = longitudinal.status == "HOLD" or evidence["status"] == "HOLD"
     return replace(
         longitudinal,
         status="HOLD" if partial else "FAIL" if failed else "PASS",

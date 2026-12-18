@@ -52,6 +52,7 @@ from dataclasses import dataclass, field
 from numbers import Real
 from typing import TYPE_CHECKING
 
+from structural_lib.beam.reinforcement import _has_single_hoop_geometry
 from structural_lib.codes.is456.beam.detailing import BeamDetailingWithStirrupStations
 
 if TYPE_CHECKING:
@@ -661,7 +662,7 @@ def compute_stirrup_path(
     position_x = _require_finite_real("position_x", position_x)
     if cover < 0:
         raise ValueError("cover must be finite and non-negative")
-    if isinstance(legs, bool) or not isinstance(legs, int) or legs != 2:
+    if not _has_single_hoop_geometry(legs):
         raise ValueError(
             "legs must be 2; multi-leg stirrup geometry is not represented "
             "by one closed path"

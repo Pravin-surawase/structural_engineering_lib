@@ -35,13 +35,13 @@ from structural_lib.core.gravity_workflow import (
 from structural_lib.services.beam_reinforcement import (
     BeamReinforcementEvaluationV1,
     SuppliedBeamReinforcementV1,
+    _bar_depths,
     _layer_centres_from_face_mm,
 )
 from structural_lib.services.gravity_loads import (
     GravityLedgerStageV1,
     GravityLoadLedgerV1,
 )
-from structural_lib.services.supplied_beam_check import _bar_depths
 
 _PROFILE = "gravity-physical-anchorage/v1"
 
