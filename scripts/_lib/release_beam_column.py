@@ -46,6 +46,7 @@ TESTS = tuple(
         "test_column_contact_splice",
         "test_etabs_paired_forces",
         "test_floor_column",
+        "test_column_end_actions",
         "test_torsion_corner_geometry",
         "test_beam_primary_route_torsion",
         "test_physical_torsion_member",
@@ -276,6 +277,12 @@ def input_paths(repo: Path) -> tuple[Path, ...]:
                 repo / "docs/verification/library-029-col02-rectangular-column.json",
                 repo / "docs/verification/g1-d04/inputs/trial-c1.json",
                 repo / "docs/verification/g1-d04/evidence/independent.json",
+                repo / "Python/examples/g1_reference/column_actions.py",
+                repo / "Python/examples/g1_reference/reference.json",
+                repo / "docs/verification/check_g1_d07_reference.py",
+                repo / "docs/verification/g1-d03/basis.json",
+                repo / "docs/verification/g1-d03/actions.json",
+                repo / "docs/verification/g1-d03/targets.json",
                 *(
                     repo / "Python/examples/floor_review/etabs-paired" / filename
                     for filename in (
