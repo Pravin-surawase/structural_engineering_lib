@@ -14,7 +14,7 @@ All dimensions in mm, forces in kN, moments in kN·m, stresses in N/mm².
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
 # =============================================================================
 # 1. Ductility Check (IS 13920)
@@ -196,12 +196,18 @@ class DeflectionCheckResponse(BaseModel):
 class CrackWidthCheckRequest(BaseModel):
     """Request for crack width check."""
 
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    fy_nmm2: float | None = Field(default=None, gt=0)
+    d_mm: float | None = Field(default=None, gt=0)
+    cracking_harmful: bool = False
     exposure_class: str = Field(
         default="moderate",
         description="Exposure class: 'mild', 'moderate', 'severe', 'very_severe', 'extreme'",
     )
     limit_mm: float | None = Field(
-        default=None, gt=0, description="Crack width limit (mm), overrides defaults"
+        default=None,
+        gt=0,
+        description="Crack width limit (mm), subject to exposure ceiling",
     )
     acr_mm: float | None = Field(
         default=None,
@@ -216,7 +222,7 @@ class CrackWidthCheckRequest(BaseModel):
         default=None, gt=0, description="Neutral axis depth (mm)"
     )
     epsilon_m: float | None = Field(
-        default=None, description="Mean strain at reinforcement level"
+        default=None, description="Mean strain at the tension surface"
     )
     fs_service_nmm2: float | None = Field(
         default=None, ge=0, description="Steel stress at service (N/mm²)"
@@ -246,34 +252,50 @@ class CrackWidthCheckResponse(BaseModel):
 # =============================================================================
 
 
-class ComplianceCaseInput(BaseModel):
-    """A single load case for compliance checking."""
+class DeflectionParamsInput(BaseModel):
+    """Explicit service span. Depth is resolved from the parent section."""
 
-    case_id: str = Field(description="Unique case identifier")
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    span_mm: float | None = Field(default=None, gt=0)
+    d_mm: float | None = Field(default=None, gt=0)
+    support_condition: str | None = None
+    mf_tension_steel: float | None = Field(default=None, gt=0)
+    mf_compression_steel: float | None = Field(default=None, gt=0)
+    mf_flanged: float | None = Field(default=None, gt=0)
+
+
+class CrackWidthParamsInput(CrackWidthCheckRequest):
+    """Accept former field names at the boundary, then use the calculation names."""
+
+    exposure_class: str = Field(
+        default="moderate", validation_alias=AliasChoices("exposure_class", "exposure")
+    )
+    limit_mm: float | None = Field(
+        default=None,
+        gt=0,
+        validation_alias=AliasChoices("limit_mm", "max_crack_width_mm"),
+    )
+
+
+class ComplianceCaseInput(BaseModel):
+    """One concurrent action row and its requested service checks."""
+
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    case_id: str = Field(min_length=1, description="Unique case identifier")
     mu_knm: float = Field(ge=0, description="Factored moment (kN·m)")
     vu_kn: float = Field(ge=0, description="Factored shear (kN)")
-
-
-class DeflectionParamsInput(BaseModel):
-    """Optional deflection parameters for compliance report."""
-
-    span_mm: float | None = Field(default=None, gt=0, description="Span (mm)")
-    d_mm: float | None = Field(default=None, gt=0, description="Effective depth (mm)")
-    support_condition: str | None = Field(default=None, description="Support condition")
-
-
-class CrackWidthParamsInput(BaseModel):
-    """Optional crack width parameters for compliance report."""
-
-    exposure: str | None = Field(default=None, description="Exposure class")
-    max_crack_width_mm: float | None = Field(
-        default=None, gt=0, description="Max allowable crack width (mm)"
-    )
+    tu_knm: float = Field(default=0, ge=0, le=0)
+    fy_transverse_nmm2: float | None = Field(default=None, ge=250, le=500)
+    ast_mm2_for_shear: float | None = Field(default=None, gt=0)
+    required_checks: list[str] = Field(default_factory=list)
+    deflection_params: DeflectionParamsInput | None = None
+    crack_width_params: CrackWidthParamsInput | None = None
 
 
 class ComplianceReportRequest(BaseModel):
     """Request for multi-case IS 456 compliance report."""
 
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
     cases: list[ComplianceCaseInput] = Field(
         ..., min_length=1, description="Load cases to check"
     )
@@ -315,6 +337,8 @@ class ComplianceCaseOutput(BaseModel):
     utilizations: dict[str, float] = Field(
         default_factory=dict, description="Per-check utilization ratios"
     )
+    deflection: dict[str, Any] | None = None
+    crack_width: dict[str, Any] | None = None
     failed_checks: list[str] = Field(
         default_factory=list, description="List of failed checks"
     )

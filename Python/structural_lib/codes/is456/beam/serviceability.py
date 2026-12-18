@@ -20,6 +20,10 @@ import math
 from dataclasses import asdict
 from typing import Any
 
+from structural_lib.codes.is456.serviceability_limits import (
+    crack_ceiling_mm,
+    elastic_surface_strain,
+)
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import (
     CrackWidthResult,
@@ -53,14 +57,6 @@ _DEFAULT_BASE_LD: dict[SupportCondition, float] = {
     SupportCondition.CANTILEVER: 7.0,
     SupportCondition.SIMPLY_SUPPORTED: 20.0,
     SupportCondition.CONTINUOUS: 26.0,
-}
-
-_DEFAULT_CRACK_LIMITS_MM: dict[ExposureClass, float] = {
-    ExposureClass.MILD: 0.3,
-    ExposureClass.MODERATE: 0.3,
-    ExposureClass.SEVERE: 0.2,
-    ExposureClass.VERY_SEVERE: 0.1,
-    ExposureClass.EXTREME: 0.1,
 }
 
 
@@ -204,6 +200,15 @@ def check_deflection_span_depth(
             computed={},
         )
 
+    if support_note:
+        return DeflectionResult(
+            is_ok=False,
+            remarks="Unknown support_condition. Supply the actual restraint.",
+            support_condition=support,
+            assumptions=assumptions,
+            inputs=inputs,
+            computed={},
+        )
     if span_mm > 10_000 and support is SupportCondition.CANTILEVER:
         return DeflectionResult(
             is_ok=False,
@@ -301,6 +306,9 @@ def check_crack_width(
     epsilon_m: float | None = None,
     fs_service_nmm2: float | None = None,
     es_nmm2: float = 200000.0,
+    fy_nmm2: float | None = None,
+    d_mm: float | None = None,
+    cracking_harmful: bool = False,
 ) -> CrackWidthResult:
     """Level A crack width check.
 
@@ -312,7 +320,8 @@ def check_crack_width(
     wcr = 3 * acr * epsilon_m / (1 + 2(acr - cmin)/(h - x))
 
     Notes:
-    - `epsilon_m` can be supplied directly, or estimated as fs_service_nmm2 / es_nmm2.
+    - Acceptance requires supplied mean surface strain, service stress, grade and d.
+      A stress-only estimate is diagnostic and cannot pass Annex F.
     - This function is strict about required inputs: if core parameters are missing,
       it returns is_ok=False with a clear remark (rather than guessing).
 
@@ -335,8 +344,11 @@ def check_crack_width(
     if exposure_note:
         assumptions.append(exposure_note)
 
+    ceiling = crack_ceiling_mm(exposure.name, cracking_harmful)
+    supplied_limit = limit_mm is not None
+    supplied_strain = epsilon_m is not None
     if limit_mm is None:
-        limit_mm = _DEFAULT_CRACK_LIMITS_MM[exposure]
+        limit_mm = ceiling
         assumptions.append(
             f"Used default crack width limit for {exposure.name} (limit_mm={limit_mm})."
         )
@@ -350,8 +362,10 @@ def check_crack_width(
             ("h_mm", h_mm, False),
             ("x_mm", x_mm, True),
             ("epsilon_m", epsilon_m, True),
-            ("fs_service_nmm2", fs_service_nmm2 if epsilon_m is None else None, True),
-            ("es_nmm2", es_nmm2 if epsilon_m is None else None, False),
+            ("fs_service_nmm2", fs_service_nmm2, True),
+            ("es_nmm2", es_nmm2, False),
+            ("fy_nmm2", fy_nmm2, False),
+            ("d_mm", d_mm, False),
         )
         if value is not None
         and (
@@ -360,17 +374,10 @@ def check_crack_width(
             or (value == 0 and not allow_zero)
         )
     ]
-    if epsilon_m is not None:
-        invalid.extend(
-            name
-            for name, value in (
-                ("fs_service_nmm2", fs_service_nmm2),
-                ("es_nmm2", es_nmm2),
-            )
-            if value is not None and validate_finite_real(value, name)
-        )
-    elif es_nmm2 is None:
+    if es_nmm2 is None:
         invalid.append("es_nmm2")
+    if type(cracking_harmful) is not bool:
+        invalid.append("cracking_harmful")
     if invalid:
         return CrackWidthResult(
             is_ok=False,
@@ -423,7 +430,13 @@ def check_crack_width(
             computed={},
         )
 
-    if h_mm <= x_mm:  # type: ignore[operator]
+    assert (
+        h_mm is not None
+        and x_mm is not None
+        and acr_mm is not None
+        and cmin_mm is not None
+    )
+    if h_mm <= x_mm:
         return CrackWidthResult(
             is_ok=False,
             remarks="Invalid geometry: require h_mm > x_mm.",
@@ -441,7 +454,7 @@ def check_crack_width(
             computed={},
         )
 
-    denom = 1.0 + 2.0 * ((acr_mm - cmin_mm) / (h_mm - x_mm))  # type: ignore[operator]
+    denom = 1.0 + 2.0 * ((acr_mm - cmin_mm) / (h_mm - x_mm))
     if not math.isfinite(denom) or denom <= 0:
         return CrackWidthResult(
             is_ok=False,
@@ -460,7 +473,7 @@ def check_crack_width(
             computed={"denom": denom} if math.isfinite(denom) else {},
         )
 
-    wcr_mm = 3.0 * acr_mm * epsilon_m / denom  # type: ignore[operator]
+    wcr_mm = 3.0 * acr_mm * epsilon_m / denom
 
     if not math.isfinite(wcr_mm):
         return CrackWidthResult(
@@ -471,15 +484,47 @@ def check_crack_width(
             inputs={"exposure_class": exposure.name},
             computed={},
         )
-    is_ok = wcr_mm <= limit_mm
+    reason = ""
+    if exposure_note:
+        reason = "Unknown exposure_class."
+    elif limit_mm > ceiling:
+        reason = f"limit_mm exceeds the supported Cl 35.3.2 ceiling {ceiling} mm."
+    elif (
+        not supplied_strain
+        or fs_service_nmm2 is None
+        or fy_nmm2 is None
+        or d_mm is None
+    ):
+        reason = "Missing Annex F evidence. Supply epsilon_m, fs_service_nmm2, fy_nmm2 and d_mm."
+    elif not (
+        0 < x_mm < d_mm < h_mm and 0 < cmin_mm < h_mm - d_mm and acr_mm >= cmin_mm
+    ):
+        reason = "Annex F requires 0 < x_mm < d_mm < h_mm and consistent longitudinal cover and acr_mm."
+    elif fs_service_nmm2 > 0.8 * fy_nmm2:
+        reason = "Annex F tension-reinforcement strain limit 0.8 fy/Es exceeded."
+    elif (
+        epsilon_m
+        > elastic_surface_strain(fs_service_nmm2, es_nmm2, h_mm, d_mm, x_mm) + 1e-12
+    ):
+        reason = (
+            "Mean surface strain exceeds the unmodified elastic tension-surface strain."
+        )
+    is_ok = not reason and wcr_mm <= limit_mm
     remarks = (
-        f"OK: wcr={wcr_mm:.4f} mm ≤ limit={limit_mm:.4f} mm"
-        if is_ok
-        else f"NOT OK: wcr={wcr_mm:.4f} mm > limit={limit_mm:.4f} mm"
+        f"NOT EVALUATED: {reason}"
+        if reason
+        else (
+            f"OK: wcr={wcr_mm:.4f} mm ≤ limit={limit_mm:.4f} mm"
+            if is_ok
+            else f"NOT OK: wcr={wcr_mm:.4f} mm > limit={limit_mm:.4f} mm"
+        )
     )
 
     computed: dict[str, Any] = {
         "wcr_mm": wcr_mm,
+        "applicable": not reason,
+        "limit_source": "supplied" if supplied_limit else "exposure",
+        "exposure_ceiling_mm": ceiling,
         "limit_mm": limit_mm,
         "acr_mm": acr_mm,
         "cmin_mm": cmin_mm,
@@ -504,6 +549,9 @@ def check_crack_width(
             "epsilon_m": epsilon_m,
             "fs_service_nmm2": fs_service_nmm2,
             "es_nmm2": es_nmm2,
+            "fy_nmm2": fy_nmm2,
+            "d_mm": d_mm,
+            "cracking_harmful": cracking_harmful,
         },
         computed=computed,
     )

@@ -502,6 +502,7 @@ def design(request: BeamDesignInputV1) -> BeamDesignResultV1:
         }
         crack_width_params = {
             "exposure_class": crack.exposure_class,
+            "cracking_harmful": crack.cracking_harmful,
             "limit_mm": crack.limit_mm,
             "acr_mm": crack.acr_mm,
             "cmin_mm": crack.cmin_mm,
@@ -776,6 +777,18 @@ def detail(
     from structural_lib.services.beam_api import detail_beam_is456
 
     calculation = design_result.calculation
+    # The request identity authenticates inputs only. Nested calculation objects
+    # remain mutable even when the facade result is frozen.
+    if calculation != design(request).calculation:
+        raise InputContractError(
+            (
+                InputIssueV1(
+                    code="CONSUMER_RESULT_NOT_ACCEPTED",
+                    path="design_result.calculation",
+                    message="Stored beam calculation does not match the current request. Rerun design.",
+                ),
+            )
+        )
     torsion = calculation.torsion
     if torsion is not None:
         if request.section.b_mm > 450:

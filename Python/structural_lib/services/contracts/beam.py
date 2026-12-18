@@ -14,6 +14,7 @@ from pydantic_core import PydanticCustomError
 from structural_lib.codes.is456.beam.shear import (
     _require_consistent_shear_steel_basis,
 )
+from structural_lib.codes.is456.serviceability_limits import elastic_surface_strain
 from structural_lib.services.contracts.beam_serviceability import (
     BeamServiceabilityChecksV1,
 )
@@ -293,11 +294,12 @@ class BeamDesignInputV1(StrictPublicModel):
                     raise ValueError(
                         "longitudinal-bar surface cover must be below centroid cover"
                     )
-                unmodified_surface_strain = (
-                    crack.fs_service_nmm2
-                    / crack.es_nmm2
-                    * (basis.h_mm - crack.x_mm)
-                    / (basis.d_mm - crack.x_mm)
+                unmodified_surface_strain = elastic_surface_strain(
+                    crack.fs_service_nmm2,
+                    crack.es_nmm2,
+                    basis.h_mm,
+                    basis.d_mm,
+                    crack.x_mm,
                 )
                 if crack.epsilon_m > unmodified_surface_strain + 1e-12:
                     raise ValueError(

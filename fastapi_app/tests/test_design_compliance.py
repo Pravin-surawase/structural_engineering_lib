@@ -452,3 +452,84 @@ class TestComplianceReport:
         resp = client.post("/api/v1/design/beam/compliance", json=payload)
         # No cross-field validation — may succeed or fail depending on library
         assert resp.status_code in (200, 422, 500)
+
+
+def test_each_requested_service_check_survives_http(client):
+    path = "/api/v1/design/beam/compliance"
+    section = dict(b_mm=300, D_mm=400, d_mm=350, fck_nmm2=25, fy_nmm2=500)
+    case = dict(case_id="V", mu_knm=80, vu_kn=60)
+    screen = dict(span_mm=8000, support_condition="simply_supported")
+    response = client.post(
+        path, json=dict(section, cases=[dict(case, deflection_params=screen)])
+    )
+    assert response.status_code == 200
+    data = unwrap(response)
+    assert not data["is_ok"]
+    assert data["cases"][0]["deflection"]["computed"]["ld_ratio"] == pytest.approx(
+        8000 / 350
+    )
+    for override in [
+        dict(deflection_params=None),
+        dict(deflection_params=dict(screen, d_mm=450)),
+        dict(tu_knm=9),
+        dict(deflecton_params=screen),
+    ]:
+        result = client.post(
+            path,
+            json=dict(
+                section, cases=[dict(case, **override)], deflection_defaults=screen
+            ),
+        )
+        assert result.status_code == 422
+    crack = dict(
+        exposure="moderate",
+        max_crack_width_mm=0.2,
+        acr_mm=50,
+        cmin_mm=25,
+        x_mm=150,
+        epsilon_m=0.001,
+        fs_service_nmm2=200,
+    )
+    response = client.post(
+        path, json=dict(section, cases=[case], crack_width_defaults=crack)
+    )
+    assert response.status_code == 200
+    assert unwrap(response)["cases"][0]["crack_width"]["computed"]["limit_mm"] == 0.2
+    assert (
+        client.post(
+            path,
+            json=dict(
+                section, cases=[case], crack_width_defaults={"exposure": "moderate"}
+            ),
+        ).status_code
+        == 422
+    )
+
+
+def test_standalone_crack_domain_is_explicit(client):
+    path = "/api/v1/design/beam/crack-width-check"
+    values = dict(
+        exposure_class="very_severe",
+        h_mm=550,
+        d_mm=502,
+        fy_nmm2=500,
+        acr_mm=48 * 2**0.5 - 8,
+        cmin_mm=40,
+        x_mm=150,
+        epsilon_m=0.0009,
+        fs_service_nmm2=190,
+    )
+    response = client.post(path, json=values)
+    assert response.status_code == 200
+    payload = unwrap(response)
+    assert not payload["is_ok"] and payload["computed"]["limit_mm"] == 0.1
+    assert payload["computed"]["wcr_mm"] == pytest.approx(
+        0.14706241813763515, abs=1e-12
+    )
+    for changes in [
+        dict(limit_mm=0.3),
+        dict(fs_service_nmm2=410),
+        dict(epsilon_m=None),
+        dict(fy_nmm2=None),
+    ]:
+        assert client.post(path, json=values | changes).status_code == 422

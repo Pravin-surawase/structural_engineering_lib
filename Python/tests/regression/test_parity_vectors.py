@@ -334,7 +334,14 @@ def test_crack_width(vector):
         epsilon_m=inp["epsilon_m"],
     )
 
-    assert result.is_ok == exp["is_ok"]
+    # Historical SVC-003 supplies a relaxed moderate limit and no service
+    # stress. Retain its independent rounded width, never its old approval.
+    assert result.computed["wcr_mm"] == pytest.approx(exp["wcr_mm"], abs=0.0005)
+    assert not result.is_ok and "ceiling" in result.remarks
+    valid = serviceability.check_crack_width(
+        **(inp | {"limit_mm": 0.2, "fs_service_nmm2": 200, "fy_nmm2": 500, "d_mm": 450})
+    )
+    assert valid.is_ok == exp["is_ok"]
 
 
 # =============================================================================

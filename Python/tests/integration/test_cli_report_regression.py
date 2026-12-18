@@ -160,8 +160,36 @@ def test_cli_report_refuses_missing_or_empty_beams(
 
 
 def test_cli_critical_from_job_output(tmp_path: Path) -> None:
-    job_out = CLI_FIXTURES / "job_out_min"
+    historical = CLI_FIXTURES / "job_out_min"
     out_csv = tmp_path / "critical.csv"
+    stale = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "structural_lib",
+            "critical",
+            str(historical),
+            "-o",
+            str(out_csv),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert stale.returncode and "recalculated" in stale.stderr
+    assert not out_csv.exists()
+    job_out = tmp_path / "recalculated"
+    _run(
+        [
+            sys.executable,
+            "-m",
+            "structural_lib",
+            "job",
+            str(historical / "inputs/job.json"),
+            "-o",
+            str(job_out),
+        ]
+    )
 
     _run(
         [
@@ -179,8 +207,16 @@ def test_cli_critical_from_job_output(tmp_path: Path) -> None:
         ]
     )
 
-    expected = (CLI_FIXTURES / "critical_top1.csv").read_text(encoding="utf-8")
-    assert out_csv.read_text(encoding="utf-8") == expected
+    # The old 0.6/0.4 summary was synthetic. Use the same action pair and
+    # independent M25 / Fe500 section ratios (xu,max/d = 0.46, Table 20).
+    bending = 120e6 / (0.36 * 25 * 230 * 0.46 * 450**2 * (1 - 0.42 * 0.46))
+    shear = 80000 / (230 * 450 * 3.1)
+    header = (
+        (CLI_FIXTURES / "critical_top1.csv").read_text(encoding="utf-8").splitlines()[0]
+    )
+    assert out_csv.read_text(encoding="utf-8") == (
+        f"{header}\nC1,{max(bending,shear):.4f},{bending:.4f},{shear:.4f},TRUE,cases[0]\n"
+    )
 
 
 def test_cli_report_and_critical_preserve_unavailable_overload_reason(

@@ -231,10 +231,11 @@ def test_serviceability_true_forwards_and_false_opts_out(
         "crack_width_params": {
             "exposure_class": "moderate",
             "acr_mm": 40.0,
-            "cmin_mm": 25.0,
+            "cmin_mm": 33.0,
             "h_mm": 500.0,
             "x_mm": 150.0,
             "fs_service_nmm2": 180.0,
+            "epsilon_m": 0.0009,
         },
     }
     enabled = unwrap(
@@ -284,10 +285,11 @@ def test_unsupported_serviceability_exposure_is_rejected(
             "crack_width_params": {
                 "exposure_class": "extreme",
                 "acr_mm": 40.0,
-                "cmin_mm": 25.0,
+                "cmin_mm": 33.0,
                 "h_mm": 500.0,
                 "x_mm": 150.0,
                 "fs_service_nmm2": 180.0,
+                "epsilon_m": 0.0009,
             },
         },
     )

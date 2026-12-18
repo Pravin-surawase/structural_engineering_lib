@@ -4841,17 +4841,16 @@
             "title": "Cmin Mm",
             "type": "number"
           },
+          "cracking_harmful": {
+            "default": false,
+            "title": "Cracking Harmful",
+            "type": "boolean"
+          },
           "epsilon_m": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Epsilon M"
+            "description": "Mean strain at the tension surface",
+            "minimum": 0.0,
+            "title": "Epsilon M",
+            "type": "number"
           },
           "es_nmm2": {
             "default": 200000.0,
@@ -4871,16 +4870,9 @@
             "type": "string"
           },
           "fs_service_nmm2": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fs Service Nmm2"
+            "minimum": 0.0,
+            "title": "Fs Service Nmm2",
+            "type": "number"
           },
           "h_mm": {
             "exclusiveMinimum": 0.0,
@@ -4909,7 +4901,9 @@
           "acr_mm",
           "cmin_mm",
           "h_mm",
-          "x_mm"
+          "x_mm",
+          "epsilon_m",
+          "fs_service_nmm2"
         ],
         "title": "BeamCrackWidthParams",
         "type": "object"
@@ -13160,17 +13154,78 @@
         "type": "object"
       },
       "ComplianceCaseInput": {
-        "description": "A single load case for compliance checking.",
+        "additionalProperties": false,
+        "description": "One concurrent action row and its requested service checks.",
         "properties": {
+          "ast_mm2_for_shear": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ast Mm2 For Shear"
+          },
           "case_id": {
             "description": "Unique case identifier",
+            "minLength": 1,
             "title": "Case Id",
             "type": "string"
+          },
+          "crack_width_params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CrackWidthParamsInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deflection_params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeflectionParamsInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fy_transverse_nmm2": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 250.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fy Transverse Nmm2"
           },
           "mu_knm": {
             "description": "Factored moment (kN\u00b7m)",
             "minimum": 0.0,
             "title": "Mu Knm",
+            "type": "number"
+          },
+          "required_checks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Checks",
+            "type": "array"
+          },
+          "tu_knm": {
+            "default": 0,
+            "maximum": 0.0,
+            "minimum": 0.0,
+            "title": "Tu Knm",
             "type": "number"
           },
           "vu_kn": {
@@ -13195,6 +13250,30 @@
             "description": "Case identifier",
             "title": "Case Id",
             "type": "string"
+          },
+          "crack_width": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crack Width"
+          },
+          "deflection": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deflection"
           },
           "failed_checks": {
             "description": "List of failed checks",
@@ -13250,6 +13329,7 @@
         "type": "object"
       },
       "ComplianceReportRequest": {
+        "additionalProperties": false,
         "description": "Request for multi-case IS 456 compliance report.",
         "properties": {
           "D_mm": {
@@ -14819,6 +14899,7 @@
         "type": "object"
       },
       "CrackWidthCheckRequest": {
+        "additionalProperties": false,
         "description": "Request for crack width check.",
         "properties": {
           "acr_mm": {
@@ -14847,6 +14928,23 @@
             "description": "Minimum cover to bar surface (mm)",
             "title": "Cmin Mm"
           },
+          "cracking_harmful": {
+            "default": false,
+            "title": "Cracking Harmful",
+            "type": "boolean"
+          },
+          "d_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Mm"
+          },
           "epsilon_m": {
             "anyOf": [
               {
@@ -14856,7 +14954,7 @@
                 "type": "null"
               }
             ],
-            "description": "Mean strain at reinforcement level",
+            "description": "Mean strain at the tension surface",
             "title": "Epsilon M"
           },
           "es_nmm2": {
@@ -14885,6 +14983,18 @@
             "description": "Steel stress at service (N/mm\u00b2)",
             "title": "Fs Service Nmm2"
           },
+          "fy_nmm2": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fy Nmm2"
+          },
           "h_mm": {
             "anyOf": [
               {
@@ -14908,7 +15018,7 @@
                 "type": "null"
               }
             ],
-            "description": "Crack width limit (mm), overrides defaults",
+            "description": "Crack width limit (mm), subject to exposure ceiling",
             "title": "Limit Mm"
           },
           "x_mm": {
@@ -15017,21 +15127,10 @@
         "type": "object"
       },
       "CrackWidthParamsInput": {
-        "description": "Optional crack width parameters for compliance report.",
+        "additionalProperties": false,
+        "description": "Accept former field names at the boundary, then use the calculation names.",
         "properties": {
-          "exposure": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Exposure class",
-            "title": "Exposure"
-          },
-          "max_crack_width_mm": {
+          "acr_mm": {
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
@@ -15041,8 +15140,125 @@
                 "type": "null"
               }
             ],
-            "description": "Max allowable crack width (mm)",
-            "title": "Max Crack Width Mm"
+            "description": "Distance from point considered to nearest bar surface (mm)",
+            "title": "Acr Mm"
+          },
+          "cmin_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Minimum cover to bar surface (mm)",
+            "title": "Cmin Mm"
+          },
+          "cracking_harmful": {
+            "default": false,
+            "title": "Cracking Harmful",
+            "type": "boolean"
+          },
+          "d_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Mm"
+          },
+          "epsilon_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean strain at the tension surface",
+            "title": "Epsilon M"
+          },
+          "es_nmm2": {
+            "default": 200000.0,
+            "description": "Modulus of elasticity of steel (N/mm\u00b2)",
+            "exclusiveMinimum": 0.0,
+            "title": "Es Nmm2",
+            "type": "number"
+          },
+          "exposure_class": {
+            "default": "moderate",
+            "title": "Exposure Class",
+            "type": "string"
+          },
+          "fs_service_nmm2": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Steel stress at service (N/mm\u00b2)",
+            "title": "Fs Service Nmm2"
+          },
+          "fy_nmm2": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fy Nmm2"
+          },
+          "h_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Member depth (mm)",
+            "title": "H Mm"
+          },
+          "limit_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Mm"
+          },
+          "x_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Neutral axis depth (mm)",
+            "title": "X Mm"
           }
         },
         "title": "CrackWidthParamsInput",
@@ -15881,7 +16097,8 @@
         "type": "object"
       },
       "DeflectionParamsInput": {
-        "description": "Optional deflection parameters for compliance report.",
+        "additionalProperties": false,
+        "description": "Explicit service span. Depth is resolved from the parent section.",
         "properties": {
           "d_mm": {
             "anyOf": [
@@ -15893,8 +16110,43 @@
                 "type": "null"
               }
             ],
-            "description": "Effective depth (mm)",
             "title": "D Mm"
+          },
+          "mf_compression_steel": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mf Compression Steel"
+          },
+          "mf_flanged": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mf Flanged"
+          },
+          "mf_tension_steel": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mf Tension Steel"
           },
           "span_mm": {
             "anyOf": [
@@ -15906,7 +16158,6 @@
                 "type": "null"
               }
             ],
-            "description": "Span (mm)",
             "title": "Span Mm"
           },
           "support_condition": {
@@ -15918,7 +16169,6 @@
                 "type": "null"
               }
             ],
-            "description": "Support condition",
             "title": "Support Condition"
           }
         },
@@ -25982,7 +26232,7 @@
             "type": "array"
           },
           "is_safe": {
-            "description": "Meets IS 456 requirements",
+            "description": "Preliminary sizing and shear only. Selected bars require physical verification.",
             "title": "Is Safe",
             "type": "boolean"
           },

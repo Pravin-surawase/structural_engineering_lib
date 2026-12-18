@@ -48,7 +48,7 @@ from structural_lib.core.data_types import BeamGeometry, DesignSectionType, Load
 from structural_lib.core.result_contract import OverallStatus
 
 from . import report_svg
-from .job_runner import _assert_job_output_available
+from .job_runner import _assert_job_output_available, _calculate_job_report
 
 # Utilization thresholds for scorecard warnings
 UTILIZATION_WARNING_THRESHOLD = 0.9
@@ -455,6 +455,19 @@ def load_report_data(
         "job_input_id", job
     ):
         raise ValueError("Job inputs do not match the selected design results.")
+
+    # A missing identity must not turn a current job into an unchecked report.
+    # Historical display-only files used Mu_kNm/Vu_kN instead of these keys.
+    if job_input_id is not None or any(
+        isinstance(row, dict) and ("mu_knm" in row or "vu_kn" in row) for row in cases
+    ):
+        from structural_lib.codes.is456.compliance import report_to_dict
+
+        expected = report_to_dict(_calculate_job_report(job, job["units"]))
+        if any(results.get(k) != v for k, v in expected.items()):
+            raise ValueError(
+                "Saved report does not match the recalculated job cases and checks."
+            )
 
     job_id = str(job_meta.get("job_id", job.get("job_id", "")))
     code = str(job_meta.get("code", job.get("code", "")))
@@ -1586,6 +1599,21 @@ def _provided_steel_mm2(bars: Any, zone: int) -> float | None:
 def _beam_report_data_from_design(
     beam: dict[str, Any], *, code: str, units: str
 ) -> ReportData:
+    if _design_report_beam_status(beam) == OverallStatus.PASS and (
+        "design_inputs" in beam
+        or beam.get("result_envelope")
+        or "schema_version" in beam
+    ):
+        if "schema_version" in beam or "serviceability" in beam:
+            from .beam_pipeline import BeamDesignOutput
+
+            BeamDesignOutput.from_dict(beam)
+        else:
+            # build_detailing_input uses the compact strength-result schema.
+            from .beam_api import _extract_beam_params_from_schema
+            from .beam_detailing_binding import _serialized_detailing_basis
+
+            _serialized_detailing_basis(beam, _extract_beam_params_from_schema(beam))
     geometry: dict[str, Any] = _safe_dict(beam.get("geometry"))
     materials: dict[str, Any] = _safe_dict(beam.get("materials"))
     loads: dict[str, Any] = _safe_dict(beam.get("loads"))

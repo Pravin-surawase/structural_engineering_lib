@@ -358,7 +358,9 @@ class ParetoCandidateResponse(BaseModel):
     shear_reinforcement_area_mm2: float = Field(
         description="Area of supplied vertical stirrup legs (mm²)"
     )
-    is_safe: bool = Field(description="Meets IS 456 requirements")
+    is_safe: bool = Field(
+        description="Preliminary sizing and shear only. Selected bars require physical verification."
+    )
     governing_clauses: list[str] = Field(
         default_factory=list, description="Governing IS 456 clauses"
     )

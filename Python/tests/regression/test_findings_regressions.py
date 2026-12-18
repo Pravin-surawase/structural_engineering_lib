@@ -23,13 +23,14 @@ def test_compliance_flexure_utilization_zero_mu_is_zero():
     assert report.cases[0].utilizations["flexure"] == 0.0
 
 
-def test_serviceability_unknown_strings_are_not_errors():
+def test_serviceability_unknown_strings_cannot_authorize_a_pass():
     res = check_deflection_span_depth(
         span_mm=4000.0,
         d_mm=500.0,
         support_condition="not_a_real_support",
     )
-    assert res.is_ok is True
+    assert res.is_ok is False
+    assert "allowable_ld" not in res.computed
     assert any("unknown support condition" in a.lower() for a in res.assumptions)
 
     cr = check_crack_width(exposure_class="not_a_real_exposure", limit_mm=0.3)

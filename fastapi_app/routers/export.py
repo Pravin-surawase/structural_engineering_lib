@@ -199,6 +199,13 @@ class ExportReportRequest(BaseModel):
             raise ValueError(
                 "TORSION_SCOPE_HOLD: report torsion is limited to fck <= 40 and fy <= 500."
             )
+        if (
+            self.crack_width_params is not None
+            and "include_serviceability" not in self.model_fields_set
+        ):
+            raise ValueError(
+                "Specify include_serviceability when supplying crack_width_params."
+            )
         if self.include_serviceability and (
             self.span_mm is None or self.crack_width_params is None
         ):

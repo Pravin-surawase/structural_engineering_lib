@@ -1755,6 +1755,43 @@ pitch boundaries. The independent 1,680-row study and 288 additional cases
 check the physical pitch, resistance and verdict against direct enumeration.
 No building, cage or installation approval follows. Keep D13D paused.
 
+#### SE8B · One layout for every beam case
+
+**Source after 0.33.0.** The [reproducible controls](../tests/integration/test_beam_case_verification.py)
+use a 300 × 500 mm M25 section with d = 444 mm, five continuous Ø16 bars
+and two-legged Ø8 Fe500 links. M carries 150 kN·m and 60 kN. V carries
+45 kN·m and the shear below. Each pair applies to all three zones because
+this input has no station information. Reversing the rows gives the same
+decision. This route takes nonnegative M and V only.
+
+| V shear (kN) | Proposed pitches (mm) | Lowest Table 19 plus link resistance (kN) | Schedule |
+|---|---|---:|---|
+| 120 | 150 / 200 / 150 | 156.679 | Available |
+| 200 | 150 / 200 / 150 | 156.679 | Blocked |
+| 200 | 100 / 100 / 100 | 237.258 | Available |
+| 300 | 75 / 75 / 75 | 290.977 | Blocked |
+
+The bending case proposes bars. The combined verdict and
+`detailing.case_checks` govern the schedule. Recompute saved designs before
+issuing quantities. For the 240 kN single-case control, the saved pitch
+must remain 75 mm. Replacing its shear output with a 60 kN result or
+changing just the pitch invalidates reuse.
+
+For the separate 8,000 mm span control with d = 350 mm, L/d is 22.857
+against 20. The screen fails. A stale d = 450 mm or a null override
+invalidates the request. This screen does not predict displacement.
+For the 550 mm crack control, d = 502 mm, x = 150 mm, minimum
+longitudinal cover = 40 mm and acr = √(48² + 48²) − 8 mm. At supplied
+mean strain 0.0015 and service stress 280 N/mm², width is 0.245104 mm
+against the moderate-exposure profile limit of 0.2 mm. A supplied
+410 N/mm² exceeds the Fe500 applicability bound. See the
+[Annex F basis](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=108)
+and [HTTP controls](../../fastapi_app/tests/test_design_compliance.py).
+
+Recheck member inputs and bar-dependent service evidence after changes.
+Cost rankings based on required steel remain preliminary. The building
+and D13D stay on HOLD.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

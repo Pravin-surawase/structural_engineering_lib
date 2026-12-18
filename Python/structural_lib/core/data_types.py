@@ -11,7 +11,7 @@ import math
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field, fields
 from enum import Enum, auto
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict
 
 from .utilities import deprecated_field
 
@@ -107,6 +107,7 @@ class CrackWidthParams(TypedDict, total=False):
     """
 
     exposure_class: str
+    cracking_harmful: bool
     limit_mm: float
     acr_mm: float
     cmin_mm: float
@@ -178,6 +179,8 @@ class BeamGeometry(TypedDict, total=False):
     d_dash_mm: float  # Cover to compression steel (mm), default 50.0
     asv_mm2: float  # Area of stirrup legs (mm²), default 100.0
     pt_percent: float | None  # Percentage of steel for deflection, optional
+    span_mm: float
+    required_checks: list[str]
     deflection_defaults: DeflectionParams | None  # Deflection calculation params
     crack_width_defaults: CrackWidthParams | None  # Crack width params
 
@@ -185,12 +188,15 @@ class BeamGeometry(TypedDict, total=False):
 class LoadCase(TypedDict):
     """Load case with bending moment and shear force.
 
-    All fields required.
+    Service checks are optional unless explicitly required.
     """
 
     case_id: str  # Load case identifier (e.g., "1.5(DL+LL)")
     mu_knm: float  # Factored moment (kN·m)
     vu_kn: float  # Factored shear (kN)
+    required_checks: NotRequired[list[str]]
+    deflection_params: NotRequired[DeflectionParams]
+    crack_width_params: NotRequired[CrackWidthParams]
 
 
 class JobSpec(TypedDict):

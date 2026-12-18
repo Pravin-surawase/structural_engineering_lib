@@ -502,7 +502,7 @@
     {
       "name": "ParetoOptimizationResult",
       "kind": "class",
-      "signature": "(pareto_front: 'list[ParetoCandidate]', all_candidates: 'list[ParetoCandidate]', objectives_used: 'list[str]', generations: 'int', computation_time_sec: 'float', best_by_cost: 'ParetoCandidate | None', best_by_utilization: 'ParetoCandidate | None', best_by_weight: 'ParetoCandidate | None', limitations: 'tuple[str, ...]' = ('Torsion and torsion-shear interaction are not evaluated.', 'Serviceability is not evaluated.', 'Stirrup mass and cost are excluded because perimeter and anchorage inputs are absent.', 'The supplied actions are fixed inputs; global analysis and action redistribution are not performed.')) -> None"
+      "signature": "(pareto_front: 'list[ParetoCandidate]', all_candidates: 'list[ParetoCandidate]', objectives_used: 'list[str]', generations: 'int', computation_time_sec: 'float', best_by_cost: 'ParetoCandidate | None', best_by_utilization: 'ParetoCandidate | None', best_by_weight: 'ParetoCandidate | None', limitations: 'tuple[str, ...]' = ('Preliminary sizing only. is_safe covers sizing and shear. The selected bars, physical flexure and constructability require verification before use.', 'Cost uses required longitudinal area. Weight uses rounded bar area. The cost ranking is preliminary.', 'Torsion and torsion-shear interaction are not evaluated.', 'Serviceability is not evaluated.', 'Stirrup mass and cost are excluded because perimeter and anchorage inputs are absent.', 'The supplied actions are fixed inputs; global analysis and action redistribution are not performed.')) -> None"
     },
     {
       "name": "Point3D",
@@ -817,7 +817,7 @@
     {
       "name": "check_crack_width",
       "kind": "function",
-      "signature": "(exposure_class: 'str' = 'moderate', limit_mm: 'float | None' = None, acr_mm: 'float | None' = None, cmin_mm: 'float | None' = None, h_mm: 'float | None' = None, x_mm: 'float | None' = None, epsilon_m: 'float | None' = None, fs_service_nmm2: 'float | None' = None, es_nmm2: 'float' = 200000.0) -> 'serviceability.CrackWidthResult'"
+      "signature": "(exposure_class: 'str' = 'moderate', limit_mm: 'float | None' = None, acr_mm: 'float | None' = None, cmin_mm: 'float | None' = None, h_mm: 'float | None' = None, x_mm: 'float | None' = None, epsilon_m: 'float | None' = None, fs_service_nmm2: 'float | None' = None, es_nmm2: 'float' = 200000.0, *, fy_nmm2: 'float | None' = None, d_mm: 'float | None' = None, cracking_harmful: 'bool' = False) -> 'serviceability.CrackWidthResult'"
     },
     {
       "name": "check_deflection_span_depth",

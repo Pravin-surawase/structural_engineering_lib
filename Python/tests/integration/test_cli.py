@@ -998,6 +998,7 @@ def test_design_with_crack_width_params(sample_csv_file, tmp_path):
                 "h_mm": 500.0,
                 "x_mm": 200.0,
                 "epsilon_m": 0.001,
+                "fs_service_nmm2": 200,
             }
         )
     )
@@ -1013,6 +1014,22 @@ def test_design_with_crack_width_params(sample_csv_file, tmp_path):
         ]
     )
 
+    # A single 500 mm crack section must not silently apply to the 450 mm beam.
+    assert rc != 0 and not output_file.exists()
+    with sample_csv_file.open() as source:
+        records = list(csv.reader(source))
+    with sample_csv_file.open("w", newline="") as target:
+        csv.writer(target).writerows(records[:2])
+    rc = cli_main.main(
+        [
+            "design",
+            str(sample_csv_file),
+            "-o",
+            str(output_file),
+            "--crack-width-params",
+            str(params_file),
+        ]
+    )
     assert rc == 0
     assert output_file.exists()
 

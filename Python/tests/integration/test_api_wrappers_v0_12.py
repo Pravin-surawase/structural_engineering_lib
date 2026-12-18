@@ -7,10 +7,7 @@ from structural_lib import api, detailing
 
 @pytest.fixture
 def sample_job_output_dir(tmp_path):
-    inputs_dir = tmp_path / "inputs"
-    design_dir = tmp_path / "design"
-    inputs_dir.mkdir()
-    design_dir.mkdir()
+    from structural_lib.services.job_runner import run_job_is456
 
     job = {
         "schema_version": 1,
@@ -31,36 +28,7 @@ def sample_job_output_dir(tmp_path):
             {"case_id": "C2", "mu_knm": 150, "vu_kn": 90},
         ],
     }
-    results = {
-        "is_ok": True,
-        "governing_case_id": "C2",
-        "governing_utilization": 0.85,
-        "cases": [
-            {
-                "case_id": "C1",
-                "mu_knm": 120.0,
-                "vu_kn": 80.0,
-                "is_ok": True,
-                "governing_utilization": 0.65,
-                "utilizations": {"flexure": 0.65, "shear": 0.4},
-            },
-            {
-                "case_id": "C2",
-                "mu_knm": 150.0,
-                "vu_kn": 90.0,
-                "is_ok": True,
-                "governing_utilization": 0.85,
-                "utilizations": {"flexure": 0.85, "shear": 0.5},
-            },
-        ],
-        "summary": {"total_cases": 2, "passed": 2, "failed": 0},
-    }
-
-    (inputs_dir / "job.json").write_text(json.dumps(job, indent=2), encoding="utf-8")
-    (design_dir / "design_results.json").write_text(
-        json.dumps(results, indent=2), encoding="utf-8"
-    )
-
+    run_job_is456(job=job, out_dir=tmp_path)
     return tmp_path
 
 

@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [SE8B · Bind beam service inputs and limits](#next-work). D13D is paused by the owner. The synthetic building stays on HOLD. |
+| **Next** | [Verify cracked-section solver recovery before SE9](#next-work). D13D is paused by the owner. The synthetic building stays on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -23,19 +23,26 @@ Keep the original inputs, outputs and failing controls for comparison.
    give 125 mm for the original Ø8 combined case and 150 mm for the Ø6
    zero-torque case. Reject unavailable pitches. Recheck affected older
    outputs and preserve the SE8 service failures. No release is implied.
-2. **Next, SE8B.** Bind depth to the evaluated
-   reinforcement and reject conflicting or missing required checks.
-   Reconcile exposure, stricter project limits and stress applicability.
-   Verify cracked-section recovery under tension separately with
-   independent residuals. A recovered normal stress cannot release a
-   crack, deflection or combined-action HOLD.
+2. **SE8B implemented in source.** [Beam verification](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#se8b--one-layout-for-every-beam-case)
+   covers every supplied M/V pair, reuse of saved calculations, section
+   depth, required service checks, crack limits and stress applicability.
+   Recalculate affected outputs. A sizing result for one case cannot
+   authorize the whole schedule. **Next verify cracked-section recovery**
+   under tension with independent equilibrium residuals, failing controls
+   and a reconciliation of the 12/216 and 13/216 studies. Keep crack,
+   deflection and combined-action outcomes separate.
 3. **SE8 reviewed.** The [B2 moment balance](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#se8--signed-torque-transfer-at-b2)
    closes with all four beams and both column segments. Keep the SE6
    slab failures and SE7 cage clashes. Reanalyse changed stiffness or
    load transfer before reusing actions. Resume SE9 column self-weight
    and restraint, then exterior transfer and joint strength. Hold both
    options pending compatible steel, anchorage and construction evidence.
-4. Keep R1 F2 as a zero-torque reference. Reconcile the contact and
+4. After SE9, verify both faces of strap footings and the flight and
+   landing separately. Check actual steel layers in strips and slabs,
+   then dowel paths and depth limits. Before expanding optimisation,
+   recheck each finalist and price the same physical reinforcement.
+   Repeat the three 100-candidate searches and reconcile stress blocks.
+5. Keep R1 F2 as a zero-torque reference. Reconcile the contact and
    restraint assumptions with the accepted frame before any R2 extension.
    Resume D13D only on an explicit owner restart.
 
@@ -214,8 +221,8 @@ The installed replay below follows the published release.
 ## Latest Handoff (auto)
 
 <!-- HANDOFF:START -->
-- Date: 2026-12-18
-- D13D is paused. SE8 verified B2 transfer. SE8A addresses stirrup spacing.
+- Date: 2026-12-19
+- D13D is paused. SE8B covers multi-case schedules, saved designs and service checks. Next verify solver recovery before SE9.
 - The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both connected options and the building remain on HOLD.
 <!-- HANDOFF:END -->
 

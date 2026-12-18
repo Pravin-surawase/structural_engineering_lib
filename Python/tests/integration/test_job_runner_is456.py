@@ -391,8 +391,9 @@ def test_invalid_serviceability_default_rejects_before_writing(
                 "cmin_mm": 25,
                 "h_mm": 500,
                 "x_mm": 150,
-                "epsilon_m": 0.003,
-                "limit_mm": 0.3,
+                "epsilon_m": 0.0016,
+                "fs_service_nmm2": 300,
+                "limit_mm": 0.2,
             },
         ),
     ],
@@ -406,7 +407,7 @@ def test_job_preserves_valid_null_and_case_serviceability_settings(
     overrides = (
         {"support_condition": "SIMPLY_SUPPORTED"}
         if check == "deflection"
-        else {"limit_mm": 0.5}
+        else {"epsilon_m": 0.001, "fs_service_nmm2": 200}
     )
     for name, expected_ok in (
         ("omitted", True),
@@ -425,6 +426,11 @@ def test_job_preserves_valid_null_and_case_serviceability_settings(
             case[f"{check}_params"] = [default]
 
         out = tmp_path / name
+        if name == "invalid_case":
+            with pytest.raises(ValueError, match=f"{check}_params"):
+                job_runner.run_job_is456(job=serviceability_job, out_dir=out)
+            assert not out.exists()
+            continue
         summary = job_runner.run_job_is456(job=serviceability_job, out_dir=out)
         (row,) = json.loads((out / "design/design_results.json").read_text())["cases"]
         assert summary["is_ok"] == expected_ok

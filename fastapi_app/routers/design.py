@@ -655,11 +655,7 @@ async def check_deflection(
             DeflectionCheckResponse(
                 is_ok=result.is_ok,
                 remarks=result.remarks,
-                support_condition=(
-                    result.support_condition.value
-                    if hasattr(result.support_condition, "value")
-                    else str(result.support_condition)
-                ),
+                support_condition=result.support_condition.name.lower(),
                 assumptions=result.assumptions,
                 inputs=result.inputs,
                 computed=result.computed,
@@ -706,27 +702,14 @@ async def check_crack_width_endpoint(
     try:
         from structural_lib.services.api import check_crack_width
 
-        result = check_crack_width(
-            exposure_class=request.exposure_class,
-            limit_mm=request.limit_mm,
-            acr_mm=request.acr_mm,
-            cmin_mm=request.cmin_mm,
-            h_mm=request.h_mm,
-            x_mm=request.x_mm,
-            epsilon_m=request.epsilon_m,
-            fs_service_nmm2=request.fs_service_nmm2,
-            es_nmm2=request.es_nmm2,
-        )
-
+        result = check_crack_width(**request.model_dump())
+        if not result.computed.get("applicable"):
+            raise ValueError(result.remarks)
         return success_response(
             CrackWidthCheckResponse(
                 is_ok=result.is_ok,
                 remarks=result.remarks,
-                exposure_class=(
-                    result.exposure_class.value
-                    if hasattr(result.exposure_class, "value")
-                    else str(result.exposure_class)
-                ),
+                exposure_class=result.exposure_class.name.lower(),
                 assumptions=result.assumptions,
                 inputs=result.inputs,
                 computed=result.computed,
@@ -774,25 +757,18 @@ async def compliance_report(
     try:
         from structural_lib.services.api import check_compliance_report
 
-        # Convert Pydantic case models to dicts
-        cases = [c.model_dump() for c in request.cases]
-
-        # Convert optional param models to TypedDicts
-        deflection_defaults = None
-        if request.deflection_defaults:
-            deflection_defaults = {
-                k: v
-                for k, v in request.deflection_defaults.model_dump().items()
-                if v is not None
-            }
-
-        crack_width_defaults = None
-        if request.crack_width_defaults:
-            crack_width_defaults = {
-                k: v
-                for k, v in request.crack_width_defaults.model_dump().items()
-                if v is not None
-            }
+        # Omitted checks inherit defaults. An explicit null cannot erase one.
+        cases = [c.model_dump(exclude_unset=True) for c in request.cases]
+        deflection_defaults = (
+            request.deflection_defaults.model_dump(exclude_unset=True)
+            if request.deflection_defaults is not None
+            else None
+        )
+        crack_width_defaults = (
+            request.crack_width_defaults.model_dump(exclude_unset=True)
+            if request.crack_width_defaults is not None
+            else None
+        )
 
         result = check_compliance_report(
             cases=cases,
@@ -823,6 +799,26 @@ async def compliance_report(
                         utilizations={
                             k: _sanitize_float(v) for k, v in c.utilizations.items()
                         },
+                        deflection=(
+                            {
+                                "inputs": c.deflection.inputs,
+                                "computed": c.deflection.computed,
+                                "remarks": c.deflection.remarks,
+                                "is_ok": c.deflection.is_ok,
+                            }
+                            if c.deflection
+                            else None
+                        ),
+                        crack_width=(
+                            {
+                                "inputs": c.crack_width.inputs,
+                                "computed": c.crack_width.computed,
+                                "remarks": c.crack_width.remarks,
+                                "is_ok": c.crack_width.is_ok,
+                            }
+                            if c.crack_width
+                            else None
+                        ),
                         failed_checks=c.failed_checks,
                         remarks=c.remarks,
                     )

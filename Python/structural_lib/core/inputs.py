@@ -50,6 +50,29 @@ __all__ = [
 _MISSING = object()
 
 
+def _require_strength_only(data: dict[str, Any]) -> None:
+    """This magnitude-only input cannot represent service checks or torsion."""
+    if (
+        any(
+            data.get(key) is not None
+            for key in (
+                "deflection_params",
+                "crack_width_params",
+                "deflection_defaults",
+                "crack_width_defaults",
+                "serviceability",
+            )
+        )
+        or data.get("required_checks")
+        or data.get("include_serviceability")
+    ):
+        raise ValueError(
+            "BeamInput cannot drop service checks. Use check_beam_is456 or the typed beam service."
+        )
+    if data.get("tu_knm", 0) != 0:
+        raise ValueError("BeamInput cannot drop torsion. Use design_beam_is456.")
+
+
 def _first_present(
     data: dict[str, Any], *keys: str, default: object = _MISSING
 ) -> object:
@@ -314,6 +337,7 @@ class LoadsInput:
 
         Handles both canonical (mu_knm) and legacy (Mu, mu) key formats.
         """
+        _require_strength_only(data)
         mu = _first_present(data, "mu_knm", "Mu", "mu")
         vu = _first_present(data, "vu_kn", "Vu", "vu")
         case_id = _first_present(data, "case_id", default="CASE-1")
@@ -358,6 +382,7 @@ class LoadCaseInput:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> LoadCaseInput:
         """Create from dictionary."""
+        _require_strength_only(data)
         case_id = _first_present(data, "case_id")
         mu = _first_present(data, "mu_knm", "Mu", "mu")
         vu = _first_present(data, "vu_kn", "Vu", "vu")
@@ -640,6 +665,7 @@ class BeamInput:
 
         Handles nested structures and various key formats.
         """
+        _require_strength_only(data)
         geometry = BeamGeometryInput.from_dict(data.get("geometry", data))
         materials = MaterialsInput.from_dict(data.get("materials", data))
 

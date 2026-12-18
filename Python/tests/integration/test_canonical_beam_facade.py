@@ -675,3 +675,12 @@ def test_compatibility_bbs_rejects_empty_and_mixed_consumer_inputs():
     with pytest.raises(InputContractError) as mixed:
         compute_bbs([object()])
     assert mixed.value.issues[0].code == "CONSUMER_TYPE_INVALID"
+
+
+def test_changed_calculation_cannot_authorize_typed_detailing():
+    design = beam.design(_request(with_detailing=True))
+    design.calculation.shear = replace(
+        design.calculation.shear, spacing=design.calculation.shear.spacing + 25
+    )
+    with pytest.raises(InputContractError, match="current request"):
+        beam.detail(design)

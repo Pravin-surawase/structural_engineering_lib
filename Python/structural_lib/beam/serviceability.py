@@ -6,6 +6,10 @@ import math
 from dataclasses import dataclass
 from enum import StrEnum
 
+from structural_lib.codes.is456.serviceability_limits import crack_ceiling_mm
+from structural_lib.codes.is456.serviceability_limits import (
+    elastic_surface_strain as _elastic_surface_strain,
+)
 from structural_lib.core.validation import validate_finite_reals
 
 from .reinforcement import BarPosition, Face
@@ -334,11 +338,7 @@ def deflection_limit(request: DeflectionLimitRequest) -> OperationResult:
 
 
 def _crack_ceiling(request: CrackWidthLimitRequest) -> float:
-    if request.exposure_class in (ExposureClass.VERY_SEVERE, ExposureClass.EXTREME):
-        return 0.1
-    if request.cracking_harmful or request.exposure_class is not ExposureClass.MILD:
-        return 0.2
-    return 0.3
+    return crack_ceiling_mm(request.exposure_class.name, request.cracking_harmful)
 
 
 def crack_width_limit(request: CrackWidthLimitRequest) -> OperationResult:
@@ -959,11 +959,12 @@ def check_crack_width(request: CrackWidthCheckRequest) -> OperationResult:
             ),
             provenance=provenance,
         )
-    elastic_surface_strain = (
-        request.service_steel_stress_n_per_mm2
-        / request.steel_modulus_n_per_mm2
-        * (request.section_depth_mm - neutral_axis)
-        / (effective_depth - neutral_axis)
+    elastic_surface_strain = _elastic_surface_strain(
+        request.service_steel_stress_n_per_mm2,
+        request.steel_modulus_n_per_mm2,
+        request.section_depth_mm,
+        effective_depth,
+        neutral_axis,
     )
     if request.mean_strain_at_tension_surface > elastic_surface_strain + 1e-12:
         return rejected_result(
