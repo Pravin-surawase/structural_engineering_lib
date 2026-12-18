@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Column end actions
+
+The [G+1 column example](Python/examples/README.md#d07-column-end-actions)
+now reconciles all six simultaneous actions at both ends of each selected
+segment. The library retains the original global actions alongside the
+signed cuts. Stale, incomplete or unbalanced captures withhold all cuts.
+
 ### Supplied column designs
 
 Use [a separate column review](docs/guides/review-one-floor.md#check-a-supplied-column-separately)

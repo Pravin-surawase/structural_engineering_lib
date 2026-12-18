@@ -7,6 +7,8 @@ is the verified public release. [Session 5](cookbook/python/column-four-corner-m
 preserves column strength failures alongside tie issues in development.
 [Session 6](guides/review-one-floor.md#check-a-supplied-column-separately)
 binds a separate column design to its verified paired source rows.
+[Session 7](planning/next-session-brief.md#next-work) reconciles both ends
+of both synthetic B2 column segments across six concurrent cases.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).

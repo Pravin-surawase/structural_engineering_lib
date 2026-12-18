@@ -406,6 +406,63 @@ site packages. Inspect `summary.json`, `observations.json` and `differences.json
 under `$work/out`. A successful replay includes the expected failures and
 holds. Independent engineering review remains open.
 
+### D07 column end actions
+
+**Development source only.** Use the two B2 segments from the synthetic
+G+1 frame. This example keeps the original D03 files and D04 replay intact.
+Run from the repository root.
+
+```bash
+work="$(mktemp -d)"
+./scripts/python_runtime.sh Python/examples/g1_reference/column_actions.py > "$work/ends.json"
+./scripts/python_runtime.sh docs/verification/check_g1_d07_reference.py "$work/ends.json"
+```
+
+To repeat both external frame analyses, first install the optional D03 solver
+dependencies in `$deps` as described above. Then run the independent checker.
+
+```bash
+PYTHONPATH="$deps" ./scripts/python_runtime.sh docs/verification/check_g1_d07_reference.py "$work/ends.json" --solvers
+```
+
+The [consumer](g1_reference/column_actions.py) verifies the frozen model,
+analysis basis, signed actions and target fingerprints. It selects the two
+columns and passes unmodified force and moment values to
+`structural_lib.services.column_end_actions.reconcile_column_end_actions_v1`.
+Supply the capture as UTF-8 JSON bytes, a separately maintained
+`current_basis` and the previously reviewed `expected_sha256`. Computing the
+expected hash from the incoming file defeats the check against a balanced
+pair from the wrong case.
+
+Each static case contains both ends of every declared segment in one row.
+The input order at each end is Fx, Fy, Fz, Mx, My, Mz, first i then j.
+Use either kN and kN·m or N and N·mm consistently. Positions are in mm.
+The [global frame actions](https://opensees.berkeley.edu/OpenSees/manuals/usermanual/259.htm)
+act on the element at the joints. This profile admits only vertical +Z
+columns with global X to the right, Y at the section top, no offsets and
+no intermediate loads. ETABS internal section forces have their own
+[paired review](../../docs/guides/review-one-floor.md#check-a-supplied-column-separately).
+
+For each section, take the action on the upper piece. Keep all six signs
+at i and reverse all six at j. The output carries signed X and Y shears,
+compression-positive axial force, right-hand X and Y bending moments and
+torsion about Z. At L1-B2 the lower j end is immediately below the joint
+and the upper i end is immediately above it. Under U+ they carry 458.502
+and 206.330 kN compression respectively. Preserve both.
+
+The [independent checker](../../docs/verification/check_g1_d07_reference.py)
+compares 24 rows and 144 components with the original source. It reconstructs
+each cut from the **opposite** joint by carrying the force through 3.2 m
+and including its moment arm. Software comparisons use 1e−7 absolute plus
+1e−9 times the reference magnitude in kN or kN·m. The frame has zero B2
+torsion, so a separate [nonzero end couple](../tests/integration/test_column_end_actions.py)
+exercises both signs and unit systems.
+
+`BLOCKED` withholds every cut. `RECONCILED` confirms the bound row inventory
+and segment equilibrium. Keep the independent comparison and member
+assessment separate. Bracing, effective lengths, transverse restraint,
+strength and complete building acceptance remain unresolved.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

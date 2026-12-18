@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [Reconcile the source rows](#next-work) for the independent G+1 example. The [Session 6 column review](../guides/review-one-floor.md#check-a-supplied-column-separately) binds one supplied design to a paired capture in development. The synthetic G+1 building stays on HOLD. |
+| **Next** | [Trace the panel and two-span beam line](#next-work) in the independent G+1 example. The Session 7 check retains all six signed column actions at both ends. The synthetic building stays on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -27,11 +27,17 @@ signed rows and an independently supplied current model and analysis basis.
 The original review preserves B2 FAIL and C1 intake only. The trial gives
 0.297932 and 0.320590 at 500 mm. Keep the member on HOLD.
 
-For the next source comparison, retain both ends of each segment in the
-[separate G+1 reference](../verification/g1-d03/basis.json). Reconcile all six
-signed components, action basis, units, axes, end and case with the frozen
-targets. Refuse missing, mixed or stale rows. The paired floor's cut convention
-and trial cage cannot be assumed for the G+1 end actions. Keep G+1 on HOLD.
+D07 reconciles 24 ends and 144 signed components against the
+[separate G+1 reference](../verification/g1-d03/basis.json).
+Run the [column consumer](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/g1_reference/column_actions.py)
+and [opposite-end check](../verification/check_g1_d07_reference.py).
+Use the joint-on-element convention for these global forces. Keep both
+L1-B2 sides separate from each other and from the paired ETABS trial.
+The column and building remain on HOLD.
+
+Next, trace L1-P-A1 into L1-X-2-AB and BC. Reconcile the slab contribution
+once, compare signed face and span actions with the frozen targets, retain
+the P2 failure and preserve axial or other unsupported actions.
 
 Use the public package and tagged samples for onboarding. The
 [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
@@ -75,8 +81,8 @@ The installed replay below follows the published release.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-18
-- Focus: Reconcile the independent G+1 action rows with their source identities and end conventions.
-- Completed: D06 bound a supplied column design to the current member, model, analysis and signed rows. The published 0.33.0 baseline remains unchanged.
+- Focus: Trace the L1-P-A1 slab load and the two L1-X-2 beam spans against D03.
+- Completed: D07 reconciled both ends of the B2 column segments. The 0.33.0 baseline remains unchanged.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration
