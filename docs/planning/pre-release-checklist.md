@@ -17,8 +17,9 @@ The [release scope](../getting-started/releases.md#v0330--prepared-candidate-unr
 includes all three audits and the first three G+1 development sessions.
 The candidate is on hold pending the recorded gates.
 
-- [ ] Qualify the retained wheel and source archive, clean install and recovery copy.
-- [ ] Pass the full installed matrix, required PR checks and Weekly Verification.
+- [x] Qualify the [retained pair](../verification/library-0330-release-artifacts.json),
+  clean install and recovery copies across all 23 installed profiles.
+- [ ] Pass the required PR checks and Weekly Verification for the reviewed commit.
 - [ ] Complete independent software review of the exact candidate and archives.
 - [ ] Record staging approval and verify both TestPyPI downloads.
 - [ ] Record production approval, merge unchanged Python sources and tag the reviewed merge.

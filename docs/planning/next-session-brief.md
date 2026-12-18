@@ -53,14 +53,14 @@ combined branch coverage gate. Record separate authorization for staging,
 tagging and publication. Verify the selected archive hashes, rendered
 description and clean public install after publication.
 
-The generated session-log entry below records earlier work.
+The release handoff below supersedes the earlier implementation notes.
 
 ## Latest Handoff (auto)
 
 <!-- HANDOFF:START -->
-- Date: 2026-11-08
-- Focus: Reconcile the published 0.27 release/session records and qualify the lab's single-pass serializer on a fresh current base.
-- Completed: Verified prior publication receipts and refreshed current install/status, append-only release ledger, artifact record, task board and handoff.; Inspected the latest lab handoff and R01-A1/A2/A3 evidence. BBS L01 is already released; historical serializer timing was superseded by fresh current-base evidence.; Replayed R01-A3 on the published wheel and recorded the deliberately relabelled S1-only/S2 evidence contract gap as a separate compatibility/design follow-up. No normal qualified-member journey failure or scope-contract repair is claimed.
+- Date: 2026-12-18
+- Focus: Qualify all development since v0.32.1 for 0.33.0 before Session 4.
+- Completed: Integrated the three audits and Sessions 1–3. Built the retained pair at 82a5f75a and replayed nine beam and gravity controls from both recovery installs.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration
