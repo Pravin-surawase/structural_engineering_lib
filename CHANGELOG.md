@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Synthetic B2 resistance and full development
+
+[Compare F1 and F2](Python/examples/README.md#d12e-synthetic-b2-connection-resistance)
+with separate joint, ground, sliding, restraint, end-zone and face-steel
+checks. The original anchorage failure remains visible. The optional
+synthetic resistance basis leaves demand-only calls unchanged.
+
 ### B2 column to footing transfer
 
 [The connection example](Python/examples/README.md#d12d-b2-column-to-footing-connection)

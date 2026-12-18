@@ -73,6 +73,13 @@ straight dowel trial and the full-stress requirement remain failures.
 reconcile the cut moments including the horizontal couple. Uniform basal
 traction is an assumption. A missing path withholds lateral results.
 
+[D12E](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#d12e-synthetic-b2-connection-resistance)
+preserves the full-stress F1 failure. The larger F2 alternative passes the
+ordinary synthetic connection checks under six signed cases and a reduced
+permanent sliding pair. Separate joint and soil assumptions, upper and side
+reinforcement, the linked cage and elastic drifts are explicit. The
+foundation and building remain on HOLD.
+
 Next, start **D13** with the remaining floors, roof, stair and load
 ownership inventory. Reconcile the analysed model and intended coverage
 before extending methods to new locations. Keep missing supports and
@@ -80,6 +87,14 @@ duplicated loads as controls. Do not copy B2's assumed restraint, dowel
 detail, basal traction or soil capacity to another support. The open B2
 physical transfer case needs a supplied shear-resistance basis, actual
 restraints and an approved end-zone arrangement.
+
+**D14** checks perimeter, lateral, stability and service conditions.
+**D15** keeps the original G1-A failures, targets a separate complete
+passing G1-B and verifies incomplete G1-C. **D16** reproduces all three
+from an installed package with developer examples and supported reports,
+quantities and drawings. From **D17** expand the reference collection by
+capability, preserving independent comparisons and failure cases. The
+planned examples do not establish current coverage.
 
 For this G+1 programme, review completed evidence and the next dependency
 before and after every session. Update the roadmap and this brief when
@@ -128,7 +143,7 @@ The installed replay below follows the published release.
 <!-- HANDOFF:START -->
 - Date: 2026-12-18
 - Focus: Reconcile the remaining floor, roof, stair and support inventory and load ownership.
-- Completed: D12D checked conditional C2 continuity and horizontal moment transfer. The full-stress trial fails. Foundation and building stay on HOLD.
+- Completed: D12E verified the synthetic F2 connection and retained failed, missing and unsupported controls. Foundation and building stay on HOLD.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration
