@@ -463,6 +463,76 @@ and segment equilibrium. Keep the independent comparison and member
 assessment separate. Bracing, effective lengths, transverse restraint,
 strength and complete building acceptance remain unresolved.
 
+### D08 slab loads and beam actions
+
+**Development source only.** From the repository root, run the
+[consumer](g1_reference/slab_beam_line.py) and the separate
+[checker](../../docs/verification/check_g1_d08_reference.py).
+
+```bash
+work="$(mktemp -d)"
+./scripts/python_runtime.sh Python/examples/g1_reference/slab_beam_line.py > "$work/line.json"
+./scripts/python_runtime.sh docs/verification/check_g1_d08_reference.py "$work/line.json"
+# Optional, with the D03 solver dependencies described above
+PYTHONPATH="$deps" ./scripts/python_runtime.sh docs/verification/check_g1_d08_reference.py "$work/line.json" --solvers
+```
+
+Use `structural_lib.services.slab_beam_line.reconcile_slab_beam_line_v1`
+with the JSON capture, separately retained `expected_sha256` and
+`current_basis`. The digest binds panel identities and frame results even
+if swapping two equally loaded panels would preserve equilibrium. A stale
+source, missing pair, duplicate bearing or unbalanced member blocks all rows.
+
+#### Where A1 goes
+
+D03 assumes simply supported strips in Y. Each 5 m × 4 m panel carries
+8 kN/m² including slab weight. Half of A1's 160 kN goes to L1-X-1-AB.
+The other 80 kN goes to L1-X-2-AB. The 3 kN/m net beam weight excludes slab
+weight. The six transverse Y beams receive only that net weight.
+
+| Span | Bearing panels | Unfactored load (kN/m) | U0 load (kN/m) | U0 end reaction sum (kN) |
+|---|---|---:|---:|---:|
+| L1-X-2-AB | A1 and A2 | 16 + 16 + 3 | 52.5 | 262.5 |
+| L1-X-2-BC | B1 and B2 | 16 + 16 + 3 | 52.5 | 262.5 |
+
+The global analysis already includes each contribution. The library checks
+both ends against that load, then uses only the distributed load between
+the joint and the cut to recover internal actions. Never superimpose slab
+reactions or a new beam solution on these rows. This profile covers four
+adjacent rectangular panels with full uniform pressures, centred supports
+and no offsets, point loads or additional member loads.
+
+#### Reading the signed rows
+
+Coordinates are in mm, forces in kN and moments in kN·m. Each `source_pair`
+retains the declared global components at i then j. `pair_kn_knm` normalizes
+N and N·mm exports when needed. For the +X spans, local axes 1, 2 and 3
+are +X, +Z and −Y. P is compression positive. Sagging-positive moment is
+−M3. At L1-B2 the two U0 faces lie at 4775 and 5225 mm on the line. Both
+hog at −88.028 kN·m with signed V2 of −125.064 and +125.064 kN respectively.
+The sagging peaks occur where V2 vanishes, away from the midpoints.
+`governing` keeps tied row IDs by use and demand. Each ID selects one
+concurrent row including its case, station, support side and cage revision.
+
+The frozen D03 targets use the i end. The optional solver comparison
+reconstructs each cut from the j end. The limit per component is 1e−7
+absolute plus 1e−9 times the reference magnitude in the stated units.
+
+#### What stays open
+
+For a one-metre synthetic strip the support reaction is qL/2 and the peak
+moment is qL²/8. The IS 456:2000 38.1 and G-1.1 steel-area check retains
+P1 PASS, P2 FAIL and P3 PASS for U0 flexure only. A four-edge panel with
+aspect ratio 1.25 is outside the one-way panel route. The continuous one-way
+and two-way supplied-action routes require different evidence.
+
+The gross rectangular B1 section has both bar rows recorded. All twelve
+case/span pairs carry axial tension. The continuous-beam request cannot
+represent it. Preserve every component and hold strength, anchorage and
+serviceability. The [separate support shear control](../tests/integration/test_slab_beam_line.py)
+uses the independent axial-free BEAM01 specimen. No panel, beam or
+building acceptance follows from a reconciled trace.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

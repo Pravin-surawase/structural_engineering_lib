@@ -4,108 +4,27 @@
 from __future__ import annotations
 
 from hashlib import sha256
-from math import isfinite
-from typing import Annotated, Any, Literal
-
-from pydantic import Field
+from typing import Any, Literal
 
 from structural_lib.beam.semantics import semantic_hash
 from structural_lib.core.analysis_snapshot import StationSide
 from structural_lib.core.errors import InputContractError
 
-from .contracts.beam_continuous import Identifier, Reference
-from .contracts.common import (
-    StrictPublicModel,
-    model_validate_json_or_error,
-    model_validate_or_error,
-)
+from .contracts.frame_actions import FrameCapture, bound_capture, checked_pair
 
-_Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-_XYZ = Annotated[list[float], Field(min_length=3, max_length=3)]
-_Pair = Annotated[list[float], Field(min_length=12, max_length=12)]
 _CUT = ("vx_kn", "vy_kn", "p_kn", "mx_knm", "my_knm", "torsion_knm")
-_SCALES: dict[tuple[str, ...], tuple[int, int]] = {
-    ("Fx_kN", "Fy_kN", "Fz_kN", "Mx_kNm", "My_kNm", "Mz_kNm"): (1, 1),
-    ("Fx_N", "Fy_N", "Fz_N", "Mx_Nmm", "My_Nmm", "Mz_Nmm"): (1000, 1_000_000),
-}
 
 
-class _Basis(StrictPublicModel):
-    model_id: Identifier
-    model_revision: int = Field(ge=1)
-    model_sha256: _Digest
-    analysis_id: Identifier
-    load_revision: Identifier
-    basis_sha256: _Digest
-    source_sha256: _Digest
-
-
-class _Member(StrictPublicModel):
-    element_id: Identifier
-    i_node: Identifier
-    j_node: Identifier
-    i_mm: _XYZ
-    j_mm: _XYZ
-
-
-class _Case(StrictPublicModel):
-    step: int = Field(ge=1)
-    design_use: Literal["ultimate", "service"]
-    factors: dict[Identifier, float] = Field(min_length=1)
-
-
-class _Capture(StrictPublicModel):
+class _Capture(FrameCapture):
     schema_version: Literal["column-end-actions/v1"]
-    basis: _Basis
-    source: Reference
-    axes: Literal["right_handed_global_xyz"]
-    action_basis: Literal["static_concurrent"]
-    convention: Literal["joint_on_element_i_then_j"]
     member_loading: Literal["nodal_only"]
-    components: list[Identifier]
-    members: dict[Identifier, _Member] = Field(min_length=1)
-    cases: dict[Identifier, _Case] = Field(min_length=1)
-    rows: dict[Identifier, dict[Identifier, _Pair]]
-
-
-def _validate_inventory(data: _Capture) -> None:
-    if tuple(data.components) not in _SCALES:
-        raise ValueError("Use global Fx,Fy,Fz,Mx,My,Mz in kN and kN.m or N and N.mm.")
-    if data.cases.keys() != data.rows.keys() or any(
-        values.keys() != data.members.keys() for values in data.rows.values()
-    ):
-        raise ValueError("Each declared case requires exactly one end pair per member.")
-    nodes: dict[str, list[float]] = {}
-    elements = set()
-    for name, segment in data.members.items():
-        if segment.element_id in elements:
-            raise ValueError(f"{name} repeats an analysis element.")
-        elements.add(segment.element_id)
-        if segment.i_mm[:2] != segment.j_mm[:2] or segment.i_mm[2] >= segment.j_mm[2]:
-            raise ValueError(f"{name} must run vertically from i to j along +Z.")
-        for key, point in (
-            (segment.i_node, segment.i_mm),
-            (segment.j_node, segment.j_mm),
-        ):
-            if nodes.setdefault(key, point) != point:
-                raise ValueError(f"Conflicting coordinates for joint {key}.")
 
 
 def _pair(data: _Capture, digest: str, case: str, member: str) -> list[dict[str, Any]]:
     segment = data.members[member]
     length_mm = segment.j_mm[2] - segment.i_mm[2]
     raw = data.rows[case][member]
-    force, moment = _SCALES[tuple(data.components)]
-    row = [v / (force if index % 6 < 3 else moment) for index, v in enumerate(raw)]
-    # About i, Mi + Mj + (0,0,L) cross Fj = 0 for a member with nodal loads only.
-    # Use the original end actions here, before any change of cut face.
-    length_m = length_mm / 1000
-    residuals = [a + b for a, b in zip(row[:6], row[6:], strict=True)]
-    residuals[3] -= length_m * row[7]
-    residuals[4] += length_m * row[6]
-    for component, residual in zip(_CUT, residuals, strict=True):
-        if not isfinite(residual) or abs(residual) > 1e-7:
-            raise ValueError(f"{case}/{member} fails {component} equilibrium about i.")
+    row = checked_pair(data, case, member, downward_kn=0)
 
     ends = []
     for end, offset, side, sign in (
@@ -164,15 +83,13 @@ def reconcile_column_end_actions_v1(
         "issues": [],
     }
     try:
-        if digest != expected_sha256:
-            raise ValueError(
-                "The capture differs from the independently retained SHA-256."
-            )
-        current = model_validate_or_error(_Basis, current_basis)
-        data = model_validate_json_or_error(_Capture, capture)
-        if current != data.basis:
-            raise ValueError("Stale model, analysis, load revision or source.")
-        _validate_inventory(data)
+        data = bound_capture(_Capture, capture, current_basis, expected_sha256)
+        for name, segment in data.members.items():
+            if (
+                segment.i_mm[:2] != segment.j_mm[:2]
+                or segment.i_mm[2] >= segment.j_mm[2]
+            ):
+                raise ValueError(f"{name} must run vertically from i to j along +Z.")
         ends = [
             end
             for case in data.cases

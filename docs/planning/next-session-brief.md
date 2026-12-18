@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [Trace the panel and two-span beam line](#next-work) in the independent G+1 example. The Session 7 check retains all six signed column actions at both ends. The synthetic building stays on HOLD. |
+| **Next** | [Check the B2 column stack](#next-work) in the independent G+1 example. Session 8 preserves beam axial tension and the P2 strip failure. The synthetic building stays on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -35,9 +35,16 @@ Use the joint-on-element convention for these global forces. Keep both
 L1-B2 sides separate from each other and from the paired ETABS trial.
 The column and building remain on HOLD.
 
-Next, trace L1-P-A1 into L1-X-2-AB and BC. Reconcile the slab contribution
-once, compare signed face and span actions with the frozen targets, retain
-the P2 failure and preserve axial or other unsupported actions.
+D08 traces [four L1 panels and two spans](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#d08-slab-loads-and-beam-actions).
+The [independent checker](../verification/check_g1_d08_reference.py) compares
+all 36 signed cuts with D03. The beam end actions already include the net
+beam and strip loads. Never add reactions to the global solution again.
+P2 fails strip flexure. The four-edge slab and both spans remain on HOLD.
+All twelve case/span pairs carry axial tension.
+
+Next, bind the two B2 column segments to the D07 signed rows. Check the
+physical cages, restraint and length evidence, biaxial demands and shear
+at both ends. Retain missing evidence and unresolved effects as HOLD.
 
 Use the public package and tagged samples for onboarding. The
 [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
@@ -81,8 +88,8 @@ The installed replay below follows the published release.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-18
-- Focus: Trace the L1-P-A1 slab load and the two L1-X-2 beam spans against D03.
-- Completed: D07 reconciled both ends of the B2 column segments. The 0.33.0 baseline remains unchanged.
+- Focus: Check both B2 column segments using the verified D07 rows and D03 controls.
+- Completed: D08 reconciled slab transfers and signed L1-X-2 cuts. The 0.33.0 baseline remains unchanged.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration
