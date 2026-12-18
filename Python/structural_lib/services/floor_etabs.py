@@ -49,7 +49,9 @@ Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Vector = Annotated[list[float], Field(min_length=3, max_length=3)]
 
 
-class _RunBasis(StrictPublicModel):
+class EtabsRunBasisV1(StrictPublicModel):
+    """Identity of one analysis of a specific model and stiffness revision."""
+
     model_id: Identifier
     model_sha256: Digest
     analysis_revision: Identifier
@@ -63,13 +65,13 @@ class _CapturedFile(StrictPublicModel):
     file: Reference
     sha256: Digest
     capture_id: Identifier
-    basis: _RunBasis
+    basis: EtabsRunBasisV1
     worksheet: Identifier | None = None
 
 
 class _Packet(StrictPublicModel):
     review_story: Identifier
-    current_basis: _RunBasis
+    current_basis: EtabsRunBasisV1
 
 
 class _SnapshotDefaults(StrictPublicModel):

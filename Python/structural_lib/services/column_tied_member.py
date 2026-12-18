@@ -54,6 +54,20 @@ def combined_column_status(*statuses: EngineeringStatus) -> EngineeringStatus:
     return EngineeringStatus.PASS
 
 
+def resolve_tied_rectangular_layout(
+    *, b_mm: float, D_mm: float, steel: RectangularColumnCageV1
+) -> RectangularBarLayout:
+    """Resolve the same longitudinal bars for strength and service checks."""
+    return resolve_rectangular_bars(
+        b_mm=b_mm,
+        D_mm=D_mm,
+        bar_diameter_mm=steel.longitudinal_bar_diameter_mm,
+        bar_center_offset_mm=steel.bar_center_offset_mm,
+        midpoint_axes=_MIDPOINT_AXES[steel.layout],
+        aggregate_size_mm=steel.aggregate_size_mm,
+    )
+
+
 def evaluate_tied_rectangular_cage(
     *,
     b_mm: float,
@@ -62,14 +76,7 @@ def evaluate_tied_rectangular_cage(
     record: Callable[..., None],
 ) -> tuple[RectangularBarLayout, FourCornerCage | None, tuple[dict[str, Any], ...]]:
     """Evaluate the actual tied cage independently of its axial action."""
-    layout = resolve_rectangular_bars(
-        b_mm=b_mm,
-        D_mm=D_mm,
-        bar_diameter_mm=steel.longitudinal_bar_diameter_mm,
-        bar_center_offset_mm=steel.bar_center_offset_mm,
-        midpoint_axes=_MIDPOINT_AXES[steel.layout],
-        aggregate_size_mm=steel.aggregate_size_mm,
-    )
+    layout = resolve_tied_rectangular_layout(b_mm=b_mm, D_mm=D_mm, steel=steel)
     cage = None
     paths: tuple[dict[str, Any], ...] = ()
     tie = steel.tie

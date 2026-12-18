@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Supplied column designs
+
+Use [a separate column review](docs/guides/review-one-floor.md#check-a-supplied-column-separately)
+to bind a uniform tied rectangular design to one paired ETABS member, model,
+analysis revision and complete set of signed station rows. The original floor
+review stays unchanged. Strength and service checks share the same bar layout.
+
 ### Column strength and restraint
 
 Tied rectangular column checks now retain a calculable strength failure

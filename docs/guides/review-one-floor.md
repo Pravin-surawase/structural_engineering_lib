@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-29
+last_updated: 2026-12-18
 doc_type: guide
 complexity: intermediate
 tags: [local, floor, etabs, review]
@@ -300,6 +300,76 @@ assert summary["engineering_statuses"] == review["summary"]["engineering_statuse
 ```
 
 [All ETABS manifest fields and defaults](../reference/etabs-floor-fields.md)
+
+## Check a supplied column separately
+
+**Development source only.** The published 0.33.0 package still stops at
+column intake. The example below uses the [paired fixture and trial design](https://github.com/Pravin-surawase/structural_engineering_lib/tree/main/Python/examples/floor_review/etabs-paired)
+from the development checkout. Run it from the repository root.
+
+```python
+from pathlib import Path
+from structural_lib.services.floor_column import review_paired_column_v1
+
+folder = Path("Python/examples/floor_review/etabs-paired")
+review = review_paired_column_v1(
+    folder / "packet.json",
+    member_id="L2/C1",
+    current_basis={
+        "model_id": "SYNTHETIC-L2-GRAVITY",
+        "model_sha256": "a" * 64,
+        "analysis_revision": "L2-RUN-014",
+        "section_stiffness_connectivity_revision": "L2-MODEL-010",
+    },
+    design_path=folder / "c1-trial.json",
+)
+column = review["column"]
+assert column["binding_status"] == "BOUND"
+assert column["max_strength_ratio"]["load_case_id"] == "ULS-G2"
+assert column["member_status"] == "HOLD"
+assert review["floor"]["summary"]["engineering_statuses"] == {
+    "PASS": 1, "FAIL": 1, "NOT_EVALUATED": 1,
+}
+```
+
+Obtain the intended story/member and current basis from the current model
+record independently. Copying them from an old export defeats the freshness
+check. The four example values above are synthetic. The library cannot
+inspect a live model or authenticate a design author.
+
+1. Preview the paired packet. Confirm the story, object, analysis element,
+   axes, capture and every required combination and station against the design.
+2. Use the `paired-column-design/v1` example to supply one uniform braced
+   rectangular section. Declare the design revision, source, scope, steel,
+   ties and any service inputs. The trial belongs only to the example.
+3. Pin the manifest SHA-256 and basis in `binding`. For **every** selected
+   `signed_actions` row record its `row_id`, `load_case_id`, `object_station_mm`
+   and `design_use`. Review these again after a change. Never refresh the
+   identifiers automatically just to clear a mismatch. Each row ID covers
+   the source line, both stations and all six simultaneous signed components.
+   The design cannot supply forces.
+4. Read `binding_status` before using any results. A mismatch returns
+   `BLOCKED` with issues and no column results. Each bound row preserves its
+   source alongside its calculation, or a HOLD with the source line in
+   `column["issues"]`. The result identity includes the design file hash.
+   Keep the full package with the design and signed source for review.
+
+This profile requires a full-height vertical column with local +1 up (+Z),
++2 right (+X) and +3 at the top of the section (+Y). With the
+[CSI frame signs](https://docs.csiamerica.com/help-files/csibridge/Output_Conventions/Frame_Element_Internal_Forces_Output_Conventions.htm),
+compression in kN is `-P_N / 1000`. Moments in kN·m are `M2_Nmm / 1e6` and
+`-M3_Nmm / 1e6`. The existing short-column check applies IS 456:2000
+Cl. 25.4 and 39.6 to each ultimate row. The elastic service check uses
+the same bars and supplied moduli. Its equilibrium result gives no
+independent service acceptance.
+
+The two C1 ratios are 0.297932 and 0.320590. The second case governs at
+450 kN even though the first has 500 kN. `max_strength_ratio` covers only
+available ratios. Check the individual results and `checks_status` for
+failures and unresolved checks. A known failure controls the supplied
+member status. Otherwise it stays on HOLD because shear, torsion, other
+stations and member-wide detailing remain outside this check. The original
+floor still reports B2 FAIL and C1 `COLUMN_INTAKE_ONLY`.
 
 ## Support and qualification matrix
 
