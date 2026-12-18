@@ -1,0 +1,251 @@
+{
+  "reference_id": "SYNTHETIC-G1",
+  "revision": 1,
+  "evidence": "SYNTHETIC",
+  "source": {
+    "name": "proposed-grid.json",
+    "date": "2026-12-14",
+    "sha256": "ba558c009e1ac8165f74047fab99e1bb00a00df869f23953856161fbe3c23227",
+    "scope": "Proposed connectivity and first trace only. Counts are provisional. No engineering inputs supplied."
+  },
+  "trial": {
+    "axes": "Right-handed, +X A to C, +Y 1 to 3, +Z upward. Frame i to j follows the positive axis. Centred supports, no offsets.",
+    "x_mm": {"A": 0, "B": 5000, "C": 10000},
+    "y_mm": {"1": 0, "2": 4000, "3": 8000},
+    "z_mm": {"B0": 0, "L1": 3200, "RF": 6400},
+    "beam": {"width_mm": 300, "depth_mm": 550, "continuity": "Two collinear spans through the middle column on each line. End fixity unresolved."},
+    "column": {"X_mm": 450, "Y_mm": 500, "orientation": "Sides parallel to global X and Y throughout the stack."},
+    "panel": {"thickness_mm": 150, "support": "Four boundary beams per gross bay. Edge restraint and spanning method unresolved."},
+    "materials": {"concrete": "M25", "longitudinal_steel": "Fe500", "transverse_steel": "Fe415"},
+    "design_basis": "Candidate IS 456:2000 reinforced concrete checks using supplied actions. No selected analysis method, approved design basis or engineering results."
+  },
+  "external_evidence": {
+    "model_id": null, "model_revision": null, "analysis_id": null, "analysis_revision": null,
+    "combination_catalogue_revision": null, "reinforcement_revision": null, "independent_review_id": null
+  },
+  "action_basis": {
+    "identity": "Bind model, analysis and catalogue revisions and hashes. Keep source object, element, station, cut side, selection ID, kind, name, output case, step type and number, row index, ID and hash.",
+    "frame": "One simultaneous signed local P, V2, V3, T, M2, M3 row. Preserve object and element stations, member ends and local axes. No independent component maxima.",
+    "base": "One signed joint reaction F1, F2, F3, M1, M2, M3 row with coordinate system, application point and offset to the chosen foundation datum. Document sign reversal on transfer.",
+    "units": "Target frame and reaction rows use mm, kN and kN.m. Record source units and conversions. Slab strips require width, direction, face and per-width units.",
+    "ownership": "Reconcile self-weight, finishes, walls, live and roof loads, stairs and landings, lateral effects, foundation and backfill weights exactly once. No adding tributary loads to supplied actions."
+  },
+  "missing_inputs": {
+    "source": "Authorised model and revision, complete source inventory, object mapping, offsets, releases, reviewed analysis run and source rows.",
+    "basis": "Approve design standards and amendments, methods, load code editions, exposure, durability, fire, cover, material properties, limits and exclusions.",
+    "loads": "Load register with owner and inclusion for each item, self-weight multipliers, transfer paths and reconciliation to reactions.",
+    "uls": "Required ultimate case and combination IDs, factors, signs, patterns and complete simultaneous action rows.",
+    "sls": "Required service cases, durations, combinations, stiffness assumptions, creep, shrinkage, crack and deflection limits.",
+    "lateral": "Wind and seismic applicability, code editions, directions, reversals, combinations, mass and ductile detailing basis including IS 13920 where applicable. Review any exclusion.",
+    "review": "Independent expected results, governing selections, tolerances and reviewer evidence for the selected scope.",
+    "bars": "Member-specific bar schedule and revision, cover, positions, links or ties, laps, bends, anchorage and available space.",
+    "beam": "Confirm section and flange participation, effective depths, line continuity, stations at both support faces and within each span, releases and actual anchorage paths.",
+    "column": "Confirm orientation, restraints and sway classification, effective lengths both axes, second-order basis, end and intermediate cuts and stack continuity.",
+    "panel": "Net boundaries, openings and stair interface, edge restraints, directions, design strips, top and bottom actions and reactions.",
+    "joint": "Offsets and joint core dimensions, all incident end actions, provided bars, anchorage, confinement, reversal and joint method applicability.",
+    "base": "Support restraints, reaction rows, corresponding unit IDs, load transfer signs, application levels, eccentricities and moment transfer.",
+    "foundation": "Foundation scheme and actual unit inventory, shared supports, geometry, founding depth, soil report, groundwater, pressure and settlement basis.",
+    "stair": "Flight, landing, landing beam and support IDs, dimensions, levels, reinforcement, openings and reactions.",
+    "extras": "Reconcile walls, openings, roof structures, secondary members and non-frame supports against plans and the analysis model.",
+    "global": "Structural system, diaphragms, imperfections, restraint model, stability method, drift limits and independent whole-building review."
+  },
+  "common_inputs": ["source", "basis", "loads", "uls", "sls", "lateral", "review"],
+  "requirements": {
+    "spans": {
+      "inputs": ["beam", "bars"],
+      "checks": {
+        "actions": "Check signed station coverage, face orientation, continuity and applicability of all six components.",
+        "flexure": "Positive and negative flexure at span and support cuts, including flange applicability.",
+        "shear": "Shear and provided transverse reinforcement.",
+        "interaction": "Torsion, axial force and minor-axis bending applicability and interaction.",
+        "service": "Cracking and instantaneous and long-term deflection.",
+        "anchorage": "Physical development, bends, laps and curtailment at both ends.",
+        "detailing": "Provided cage fit, spacing, cover, limits and applicable ductile detailing."
+      }
+    },
+    "columns": {
+      "inputs": ["column", "bars"],
+      "checks": {
+        "stability": "Restraints, effective lengths, slenderness and second-order effects in both planes.",
+        "interaction": "Concurrent axial and biaxial bending including minimum eccentricity and reversal.",
+        "shear": "Shear in both directions and other action applicability.",
+        "service": "Service stresses and applicable limits.",
+        "detailing": "Bar fit, ties, confinement, laps, continuity and anchorage through the stack."
+      }
+    },
+    "gross_panels": {
+      "inputs": ["panel", "stair", "extras", "bars"],
+      "checks": {
+        "geometry": "Confirm net panel, opening, support and one-way or two-way method applicability.",
+        "flexure": "Both directions, strips, signs, faces and support reinforcement.",
+        "shear": "One-way and applicable punching shear.",
+        "service": "Cracking and short and long-term deflection.",
+        "detailing": "Spacing, cover, corners, opening edges, laps and anchorage.",
+        "transfer": "Reconcile reactions and transfer to the actual supports."
+      }
+    },
+    "intersections": {
+      "inputs": ["joint", "beam", "column", "bars"],
+      "checks": {
+        "ends": "Reconcile all incident cuts, concurrent combinations, axes, equilibrium and joint type.",
+        "shear": "Joint shear and geometry applicability in each direction.",
+        "strength": "Applicable column to beam strength hierarchy in both directions and senses.",
+        "detailing": "Core confinement, anchorage, bar congestion and applicable roof or edge termination."
+      }
+    },
+    "base_positions": {
+      "inputs": ["base", "foundation", "column", "bars"],
+      "checks": {
+        "reaction": "Reconcile simultaneous service and ultimate forces and moments at the correct datum.",
+        "mapping": "Trace each support into the actual foundation system and reconcile shared units.",
+        "transfer": "Column interface, bearing, dowels, shear transfer, anchorage and eccentricity."
+      }
+    }
+  },
+  "open_scopes": {
+    "foundations": {
+      "inputs": ["base", "foundation", "bars"],
+      "checks": {
+        "contact": "Pressure, loss of contact, sliding, overturning, uplift and settlement per actual unit and system.",
+        "strength": "Flexure, one-way shear, punching, bearing and transfer at each support.",
+        "detailing": "Provided reinforcement, cover, spacing, anchorage and ties between units."
+      }
+    },
+    "stairs": {
+      "inputs": ["stair", "panel", "bars"],
+      "checks": {
+        "path": "Identify every flight, landing and support and reconcile load transfers and openings.",
+        "members": "Check method applicability, strength, serviceability, detailing and anchorage per actual member."
+      }
+    },
+    "other_members": {
+      "inputs": ["extras"],
+      "checks": {"inventory": "Identify remaining structural objects, supports and loads and assign checks per object."}
+    },
+    "building": {
+      "inputs": ["global"],
+      "checks": {
+        "balance": "Reconcile the model, mass, gravity and lateral load paths and reactions.",
+        "stability": "Review global stability, second-order effects, drift, diaphragms and lateral system."
+      }
+    }
+  },
+  "exclusions": {
+    "ground_slab": {
+      "reason": "Assumed on grade for the suspended frame inventory only.",
+      "review_basis": "Confirm isolation and support from ground floor and foundation drawings. Reinstate suspended areas and their loads if present."
+    },
+    "project_comparison": {
+      "reason": "The proposal has no matching analysed project or independent reference results.",
+      "review_basis": "Require an authorised, de-identified revision, reconciled inventory, matching analysis and independent review before comparison."
+    }
+  },
+  "grid": {
+    "nodes": [
+      "B0-A1", "B0-A2", "B0-A3", "B0-B1", "B0-B2", "B0-B3", "B0-C1", "B0-C2", "B0-C3",
+      "L1-A1", "L1-A2", "L1-A3", "L1-B1", "L1-B2", "L1-B3", "L1-C1", "L1-C2", "L1-C3",
+      "RF-A1", "RF-A2", "RF-A3", "RF-B1", "RF-B2", "RF-B3", "RF-C1", "RF-C2", "RF-C3"
+    ],
+    "spans": [
+      {"id": "L1-X-1-AB", "ends": ["L1-A1", "L1-B1"]},
+      {"id": "L1-Y-A-12", "ends": ["L1-A1", "L1-A2"]},
+      {"id": "L1-X-2-AB", "ends": ["L1-A2", "L1-B2"]},
+      {"id": "L1-Y-A-23", "ends": ["L1-A2", "L1-A3"]},
+      {"id": "L1-X-3-AB", "ends": ["L1-A3", "L1-B3"]},
+      {"id": "L1-X-1-BC", "ends": ["L1-B1", "L1-C1"]},
+      {"id": "L1-Y-B-12", "ends": ["L1-B1", "L1-B2"]},
+      {"id": "L1-X-2-BC", "ends": ["L1-B2", "L1-C2"]},
+      {"id": "L1-Y-B-23", "ends": ["L1-B2", "L1-B3"]},
+      {"id": "L1-X-3-BC", "ends": ["L1-B3", "L1-C3"]},
+      {"id": "L1-Y-C-12", "ends": ["L1-C1", "L1-C2"]},
+      {"id": "L1-Y-C-23", "ends": ["L1-C2", "L1-C3"]},
+      {"id": "RF-X-1-AB", "ends": ["RF-A1", "RF-B1"]},
+      {"id": "RF-Y-A-12", "ends": ["RF-A1", "RF-A2"]},
+      {"id": "RF-X-2-AB", "ends": ["RF-A2", "RF-B2"]},
+      {"id": "RF-Y-A-23", "ends": ["RF-A2", "RF-A3"]},
+      {"id": "RF-X-3-AB", "ends": ["RF-A3", "RF-B3"]},
+      {"id": "RF-X-1-BC", "ends": ["RF-B1", "RF-C1"]},
+      {"id": "RF-Y-B-12", "ends": ["RF-B1", "RF-B2"]},
+      {"id": "RF-X-2-BC", "ends": ["RF-B2", "RF-C2"]},
+      {"id": "RF-Y-B-23", "ends": ["RF-B2", "RF-B3"]},
+      {"id": "RF-X-3-BC", "ends": ["RF-B3", "RF-C3"]},
+      {"id": "RF-Y-C-12", "ends": ["RF-C1", "RF-C2"]},
+      {"id": "RF-Y-C-23", "ends": ["RF-C2", "RF-C3"]}
+    ],
+    "columns": [
+      {"id": "C-A1-B0-L1", "ends": ["B0-A1", "L1-A1"]},
+      {"id": "C-A2-B0-L1", "ends": ["B0-A2", "L1-A2"]},
+      {"id": "C-A3-B0-L1", "ends": ["B0-A3", "L1-A3"]},
+      {"id": "C-B1-B0-L1", "ends": ["B0-B1", "L1-B1"]},
+      {"id": "C-B2-B0-L1", "ends": ["B0-B2", "L1-B2"]},
+      {"id": "C-B3-B0-L1", "ends": ["B0-B3", "L1-B3"]},
+      {"id": "C-C1-B0-L1", "ends": ["B0-C1", "L1-C1"]},
+      {"id": "C-C2-B0-L1", "ends": ["B0-C2", "L1-C2"]},
+      {"id": "C-C3-B0-L1", "ends": ["B0-C3", "L1-C3"]},
+      {"id": "C-A1-L1-RF", "ends": ["L1-A1", "RF-A1"]},
+      {"id": "C-A2-L1-RF", "ends": ["L1-A2", "RF-A2"]},
+      {"id": "C-A3-L1-RF", "ends": ["L1-A3", "RF-A3"]},
+      {"id": "C-B1-L1-RF", "ends": ["L1-B1", "RF-B1"]},
+      {"id": "C-B2-L1-RF", "ends": ["L1-B2", "RF-B2"]},
+      {"id": "C-B3-L1-RF", "ends": ["L1-B3", "RF-B3"]},
+      {"id": "C-C1-L1-RF", "ends": ["L1-C1", "RF-C1"]},
+      {"id": "C-C2-L1-RF", "ends": ["L1-C2", "RF-C2"]},
+      {"id": "C-C3-L1-RF", "ends": ["L1-C3", "RF-C3"]}
+    ],
+    "gross_panels": [
+      {"id": "L1-P-A1", "corners": ["L1-A1", "L1-B1", "L1-B2", "L1-A2"], "boundary": ["L1-X-1-AB", "L1-Y-A-12", "L1-X-2-AB", "L1-Y-B-12"]},
+      {"id": "L1-P-A2", "corners": ["L1-A2", "L1-B2", "L1-B3", "L1-A3"], "boundary": ["L1-X-2-AB", "L1-Y-A-23", "L1-X-3-AB", "L1-Y-B-23"]},
+      {"id": "L1-P-B1", "corners": ["L1-B1", "L1-C1", "L1-C2", "L1-B2"], "boundary": ["L1-X-1-BC", "L1-Y-B-12", "L1-X-2-BC", "L1-Y-C-12"]},
+      {"id": "L1-P-B2", "corners": ["L1-B2", "L1-C2", "L1-C3", "L1-B3"], "boundary": ["L1-X-2-BC", "L1-Y-B-23", "L1-X-3-BC", "L1-Y-C-23"]},
+      {"id": "RF-P-A1", "corners": ["RF-A1", "RF-B1", "RF-B2", "RF-A2"], "boundary": ["RF-X-1-AB", "RF-Y-A-12", "RF-X-2-AB", "RF-Y-B-12"]},
+      {"id": "RF-P-A2", "corners": ["RF-A2", "RF-B2", "RF-B3", "RF-A3"], "boundary": ["RF-X-2-AB", "RF-Y-A-23", "RF-X-3-AB", "RF-Y-B-23"]},
+      {"id": "RF-P-B1", "corners": ["RF-B1", "RF-C1", "RF-C2", "RF-B2"], "boundary": ["RF-X-1-BC", "RF-Y-B-12", "RF-X-2-BC", "RF-Y-C-12"]},
+      {"id": "RF-P-B2", "corners": ["RF-B2", "RF-C2", "RF-C3", "RF-B3"], "boundary": ["RF-X-2-BC", "RF-Y-B-23", "RF-X-3-BC", "RF-Y-C-23"]}
+    ],
+    "intersections": [
+      {"id": "L1-A1", "location": "corner", "roof": false, "incident": ["L1-X-1-AB", "L1-Y-A-12", "C-A1-B0-L1", "C-A1-L1-RF"]},
+      {"id": "L1-A2", "location": "edge", "roof": false, "incident": ["L1-Y-A-12", "L1-X-2-AB", "L1-Y-A-23", "C-A2-B0-L1", "C-A2-L1-RF"]},
+      {"id": "L1-A3", "location": "corner", "roof": false, "incident": ["L1-Y-A-23", "L1-X-3-AB", "C-A3-B0-L1", "C-A3-L1-RF"]},
+      {"id": "L1-B1", "location": "edge", "roof": false, "incident": ["L1-X-1-AB", "L1-X-1-BC", "L1-Y-B-12", "C-B1-B0-L1", "C-B1-L1-RF"]},
+      {"id": "L1-B2", "location": "interior", "roof": false, "incident": ["L1-X-2-AB", "L1-Y-B-12", "L1-X-2-BC", "L1-Y-B-23", "C-B2-B0-L1", "C-B2-L1-RF"]},
+      {"id": "L1-B3", "location": "edge", "roof": false, "incident": ["L1-X-3-AB", "L1-Y-B-23", "L1-X-3-BC", "C-B3-B0-L1", "C-B3-L1-RF"]},
+      {"id": "L1-C1", "location": "corner", "roof": false, "incident": ["L1-X-1-BC", "L1-Y-C-12", "C-C1-B0-L1", "C-C1-L1-RF"]},
+      {"id": "L1-C2", "location": "edge", "roof": false, "incident": ["L1-X-2-BC", "L1-Y-C-12", "L1-Y-C-23", "C-C2-B0-L1", "C-C2-L1-RF"]},
+      {"id": "L1-C3", "location": "corner", "roof": false, "incident": ["L1-X-3-BC", "L1-Y-C-23", "C-C3-B0-L1", "C-C3-L1-RF"]},
+      {"id": "RF-A1", "location": "corner", "roof": true, "incident": ["RF-X-1-AB", "RF-Y-A-12", "C-A1-L1-RF"]},
+      {"id": "RF-A2", "location": "edge", "roof": true, "incident": ["RF-Y-A-12", "RF-X-2-AB", "RF-Y-A-23", "C-A2-L1-RF"]},
+      {"id": "RF-A3", "location": "corner", "roof": true, "incident": ["RF-Y-A-23", "RF-X-3-AB", "C-A3-L1-RF"]},
+      {"id": "RF-B1", "location": "edge", "roof": true, "incident": ["RF-X-1-AB", "RF-X-1-BC", "RF-Y-B-12", "C-B1-L1-RF"]},
+      {"id": "RF-B2", "location": "interior", "roof": true, "incident": ["RF-X-2-AB", "RF-Y-B-12", "RF-X-2-BC", "RF-Y-B-23", "C-B2-L1-RF"]},
+      {"id": "RF-B3", "location": "edge", "roof": true, "incident": ["RF-X-3-AB", "RF-Y-B-23", "RF-X-3-BC", "C-B3-L1-RF"]},
+      {"id": "RF-C1", "location": "corner", "roof": true, "incident": ["RF-X-1-BC", "RF-Y-C-12", "C-C1-L1-RF"]},
+      {"id": "RF-C2", "location": "edge", "roof": true, "incident": ["RF-X-2-BC", "RF-Y-C-12", "RF-Y-C-23", "C-C2-L1-RF"]},
+      {"id": "RF-C3", "location": "corner", "roof": true, "incident": ["RF-X-3-BC", "RF-Y-C-23", "C-C3-L1-RF"]}
+    ],
+    "base_positions": [
+      {"id": "F-A1", "at": "B0-A1"},
+      {"id": "F-A2", "at": "B0-A2"},
+      {"id": "F-A3", "at": "B0-A3"},
+      {"id": "F-B1", "at": "B0-B1"},
+      {"id": "F-B2", "at": "B0-B2"},
+      {"id": "F-B3", "at": "B0-B3"},
+      {"id": "F-C1", "at": "B0-C1"},
+      {"id": "F-C2", "at": "B0-C2"},
+      {"id": "F-C3", "at": "B0-C3"}
+    ],
+    "first_trace": {
+      "panel": "L1-P-A1",
+      "line": [
+        "L1-X-2-AB",
+        "L1-X-2-BC"
+      ],
+      "intersection": "L1-B2",
+      "segments": [
+        "C-B2-L1-RF",
+        "C-B2-B0-L1"
+      ],
+      "base_position": "F-B2",
+      "note": "The model must provide the entire action set at each cut. This trace identifies connected records and never replaces global analysis."
+    }
+  }
+}

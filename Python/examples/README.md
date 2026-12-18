@@ -159,6 +159,60 @@ python3 Python/examples/analysis_snapshot_replay.py
 python3 Python/examples/analysis_snapshot_replay.py /path/to/snapshot.json
 ```
 
+## Synthetic G+1 reference building
+
+[SYNTHETIC-G1 revision 1](g1_reference/reference.json) fixes the expected
+inventory before any calculation. Run the [inventory](g1_reference/inventory.py)
+from the repository root with the Python standard library.
+
+```bash
+./scripts/python_runtime.sh -I Python/examples/g1_reference/inventory.py > g1-inventory.json
+```
+
+The December 14 proposal supplied connectivity only. Trial dimensions,
+sections and grades under `trial` are synthetic software inputs. The grid has
+two 5 m bays in X, two 4 m bays in Y and two 3.2 m storeys above B0. L1 is
+the first suspended floor and RF is the roof. Grid lengths run centre to
+centre. The two beam face stations are measured from the i support centre.
+Gross bay boundaries are listed in low Y, low X, high Y, high X order.
+
+The script reconstructs the expected adjacency from the axes and compares it
+with every proposed ID, connection and incident set. It expands the required
+checks for 24 spans, 18 column segments, 8 gross bays, 18 intersections and 9
+base positions. For example, look up `members["L1-X-2-AB"]` and its
+`L1-X-2-AB/anchorage` check. Resolve the check name under
+`requirements.spans.checks` and input IDs under `missing_inputs`.
+
+**HOLD** applies to the whole reference. All 405 member checks and 8 additional
+scope checks start unresolved. These are review obligations, including
+applicability decisions. They measure neither implemented coverage nor safety.
+The ground slab is provisionally excluded as on grade. Stairs, openings,
+other members and actual foundation units remain open. Confirm them from the
+source before assigning individual IDs. A change to the reference, its scope
+or its assumptions requires a new revision. Keep real project evidence separate.
+
+### First connected case and method limits
+
+Follow `first_trace` from bay L1-P-A1 along L1-X-2-AB and L1-X-2-BC to L1-B2,
+then through both B2 column segments to F-B2. The joint has four beam ends
+and two column ends. RF-B2 has no upper column. The selected path alone
+cannot supply the actions at either joint. Preserve the signed, simultaneous
+[frame and reaction rows](../structural_lib/core/analysis_contracts.py)
+for each source selection and step, with their units, side and orientation.
+
+| Before using a calculation | Evidence still needed |
+|---|---|
+| [Gravity V1](../../docs/specs/building-gravity-v1.md) | Its one-storey, one-panel load path cannot represent this frame. Obtain an independently reviewed analysis and reconcile load ownership and global stability. |
+| [Slab](../structural_lib/services/slab_action_set.py) and [stair](../structural_lib/services/staircase_api.py) | Establish net panels and support directions. Verify openings, flights and landings before using rectangular panels or straight flights. |
+| [Continuous beam](../structural_lib/services/beam_continuous.py) | The rectangular station check holds nonzero torsion. Resolve axial and transverse components, effective flange behaviour, service and actual anchorage separately. |
+| [Positioned column](../structural_lib/services/column_positioned_member.py) | A short braced station needs verified effective lengths and concurrent biaxial actions. Check sway, slenderness and the rest of the stack. |
+| [Ductile joint](../structural_lib/services/ductile_joint.py) | Establish applicability of the regular interior or specific exterior configuration. Roof terminations, corners and slab participation require explicit review. |
+| [Isolated footing](../structural_lib/services/footing_api.py) | Establish actual support grouping, moments, eccentricity, contact and soil basis before selecting a method. Nine reactions cannot establish nine concentric footings. |
+
+The next step is an independent reference for this connected case, including
+reviewed actions, proposed bar revisions, expected results, tolerances and
+deliberate failure cases. Unrelated standalone examples cannot supply these.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |
