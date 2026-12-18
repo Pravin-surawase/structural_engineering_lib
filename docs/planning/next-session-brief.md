@@ -4,8 +4,8 @@
 
 | State | Evidence and scope |
 |---|---|
-| **Current** | [StructLib 0.32.1 is published and verified](../getting-started/releases.md#v0321-published-and-verified). TestPyPI downloads matched before [#1155](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1155) merged. PyPI and GitHub carry the same bytes, and a fresh PyPI install imported 0.32.1. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | Qualify [0.33.0](../getting-started/releases.md#v0330--prepared-candidate-unreleased-on-hold) before Session 4. Keep the G+1 inventory on HOLD. [Package verification](#next-package-verification) |
+| **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
+| **Next** | [Session 4](#next-work) will use the public package to trace the paired ETABS column and attempt the independent references separately. Keep the synthetic G+1 inventory on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -14,14 +14,21 @@
 
 ## Next work
 
-Start users on the verified 0.32.1 package and the tagged samples. The
+Run `STRUCTLIB-D04` in a fresh environment with the published 0.33.0 wheel.
+Trace the column in the [paired ETABS fixture](https://github.com/Pravin-surawase/structural_engineering_lib/blob/v0.33.0/Python/examples/floor_review/etabs-paired/packet.json)
+from intake to a check through public Python APIs. Separately attempt the
+[Session 3 reference cases](../verification/g1-d03/basis.json). Record inputs,
+build identity, outcomes and any missing evidence. Keep calculation formulas
+out of the consumer and defer product changes to later sessions.
+
+Use the public package and tagged samples for onboarding. The
 [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 covers the five-beam design, detailing, bar schedule, DXF and HTML reports.
 The [floor quickstart](../getting-started/python-quickstart.md#review-one-floor-from-pypi)
 covers prepared CSV and Excel inputs. The installed checks also rejected a
 workbook formula.
 
-1. The published 0.32.1 package description starts with installation and
+1. The published 0.33.0 package description starts with installation and
    an executable beam example. The rendered PyPI page and the clean
    installation were checked after publication.
 2. The public [first-use rehearsal](../guides/first-use-trial.md) produced a
@@ -31,7 +38,7 @@ workbook formula.
    members in the result rows. The stale-section and intake-only cases
    retain distinct reason codes.
 
-The next engineering additions need their own benchmark evidence. Start with
+Separate engineering proposals still need benchmark evidence. Consider
 Dream Park F3 for a fixed-plan check with two directional effective depths.
 Follow with positioned slab steel and column cages with multiple hoops.
 Establish the Fe500 torsion grade basis before changing sizing or checking.
@@ -42,16 +49,13 @@ when resuming an existing branch or starting a separate task.
 
 ## Next package verification
 
-0.32.1 completed the installed matrix, same-Mac offline recovery, required PR
-checks, four-shard Weekly Verification, public archive read-back and clean
-PyPI install. [Publication receipt](../getting-started/releases.md#v0321-published-and-verified)
+0.33.0 completed the installed matrix, offline recovery, required PR checks
+and four-shard Weekly Verification. Public downloads matched and the clean
+install reproduced nine beam and gravity checks.
+[Publication receipt](../getting-started/releases.md#v0330-published-and-verified)
 
-For 0.33.0, freeze the wheel and source archive and
-rehearse recovery from a separately retained copy. Preserve the installed
-matrix, required PR Gate and four-shard Weekly Verification with its 85%
-combined branch coverage gate. Record separate authorization for staging,
-tagging and publication. Verify the selected archive hashes, rendered
-description and clean public install after publication.
+For the next version, qualify its own retained archives, preserve separate
+staging and production decisions, and verify public delivery again.
 
 The release handoff below supersedes the earlier implementation notes.
 
@@ -59,8 +63,8 @@ The release handoff below supersedes the earlier implementation notes.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-18
-- Focus: Qualify all development since v0.32.1 for 0.33.0 before Session 4.
-- Completed: Integrated the three audits and Sessions 1–3. Built the retained pair at 82a5f75a and replayed nine beam and gravity controls from both recovery installs.
+- Focus: Start Session 4 from the verified 0.33.0 public release.
+- Completed: Merged the audits and Sessions 1–3 in #1188. Verified the tag, downloads and clean installation.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration

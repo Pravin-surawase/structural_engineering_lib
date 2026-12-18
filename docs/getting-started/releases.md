@@ -2360,3 +2360,30 @@ The owner authorized a TestPyPI rehearsal using the exact wheel and source archi
 Both TestPyPI downloads matched the reviewed archives. The owner authorized the v0.33.0 tag at the verified merge and publication of those same bytes to PyPI and GitHub. Public installation verification follows publication.
 
 [Retained archive record](../verification/library-0330-release-artifacts.json) · [Independent software review](../verification/library-0330-exact-candidate-review.json) · [Owner decision](../verification/release-publication-authorization.json)
+
+## v0.33.0 published and verified
+
+**18 December 2026.** [PR #1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188)
+merged at [`89d7226a`](https://github.com/Pravin-surawase/structural_engineering_lib/commit/89d7226a101ae6645f2eab90b44eb7c765377598).
+The annotated tag `v0.33.0` points to that merge. Its tree matches the
+[final PR checks](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/50268674860)
+on `8ef5f6f3`. Only the five publication records changed after independent
+review of `446a7d83`. The Python source tree remained `56d4ecc3`.
+
+| File | SHA-256 | Bytes |
+|---|---|---:|
+| `structural_lib_is456-0.33.0-py3-none-any.whl` | `a7ff26eb3ab892ac7b61722ece09ecff5465db31bd21ed1ef8690219a85d728b` | 1680050 |
+| `structural_lib_is456-0.33.0.tar.gz` | `cf9323e91f52997a52c41efa54fa317deef07257ef895db7fcb13a655379afdf` | 1437465 |
+
+The retained pair passed all 23 installed profiles and 29 wheel acceptance
+cases. Anonymous TestPyPI, PyPI and GitHub downloads matched both retained
+files. A clean PyPI install reported 0.33.0. The published example returned
+`PASS` and 770 mm². Nine beam and gravity checks reproduced the qualified
+outcomes, including failure and incomplete results. Eleven public sample
+files matched their tagged sources.
+
+[PyPI](https://pypi.org/project/structural-lib-is456/0.33.0/) · [GitHub Release](https://github.com/Pravin-surawase/structural_engineering_lib/releases/tag/v0.33.0) · [Production workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/50269592133) · [Public verification receipt](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.33.0/public-install-verification.json)
+
+[Recheck saved beam results](release-status.md#recheck-saved-beam-results).
+Software verification leaves the synthetic G+1 building on HOLD. Independent
+verification and qualified professional review remain necessary for engineering use.

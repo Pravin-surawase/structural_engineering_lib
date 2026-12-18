@@ -11,25 +11,24 @@
 
 Current source metadata: 0.33.0.
 
-## 0.33.0 prepared candidate
+<a id="0330-prepared-candidate"></a>
 
-The [release scope](../getting-started/releases.md#v0330--prepared-candidate-unreleased-on-hold)
-includes all three audits and the first three G+1 development sessions.
-The candidate is on hold pending the recorded gates.
+## 0.33.0 published and verified
 
-- [x] Qualify the [retained pair](../verification/library-0330-release-artifacts.json),
-  clean install and recovery copies across all 23 installed profiles.
-- [ ] Pass the required PR checks and Weekly Verification for the reviewed commit.
-- [ ] Complete independent software review of the exact candidate and archives.
-- [ ] Record staging approval and verify both TestPyPI downloads.
-- [ ] Record production approval, merge unchanged Python sources and tag the reviewed merge.
-- [ ] Verify PyPI, GitHub, both archive hashes and a clean public installation.
+The [release ledger](../getting-started/releases.md#v0330-published-and-verified)
+covers all work since v0.32.1, including the three final audits and the
+first three G+1 sessions.
+
+- [x] Qualify the [retained pair](../verification/library-0330-release-artifacts.json) across 23 installed profiles and verify recovery.
+- [x] Complete [independent software review](../verification/library-0330-exact-candidate-review.json) and pass the PR and Weekly Verification checks.
+- [x] Record staging approval and match both TestPyPI downloads.
+- [x] Record production approval, verify the final checks and tag the merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188).
+- [x] Compare both archives on PyPI and GitHub and [verify a clean public install](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.33.0/public-install-verification.json).
 
 ## Previous release
 
-**0.32.1 is published and verified.** The [release status](../getting-started/release-status.md)
-and [publication receipt](../getting-started/releases.md#v0321-published-and-verified)
-record the exact tag, retained archives and clean public installation. PROJECT01 and
+The [0.32.1 publication receipt](../getting-started/releases.md#v0321-published-and-verified)
+records the exact tag, retained archives and clean public installation. PROJECT01 and
 PROJECT02 remain on HOLD pending member design and checked-output integration.
 
 - [x] Exact retained wheel and source archive qualified on all 23 installed profiles.

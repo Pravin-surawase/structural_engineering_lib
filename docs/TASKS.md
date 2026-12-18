@@ -2,9 +2,9 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated 2026-12-18.** StructLib 0.32.1 is the verified public release.
-[0.33.0 qualification](planning/pre-release-checklist.md#0330-prepared-candidate)
-precedes Session 4. The synthetic building remains on HOLD.
+**Updated 2026-12-18.** [StructLib 0.33.0](getting-started/releases.md#v0330-published-and-verified)
+is the verified public release. [Session 4](planning/next-session-brief.md#next-work)
+is next. The synthetic building remains on HOLD.
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).
 See [Up Next](#up-next) for the next-package checks and onboarding status.
@@ -141,10 +141,10 @@ is an unaccepted proposal. It does not select a subsequent package release.
 
 ## Current Release
 
-**StructLib 0.32.1** is the current public package. The
+**StructLib 0.33.0** is the current public package. The
 [current release guide](getting-started/release-status.md) has the exact install
-pin and footing and slab rerun guidance. The
-[publication ledger](getting-started/releases.md#v0321-published-and-verified)
+pin and rerun guidance for beams, footings and slabs. The
+[publication ledger](getting-started/releases.md#v0330-published-and-verified)
 records the matching wheel and source archive hashes and clean PyPI install.
 
 See the [session brief](planning/next-session-brief.md#current-boundary) for
