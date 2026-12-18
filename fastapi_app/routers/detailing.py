@@ -6,7 +6,7 @@ Endpoints for reinforcement detailing calculations.
 
 import logging
 import math
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
@@ -26,11 +26,6 @@ from fastapi_app.models.compliance import (
 )
 from fastapi_app.models.metadata import DevelopmentLengthResponse
 
-if TYPE_CHECKING:
-    from structural_lib.codes.is456.beam.detailing import (
-        BarArrangement as SelectedBarArrangement,
-    )
-
 logger = logging.getLogger(__name__)
 
 router = APIRouter(
@@ -44,7 +39,16 @@ router = APIRouter(
 # =============================================================================
 
 
-def _project_bar_layers(selection: "SelectedBarArrangement") -> list[BarArrangement]:
+class _SelectedBarArrangement(Protocol):
+    """Fields read from the detailing service, with diameter and spacing in mm."""
+
+    count: int
+    diameter: float
+    layers: int
+    spacing: float
+
+
+def _project_bar_layers(selection: _SelectedBarArrangement) -> list[BarArrangement]:
     """Project the selected bars without changing the diameter or total count."""
     full_layer_count = (selection.count + selection.layers - 1) // selection.layers
     bar_area = math.pi * selection.diameter**2 / 4

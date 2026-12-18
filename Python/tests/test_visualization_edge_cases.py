@@ -667,7 +667,9 @@ class TestRebarPositionErrors:
 
     def test_negative_beam_width_raises(self) -> None:
         """Negative beam width should raise ValueError."""
-        with pytest.raises(ValueError, match="positive"):
+        with pytest.raises(
+            ValueError, match="beam_width must be finite and greater than zero"
+        ):
             compute_rebar_positions(
                 beam_width=-300,
                 beam_depth=450,
@@ -679,7 +681,9 @@ class TestRebarPositionErrors:
 
     def test_zero_beam_depth_raises(self) -> None:
         """Zero beam depth should raise ValueError."""
-        with pytest.raises(ValueError, match="positive"):
+        with pytest.raises(
+            ValueError, match="beam_depth must be finite and greater than zero"
+        ):
             compute_rebar_positions(
                 beam_width=300,
                 beam_depth=0,
@@ -703,7 +707,9 @@ class TestRebarPositionErrors:
 
     def test_zero_bar_dia_raises(self) -> None:
         """Zero bar diameter should raise ValueError."""
-        with pytest.raises(ValueError, match="positive"):
+        with pytest.raises(
+            ValueError, match="bar_dia must be finite and greater than zero"
+        ):
             compute_rebar_positions(
                 beam_width=300,
                 beam_depth=450,
@@ -715,7 +721,9 @@ class TestRebarPositionErrors:
 
     def test_zero_stirrup_dia_raises(self) -> None:
         """Zero stirrup diameter should raise ValueError."""
-        with pytest.raises(ValueError, match="positive"):
+        with pytest.raises(
+            ValueError, match="stirrup_dia must be finite and greater than zero"
+        ):
             compute_rebar_positions(
                 beam_width=300,
                 beam_depth=450,
