@@ -4318,13 +4318,15 @@ coordinates, centreline lengths, diameters, cover and spacing are in mm.
 
 ### 15.3 Core Data Classes
 
+Use `from structural_lib import api` for the beam types and functions below.
+
 | Type | Required arguments | Optional arguments and defaults | Useful results |
 |---|---|---|---|
-| `Point3D` | `x`, `y`, `z` in mm | None | Vector addition and subtraction, `scale(factor)`, `distance_to(other)`, `to_tuple()` and `to_dict()` with coordinates rounded to 0.01 mm. |
-| `RebarSegment` | `start` and `end` points, `diameter` in mm | `segment_type="straight"` | `length` is the distance between endpoints, including when the segment carries a bend or hook label. |
-| `RebarPath` | `bar_id`, `segments`, `diameter` in mm | `bar_type="bottom"`, `zone="full"` | `total_length` sums the segment lengths. `start_point` and `end_point` give the first and last endpoints or the origin for an empty path. |
-| `StirrupLoop` | `position_x` in mm, `path` of corner points, `diameter` in mm | `legs=2`, `hook_type="90"` | `perimeter` sums the polygon edges, including the closing edge. |
-| `Beam3DGeometry` | `beam_id`, `story`, `dimensions` with `b`, `D`, `span`, `concrete_outline`, `rebars`, `stirrups` | `metadata` defaults to an empty dictionary | `to_dict()` produces the beam JSON contract. |
+| `api.Point3D` | `x`, `y`, `z` in mm | None | Vector addition and subtraction, `scale(factor)`, `distance_to(other)`, `to_tuple()` and `to_dict()` with coordinates rounded to 0.01 mm. |
+| `api.RebarSegment` | `start` and `end` points, `diameter` in mm | `segment_type="straight"` | `length` is the distance between endpoints, including when the segment carries a bend or hook label. |
+| `api.RebarPath` | `bar_id`, `segments`, `diameter` in mm | `bar_type="bottom"`, `zone="full"` | `total_length` sums the segment lengths. `start_point` and `end_point` give the first and last endpoints or the origin for an empty path. |
+| `api.StirrupLoop` | `position_x` in mm, `path` of corner points, `diameter` in mm | `legs=2`, `hook_type="90"` | `perimeter` sums the polygon edges, including the closing edge. |
+| `api.Beam3DGeometry` | `beam_id`, `story`, `dimensions` with `b`, `D`, `span`, `concrete_outline`, `rebars`, `stirrups` | `metadata` defaults to an empty dictionary | `to_dict()` produces the beam JSON contract. |
 | `BuildingBeam3D` | `beam_id`, `story`, `frame_type`, `start`, `end` | None | `to_dict()` produces one named line. |
 | `Building3DGeometry` | `beams`, `bounding_box`, `center` | `metadata` defaults to an empty dictionary | `to_dict()` produces the building JSON contract. |
 
@@ -4350,10 +4352,10 @@ assert bar.to_dict()["barType"] == "bottom"
 
 | Operation | Required arguments | Optional arguments and defaults | Result and validation |
 |---|---|---|---|
-| `compute_rebar_positions` | `beam_width`, `beam_depth`, `cover`, `bar_count`, `bar_dia`, `stirrup_dia` | `is_top=False` measures from the soffit. Use `True` for the top face. `layers=1` is the number of available layers. | Returns centres at `x=0`. Nonpositive counts return an empty list. With bars present, invalid geometry, overlap or insufficient space raises `ValueError`. The drawn vertical gap between adjacent layers is 25 mm. |
-| `compute_stirrup_path` | `beam_width`, `beam_depth`, `cover`, `stirrup_dia`, `position_x` | `legs=2` | Returns four centreline corners in order from bottom left. Invalid dimensions or a different leg count raise `ValueError`. |
-| `compute_stirrup_positions` | `span`, `stirrup_spacing_start`, `stirrup_spacing_mid`, `stirrup_spacing_end` | `zone_length=None` uses one quarter of the span at each end. Supplied lengths are capped at half of the span. | Returns schematic X coordinates rounded to 0.1 mm. The first candidate station is half of the start spacing. Nonpositive or nonfinite dimensions and spacings raise `ValueError`. |
-| `compute_beam_outline` | `beam_width`, `beam_depth`, `span` | None | Returns four bottom corners followed by four top corners. Dimensions must be positive and finite. |
+| `api.compute_rebar_positions` | `beam_width`, `beam_depth`, `cover`, `bar_count`, `bar_dia`, `stirrup_dia` | `is_top=False` measures from the soffit. Use `True` for the top face. `layers=1` is the number of available layers. | Returns centres at `x=0`. Nonpositive counts return an empty list. With bars present, invalid geometry, overlap or insufficient space raises `ValueError`. The drawn vertical gap between adjacent layers is 25 mm. |
+| `api.compute_stirrup_path` | `beam_width`, `beam_depth`, `cover`, `stirrup_dia`, `position_x` | `legs=2` | Returns four centreline corners in order from bottom left. Invalid dimensions or a different leg count raise `ValueError`. |
+| `api.compute_stirrup_positions` | `span`, `stirrup_spacing_start`, `stirrup_spacing_mid`, `stirrup_spacing_end` | `zone_length=None` uses one quarter of the span at each end. Supplied lengths are capped at half of the span. | Returns schematic X coordinates rounded to 0.1 mm. The first candidate station is half of the start spacing. Nonpositive or nonfinite dimensions and spacings raise `ValueError`. |
+| `api.compute_beam_outline` | `beam_width`, `beam_depth`, `span` | None | Returns four bottom corners followed by four top corners. Dimensions must be positive and finite. |
 
 ```python
 from structural_lib.api import (
@@ -4386,7 +4388,7 @@ assert len(outline) == 8
 
 ### 15.5 Integration with Detailing
 
-`beam_to_3d_geometry(detailing, is_seismic=False)` takes a
+`api.beam_to_3d_geometry(detailing, is_seismic=False)` takes a
 `BeamDetailingResult` with three zones and returns `Beam3DGeometry`. Use
 `is_seismic=True` to label the hoops with 135° hooks. The default label
 is 90°. Explicit checked stirrup stations are copied when supplied by the

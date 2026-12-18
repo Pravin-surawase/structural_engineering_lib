@@ -34,9 +34,16 @@ Require both for 0.33 and keep the earlier expectation for archived releases.
 Use a local projection type for the route. Verify the updated parameter checks,
 clause lookup and footing hashes against their owning inputs.
 
+The first hosted run found that the geometry reference used bare names for
+ten public exports. Qualify them through `api` and verify them against
+`api.__all__`. The [locked dependency audit](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/50257463448)
+also flagged `filelock` 4.2.1. A clean constrained install changed only this
+development pin to 4.6.2. All 142 locked packages passed the strict audit.
+The reviewed Python tree and both retained archives are unchanged.
+
 ### Rework and recurrence
 
-- None encountered.
+- RR-051 occurrences=2 minutes=unknown. The development lock needed a second advisory refresh.
 
 ### What next
 
