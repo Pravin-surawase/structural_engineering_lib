@@ -16,7 +16,7 @@ its ordinary two-hook path and a fabrication source reference.
 
 Run the [worked example](../../../Python/examples/beam_continuous_detailing.py)
 with the [frozen cases](../../verification/library-029-beam05-member-detailing.json).
-Use a clean environment with the StructLib 0.32.1 wheel built from the same
+Use a clean environment with the StructLib 0.33.0 wheel built from the same
 source as this guide. Check the package version and location with
 `python -m structural_lib install-preflight`.
 

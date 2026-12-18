@@ -9,7 +9,7 @@ tags: [is456, building-gravity, field-contracts]
 
 # Building Gravity V1 request fields
 
-Source package version `0.32.1`. The tables follow the validation
+Source package version `0.33.0`. The tables follow the validation
 schema used by the Python, CLI and HTTP requests. Values ending in `_mm`,
 `_nmm2`, `_kn`, `_kn_m2`, `_kn_m3` and `_kpa` use the indicated SI units.
 Counts require integers. Quantities accept finite integer or decimal numbers.

@@ -2325,3 +2325,26 @@ Python shards and 88.96% combined branch-enabled coverage.
 
 [PyPI](https://pypi.org/project/structural-lib-is456/0.32.1/) · [GitHub Release](https://github.com/Pravin-surawase/structural_engineering_lib/releases/tag/v0.32.1) · [Public verification receipt](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.32.1/public-install-verification.json)
 [Artifact record](../verification/library-0321-release-artifacts.json) · [Production workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46665878422) · [Weekly Verification](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46657050927)
+
+## v0.33.0 — Prepared candidate (unreleased; on hold)
+
+This candidate includes the work since `v0.32.1`. The published package
+remains 0.32.1 during qualification. Recheck earlier beam layouts and
+dependent outputs using the [migration guidance](../../CHANGELOG.md#0330--prepared-candidate-unreleased-on-hold).
+
+| Work since the previous tag | Scope in this candidate |
+|---|---|
+| #1156–#1169 | Publication evidence, startup and development fixes, workbench and dependency updates, typed beam APIs, maintenance and examples |
+| #1170–#1176 | Engineering audits through gravity workflows, including member checks and review status |
+| #1177–#1181 | CSV and ETABS identity, reports, quantities, CLI, API and browser workflows |
+| #1182 and the .NET audit | Workbook source checks and native detailing and selection controls |
+| Python audit through `dc4a46a8` | Input contracts, analysis replay, job recovery, ranking, lengths, geometry, acceptance receipts and corresponding native checks |
+| #1183–#1185 | Supplied and generated beam checks, gravity summaries, support paths and schedule holds |
+| #1186–#1187 | [Synthetic building and selected independent reference cases](../../Python/examples/README.md#synthetic-g1-reference-building) |
+| Release reconciliation | Keep both candidate identity and load comparability, refresh footing evidence and align shear metadata, validation tests and API inventories |
+
+The Python wheel and source distribution cover the packaged library.
+The source release also includes the application, Excel and .NET changes.
+Native application acceptance, real-project checks and professional review
+remain separate. The [qualification checklist](../planning/pre-release-checklist.md)
+tracks the required stages.

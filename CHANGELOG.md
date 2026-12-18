@@ -4,6 +4,51 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.33.0] — Prepared candidate (unreleased; on hold)
+
+### Recheck saved beam results
+
+The 0.32.1 wheel could report a passing beam when the actual bar layers
+failed the physical section check. Rerun supplied and generated rectangular
+beam layouts with their original actions, materials and reinforcement.
+Refresh dependent rankings, gravity checks, reports and schedules. Treat
+unresolved multi-leg link geometry as a hold on quantities. See the
+[supplied beam](docs/cookbook/python/beam-supplied-check.md) and
+[generated layout](docs/cookbook/python/beam-design.md) examples.
+
+### Added
+
+- Show known component failures alongside missing checks in the gravity
+  summary. Check anchorage against the supplied path at each support face.
+- Add a synthetic G+1 building with 77 tracked items, 405 member checks,
+  eight scope checks and selected independent frame and section references. The building
+  remains on HOLD. Keep rounded hand checks separate from numerical targets.
+
+### Fixed
+
+- Check physical flexure for supplied bars and generated cages. Preserve the
+  evaluated candidate and verdict through ranking, and require a common
+  signed load row for comparisons. Use the selected reinforcement for
+  detailing lengths and withhold schedules that lack resolved link geometry.
+- Reconcile beam, column, slab, footing, wall, staircase, deep-beam and
+  ductile joint workflows. Correct the shear reference lookup and retain
+  known failures when other checks cannot run.
+- Reject ambiguous imports and preserve ETABS identity and selected actions
+  through replay. Keep typed beam calculations separate from file adapters.
+- Align CLI, API, report and bar-schedule outputs. Preserve prior job outputs
+  on failure. Correct invalid workbench inputs and interrupted batch runs.
+- Check Excel workbook freshness before writing and align .NET detailing,
+  optimization and snapshot checks with their audited inputs. These are
+  repository changes outside the Python distribution.
+- Update setup, worked examples, Docker development routing and workbench
+  dependencies. Bind installed acceptance evidence to the wheel under test.
+
+### Verification
+
+The [release ledger](docs/getting-started/releases.md#v0330--prepared-candidate-unreleased-on-hold)
+records the scope since 0.32.1. Software checks do not grant engineering
+approval or acceptance of an installed Excel, .NET or ETABS workflow.
+
 <a id="0321--prepared-candidate-unreleased-on-hold"></a>
 
 ## [0.32.1] — 2026-12-01

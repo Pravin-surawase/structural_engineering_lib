@@ -2,7 +2,9 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated 2026-12-01.** StructLib 0.32.1 is published and verified.
+**Updated 2026-12-18.** StructLib 0.32.1 is the verified public release.
+[0.33.0 qualification](planning/pre-release-checklist.md#0330-prepared-candidate)
+precedes Session 4. The synthetic building remains on HOLD.
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).
 See [Up Next](#up-next) for the next-package checks and onboarding status.

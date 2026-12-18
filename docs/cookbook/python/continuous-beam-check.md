@@ -16,7 +16,7 @@ result retains each supplied combination and its analysis revision.
 
 ## Run the worked example
 
-Use a clean virtual environment with the **StructLib 0.32.1** wheel built from
+Use a clean virtual environment with the **StructLib 0.33.0** wheel built from
 the same source revision as this guide. Copy the
 [Python script](../../../Python/examples/continuous_beam_check.py) and the
 [frozen reference](../../verification/library-029-beam01-flow01.json) to a
@@ -24,7 +24,7 @@ working directory. The reference retains the original qualification filename.
 Check the installed version and package location before running the cases.
 
 ```bash
-python -m pip install /path/to/structural_lib_is456-0.32.1-py3-none-any.whl
+python -m pip install /path/to/structural_lib_is456-0.33.0-py3-none-any.whl
 python -m structural_lib install-preflight
 ```
 
