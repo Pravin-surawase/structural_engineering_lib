@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Connected beam details
+
+[Check revised returns and through bars](Python/examples/README.md#d13c-connected-beam-and-slab-trials)
+at both exterior supports and the B2 joint. Recompute the sections with
+the side bars and compare two slab grids against the same signed frames.
+The original straight failures and revised foundation HOLD remain visible.
+
 ### Concurrent beam actions
 
 [Replay both L1-X-2 spans](Python/examples/README.md#d13b-concurrent-actions-on-both-l1-x-2-spans)

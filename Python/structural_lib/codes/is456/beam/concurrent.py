@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import pairwise
 from math import copysign, cos, hypot, isfinite, pi, radians, sin
 from typing import Any, Literal
 
@@ -21,8 +22,8 @@ from .torsion import (
 class ThroughCage:
     """M25/Fe500, two identical symmetric rows and a closed two-leg Fe415 link.
 
-    The link bears against the outside bars. No intermediate side bars, laps,
-    cut-offs or flange contribution. x increases along -3, depth along -2.
+    The link bears against the outside bars. Optional mirrored side pairs.
+    No laps, cut-offs or flange contribution. x increases along -3, depth along -2.
     """
 
     width_mm: float
@@ -32,6 +33,8 @@ class ThroughCage:
     diameter_mm: float
     link_mm: float
     pitch_mm: float
+    side_rows_mm: tuple[float, ...] = ()
+    side_diameter_mm: float = 0.0
 
     def __post_init__(self) -> None:
         xs = self.x_mm
@@ -52,8 +55,50 @@ class ThroughCage:
             raise ValueError(
                 "Expected distinct symmetric bars inside a rectangular closed link."
             )
+        side = self.side_diameter_mm
+        ys = self.side_rows_mm
+        if not ys and side == 0:
+            return
+        if (
+            not ys
+            or not 0 < side <= bar
+            or not all(isfinite(y) for y in ys)
+            or ys[0] <= self.top_mm + (side + bar) / 2
+            or any(v - u <= side for u, v in pairwise(ys))
+            or any(abs(u + v - h) > 1e-8 for u, v in zip(ys, reversed(ys), strict=True))
+        ):
+            raise ValueError("Expected distinct mirrored pairs between the main rows.")
+
+    def side_detail(self) -> dict[str, float | str]:
+        """26.5.1.7(b) and 26.5.1.3 for an explicit torsion detail."""
+        required = 0.001 * self.width_mm * self.depth_mm if self.depth_mm > 450 else 0.0
+        area = len(self.side_rows_mm) * pi * self.side_diameter_mm**2 / 2
+        levels = (self.top_mm, *self.side_rows_mm, self.depth_mm - self.top_mm)
+        gap = max(v - u for u, v in pairwise(levels))
+        adequate = area >= required and (
+            not required or gap <= min(self.width_mm, 300.0)
+        )
+        return {
+            "side_area_mm2": area,
+            "required_side_mm2": required,
+            "max_side_gap_mm": gap,
+            "side_detail": "PASS" if adequate else "FAIL",
+        }
+
+    def torsion_pitch_limit_mm(self) -> float:
+        delta = self.diameter_mm + self.link_mm
+        width = self.width_mm - 2 * self.x_mm[0] + delta
+        height = self.depth_mm - 2 * self.top_mm + delta
+        return min(
+            300.0,
+            0.75 * (self.depth_mm - self.top_mm),
+            width,
+            height,
+            (width + height) / 4,
+        )
 
     def bars(self) -> tuple[PositionedColumnBar, ...]:
+        inset = self.x_mm[0] - (self.diameter_mm - self.side_diameter_mm) / 2
         return tuple(
             PositionedColumnBar(f"{row}-{n}", x, y, self.diameter_mm, row)
             for row, y in (
@@ -61,6 +106,10 @@ class ThroughCage:
                 ("bottom", self.depth_mm - self.top_mm),
             )
             for n, x in enumerate(self.x_mm, 1)
+        ) + tuple(
+            PositionedColumnBar(f"{side}-{n}", x, y, self.side_diameter_mm, side)
+            for n, y in enumerate(self.side_rows_mm, 1)
+            for side, x in (("left", inset), ("right", self.width_mm - inset))
         )
 
 
@@ -98,12 +147,9 @@ def _links(cage: ThroughCage, v2: float, v3: float, t: float) -> dict[str, Any]:
         minimum = max(minimum, 0.4 * h / (0.87 * 415))
     sides = "NOT_TRIGGERED"
     if t:
-        offset = cage.diameter_mm + cage.link_mm
-        short, long = b1 + offset, d1 + offset
-        maximum = min(maximum, short, long, (short + long) / 4)
+        maximum = min(maximum, cage.torsion_pitch_limit_mm())
         # Explicit torsion-detailing trial (26.5.1.7), even at small nonzero T.
-        # The two-row profile has no additional longitudinal side bars.
-        sides = "FAIL" if h > 450 else "PASS"
+        sides = str(cage.side_detail()["side_detail"])
     stress = ve * 1000 / (b * d) + w * 1000 / (h * dx)
     return {
         "ve_kn": ve,
