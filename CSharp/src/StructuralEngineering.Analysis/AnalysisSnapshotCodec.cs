@@ -601,8 +601,21 @@ public static partial class AnalysisSnapshotCodec
         }
         if (HasCombinationCycle(snapshot.LoadCombinations))
             return Blocked("ETABS.COMBINATION_CYCLE", "load_combinations.factors", "A combination depends on itself directly or through other combinations.", "Retain an acyclic combination dependency graph.");
-        if (snapshot.ResultSelections.Any(selection => selection.Kind == SnapshotResultSelectionKind.LoadCase ? !cases.ContainsKey(selection.SourceId) : !combinations.ContainsKey(selection.SourceId)))
-            return Blocked("ETABS.SELECTION_UNPROVED", "result_selections.source_id", "A selected case/combination definition is missing.", "Retain the selected result definition.");
+        foreach (var selection in snapshot.ResultSelections)
+        {
+            var raw = rawById[selection.EvidenceReference];
+            var isCase = selection.Kind == SnapshotResultSelectionKind.LoadCase;
+            if (raw.RecordKind != RawModelRecordKind.ResultSelection ||
+                RawField(raw, "selected").ValueKind != JsonValueKind.True ||
+                !RawTextMatches(raw, "name", selection.SourceName) ||
+                !RawTextMatches(raw, "kind", isCase ? "load_case" : "load_combination") ||
+                raw.Fields.ContainsKey("data") &&
+                (!RawTextMatches(raw, "id", selection.SelectionId) ||
+                 !RawTextMatches(raw, "source_id", selection.SourceId)))
+                return Blocked("ETABS.SELECTION_UNPROVED", $"result_selections[{selection.SelectionId}]", "The selected result conflicts with its retained source selection.", "Retain the matching selected case or combination from the source capture.");
+            if (isCase ? !cases.ContainsKey(selection.SourceId) : !combinations.ContainsKey(selection.SourceId))
+                return Blocked("ETABS.SELECTION_UNPROVED", "result_selections.source_id", "A selected case/combination definition is missing.", "Retain the selected result definition.");
+        }
         foreach (var station in snapshot.Stations)
         {
             if (!members.TryGetValue(station.MemberId, out var member) || station.ObjectId != member.ObjectId || !member.AnalysisElementIds.Contains(station.AnalysisElementId, StringComparer.Ordinal) ||

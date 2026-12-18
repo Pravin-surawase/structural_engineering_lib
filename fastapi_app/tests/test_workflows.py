@@ -109,6 +109,28 @@ def test_enabled_transport_stops_tampered_and_timed_out_runs(
     assert timed_out.json()["data"]["status"] == "TIMED_OUT"
 
 
+def test_enabled_transport_serializes_unsafe_result_without_a_finite_ratio(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(get_settings(), "workflow_runner_enabled", True)
+    response = client.post(
+        "/api/v1/workflows/run",
+        json=_payload(
+            "api-unsafe-ratio",
+            inputs={**SAFE_INPUTS, "depth": 250.0, "moment": 2000.0},
+            review_acknowledged=True,
+        ),
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["status"] == "UNSAFE"
+    assert data["result_envelope"]["engineering_status"] == "FAIL"
+    assert data["steps"][2]["output"]["governing_utilization"] is None
+    assert data["export"] is None
+
+
 def test_enabled_transport_can_cancel_an_active_run(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -154,7 +176,10 @@ def test_enabled_transport_can_cancel_an_active_run(
 
     assert cancelled.json()["data"]["cancellation_requested"] is True
     assert not worker.is_alive()
-    assert response_holder["response"].json()["data"]["status"] == "CANCELLED"
+    data = response_holder["response"].json()["data"]
+    assert data["status"] == "CANCELLED"
+    assert data["result_envelope"]["calculation_status"] == "COMPLETED"
+    assert data["export"] is None
 
 
 def test_run_id_reuse_with_different_input_is_conflict(client: TestClient) -> None:

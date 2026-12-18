@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+import structural_lib
 from structural_lib.core.building_gravity import (
     BuildingModelV1,
     GravityMemberKindV1,
@@ -609,6 +610,127 @@ def test_source_referenced_supplied_beam_bars_can_reach_bounded_pass() -> None:
     }
 
 
+def _layered_gravity_request(
+    count: int, *, live_load: float = 3.0
+) -> GravityWorkflowRequestV1:
+    # Identical supports, sections, effective depth and layer spacing in both cases.
+    reinforcement = _beam_reinforcement_basis(supplied=True).model_copy(
+        update={
+            "supplied_tension": GravityLongitudinalBarLayersV1(
+                diameter_mm=16,
+                bars_per_layer=(count, count),
+                vertical_center_spacings_mm=(50,),
+            )
+        }
+    )
+    return _request(
+        _building_with_square_column_width(1600),
+        with_supported_component_bases=True,
+        beam_effective_depth_mm=434,
+        beam_reinforcement_basis=reinforcement,
+        live_load_kn_m2=live_load,
+    )
+
+
+@pytest.mark.parametrize(
+    "count,status,axis", [(4, "PASS", 186.4370276541), (5, "FAIL", 233.9452104765)]
+)
+def test_gravity_uses_physical_flexure_in_component_and_book(count, status, axis):
+    request = _layered_gravity_request(count)
+    bundle = run_gravity_workflow_with_book_v1(request)
+    result = bundle.workflow_result
+    beams = [item for item in result.components if item.kind.value == "BEAM"]
+    assert len(beams) == 2
+    hashes = set()
+    for component in beams:
+        action = next(
+            row for row in result.actions if row.action_id == component.action_ids[0]
+        )
+        evaluation = component.result["reinforcement_evaluation"]
+        checks = evaluation["checks"]
+        physical = checks["physical_flexure"]
+        assert (
+            component.result_envelope["overall_status"]
+            == evaluation["status"]
+            == physical["status"]
+            == status
+        )
+        assert checks["detailing_status"] == "PASS"
+        assert (
+            checks["tension_area"]["is_adequate"]
+            and checks["compression_area"]["is_adequate"]
+        )
+        assert physical["moment_pass"] and physical["tension_face"] == "bottom"
+        assert physical["signed_moment_knm"] == action.moment_knm == 136.6875
+        assert physical["equilibrium_neutral_axis_depth_mm"] == pytest.approx(
+            axis, abs=1e-8
+        )
+        assert physical["limiting_neutral_axis_depth_mm"] == pytest.approx(219.9375)
+        identity = evaluation["provenance"]
+        assert identity["action_id"] == f"action:ULS_1_5_DL_LL:{component.component_id}"
+        assert identity["section_id"] == "S_BEAM"
+        assert identity["model_hash"] == result.model_hash
+        assert identity["ledger_hash"] == result.ledger_hash
+        hashes.add(physical["input_hash"])
+    assert len(hashes) == 2
+    codes = [item["code"] for item in bundle.calculation_book.issues]
+    assert codes.count("FLEXURE.OVER_REINFORCED") == (2 if status == "FAIL" else 0)
+
+
+@pytest.mark.parametrize("replacement", ["missing", "other_beam"])
+def test_book_rejects_unbound_gravity_beam_pass(replacement: str) -> None:
+    request = _layered_gravity_request(4)
+    result = run_gravity_workflow_v1(request)
+    checks = {
+        component.component_id: component.result["reinforcement_evaluation"]["checks"]
+        for component in result.components
+        if component.kind.value == "BEAM"
+    }
+    if replacement == "missing":
+        checks["B1"].pop("physical_flexure")
+    else:
+        checks["B1"]["physical_flexure"] = checks["B2"]["physical_flexure"]
+    with pytest.raises(ValueError, match="B1 lacks matching physical flexure"):
+        build_gravity_calculation_book_v1(request, result)
+
+
+def test_gravity_retains_design_and_physical_failures_without_steel_demand() -> None:
+    request = _layered_gravity_request(5, live_load=12.0)
+    request = request.model_copy(
+        update={
+            "beam_design_bases": tuple(
+                basis.model_copy(update={"d_dash_mm": 221.0})
+                for basis in request.beam_design_bases
+            )
+        }
+    )
+    result = run_gravity_workflow_v1(request)
+    beam = next(item for item in result.components if item.component_id == "B1")
+    checks = beam.result["reinforcement_evaluation"]["checks"]
+    assert beam.result_envelope["overall_status"] == "FAIL"
+    assert checks["flexural_demand_evaluated"] is False
+    assert checks["physical_flexure"]["status"] == "FAIL"
+    assert {
+        "E_FLEXURE_004",
+        "FLEXURE.OVER_REINFORCED",
+        "FLEXURE.MOMENT_EXCEEDED",
+    } <= {issue["code"] for issue in beam.result_envelope["issues"]}
+
+
+def test_gravity_flexure_identity_changes_when_only_the_demand_changes() -> None:
+    def physical(live_load: float):
+        result = run_gravity_workflow_v1(
+            _layered_gravity_request(4, live_load=live_load)
+        )
+        beam = next(item for item in result.components if item.component_id == "B1")
+        return beam.result["reinforcement_evaluation"]["checks"]["physical_flexure"]
+
+    first, second = physical(3.0), physical(3.2)
+    assert first["capacity_result_id"] == second["capacity_result_id"]
+    assert first["signed_moment_knm"] != second["signed_moment_knm"]
+    assert first["input_hash"] != second["input_hash"]
+
+
 def test_inadequate_source_referenced_beam_bars_fail() -> None:
     request = _request(
         _building_with_square_column_width(1600),
@@ -652,9 +774,11 @@ def test_excessive_supplied_compression_area_reaches_gravity_envelope() -> None:
     assert beam_result.result_envelope["overall_status"] == "FAIL"
     evaluation = beam_result.result["reinforcement_evaluation"]
     assert evaluation["checks"]["compression_area"]["maximum_mm2"] == 6000.0
-    assert [issue["code"] for issue in evaluation["issues"]] == [
-        "BEAM_COMPRESSION_REINFORCEMENT_AREA_EXCESSIVE"
-    ]
+    assert evaluation["checks"]["physical_flexure"]["maximum_steel_pass"] is False
+    assert {issue["code"] for issue in evaluation["issues"]} == {
+        "BEAM_COMPRESSION_REINFORCEMENT_AREA_EXCESSIVE",
+        "FLEXURE.STEEL_LIMIT",
+    }
 
 
 def test_component_failure_remains_fail_while_other_missing_basis_holds_aggregate() -> (
@@ -890,3 +1014,115 @@ def test_cli_emits_same_versioned_bundle_from_json_request(tmp_path: Path) -> No
     assert "450 mm reviewed effective depth" in markdown_path.read_text(
         encoding="utf-8"
     )
+
+
+@pytest.mark.parametrize("spacing,failed", [(100, []), (225, ["P1"])])
+def test_gravity_summary_keeps_failures_visible_under_hold(spacing, failed):
+    request = structural_lib.get_gravity_workflow_example_request_v1()
+    panel = request.slab_design_bases[0].model_copy(
+        update={"main_bar_spacing_mm": float(spacing)}
+    )
+    request = request.model_copy(update={"slab_design_bases": (panel,)})
+    bundle = run_gravity_workflow_with_book_v1(request)
+    result = bundle.workflow_result
+    before = result.model_dump_json()
+    summary = structural_lib.summarize_gravity_workflow_v1(request, result)
+    assert summary == structural_lib.summarize_gravity_workflow_v1(
+        request, bundle.calculation_book
+    )
+    assert result.model_dump_json() == before
+    assert summary["overall_status"] == "HOLD"
+    assert summary["review_status"] == "QUALIFIED_REVIEW_REQUIRED"
+    assert summary["workflow_result_hash"] == result.workflow_result_hash
+    assert summary["failed_ids"] == failed
+    assert len(summary["passed_ids"]) == 5 - len(failed)
+    assert summary["held_ids"] == ["B1", "B2", "F1", "F2", "F3", "F4"]
+    assert summary["member_count"] == 11
+    assert summary["required_check_count"] == 15
+    assert summary["evaluated_check_count"] == 5
+    assert summary["outstanding_check_count"] == 10
+    assert not summary["coverage_complete"]
+    issues = tuple(i for member in summary["members"] for i in member["issues"])
+    assert issues == bundle.calculation_book.issues
+    assert ("SLAB_GOVERNING_FAIL" in {i["code"] for i in issues}) == bool(failed)
+    assert json.loads(json.dumps(summary, allow_nan=False)) == summary
+
+
+def test_gravity_summary_checks_missing_actions_members_and_current_revision():
+    request = structural_lib.get_gravity_workflow_example_request_v1()
+    original = run_gravity_workflow_v1(request)
+    missing = "action:ULS_1_5_DL_LL:C1"
+    damaged = original.model_copy(
+        update={
+            "actions": tuple(a for a in original.actions if a.action_id != missing),
+            "components": tuple(
+                c for c in original.components if c.component_id != "C2"
+            ),
+        }
+    )
+    summary = structural_lib.summarize_gravity_workflow_v1(request, damaged)
+    assert summary["missing_action_ids"] == [missing]
+    assert {missing, "action:ULS_1_5_DL_LL:C2"} <= set(summary["outstanding_check_ids"])
+    assert summary["evaluated_check_count"] == 3
+    members = {m["component_id"]: m for m in summary["members"]}
+    assert members["C2"]["reasons"] == ["MISSING_COMPONENT_RESULT"]
+    revised = request.model_copy(update={"slab_design_bases": ()})
+    stale = structural_lib.summarize_gravity_workflow_v1(revised, original)
+    assert stale["freshness_status"] == "STALE"
+    assert stale["evaluated_check_count"] == 0 and not stale["passed_ids"]
+    assert stale["member_status_counts"] == {"STALE": 11}
+
+
+def test_gravity_summary_distinguishes_partial_failure_blocked_and_unsupported():
+    request = _request()
+    result = run_gravity_workflow_v1(request)
+    for c in result.components:
+        if c.component_id == "B1":
+            c.result_envelope.update(
+                engineering_status="FAIL", calculation_status="COMPLETED"
+            )
+        if c.component_id == "B2":
+            c.result_envelope.update(intake_status="BLOCKED", overall_status="BLOCKED")
+    summary = structural_lib.summarize_gravity_workflow_v1(request, result)
+    assert "B1" in summary["held_ids"] and "B1" in summary["failed_ids"]
+    assert "B2" not in summary["held_ids"]
+    assert summary["member_status_counts"]["BLOCKED"] == 1
+    assert summary["member_status_counts"]["UNSUPPORTED"] == 1
+
+
+def test_gravity_summary_complete_coverage_can_fail_engineering():
+    request = structural_lib.get_gravity_workflow_example_request_v1()
+    reinforcement = GravityBeamReinforcementBasisV1(
+        permitted_diameters_mm=(12, 16, 20, 25, 32),
+        selection_source_reference="Synthetic selection",
+        supplied_tension=GravityLongitudinalBarLayersV1(
+            diameter_mm=25, bars_per_layer=(5,)
+        ),
+        supplied_compression_or_hanger=GravityLongitudinalBarLayersV1(
+            diameter_mm=12, bars_per_layer=(2,)
+        ),
+        supplied_reinforcement_source_reference="Synthetic schedule",
+        has_standard_bend_at_start=True,
+        has_standard_bend_at_end=True,
+    )
+    request = request.model_copy(
+        update={
+            "beam_design_bases": tuple(
+                b.model_copy(update={"reinforcement_basis": reinforcement})
+                for b in request.beam_design_bases
+            ),
+            "footing_design_bases": tuple(
+                _footing_basis(service_axial_kn=200, factored_axial_kn=300).model_copy(
+                    update={"footing_id": f.footing_id}
+                )
+                for f in request.footing_design_bases
+            ),
+        }
+    )
+    result = run_gravity_workflow_v1(request)
+    summary = structural_lib.summarize_gravity_workflow_v1(request, result)
+    assert summary["overall_status"] == "FAIL"
+    assert summary["coverage_complete"] is True
+    assert summary["evaluated_check_count"] == summary["required_check_count"] == 15
+    assert summary["failed_ids"] == ["B1", "B2", "F1", "F2", "F3", "F4"]
+    assert not summary["outstanding_check_ids"]

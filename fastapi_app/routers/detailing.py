@@ -5,6 +5,8 @@ Endpoints for reinforcement detailing calculations.
 """
 
 import logging
+import math
+from typing import Protocol
 
 from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
@@ -37,6 +39,36 @@ router = APIRouter(
 # =============================================================================
 
 
+class _SelectedBarArrangement(Protocol):
+    """Fields read from the detailing service, with diameter and spacing in mm."""
+
+    count: int
+    diameter: float
+    layers: int
+    spacing: float
+
+
+def _project_bar_layers(selection: _SelectedBarArrangement) -> list[BarArrangement]:
+    """Project the selected bars without changing the diameter or total count."""
+    full_layer_count = (selection.count + selection.layers - 1) // selection.layers
+    bar_area = math.pi * selection.diameter**2 / 4
+    remaining = selection.count
+    layers = []
+    for layer in range(1, selection.layers + 1):
+        count = min(full_layer_count, remaining)
+        layers.append(
+            BarArrangement(
+                layer=layer,
+                bar_count=count,
+                bar_diameter=int(selection.diameter),
+                area_provided=count * bar_area,
+                spacing=selection.spacing - selection.diameter if count > 1 else 0.0,
+            )
+        )
+        remaining -= count
+    return layers
+
+
 @router.post(
     "/beam",
     response_model=APIResponse[BeamDetailingResponse],
@@ -45,19 +77,13 @@ router = APIRouter(
 )
 async def detail_beam(request: BeamDetailingRequest):
     """
-    Generate reinforcement detailing for a beam.
-
-    Provides:
-    - Bar arrangement (size, count, layers)
-    - Stirrup configuration
-    - Development lengths
-    - Anchorage requirements
-    - Curtailment points (if span provided)
-
-    Per IS 456:2000 clause 26 (Development and detailing).
+    Return the selected start-section reinforcement and straight development lengths.
     """
     try:
-        from structural_lib.services.api import detail_beam_is456
+        from structural_lib.services.api import (
+            calculate_development_length_unrounded,
+            detail_beam_is456,
+        )
 
         # Default span if not provided
         span = (
@@ -85,119 +111,62 @@ async def detail_beam(request: BeamDetailingRequest):
             stirrup_spacing_mid_mm=150.0,
             stirrup_spacing_end_mm=100.0 if request.asv_required > 0 else 150.0,
             is_seismic=False,
+            preferred_tension_bar_dia_mm=(
+                request.preferred_bar_dia[0] if request.preferred_bar_dia else None
+            ),
         )
 
-        # Parse tension bar arrangement from result
-        tension_bars = []
-        if hasattr(result, "regions"):
-            # Use start region for main bar info
-            start_region = result.regions.get(
-                "start", result.regions.get(list(result.regions.keys())[0])
-            )
-            if hasattr(start_region, "bottom_bars"):
-                for i, bar_info in enumerate(start_region.bottom_bars):
-                    tension_bars.append(
-                        BarArrangement(
-                            layer=i + 1,
-                            bar_count=(
-                                bar_info.count if hasattr(bar_info, "count") else 3
-                            ),
-                            bar_diameter=(
-                                int(bar_info.diameter_mm)
-                                if hasattr(bar_info, "diameter_mm")
-                                else 16
-                            ),
-                            area_provided=(
-                                bar_info.area_mm2
-                                if hasattr(bar_info, "area_mm2")
-                                else 0.0
-                            ),
-                            spacing=(
-                                bar_info.spacing_mm
-                                if hasattr(bar_info, "spacing_mm")
-                                else 50.0
-                            ),
-                        )
-                    )
+        tension_start = result.bottom_bars[0]
+        compression_start = result.top_bars[0]
+        tension_bars = _project_bar_layers(tension_start)
+        compression_bars = (
+            _project_bar_layers(compression_start) if request.asc_required > 0 else []
+        )
 
-        # Default tension bars if parsing failed
-        if not tension_bars:
-            import math
-
-            bar_dia = 16  # Default bar diameter
-            bar_area = math.pi * bar_dia**2 / 4
-            num_bars = max(2, int(math.ceil(request.ast_required / bar_area)))
-            tension_bars.append(
-                BarArrangement(
-                    layer=1,
-                    bar_count=num_bars,
-                    bar_diameter=bar_dia,
-                    area_provided=num_bars * bar_area,
-                    spacing=(
-                        (request.width - 2 * request.clear_cover - num_bars * bar_dia)
-                        / (num_bars - 1)
-                        if num_bars > 1
-                        else 0
-                    ),
-                )
-            )
-
-        # Calculate provided areas
-        ast_provided = sum(b.area_provided for b in tension_bars)
-
-        # Compression bars
-        compression_bars = []
-        asc_provided = 0.0
-        if request.asc_required > 0:
-            import math
-
-            bar_dia = 12
-            bar_area = math.pi * bar_dia**2 / 4
-            num_bars = max(2, int(math.ceil(request.asc_required / bar_area)))
-            compression_bars.append(
-                BarArrangement(
-                    layer=1,
-                    bar_count=num_bars,
-                    bar_diameter=bar_dia,
-                    area_provided=num_bars * bar_area,
-                    spacing=(
-                        (request.width - 2 * request.clear_cover - num_bars * bar_dia)
-                        / (num_bars - 1)
-                        if num_bars > 1
-                        else 0
-                    ),
-                )
-            )
-            asc_provided = num_bars * bar_area
-
-        # Stirrup arrangement
+        link = result.stirrups[0]
+        asv_per_mm = link.legs * math.pi * link.diameter**2 / (4 * link.spacing)
         stirrups = StirrupArrangement(
-            diameter=8,
-            legs=2,
-            spacing=150.0,
-            area_per_meter=2 * math.pi * 8**2 / 4 / 150 * 1000,  # mm2/m
+            diameter=int(link.diameter),
+            legs=link.legs,
+            spacing=link.spacing,
+            area_per_meter=asv_per_mm * 1000,
         )
 
-        # Development length calculation
-        import math
+        ld_tension = calculate_development_length_unrounded(
+            tension_start.diameter, request.fck, request.fy
+        )
+        ld_compression = (
+            calculate_development_length_unrounded(
+                compression_start.diameter, request.fck, request.fy, in_compression=True
+            )
+            if compression_bars
+            else 0.0
+        )
 
-        tau_bd = 1.4 * 1.6  # M25, deformed bars
-        ld_tension = 16 * 0.87 * request.fy / (4 * tau_bd)  # For 16mm bar
+        warnings = [] if result.is_valid else [result.remarks]
+        if max(len(tension_bars), len(compression_bars)) > request.max_layers:
+            warnings.append("Selected start-section reinforcement exceeds max_layers.")
+        if asv_per_mm + 1e-9 < request.asv_required:
+            warnings.append("Selected links provide less than asv_required.")
 
         return success_response(
             BeamDetailingResponse(
-                success=True,
-                message=f"Detailing complete: {len(tension_bars)} tension layer(s)",
+                success=not warnings,
+                message=(
+                    "Detailing requires review."
+                    if warnings
+                    else f"Detailing complete: {len(tension_bars)} tension layer(s)"
+                ),
                 tension_bars=tension_bars,
-                ast_provided=ast_provided,
+                ast_provided=sum(bar.area_provided for bar in tension_bars),
                 compression_bars=compression_bars,
-                asc_provided=asc_provided,
+                asc_provided=sum(bar.area_provided for bar in compression_bars),
                 stirrups=stirrups,
                 ld_tension=ld_tension,
-                ld_compression=ld_tension * 0.8 if request.asc_required > 0 else 0.0,
+                ld_compression=ld_compression,
                 anchorage_length=ld_tension,
                 curtailment_points=[],
-                warnings=[],
+                warnings=warnings,
             )
         )
 

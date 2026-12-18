@@ -355,6 +355,22 @@ class StructuralDesignClient:
         data = envelope["data"]
         if data.get("schema_version") != "beam-supplied-check-result/v2":
             raise RuntimeError("Supplied beam check returned an incompatible result")
+        if data.get("status") == "PASS":
+            checks = data.get("longitudinal", {}).get("checks", {})
+            physical = checks.get("physical_flexure") or {}
+            identity = data.get("result_envelope", {}).get("result_identity") or {}
+            if (
+                physical.get("status") != "PASS"
+                or physical.get("execution") != "completed"
+                or physical.get("applicability") != "applicable"
+                or not physical.get("capacity_result_id")
+                or not physical.get("input_hash")
+                or physical["input_hash"] != identity.get("input_hash")
+                or checks.get("has_known_failure") is not False
+            ):
+                raise RuntimeError(
+                    "Supplied beam PASS lacks matching physical flexure evidence"
+                )
         return data
 
     def calculate_geometry(
@@ -610,7 +626,24 @@ export interface BeamSuppliedCheckResultV2 {
     status: 'PASS' | 'FAIL' | 'HOLD';
     ast_required_mm2: number;
     asc_required_mm2: number;
-    checks: Record<string, unknown>;
+    checks: {
+      detailing_status: 'PASS' | 'FAIL' | 'HOLD';
+      has_known_failure: boolean;
+      physical_flexure: {
+        status: 'PASS' | 'FAIL' | 'HOLD';
+        execution: 'completed' | 'rejected_input';
+        applicability: 'applicable' | 'not_applicable' | 'unknown';
+        input_hash: string;
+        capacity_result_id: string;
+        tension_face: 'top' | 'bottom';
+        signed_moment_knm: number;
+        capacity_knm: number | null;
+        equilibrium_neutral_axis_depth_mm: number | null;
+        limiting_neutral_axis_depth_mm: number | null;
+        over_reinforced: boolean | null;
+        utilization: number | null;
+      } & Record<string, unknown>;
+    } & Record<string, unknown>;
     issues: Array<{ code: string; message: string }>;
     limitations: string[];
   } & Record<string, unknown>;
@@ -796,6 +829,16 @@ export class StructuralDesignClient {
     const envelope = await response.json() as APIResponse<BeamSuppliedCheckResultV2>;
     if (envelope.data.schema_version !== 'beam-supplied-check-result/v2') {
       throw new Error('Supplied beam check returned an incompatible result');
+    }
+    const checks = envelope.data.longitudinal?.checks;
+    const physical = checks?.physical_flexure;
+    if (envelope.data.status === 'PASS' && (
+      physical?.status !== 'PASS' || physical.execution !== 'completed'
+      || physical.applicability !== 'applicable' || !physical.capacity_result_id
+      || !physical.input_hash || checks.has_known_failure !== false
+      || physical.input_hash !== envelope.data.result_envelope?.result_identity?.input_hash
+    )) {
+      throw new Error('Supplied beam PASS lacks matching physical flexure evidence');
     }
     return envelope.data;
   }

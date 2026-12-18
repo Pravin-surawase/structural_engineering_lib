@@ -1158,6 +1158,8 @@ def _clean_wheel_import_version(wheel: Path) -> str:
                 "-m",
                 "structural_lib.release_uat",
                 "--require-installed-wheel",
+                "--expected-wheel-sha256",
+                _sha256(wheel),
             ],
             check=True,
             capture_output=True,

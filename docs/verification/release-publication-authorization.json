@@ -1,32 +1,32 @@
 {
   "schema_version": "release-publication-authorization/v1",
   "decision": "AUTHORIZED",
-  "version": "0.32.1",
-  "tag": "v0.32.1",
+  "version": "0.33.0",
+  "tag": "v0.33.0",
   "authorized_targets": [
     "testpypi",
     "pypi",
     "github-release"
   ],
   "authorized_by": "Pravin Surawase (repository owner)",
-  "authorized_at_utc": "2026-12-01T14:13:08.183842+00:00",
-  "owner_instruction": "Publish the TestPyPI-verified 0.32.1 wheel and source archive to production PyPI and the public GitHub Release, and create the exact v0.32.1 tag.",
-  "owner_instruction_evidence": "The owner separately approved production PyPI, the public GitHub Release, and the v0.32.1 tag after the verified TestPyPI handoff.",
-  "authorization_basis": "Preserve the exact reviewed PR #1155 archive pair and use the verified merge commit. Compare anonymous public downloads from both hosts against the frozen hashes.",
-  "exact_candidate_review_receipt": "docs/verification/library-0321-exact-candidate-review.json",
-  "exact_candidate_review_receipt_sha256": "064b695b05b1ea1e7bef483423534d9a9d20834f0ac6c7188ebe85b2e4ae61c1",
+  "authorized_at_utc": "2026-12-18T09:38:39Z",
+  "owner_instruction": "Merge PR #1188 after final checks, push the v0.33.0 tag and publish the same verified files to PyPI and GitHub.",
+  "owner_instruction_evidence": "After the two TestPyPI downloads matched and the staged wheel installed cleanly, the repository owner approved the verified merge, tag, PyPI publication and public GitHub Release. Verify public delivery before Session 4.",
+  "authorization_basis": "Preserve the reviewed ancestry, tag the verified merge, and use only the TestPyPI-verified 0.33.0 archives. Compare both public registries with the retained files and verify a clean install.",
+  "exact_candidate_review_receipt": "docs/verification/library-0330-exact-candidate-review.json",
+  "exact_candidate_review_receipt_sha256": "f723495a432a10531e989e8b296ba241965b966b159af773c48e14b5a21b0cc4",
   "independent_review_waiver": null,
-  "qualified_artifact_record": "docs/verification/library-0321-release-artifacts.json",
+  "qualified_artifact_record": "docs/verification/library-0330-release-artifacts.json",
   "qualified_artifacts": [
     {
-      "filename": "structural_lib_is456-0.32.1-py3-none-any.whl",
-      "size_bytes": 1625941,
-      "sha256": "1d2c4932010cbd32acb6535dd691c6ff2019b6d9d41c51e1308fe4643362686d"
+      "filename": "structural_lib_is456-0.33.0-py3-none-any.whl",
+      "size_bytes": 1680050,
+      "sha256": "a7ff26eb3ab892ac7b61722ece09ecff5465db31bd21ed1ef8690219a85d728b"
     },
     {
-      "filename": "structural_lib_is456-0.32.1.tar.gz",
-      "size_bytes": 1387584,
-      "sha256": "6961b8579dd88bcfb73ccb089770678828e81801b0968b18f3cd4bd6105d0a28"
+      "filename": "structural_lib_is456-0.33.0.tar.gz",
+      "size_bytes": 1437465,
+      "sha256": "cf9323e91f52997a52c41efa54fa317deef07257ef895db7fcb13a655379afdf"
     }
   ],
   "professional_approval": false,

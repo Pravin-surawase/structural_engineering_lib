@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 from copy import deepcopy
 from math import pi
 
@@ -77,6 +78,221 @@ def _check(payload: dict[str, object] | None = None):
     return beam.check_supplied(request)
 
 
+def _signed_section(
+    moment_knm: float,
+    layers: list[tuple[str, int, float, float, tuple[float, ...]]],
+    *,
+    width_mm: float = 300,
+    torsion_knm: float = 0.0,
+):
+    """The same synthetic section checked with explicit bar coordinates."""
+    return beam.check_section(
+        beam.load_section(
+            {
+                "member_id": "B1",
+                "analysis_revision": "A1",
+                "current_analysis_revision": "A1",
+                "reinforcement_revision": "R1",
+                "source_reference": "Synthetic matched section",
+                "width_mm": width_mm,
+                "depth_mm": 500,
+                "fck_nmm2": 25,
+                "fy_nmm2": 500,
+                "clear_cover_mm": 40,
+                "aggregate_size_mm": 20,
+                "link_diameter_mm": 8,
+                "link_spacing_mm": 150,
+                "link_fy_nmm2": 415,
+                "bars": [
+                    {
+                        "bar_id": f"{face}-{layer}-{i}",
+                        "face": face,
+                        "layer": layer,
+                        "diameter_mm": diameter,
+                        "x_from_left_mm": x,
+                        "y_from_top_mm": y,
+                    }
+                    for face, layer, diameter, y, xs in layers
+                    for i, x in enumerate(xs, start=1)
+                ],
+                "stations": [{"station_id": "S", "x_mm": 0, "side": "CONTINUOUS"}],
+                "combinations": [
+                    {
+                        "combination_id": "U",
+                        "kind": "ULS",
+                        "required_station_ids": ["S"],
+                    }
+                ],
+                "actions": [
+                    {
+                        "row_id": "U:S",
+                        "combination_id": "U",
+                        "station_id": "S",
+                        "mu_knm": moment_knm,
+                        "vu_kn": 60.0,
+                        "tu_knm": torsion_knm,
+                    }
+                ],
+            }
+        )
+    )
+
+
+def _matched_payload(diameter: float, face: str = "bottom") -> dict[str, object]:
+    # The wide synthetic supports isolate the flexure comparison.
+    payload = _payload()
+    payload["actions"].update(mu_knm=150.0, primary_tension_face=face.upper())
+    payload["section"]["effective_depth_basis"]["tension_bar_diameter_mm"] = diameter
+    payload["reinforcement"]["tension"]["diameter_mm"] = diameter
+    return payload
+
+
+@pytest.mark.parametrize("face", ["bottom", "top"])
+@pytest.mark.parametrize(
+    "diameter,depth,axis,limit,status",
+    [
+        (20.0, 442.0, 170.0382241185, 201.5920679887, "PASS"),
+        (25.0, 439.5, 257.5850928151, 200.4518413598, "FAIL"),
+    ],
+)
+def test_supplied_and_signed_sections_share_physical_limits(
+    face: str, diameter: float, depth: float, axis: float, limit: float, status: str
+) -> None:
+    # Targets from docs/verification/check_library_029_beam_sections_reference.py.
+    result = _check(_matched_payload(diameter, face))
+    physical = result.longitudinal.checks["physical_flexure"]
+    bottom = face == "bottom"
+    moment = 150.0 if bottom else -150.0
+    inset = 500.0 - depth
+    xs = tuple(inset + i * (300 - 2 * inset) / 3 for i in range(4))
+    signed = _signed_section(
+        moment,
+        [
+            (face, 1, diameter, depth if bottom else inset, xs),
+            ("top" if bottom else "bottom", 1, 12, 54 if bottom else 446, (54, 246)),
+        ],
+    )
+    section = signed.flexural_sections[face]
+    assert signed.geometry.engineering == "pass"
+    assert signed.shear_sections[face].engineering == "pass"
+    assert signed.ultimate_status == physical["status"] == status
+    assert physical["signed_moment_knm"] == moment
+    assert physical["tension_face"] == face
+    assert (
+        physical["moment_pass"]
+        and physical["minimum_steel_pass"]
+        and physical["maximum_steel_pass"]
+    )
+    assert result.longitudinal.checks["tension_area"]["is_adequate"] is True
+    assert result.shear.status == "PASS"
+    assert physical["equilibrium_neutral_axis_depth_mm"] == pytest.approx(
+        axis, abs=1e-8
+    )
+    assert physical["limiting_neutral_axis_depth_mm"] == pytest.approx(limit, abs=1e-8)
+    for key in (
+        "capacity_knm",
+        "effective_depth_mm",
+        "compression_steel_depth_mm",
+        "equilibrium_neutral_axis_depth_mm",
+        "limiting_neutral_axis_depth_mm",
+    ):
+        assert physical[key] == pytest.approx(section.outputs[key], abs=1e-8)
+    assert physical["utilization"] == pytest.approx(signed.rows[0].flexure_utilization)
+    assert physical["capacity_result_id"] != section.result_id
+    codes = {issue.code for issue in result.result_envelope.issues}
+    assert ("FLEXURE.OVER_REINFORCED" in codes) == (status == "FAIL")
+    assert ("BEAM_TOP_TENSION_ANCHORAGE_NOT_EVALUATED" in codes) == (not bottom)
+    assert result.status == (status if bottom else "HOLD")
+    assert result.result_envelope.engineering_status.value == (
+        "FAIL" if status == "FAIL" else result.status
+    )
+    json.dumps(result.to_dict(), allow_nan=False)
+
+
+def test_supplied_unequal_layers_retain_each_bar_depth() -> None:
+    payload = _matched_payload(20)
+    payload["section"]["effective_depth_basis"] = {"centroid_cover_mm": 82.0}
+    payload["reinforcement"]["tension"].update(
+        bars_per_layer=[3, 2], vertical_center_spacings_mm=[60.0]
+    )
+    payload["reinforcement"]["compression_or_hanger"].update(
+        bars_per_layer=[3, 2], vertical_center_spacings_mm=[50.0]
+    )
+    result = _check(payload)
+    signed = _signed_section(
+        150,
+        [
+            ("bottom", 1, 20, 442, (58, 150, 242)),
+            ("bottom", 2, 20, 382, (58, 242)),
+            ("top", 1, 12, 54, (54, 150, 246)),
+            ("top", 2, 12, 104, (54, 246)),
+        ],
+    )
+    physical = result.longitudinal.checks["physical_flexure"]
+    assert signed.ultimate_status == result.status == physical["status"] == "PASS"
+    assert physical["effective_depth_mm"] == pytest.approx(418)
+    assert physical["compression_steel_depth_mm"] == pytest.approx(74)
+    assert physical["equilibrium_neutral_axis_depth_mm"] == pytest.approx(
+        179.7405892161, abs=1e-8
+    )
+    assert physical["limiting_neutral_axis_depth_mm"] == pytest.approx(
+        201.5920679887, abs=1e-8
+    )
+    assert physical["capacity_knm"] == pytest.approx(234.4473596771, abs=1e-8)
+    assert physical["capacity_knm"] == pytest.approx(
+        signed.flexural_sections["bottom"].outputs["capacity_knm"]
+    )
+
+
+def test_support_hold_keeps_computed_physical_failure() -> None:
+    payload = _matched_payload(25)
+    payload["support"] = None
+    result = _check(payload)
+    assert result.status == result.result_envelope.overall_status.value == "HOLD"
+    assert result.result_envelope.intake_status.value == "PARTIAL"
+    assert result.result_envelope.engineering_status.value == "FAIL"
+    assert result.longitudinal.checks["physical_flexure"]["status"] == "FAIL"
+    assert result.longitudinal.checks["start_anchorage"] is None
+    assert {issue.code for issue in result.result_envelope.issues} == {
+        "BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED",
+        "FLEXURE.OVER_REINFORCED",
+    }
+
+
+def test_torsion_is_rejected_at_supplied_intake_and_held_on_signed_row() -> None:
+    payload = _matched_payload(20)
+    payload["actions"]["tu_knm"] = 5.0
+    with pytest.raises(InputContractError):
+        beam.load_supplied_check(payload)
+    signed = _signed_section(
+        150,
+        [
+            ("bottom", 1, 20, 442, (58, 120, 180, 242)),
+            ("top", 1, 12, 54, (54, 246)),
+        ],
+        torsion_knm=5.0,
+    )
+    assert signed.ultimate_status == signed.rows[0].section_status == "HOLD"
+    assert signed.rows[0].flexure_utilization is None
+
+
+def test_invalid_layer_depth_has_no_capacity_and_preserves_clearance_failure() -> None:
+    payload = _matched_payload(20)
+    payload["reinforcement"]["compression_or_hanger"].update(
+        bars_per_layer=[2, 2], vertical_center_spacings_mm=[450.0]
+    )
+    result = _check(payload)
+    physical = result.longitudinal.checks["physical_flexure"]
+    assert physical["status"] == result.status == "HOLD"
+    assert physical["execution"] == "rejected_input"
+    assert physical["capacity_knm"] is physical["moment_pass"] is None
+    assert result.result_envelope.engineering_status.value == "FAIL"
+    assert {issue.code for issue in result.result_envelope.issues} == {
+        "BEAM_LONGITUDINAL_GROUP_CLEARANCE_INADEQUATE",
+        "INPUT.RANGE",
+    }
+
+
 def test_supplied_request_json_preserves_physical_bar_arrays() -> None:
     request = beam.load_supplied_check(_payload())
     restored = beam.load_supplied_check_json(request.model_dump_json())
@@ -141,6 +357,7 @@ def test_rectangular_supplied_tension_against_independent_demand(
     if bar_count == 4:
         assert result.shear.total_capacity_kn == pytest.approx(189.87612810734998)
     else:
+        assert result.longitudinal.checks["physical_flexure"]["moment_pass"] is False
         assert any(
             issue.code == "BEAM_TENSION_REINFORCEMENT_AREA_INSUFFICIENT"
             for issue in result.result_envelope.issues
@@ -180,8 +397,19 @@ def test_unavailable_steel_demand_reports_known_flexural_failure() -> None:
     assert result.longitudinal.recommended_tension is None
     assert result.shear.status == "PASS"
     assert [(issue.code, issue.path) for issue in result.result_envelope.issues] == [
-        ("E_FLEXURE_004", "reinforcement.compression_or_hanger")
+        ("E_FLEXURE_004", "reinforcement.compression_or_hanger"),
+        ("FLEXURE.OVER_REINFORCED", "reinforcement"),
     ]
+
+    payload["support"] = None
+    incomplete = _check(payload)
+    assert incomplete.status == "HOLD"
+    assert incomplete.result_envelope.engineering_status.value == "FAIL"
+    assert {issue.code for issue in incomplete.result_envelope.issues} == {
+        "E_FLEXURE_004",
+        "FLEXURE.OVER_REINFORCED",
+        "BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED",
+    }
 
 
 def test_supplied_stirrup_spacing_changes_the_shear_result() -> None:
@@ -373,25 +601,20 @@ def test_supplied_compression_steel_changes_the_flexural_result() -> None:
     assert isinstance(tension, dict)
     tension["bars_per_layer"] = [5]
 
-    sufficient = deepcopy(insufficient)
-    sufficient_reinforcement = sufficient["reinforcement"]
-    assert isinstance(sufficient_reinforcement, dict)
-    compression = sufficient_reinforcement["compression_or_hanger"]
-    assert isinstance(compression, dict)
-    compression["bars_per_layer"] = [3]
-
-    insufficient_result = _check(insufficient)
-    sufficient_result = _check(sufficient)
-
-    assert insufficient_result.longitudinal.status == "FAIL"
-    assert sufficient_result.longitudinal.status == "PASS"
-    assert (
-        insufficient_result.longitudinal.checks["compression_area"]["is_adequate"]
-        is False
-    )
-    assert (
-        sufficient_result.longitudinal.checks["compression_area"]["is_adequate"] is True
-    )
+    for count, area_ok, axis, status in (
+        (2, False, 216.5859526012, "FAIL"),
+        (3, True, 203.1437582918, "FAIL"),
+        (4, True, 187.5649869473, "PASS"),
+    ):
+        payload = deepcopy(insufficient)
+        payload["reinforcement"]["compression_or_hanger"]["bars_per_layer"] = [count]
+        result = _check(payload)
+        physical = result.longitudinal.checks["physical_flexure"]
+        assert result.longitudinal.checks["compression_area"]["is_adequate"] is area_ok
+        assert physical["equilibrium_neutral_axis_depth_mm"] == pytest.approx(
+            axis, abs=1e-8
+        )
+        assert physical["status"] == result.longitudinal.status == status
 
 
 def test_incompatible_legacy_flat_payload_is_rejected_explicitly() -> None:

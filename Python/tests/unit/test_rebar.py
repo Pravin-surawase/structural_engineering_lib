@@ -40,6 +40,19 @@ def test_validate_rebar_config_error() -> None:
     assert report.errors
 
 
+def test_apply_rebar_config_returns_invalid_for_unplaceable_layers() -> None:
+    beam = {"b_mm": 300, "D_mm": 120, "cover_mm": 40, "span_mm": 5000}
+    config = {"bar_count": 4, "bar_dia_mm": 16, "layers": 2}
+
+    report = validate_rebar_config(beam, config)
+    result = apply_rebar_config(beam, config)
+
+    assert report.ok is False
+    assert any("beam_depth" in error for error in report.errors)
+    assert result["success"] is False
+    assert result["geometry"] is None
+
+
 @pytest.mark.parametrize("bar_count", [True, False, 2.5, "3", "bad", None, 0, -1])
 def test_bar_count_requires_an_actual_positive_integer(bar_count: object) -> None:
     beam = {"b_mm": 300, "D_mm": 500, "cover_mm": 40, "span_mm": 5000}

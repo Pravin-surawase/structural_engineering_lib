@@ -67,10 +67,14 @@ from structural_lib.core.data_types import (  # noqa: F401  # noqa: F401
     VersionInfo,
 )
 from structural_lib.core.gravity_workflow import (  # noqa: F401
+    GravityAnchorageBarV1,
+    GravityAnchorageBendV1,
     GravityBeamDesignBasisV1,
     GravityBeamReinforcementBasisV1,
     GravityLongitudinalBarLayersV1,
+    GravityPhysicalAnchorageV1,
     GravityPracticalActionReconciliationV1,
+    GravitySupportFaceV1,
 )
 from structural_lib.core.inputs import (  # noqa: F401
     BeamGeometryInput,
@@ -199,6 +203,7 @@ from structural_lib.services.gravity_calculation_book import (  # noqa: F401
     GravityWorkflowRunBundleV1,
     get_gravity_workflow_definition_v1,
     run_gravity_workflow_with_book_v1,
+    summarize_gravity_workflow_v1,
 )
 from structural_lib.services.gravity_workflow import (  # noqa: F401
     GravityWorkflowRequestV1,
@@ -557,6 +562,10 @@ __all__ = [
     "LongitudinalBarLayersV1",
     "SuppliedBeamReinforcementV1",
     "evaluate_supplied_beam_reinforcement_v1",
+    "GravityAnchorageBarV1",
+    "GravityAnchorageBendV1",
+    "GravityPhysicalAnchorageV1",
+    "GravitySupportFaceV1",
     "GravityBeamDesignBasisV1",
     "GravityBeamReinforcementBasisV1",
     "GravityLongitudinalBarLayersV1",
@@ -575,6 +584,7 @@ __all__ = [
     "get_gravity_workflow_definition_v1",
     "run_gravity_workflow_v1",
     "run_gravity_workflow_with_book_v1",
+    "summarize_gravity_workflow_v1",
     # Property-line strap footing (bounded supported case)
     "design_property_line_strap_footing_is456",
     "PropertyLineStrapFootingDesignInput",

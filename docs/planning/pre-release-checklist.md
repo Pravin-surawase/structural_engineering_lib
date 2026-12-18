@@ -5,11 +5,27 @@
 **Status:** Review
 **Importance:** High
 **Created:** 2026-03-31
-**Last Updated:** 2026-12-01
+**Last Updated:** 2026-12-18
 
 ## Current State
 
-Current source metadata: 0.32.1.
+Current source metadata: 0.33.0.
+
+## 0.33.0 prepared candidate
+
+The [release scope](../getting-started/releases.md#v0330--prepared-candidate-unreleased-on-hold)
+includes all three audits and the first three G+1 development sessions.
+The candidate is on hold pending the recorded gates.
+
+- [x] Qualify the [retained pair](../verification/library-0330-release-artifacts.json),
+  clean install and recovery copies across all 23 installed profiles.
+- [ ] Pass the required PR checks and Weekly Verification for the reviewed commit.
+- [ ] Complete independent software review of the exact candidate and archives.
+- [ ] Record staging approval and verify both TestPyPI downloads.
+- [ ] Record production approval, merge unchanged Python sources and tag the reviewed merge.
+- [ ] Verify PyPI, GitHub, both archive hashes and a clean public installation.
+
+## Previous release
 
 **0.32.1 is published and verified.** The [release status](../getting-started/release-status.md)
 and [publication receipt](../getting-started/releases.md#v0321-published-and-verified)

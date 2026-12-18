@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from dataclasses import asdict, dataclass, is_dataclass
+from dataclasses import asdict, dataclass, is_dataclass, replace
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
@@ -23,6 +23,7 @@ from structural_lib.core.errors import (
 from structural_lib.core.result_contract import (
     CalculationStatus,
     EngineeringStatus,
+    FreshnessStatus,
     IntakeStatus,
     OverallStatus,
     ResultIdentityV1,
@@ -33,8 +34,9 @@ from structural_lib.core.result_contract import (
 from structural_lib.core.version import get_runtime_version
 from structural_lib.services import bbs as bbs_service
 from structural_lib.services.beam_detailing_binding import (
-    _require_generated_detailing_depth,
-    _require_generated_detailing_shear,
+    _GeneratedDetailingCheck,
+    _layout_hash,
+    _verify_generated_detailing,
 )
 from structural_lib.services.contracts.beam import (
     BEAM_DESIGN_SCHEMA_VERSION,
@@ -134,7 +136,7 @@ def _envelope(
     *,
     is_ok: bool,
     failed_checks: list[str] | None = None,
-    detail_issues: tuple[StructuralIssueV1, ...] = (),
+    verification: _GeneratedDetailingCheck | None = None,
 ) -> StructuralResultEnvelopeV2:
     issues = tuple(
         StructuralIssueV1(
@@ -145,13 +147,19 @@ def _envelope(
         for check in (failed_checks or [])
     )
     return StructuralResultEnvelopeV2(
-        intake_status=IntakeStatus.VALID,
+        intake_status=(
+            IntakeStatus.PARTIAL
+            if verification and verification.held
+            else IntakeStatus.VALID
+        ),
         calculation_status=CalculationStatus.COMPLETED,
         engineering_status=(
-            EngineeringStatus.PASS if is_ok else EngineeringStatus.FAIL
+            verification.engineering_status
+            if verification
+            else EngineeringStatus.PASS if is_ok else EngineeringStatus.FAIL
         ),
         review_status=ReviewStatus.QUALIFIED_REVIEW_REQUIRED,
-        issues=issues + detail_issues,
+        issues=issues + (verification.issues if verification else ()),
         result_identity=ResultIdentityV1(
             contract_version=BEAM_DESIGN_SCHEMA_VERSION,
             library_version=get_runtime_version(),
@@ -239,6 +247,8 @@ class BeamDetailingResultV1:
     detailing: BeamDetailingResult
     envelope: StructuralResultEnvelopeV2
     schema_version: str = BEAM_DETAILING_RESULT_SCHEMA_VERSION
+    layout_sha256: str | None = None
+    physical_flexure: tuple[dict[str, Any], ...] = ()
 
     @property
     def identity(self) -> MemberIdentityV1:
@@ -264,6 +274,15 @@ class BeamDetailingResultV1:
     def issues(self) -> tuple[StructuralIssueV1, ...]:
         return self.envelope.issues
 
+    def _current_envelope(
+        self, envelope: StructuralResultEnvelopeV2
+    ) -> StructuralResultEnvelopeV2:
+        if self.layout_sha256 is not None and self.layout_sha256 != _layout_hash(
+            self.detailing
+        ):
+            return replace(envelope, freshness_status=FreshnessStatus.STALE)
+        return envelope
+
     @property
     def is_ok(self) -> bool:
         identity = self.envelope.result_identity
@@ -272,6 +291,9 @@ class BeamDetailingResultV1:
             and identity is not None
             and identity.input_hash == _input_hash(self.request)
             and self.detailing.is_valid
+            and self.layout_sha256 is not None
+            and self.layout_sha256 == self.detailing.verified_layout_sha256
+            and self.layout_sha256 == _layout_hash(self.detailing)
             and self.detailing.beam_id == self.request.identity.member_id
             and self.detailing.story == self.request.identity.story
         )
@@ -281,8 +303,9 @@ class BeamDetailingResultV1:
             {
                 "schema_version": self.schema_version,
                 "identity": self.request.identity,
-                "envelope": self.envelope.to_dict(),
+                "envelope": self._current_envelope(self.envelope).to_dict(),
                 "detailing": self.detailing,
+                "physical_flexure": self.physical_flexure,
             }
         )
 
@@ -360,7 +383,7 @@ class BeamDesignAndDetailResultV1:
             {
                 "schema_version": self.schema_version,
                 "identity": self.request.identity,
-                "envelope": self.envelope.to_dict(),
+                "envelope": self.detailing._current_envelope(self.envelope).to_dict(),
                 "design": self.design.to_dict(),
                 "detailing": self.detailing.to_dict(),
             }
@@ -850,42 +873,34 @@ def detail(
                 )
             ) from exc
         raise
-    if design_result.is_ok and detailing.is_valid:
-        _require_generated_detailing_depth(
-            detailing,
-            d_mm=request.section.resolved_d_mm(),
-            d_dash_mm=request.calculation_basis.d_dash_mm,
-            compression_required_mm2=calculation.flexure.Asc_required,
-            primary_tension_face=request.actions.primary_tension_face or "BOTTOM",
-        )
-        _require_generated_detailing_shear(
-            detailing,
-            assumed_asv_mm2=request.calculation_basis.asv_mm2,
-            maximum_spacing_mm=calculation.shear.spacing,
-            d_mm=request.section.resolved_d_mm(),
-            flexural_ast_mm2=calculation.flexure.Ast_required,
-            pt_percent=request.calculation_basis.pt_percent,
-            ast_mm2_for_shear=request.calculation_basis.ast_mm2_for_shear,
-            primary_tension_face=request.actions.primary_tension_face or "BOTTOM",
-        )
+    verified = _verify_generated_detailing(
+        detailing,
+        strength_passed=design_result.is_ok,
+        d_mm=request.section.resolved_d_mm(),
+        d_dash_mm=request.calculation_basis.d_dash_mm,
+        compression_required_mm2=calculation.flexure.Asc_required,
+        assumed_asv_mm2=request.calculation_basis.asv_mm2,
+        maximum_spacing_mm=calculation.shear.spacing,
+        flexural_ast_mm2=calculation.flexure.Ast_required,
+        moment_knm=(torsion.Me_knm if torsion is not None else request.actions.mu_knm),
+        opposite_moment_knm=torsion.Me_opposite_knm if torsion is not None else 0.0,
+        fck_nmm2=request.materials.fck_nmm2,
+        fy_nmm2=request.materials.fy_nmm2,
+        pt_percent=request.calculation_basis.pt_percent,
+        ast_mm2_for_shear=request.calculation_basis.ast_mm2_for_shear,
+        primary_tension_face=request.actions.primary_tension_face or "BOTTOM",
+    )
+    detailing = verified.detailing
     return BeamDetailingResultV1(
         request=request,
         detailing=detailing,
+        layout_sha256=detailing.verified_layout_sha256,
+        physical_flexure=verified.physical_flexure,
         envelope=_envelope(
             request,
+            verification=verified,
             is_ok=design_result.is_ok and detailing.is_valid,
             failed_checks=design_result.calculation.failed_checks,
-            detail_issues=(
-                ()
-                if detailing.is_valid
-                else (
-                    StructuralIssueV1(
-                        code="BEAM_DETAILING_CHECK_FAILED",
-                        path="detailing",
-                        message=detailing.remarks,
-                    ),
-                )
-            ),
         ),
     )
 

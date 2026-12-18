@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from copy import deepcopy
 from threading import Event, Thread
 from types import SimpleNamespace
@@ -103,6 +104,43 @@ def test_unsafe_run_stops_before_export() -> None:
     assert result["status"] == "UNSAFE"
     assert result["export"] is None
     assert result["steps"][-1]["reason"] == "UNSAFE_RESULT"
+    assert result["steps"][2]["output"]["governing_utilization"] is None
+    json.dumps(result, allow_nan=False)
+
+
+def test_timeout_after_design_retains_actual_calculation_evidence() -> None:
+    ticks = iter((0.0, 0.0, 0.0, 2.0))
+    result = WorkflowRunner(clock=lambda: next(ticks)).run(
+        definition=get_beam_workflow_template_document(),
+        inputs=SAFE_INPUTS,
+        run_id="timeout-after-design",
+    )
+
+    assert result["status"] == "TIMED_OUT"
+    assert result["export"] is None
+    assert result["result_envelope"] == result["steps"][-1]["output"]["result_envelope"]
+    assert result["result_envelope"]["calculation_status"] == "COMPLETED"
+
+
+def test_nonfinite_numeric_input_is_rejected_by_workflow_validation() -> None:
+    with pytest.raises(WorkflowInputError, match="moment must be finite"):
+        WorkflowRunner().run(
+            definition=get_beam_workflow_template_document(),
+            inputs={**SAFE_INPUTS, "moment": float("nan")},
+            run_id="invalid-moment",
+        )
+
+
+def test_review_requires_an_explicit_boolean() -> None:
+    with pytest.raises(
+        WorkflowInputError, match="review_acknowledged must be a boolean"
+    ):
+        WorkflowRunner().run(
+            definition=get_beam_workflow_template_document(),
+            inputs=SAFE_INPUTS,
+            run_id="review-type",
+            review_acknowledged="false",
+        )
 
 
 def test_required_calculation_input_is_never_filled_from_display_defaults() -> None:
@@ -189,6 +227,39 @@ def test_active_run_can_be_cancelled_and_concurrency_stays_bounded(
     assert not worker.is_alive()
     assert result["status"] == "CANCELLED"
     assert result["export"] is None
+
+
+def test_replay_lookup_claims_run_before_a_competing_request() -> None:
+    runner = WorkflowRunner()
+    definition = get_beam_workflow_template_document()
+    lock = runner._lock
+    interleaved = False
+    outcomes = []
+
+    class InterleavingLock:
+        def __enter__(self):
+            lock.acquire()
+
+        def __exit__(self, *_):
+            nonlocal interleaved
+            lock.release()
+            if not interleaved:
+                interleaved = True
+                try:
+                    runner.run(
+                        definition=definition,
+                        inputs={**SAFE_INPUTS, "moment": 160.0},
+                        run_id="same-id",
+                    )
+                except WorkflowBusyError:
+                    outcomes.append("busy")
+                else:
+                    outcomes.append("duplicate accepted")
+
+    runner._lock = InterleavingLock()
+    runner.run(definition=definition, inputs=SAFE_INPUTS, run_id="same-id")
+
+    assert outcomes == ["busy"]
 
 
 def test_invalid_run_identity_and_oversized_input_fail_closed() -> None:

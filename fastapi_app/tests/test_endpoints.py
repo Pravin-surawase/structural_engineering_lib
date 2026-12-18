@@ -436,6 +436,90 @@ class TestDetailingEndpoints:
         data = unwrap(response)
         assert "tension_bars" in data
         assert "ast_provided" in data
+        assert data["stirrups"]["spacing"] == 100
+
+    @pytest.mark.parametrize(
+        ("fck", "tension_mm", "compression_mm"),
+        [
+            (20, 1132.8125, 543.75),
+            (25, 970.9821428571429, 466.07142857142856),
+            (30, 906.25, 435.0),
+        ],
+    )
+    def test_detailing_lengths_follow_selected_bars_and_concrete(
+        self, client, sample_detailing_request, fck, tension_mm, compression_mm
+    ):
+        request = {
+            **sample_detailing_request,
+            "fck": fck,
+            "asc_required": 300.0,
+            "preferred_bar_dia": [20],
+        }
+        response = client.post("/api/v1/detailing/beam", json=request)
+
+        assert response.status_code == 200
+        result = unwrap(response)
+        assert result["success"] is True
+        assert {bar["bar_diameter"] for bar in result["tension_bars"]} == {20}
+        assert {bar["bar_diameter"] for bar in result["compression_bars"]} == {12}
+        assert result["ld_tension"] == pytest.approx(tension_mm)
+        assert result["anchorage_length"] == pytest.approx(tension_mm)
+        assert result["ld_compression"] == pytest.approx(compression_mm)
+        assert result["ast_provided"] == pytest.approx(3 * math.pi * 20**2 / 4)
+        assert result["asc_provided"] == pytest.approx(3 * math.pi * 12**2 / 4)
+
+    def test_detailing_preserves_zero_compression_development(
+        self, client, sample_detailing_request
+    ):
+        response = client.post(
+            "/api/v1/detailing/beam",
+            json={**sample_detailing_request, "fck": 30, "asc_required": 0},
+        )
+        assert response.status_code == 200
+        result = unwrap(response)
+        assert result["compression_bars"] == []
+        assert result["asc_provided"] == result["ld_compression"] == 0
+        assert result["ld_tension"] == pytest.approx(725.0)
+
+    @pytest.mark.parametrize(("max_layers", "valid"), [(1, False), (2, True)])
+    def test_detailing_projects_actual_layers_and_reports_excess(
+        self, client, sample_detailing_request, max_layers, valid
+    ):
+        request = {
+            **sample_detailing_request,
+            "width": 230,
+            "clear_cover": 40,
+            "ast_required": 2000,
+            "max_layers": max_layers,
+            "preferred_bar_dia": [25],
+        }
+        response = client.post("/api/v1/detailing/beam", json=request)
+
+        assert response.status_code == 200
+        result = unwrap(response)
+        assert result["success"] is valid
+        assert [(bar["layer"], bar["bar_count"]) for bar in result["tension_bars"]] == [
+            (1, 3),
+            (2, 2),
+        ]
+        assert result["tension_bars"][0]["spacing"] == pytest.approx(29.5)
+        assert result["ast_provided"] == pytest.approx(5 * math.pi * 25**2 / 4)
+        assert bool(result["warnings"]) is (not valid)
+
+    def test_detailing_reports_insufficient_link_provision(
+        self, client, sample_detailing_request
+    ):
+        response = client.post(
+            "/api/v1/detailing/beam",
+            json={**sample_detailing_request, "asv_required": 1.2},
+        )
+        assert response.status_code == 200
+        result = unwrap(response)
+        assert result["success"] is False
+        assert result["stirrups"]["area_per_meter"] == pytest.approx(
+            2 * math.pi * 8**2 / 4 * 10
+        )
+        assert "Selected links provide less than asv_required." in result["warnings"]
 
     def test_get_bar_areas(self, client):
         """Test get bar areas endpoint."""

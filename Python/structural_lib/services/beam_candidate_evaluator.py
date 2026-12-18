@@ -20,6 +20,7 @@ from pydantic import (
     model_validator,
 )
 
+from structural_lib.beam.reinforcement import _has_single_hoop_geometry
 from structural_lib.beam.semantics import OperationResult
 from structural_lib.core.analysis_contracts import BeamActionRowV1
 from structural_lib.services.beam_audit import canonical_beam_action_row_sha256_v1
@@ -50,7 +51,10 @@ from structural_lib.services.contracts.beam_supplied_check import (
     BeamSupportBasisV2,
 )
 from structural_lib.services.contracts.common import StrictPublicModel
-from structural_lib.services.supplied_beam_check import check_supplied_beam_v2
+from structural_lib.services.supplied_beam_check import (
+    _bound_flexure_status,
+    check_supplied_beam_v2,
+)
 
 __all__ = [
     "BeamCandidateCheckEvidenceV2",
@@ -209,15 +213,15 @@ class BeamCandidateCompositionV2(StrictPublicModel):
     bottom_horizontal_clear_spacing_mm: float
     between_faces_clear_spacing_mm: float
     longitudinal_mass_kg: float = Field(gt=0)
-    transverse_mass_kg: float = Field(gt=0)
-    total_steel_mass_kg: float = Field(gt=0)
-    stirrup_count: int = Field(ge=2)
+    transverse_mass_kg: float | None = Field(gt=0)
+    total_steel_mass_kg: float | None = Field(gt=0)
+    stirrup_count: int | None = Field(ge=2)
     concrete_volume_m3: float = Field(gt=0)
     formwork_area_m2: float = Field(gt=0)
-    total_cost: float = Field(ge=0)
+    total_cost: float | None = Field(ge=0)
     currency: str = Field(min_length=3, max_length=12)
-    congestion_score: float = Field(gt=0)
-    bar_mark_count: int = Field(ge=3)
+    congestion_score: float | None = Field(gt=0)
+    bar_mark_count: int | None = Field(ge=3)
     quantity_basis: tuple[str, ...] = Field(min_length=1)
     issues: tuple[str, ...]
     composition_sha256: str = Field(pattern=_SHA)
@@ -227,6 +231,20 @@ class BeamCandidateCompositionV2(StrictPublicModel):
         expected = _digest(self.model_dump(mode="json", exclude={"composition_sha256"}))
         if self.composition_sha256 != expected:
             raise ValueError("composition_sha256 does not match composition")
+        dependent = (
+            self.transverse_mass_kg,
+            self.total_steel_mass_kg,
+            self.stirrup_count,
+            self.total_cost,
+            self.congestion_score,
+            self.bar_mark_count,
+        )
+        if any(value is None for value in dependent) and (
+            self.status == "PASS" or any(value is not None for value in dependent)
+        ):
+            raise ValueError(
+                "Link-dependent quantities must be complete or held together"
+            )
         if self.status == "PASS" and self.issues:
             raise ValueError("passing composition cannot contain issues")
         if self.status != "PASS" and not self.issues:
@@ -273,12 +291,21 @@ class BeamCandidateEvaluationResultV2(StrictPublicModel):
         names = tuple(item.check for item in self.checks)
         if len(names) != len(set(names)):
             raise ValueError("evaluation check names must be unique")
+        if self.supplied_check_sha256 != _digest(self.supplied_check):
+            raise ValueError("supplied_check_sha256 does not match supplied evidence")
         if self.verdict == "PASS" and (
             self.fixture_evidence_held
             or self.composition.status != "PASS"
             or any(item.status != "PASS" for item in self.checks)
+            or "FLEXURE" not in names
+            or self.supplied_check.get("status") != "PASS"
+            or _flexure_status(self.supplied_check, self.primary_tension_face) != "PASS"
+            or self.supplied_check["request"].get("source_provenance")
+            != f"beam-candidate:{self.candidate_sha256}"
         ):
-            raise ValueError("PASS requires complete non-fixture passing evidence")
+            raise ValueError(
+                "PASS requires complete non-fixture passing evidence with bound physical flexure"
+            )
         return self
 
 
@@ -438,43 +465,12 @@ def check_beam_candidate_composition_v2(
     longitudinal_mass = (
         (top_area + bottom_area) * schedule.span_mm * _DENSITY_KG_PER_MM3
     )
-    stirrup_count = 1 + sum(
-        math.ceil((zone.end_mm - zone.start_mm) / zone.spacing_mm)
-        for zone in schedule.transverse_zones
-    )
-    transverse_mass = 0.0
-    for zone in schedule.transverse_zones:
-        zone_spaces = math.ceil((zone.end_mm - zone.start_mm) / zone.spacing_mm)
-        zone_count = zone_spaces + (1 if zone is schedule.transverse_zones[0] else 0)
-        centre_cover = candidate.clear_cover_mm + zone.stirrup_diameter_mm / 2.0
-        perimeter_mm = 2.0 * (
-            property_value.width_t2_mm
-            - 2.0 * centre_cover
-            + property_value.depth_t3_mm
-            - 2.0 * centre_cover
-        )
-        transverse_mass += (
-            zone_count
-            * zone.legs
-            / 2.0
-            * perimeter_mm
-            * math.pi
-            * zone.stirrup_diameter_mm**2
-            / 4.0
-            * _DENSITY_KG_PER_MM3
-        )
     span_m = schedule.span_mm / 1000.0
     width_m = property_value.width_t2_mm / 1000.0
     depth_m = property_value.depth_t3_mm / 1000.0
     concrete_volume = width_m * depth_m * span_m
     formwork_area = (width_m + 2.0 * depth_m) * span_m
     cost = catalogue.cost_basis
-    total_cost = (
-        concrete_volume * cost.concrete_per_m3
-        + longitudinal_mass * cost.longitudinal_steel_per_kg
-        + transverse_mass * cost.transverse_steel_per_kg
-        + formwork_area * cost.formwork_per_m2
-    )
     issues: list[str] = []
     status: CandidateVerdict = "PASS"
     if min(top_clear, bottom_clear) <= 0:
@@ -486,14 +482,58 @@ def check_beam_candidate_composition_v2(
     if effective_depth <= 0:
         issues.append("primary layer centroid leaves no positive effective depth")
         status = "FAIL"
-    if any(zone.legs != 2 for zone in schedule.transverse_zones):
+    transverse_mass: float | None
+    total_mass: float | None
+    total_cost: float | None
+    congestion: float | None
+    stirrup_count: int | None
+    marks: int | None
+    # A leg area cannot specify the number of hoops, ties or bends.
+    if all(_has_single_hoop_geometry(zone.legs) for zone in schedule.transverse_zones):
+        stirrup_count = 1 + sum(
+            math.ceil((zone.end_mm - zone.start_mm) / zone.spacing_mm)
+            for zone in schedule.transverse_zones
+        )
+        transverse_mass = 0.0
+        for zone in schedule.transverse_zones:
+            zone_spaces = math.ceil((zone.end_mm - zone.start_mm) / zone.spacing_mm)
+            zone_count = zone_spaces + (
+                1 if zone is schedule.transverse_zones[0] else 0
+            )
+            centre_cover = candidate.clear_cover_mm + zone.stirrup_diameter_mm / 2.0
+            perimeter_mm = 2.0 * (
+                property_value.width_t2_mm
+                - 2.0 * centre_cover
+                + property_value.depth_t3_mm
+                - 2.0 * centre_cover
+            )
+            transverse_mass += (
+                zone_count
+                * perimeter_mm
+                * math.pi
+                * zone.stirrup_diameter_mm**2
+                / 4.0
+                * _DENSITY_KG_PER_MM3
+            )
+        total_cost = (
+            concrete_volume * cost.concrete_per_m3
+            + longitudinal_mass * cost.longitudinal_steel_per_kg
+            + transverse_mass * cost.transverse_steel_per_kg
+            + formwork_area * cost.formwork_per_m2
+        )
+        total_mass = longitudinal_mass + transverse_mass
+        congestion = (
+            top.bar_count + bottom.bar_count + stirrup_count / max(span_m, 1e-9)
+        )
+        marks = 2 + len(schedule.transverse_zones)
+    else:
         issues.append(
             "transverse mass is held because multi-leg link geometry is not typed"
         )
         if status != "FAIL":
             status = "HOLD"
-    total_mass = longitudinal_mass + transverse_mass
-    congestion = top.bar_count + bottom.bar_count + stirrup_count / max(span_m, 1e-9)
+        transverse_mass = total_mass = total_cost = congestion = None
+        stirrup_count = marks = None
     payload: dict[str, Any] = {
         "schema_version": "beam-candidate-composition/v2",
         "status": status,
@@ -515,7 +555,7 @@ def check_beam_candidate_composition_v2(
         "total_cost": total_cost,
         "currency": cost.currency,
         "congestion_score": congestion,
-        "bar_mark_count": 2 + len(schedule.transverse_zones),
+        "bar_mark_count": marks,
         "quantity_basis": (
             "Longitudinal layers are full-span with no curtailment or lap allowance.",
             "Two-leg transverse zones use one closed centreline perimeter per link.",
@@ -597,14 +637,39 @@ def _supplied_request(
             source_reference=catalogue.catalogue_id,
         ),
         support=candidate.support,
-        source_provenance=candidate.schedule.schedule_id,
+        # The sealed candidate includes the signed row, property and schedule revisions.
+        source_provenance=f"beam-candidate:{candidate.candidate_sha256}",
     )
 
 
-def _bool_status(value: bool | None) -> CandidateVerdict:
-    if value is None:
+def _paired_status(checks: dict[str, Any], first: str, second: str) -> CandidateVerdict:
+    values = [(checks.get(key) or {}).get("is_adequate") for key in (first, second)]
+    if any(value is False for value in values):
+        return "FAIL"
+    return "PASS" if all(value is True for value in values) else "HOLD"
+
+
+def _flexure_status(supplied: dict[str, Any], face: str) -> CandidateVerdict:
+    """Require both design areas and the physical decision for this exact request."""
+    checks = supplied["longitudinal"]["checks"]
+    areas = _paired_status(checks, "tension_area", "compression_area")
+    if areas == "FAIL" or checks.get("flexural_demand_evaluated") is False:
+        return "FAIL"
+    request = supplied["request"]
+    identity = supplied["result_envelope"].get("result_identity") or {}
+    input_hash = _digest(request)
+    if (
+        input_hash != identity.get("input_hash")
+        or request["actions"]["primary_tension_face"] != face
+    ):
         return "HOLD"
-    return "PASS" if value else "FAIL"
+    physical = _bound_flexure_status(
+        checks.get("physical_flexure"),
+        input_hash=input_hash,
+        face=face,
+        moment_knm=request["actions"]["mu_knm"],
+    )
+    return areas if physical == "PASS" else physical
 
 
 def _native_check(
@@ -619,16 +684,25 @@ def _native_check(
     source = (candidate.schedule.schedule_id,)
     scenario = (candidate.strength_scenario_id,)
     if name == "FLEXURE":
-        passed = bool(checks["tension_area"]["is_adequate"]) and bool(
-            checks["compression_area"]["is_adequate"]
-        )
+        physical = checks.get("physical_flexure") or {}
         return BeamCandidateCheckResultV2(
             check=name,
-            status=_bool_status(passed),
+            status=_flexure_status(supplied, candidate.primary_tension_face),
             owner="SUPPLIED_BEAM_V2",
             scenario_ids=scenario,
-            source_references=source,
-            basis="Required and supplied tension/compression areas from the maintained supplied-beam check.",
+            source_references=(
+                *source,
+                candidate.action_row.row_id,
+                candidate.action_row.row_sha256,
+                candidate.existing_property_sha256,
+                candidate.schedule.schedule_sha256,
+                *(
+                    physical[key]
+                    for key in ("input_hash", "capacity_result_id")
+                    if physical.get(key)
+                ),
+            ),
+            basis="Required tension and compression areas, physical equilibrium, steel limits and resistance for the declared face and signed action row.",
         )
     if name == "SHEAR":
         return BeamCandidateCheckResultV2(
@@ -642,36 +716,25 @@ def _native_check(
     if name in {"DETAILING", "CONSTRUCTABILITY"}:
         return BeamCandidateCheckResultV2(
             check=name,
-            status=longitudinal["status"],
+            status=checks.get("detailing_status", "HOLD"),
             owner="SUPPLIED_BEAM_V2",
             scenario_ids=scenario,
             source_references=source,
             basis="Layer spacing, group clearance, areas, depth identity, and anchorage from the maintained detailing owner.",
         )
     if name == "AGGREGATE":
-        passed = bool(checks["tension_spacing"]["is_adequate"]) and bool(
-            checks["compression_spacing"]["is_adequate"]
-        )
         return BeamCandidateCheckResultV2(
             check=name,
-            status=_bool_status(passed),
+            status=_paired_status(checks, "tension_spacing", "compression_spacing"),
             owner="SUPPLIED_BEAM_V2",
             scenario_ids=scenario,
             source_references=source,
             basis="Maintained bar-spacing checks consume the declared nominal maximum aggregate size.",
         )
     if name in {"ANCHORAGE", "SUPPORT"}:
-        start = checks["start_anchorage"]
-        end = checks["end_anchorage"]
-        if start is None or end is None:
-            status: CandidateVerdict = "HOLD"
-        else:
-            status = _bool_status(
-                bool(start["is_adequate"]) and bool(end["is_adequate"])
-            )
         return BeamCandidateCheckResultV2(
             check=name,
-            status=status,
+            status=_paired_status(checks, "start_anchorage", "end_anchorage"),
             owner="SUPPLIED_BEAM_V2",
             scenario_ids=scenario,
             source_references=(
@@ -727,7 +790,10 @@ def evaluate_beam_candidate_v2(
     sources_by_id = {source.result_id: source for source in source_results}
     zone = _zone_at(candidate.schedule, candidate.action_row.object_station_mm)
     results: list[BeamCandidateCheckResultV2] = []
-    for name in criteria.mandatory_checks:
+    required = criteria.mandatory_checks
+    if "FLEXURE" not in required:
+        required = (*required, "FLEXURE")
+    for name in required:
         native = _native_check(name, supplied=supplied, candidate=candidate)
         if native is not None:
             results.append(native)
@@ -790,7 +856,7 @@ def evaluate_beam_candidate_v2(
             previous = deduplicated.get(result.check)
             if previous is None or result.status == "HOLD":
                 deduplicated[result.check] = result
-        results = [deduplicated[name] for name in criteria.mandatory_checks]
+        results = [deduplicated[name] for name in required]
     fixture_held = any(
         status == "AUTHORED_FIXTURE_HOLD"
         for status in (
@@ -799,7 +865,7 @@ def evaluate_beam_candidate_v2(
             candidate.schedule.schedule_status,
         )
     )
-    statuses = {item.status for item in results}
+    statuses = {item.status for item in results} | {supplied_result.status}
     if "FAIL" in statuses or composition.status == "FAIL":
         verdict: CandidateVerdict = "FAIL"
     elif (

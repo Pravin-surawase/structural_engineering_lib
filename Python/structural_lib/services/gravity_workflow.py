@@ -5,18 +5,22 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from typing import Literal
 
+from structural_lib.beam.reinforcement import Face
 from structural_lib.codes.is456.load_analysis import compute_bmd_sfd
 from structural_lib.core.building_gravity import (
     GravityLoadCaseV1,
     GravityMemberKindV1,
     GravityMemberV1,
+    _canonical_hash,
     _member_length_mm,
 )
 from structural_lib.core.data_types import FootingType, LoadDefinition, LoadType
 from structural_lib.core.gravity_workflow import (
     ComponentApplicabilityMatrixV1,
+    GravityBeamDesignBasisV1,
     GravityComponentApplicabilityV1,
     GravityComponentKindV1,
     GravityComponentResultV1,
@@ -39,13 +43,13 @@ from structural_lib.services.beam_reinforcement import (
     BeamReinforcementSelectionConstraintsV1,
     LongitudinalBarLayersV1,
     SuppliedBeamReinforcementV1,
-    evaluate_supplied_beam_reinforcement_v1,
 )
 from structural_lib.services.column_api import design_column_is456
 from structural_lib.services.footing_api import (
     ConcentricIsolatedFootingInput,
     design_concentric_isolated_footing_is456,
 )
+from structural_lib.services.gravity_anchorage import _with_physical_anchorage
 from structural_lib.services.gravity_loads import (
     GravityBalanceBoundaryV1,
     GravityLedgerEntryV1,
@@ -55,6 +59,7 @@ from structural_lib.services.gravity_loads import (
 )
 from structural_lib.services.serialization import to_transport_value
 from structural_lib.services.slab_api import design_complete_one_way_slab_is456
+from structural_lib.services.supplied_beam_check import _evaluate_longitudinal
 
 __all__ = [
     "GravityWorkflowRequestV1",
@@ -204,7 +209,7 @@ def _beam_support_widths(
     *,
     members: tuple[GravityMemberV1, ...],
     sections: Mapping[str, object],
-) -> tuple[float | None, float | None, str | None]:
+) -> tuple[float | None, float | None, str | None, tuple[str, ...]]:
     """Resolve unambiguous square-column support widths from the physical model."""
 
     widths: list[float] = []
@@ -216,7 +221,7 @@ def _beam_support_widths(
             if item.kind is GravityMemberKindV1.COLUMN and item.end_node_id == node_id
         )
         if len(supporting_columns) != 1:
-            return None, None, None
+            return None, None, None, ()
         column = supporting_columns[0]
         section = sections[column.section_id]
         width_mm = getattr(section, "width_mm", None)
@@ -226,14 +231,43 @@ def _beam_support_widths(
             or depth_mm is None
             or not math.isclose(width_mm, depth_mm, rel_tol=0.0, abs_tol=1e-9)
         ):
-            return None, None, None
+            return None, None, None, ()
         widths.append(float(width_mm))
         column_ids.append(column.id)
     return (
         widths[0],
         widths[1],
         "BuildingModelV1 square column sections at beam ends: " + ", ".join(column_ids),
+        tuple(column_ids),
     )
+
+
+def _gravity_beam_identity(
+    action: GravityMemberActionV1,
+    basis: GravityBeamDesignBasisV1,
+    *,
+    model_hash: str,
+    ledger_hash: str,
+    section_id: str,
+) -> dict[str, str]:
+    """Bind the computed action and section. Source notes have a separate design basis hash."""
+    identity = {
+        "action_id": action.action_id,
+        "section_id": section_id,
+        "model_hash": model_hash,
+        "ledger_hash": ledger_hash,
+    }
+    identity["input_hash"] = _canonical_hash(
+        {
+            **identity,
+            "action": action.model_dump(mode="json"),
+            "beam_basis": basis.model_dump(
+                mode="json",
+                exclude={"effective_depth_source_reference", "physical_anchorage"},
+            ),
+        }
+    )
+    return identity
 
 
 def _beam_reinforcement_hold_payload(code: str, message: str) -> dict[str, object]:
@@ -261,8 +295,6 @@ def _beam_envelope_with_reinforcement(
 ) -> dict[str, object]:
     """Preserve canonical design failures, otherwise govern by supplied bars."""
 
-    if _result_status(original) != "PASS":
-        return original
     status = str(reinforcement["status"])
     if status == "PASS":
         return original
@@ -294,12 +326,24 @@ def _beam_envelope_with_reinforcement(
                 message=f"Supplied beam reinforcement governs as {status}.",
             )
         )
+    if _result_status(original) != "PASS":
+        # Retain the governing member-design diagnostics and the supplied checks.
+        existing = original.get("issues")
+        return {
+            **original,
+            "issues": [
+                *(existing if isinstance(existing, list) else []),
+                *(issue.to_dict() for issue in issues),
+            ],
+        }
+    checks = reinforcement.get("checks")
+    failed = status == "FAIL" or (
+        isinstance(checks, dict) and checks.get("has_known_failure") is True
+    )
     return _envelope(
         intake=(IntakeStatus.PARTIAL if status == "HOLD" else IntakeStatus.VALID),
         calculation=CalculationStatus.COMPLETED,
-        engineering=(
-            EngineeringStatus.HOLD if status == "HOLD" else EngineeringStatus.FAIL
-        ),
+        engineering=(EngineeringStatus.FAIL if failed else EngineeringStatus.HOLD),
         issues=issues,
     )
 
@@ -992,17 +1036,20 @@ def run_gravity_workflow_v1(
         try:
             if member.kind is GravityMemberKindV1.BEAM:
                 beam_basis = beam_bases[member.id]
+                moment_knm = _required_dimension(
+                    component_action.moment_knm, "beam factored moment action"
+                )
+                width_mm = _required_dimension(section.width_mm, "beam width_mm")
+                depth_mm = _required_dimension(section.depth_mm, "beam depth_mm")
                 beam_result = design_beam_is456(
                     units="IS456",
                     case_id=component_action.action_id,
-                    mu_knm=_required_dimension(
-                        component_action.moment_knm, "beam factored moment action"
-                    ),
+                    mu_knm=moment_knm,
                     vu_kn=_required_dimension(
                         component_action.shear_kn, "beam factored shear action"
                     ),
-                    b_mm=_required_dimension(section.width_mm, "beam width_mm"),
-                    D_mm=_required_dimension(section.depth_mm, "beam depth_mm"),
+                    b_mm=width_mm,
+                    D_mm=depth_mm,
                     d_mm=beam_basis.d_mm,
                     fck_nmm2=material.fck_nmm2,
                     fy_nmm2=beam_basis.fy_nmm2,
@@ -1086,23 +1133,33 @@ def run_gravity_workflow_v1(
                                 reinforcement_basis.supplied_reinforcement_source_reference
                             ),
                         )
-                    support_start_mm, support_end_mm, support_source = (
+                    support_start_mm, support_end_mm, support_source, support_ids = (
                         _beam_support_widths(
                             member,
                             members=request.building.members,
                             sections=sections,
                         )
                     )
-                    reinforcement_payload = evaluate_supplied_beam_reinforcement_v1(
-                        ast_required_mm2=beam_result.flexure.Ast_required,
-                        asc_required_mm2=beam_result.flexure.Asc_required,
-                        b_mm=_required_dimension(section.width_mm, "beam width_mm"),
-                        D_mm=_required_dimension(section.depth_mm, "beam depth_mm"),
+                    cover_mm = _required_dimension(beam_basis.cover_mm, "beam cover_mm")
+                    # Gravity V1 produces positive sagging moments on simple spans.
+                    identity = _gravity_beam_identity(
+                        component_action,
+                        beam_basis,
+                        model_hash=request.model_hash,
+                        ledger_hash=ledger.ledger_hash,
+                        section_id=member.section_id,
+                    )
+                    evaluation = _evaluate_longitudinal(
+                        profile_id=request.workflow_version,
+                        input_hash=identity["input_hash"],
+                        face=Face.BOTTOM,
+                        moment_knm=moment_knm,
+                        flexure=beam_result.flexure,
+                        b_mm=width_mm,
+                        D_mm=depth_mm,
                         d_design_mm=beam_basis.d_mm,
                         d_dash_design_mm=beam_basis.d_dash_mm,
-                        cover_mm=_required_dimension(
-                            beam_basis.cover_mm, "beam cover_mm"
-                        ),
+                        cover_mm=cover_mm,
                         stirrup_dia_mm=beam_basis.stirrup_dia_mm,
                         fck_nmm2=material.fck_nmm2,
                         fy_nmm2=beam_basis.fy_nmm2,
@@ -1115,7 +1172,36 @@ def run_gravity_workflow_v1(
                         support_width_source_reference=support_source,
                         selection=selection,
                         supplied=supplied,
-                    ).to_dict()
+                        use_width_screen=beam_basis.physical_anchorage is None,
+                    )
+                    if (
+                        supplied is not None
+                        and beam_basis.physical_anchorage is not None
+                    ):
+                        evaluation = _with_physical_anchorage(
+                            evaluation,
+                            evidence=beam_basis.physical_anchorage,
+                            basis=beam_basis,
+                            member=member,
+                            supplied=supplied,
+                            action=component_action,
+                            ledger=ledger,
+                            factors=_factor_map(
+                                request, component_action.combination_id
+                            ),
+                            support_ids=support_ids,
+                            start_width=support_start_mm,
+                            end_width=support_end_mm,
+                            span_mm=_member_length_mm(member, nodes),
+                            cover_mm=cover_mm,
+                            depth_mm=depth_mm,
+                            fck_nmm2=material.fck_nmm2,
+                        )
+                    if supplied is not None:
+                        evaluation = replace(
+                            evaluation, provenance={**evaluation.provenance, **identity}
+                        )
+                    reinforcement_payload = evaluation.to_dict()
                 if not isinstance(result_payload, dict):
                     raise TypeError("beam result must serialize to an object")
                 result_payload["reinforcement_evaluation"] = reinforcement_payload

@@ -6223,6 +6223,207 @@
         "title": "BeamMetadata",
         "type": "object"
       },
+      "BeamPhysicalFlexureResponseV2": {
+        "description": "Physical resistance at the declared face for the echoed request.",
+        "properties": {
+          "applicability": {
+            "enum": [
+              "applicable",
+              "not_applicable",
+              "unknown"
+            ],
+            "title": "Applicability",
+            "type": "string"
+          },
+          "capacity_knm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Knm"
+          },
+          "capacity_result_id": {
+            "title": "Capacity Result Id",
+            "type": "string"
+          },
+          "code_data_revision_id": {
+            "title": "Code Data Revision Id",
+            "type": "string"
+          },
+          "compression_steel_depth_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compression Steel Depth Mm"
+          },
+          "effective_depth_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Depth Mm"
+          },
+          "equilibrium_neutral_axis_depth_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equilibrium Neutral Axis Depth Mm"
+          },
+          "execution": {
+            "enum": [
+              "completed",
+              "rejected_input"
+            ],
+            "title": "Execution",
+            "type": "string"
+          },
+          "input_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Input Hash",
+            "type": "string"
+          },
+          "limiting_neutral_axis_depth_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limiting Neutral Axis Depth Mm"
+          },
+          "maximum_steel_pass": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum Steel Pass"
+          },
+          "method_revision_id": {
+            "title": "Method Revision Id",
+            "type": "string"
+          },
+          "minimum_steel_pass": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Steel Pass"
+          },
+          "moment_pass": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moment Pass"
+          },
+          "over_reinforced": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over Reinforced"
+          },
+          "signed_moment_knm": {
+            "title": "Signed Moment Knm",
+            "type": "number"
+          },
+          "source_references": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source References",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "HOLD"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tension_face": {
+            "enum": [
+              "top",
+              "bottom"
+            ],
+            "title": "Tension Face",
+            "type": "string"
+          },
+          "utilization": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utilization"
+          }
+        },
+        "required": [
+          "status",
+          "execution",
+          "applicability",
+          "tension_face",
+          "signed_moment_knm",
+          "input_hash",
+          "capacity_result_id",
+          "method_revision_id",
+          "code_data_revision_id",
+          "source_references",
+          "capacity_knm",
+          "effective_depth_mm",
+          "compression_steel_depth_mm",
+          "over_reinforced",
+          "equilibrium_neutral_axis_depth_mm",
+          "limiting_neutral_axis_depth_mm",
+          "utilization",
+          "minimum_steel_pass",
+          "maximum_steel_pass",
+          "moment_pass"
+        ],
+        "title": "BeamPhysicalFlexureResponseV2",
+        "type": "object"
+      },
       "BeamReinforcementSelectionV2": {
         "additionalProperties": false,
         "description": "Caller-owned limits used by the bounded arrangement evaluator.",
@@ -7004,6 +7205,35 @@
         "title": "BeamSuppliedDepthResolutionV2",
         "type": "object"
       },
+      "BeamSuppliedLongitudinalChecksV2": {
+        "additionalProperties": true,
+        "description": "Keep the area, spacing and anchorage details returned for each case.",
+        "properties": {
+          "detailing_status": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "HOLD"
+            ],
+            "title": "Detailing Status",
+            "type": "string"
+          },
+          "has_known_failure": {
+            "title": "Has Known Failure",
+            "type": "boolean"
+          },
+          "physical_flexure": {
+            "$ref": "#/components/schemas/BeamPhysicalFlexureResponseV2"
+          }
+        },
+        "required": [
+          "physical_flexure",
+          "detailing_status",
+          "has_known_failure"
+        ],
+        "title": "BeamSuppliedLongitudinalChecksV2",
+        "type": "object"
+      },
       "BeamSuppliedLongitudinalResponseV2": {
         "description": "Transport projection of the accepted longitudinal evaluator.",
         "properties": {
@@ -7016,9 +7246,7 @@
             "type": "number"
           },
           "checks": {
-            "additionalProperties": true,
-            "title": "Checks",
-            "type": "object"
+            "$ref": "#/components/schemas/BeamSuppliedLongitudinalChecksV2"
           },
           "clause_refs": {
             "additionalProperties": {
@@ -20796,6 +21024,74 @@
         "title": "GravityActionCategoryV1",
         "type": "string"
       },
+      "GravityAnchorageBarV1": {
+        "additionalProperties": false,
+        "description": "Actual straight extent, ending at the tangent where a bend exists.",
+        "properties": {
+          "bar_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+            "title": "Bar Id",
+            "type": "string"
+          },
+          "end_x_mm": {
+            "title": "End X Mm",
+            "type": "number"
+          },
+          "start_x_mm": {
+            "title": "Start X Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bar_id",
+          "start_x_mm",
+          "end_x_mm"
+        ],
+        "title": "GravityAnchorageBarV1",
+        "type": "object"
+      },
+      "GravityAnchorageBendV1": {
+        "additionalProperties": false,
+        "description": "One upward 90-degree bend, with a referenced fabrication detail.",
+        "properties": {
+          "angle_degrees": {
+            "const": 90,
+            "title": "Angle Degrees",
+            "type": "integer"
+          },
+          "bend_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+            "title": "Bend Id",
+            "type": "string"
+          },
+          "internal_radius_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Internal Radius Mm",
+            "type": "number"
+          },
+          "schedule_reference": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Schedule Reference",
+            "type": "string"
+          },
+          "vertical_extension_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Vertical Extension Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bend_id",
+          "angle_degrees",
+          "internal_radius_mm",
+          "vertical_extension_mm",
+          "schedule_reference"
+        ],
+        "title": "GravityAnchorageBendV1",
+        "type": "object"
+      },
       "GravityApprovedExclusionV1": {
         "additionalProperties": false,
         "properties": {
@@ -20888,6 +21184,16 @@
             "exclusiveMinimum": 0.0,
             "title": "Fy Nmm2",
             "type": "number"
+          },
+          "physical_anchorage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GravityPhysicalAnchorageV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "pt_percent": {
             "anyOf": [
@@ -22300,6 +22606,94 @@
         "title": "GravityPanelV1",
         "type": "object"
       },
+      "GravityPhysicalAnchorageV1": {
+        "additionalProperties": false,
+        "description": "Explicit simple-support path selection for a versioned bar schedule.",
+        "properties": {
+          "action_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Action Id",
+            "type": "string"
+          },
+          "bars": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GravityAnchorageBarV1"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "beam_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+            "title": "Beam Id",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GravitySupportFaceV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "input_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Input Hash",
+            "type": "string"
+          },
+          "reinforcement_revision": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Reinforcement Revision",
+            "type": "string"
+          },
+          "source_reference": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Source Reference",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GravitySupportFaceV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "support_type": {
+            "const": "SIMPLE_SUPPORT",
+            "title": "Support Type",
+            "type": "string"
+          },
+          "tension_face": {
+            "enum": [
+              "BOTTOM",
+              "TOP"
+            ],
+            "title": "Tension Face",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beam_id",
+          "action_id",
+          "input_hash",
+          "reinforcement_revision",
+          "source_reference",
+          "support_type",
+          "tension_face"
+        ],
+        "title": "GravityPhysicalAnchorageV1",
+        "type": "object"
+      },
       "GravityPracticalActionKindV1": {
         "description": "Only caller-assigned practical gravity actions accepted by V1.",
         "enum": [
@@ -22742,6 +23136,51 @@
           "source_hash"
         ],
         "title": "GravitySourceReferenceV1",
+        "type": "object"
+      },
+      "GravitySupportFaceV1": {
+        "additionalProperties": false,
+        "description": "Coordinates on the beam axis, measured from its start node.",
+        "properties": {
+          "anchorage_type": {
+            "enum": [
+              "STRAIGHT",
+              "BEND_90"
+            ],
+            "title": "Anchorage Type",
+            "type": "string"
+          },
+          "bend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GravityAnchorageBendV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "centre_x_mm": {
+            "title": "Centre X Mm",
+            "type": "number"
+          },
+          "near_face_x_mm": {
+            "title": "Near Face X Mm",
+            "type": "number"
+          },
+          "support_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+            "title": "Support Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "support_id",
+          "near_face_x_mm",
+          "centre_x_mm",
+          "anchorage_type"
+        ],
+        "title": "GravitySupportFaceV1",
         "type": "object"
       },
       "GravitySupportIdealizationV1": {
@@ -32651,7 +33090,7 @@
       "url": "https://opensource.org/licenses/MIT"
     },
     "title": "Structural Engineering API",
-    "version": "0.32.1"
+    "version": "0.33.0"
   },
   "openapi": "3.1.0",
   "paths": {

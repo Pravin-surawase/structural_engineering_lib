@@ -5,6 +5,54 @@
 
 ---
 
+## 2026-12-18 — Session: integrated 0.33.0 release qualification
+
+**Task:** STRUCTLIB-RELEASE-NEXT
+**Agent:** RELEASE
+**Branch:** `codex/structlib-0330-release`
+**Focus:** Qualify all development since v0.32.1 for 0.33.0 before Session 4.
+
+### Completed
+
+- Integrated the three audits and Sessions 1–3. Built the retained pair at 82a5f75a and replayed nine beam and gravity controls from both recovery installs.
+- Checked all 26 mainline changes since the tag and reconciled their 79
+  development commits by matching the merged trees. Verified the remaining
+  branch tips in the release ancestry.
+- Verified the installed wheel, 29 acceptance cases and the CLI report flow.
+  See the [retained archive evidence](verification/library-0330-release-artifacts.json).
+
+### Issues encountered
+
+The older qualification driver expected a single issue for an under-reinforced
+section. Some validation tests and generated metadata also described earlier
+contracts. The detailing route depended directly on a calculation-layer type.
+
+### Root causes and resolutions
+
+The new physical check preserves moment failure alongside area failure.
+Require both for 0.33 and keep the earlier expectation for archived releases.
+Use a local projection type for the route. Verify the updated parameter checks,
+clause lookup and footing hashes against their owning inputs.
+
+The first hosted run found that the geometry reference used bare names for
+ten public exports. Qualify them through `api` and verify them against
+`api.__all__`. The [locked dependency audit](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/50257463448)
+also flagged `filelock` 4.2.1. A clean constrained install changed only this
+development pin to 4.6.2. All 142 locked packages passed the strict audit.
+The reviewed Python tree and both retained archives are unchanged.
+
+### Rework and recurrence
+
+- RR-051 occurrences=2 minutes=unknown. The development lock needed a second advisory refresh.
+
+### What next
+
+Keep the [publication gates](planning/pre-release-checklist.md#0330-prepared-candidate)
+separate from engineering acceptance. Verify staging before production.
+Resume D04 only after publication.
+
+---
+
 ## 2026-11-08 — Session: post-release documentation and serializer update
 
 **Task:** LIB027-DOCS-LAB-OPTIMIZATION

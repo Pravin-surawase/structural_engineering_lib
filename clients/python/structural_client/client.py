@@ -11,7 +11,7 @@ from typing import Any, Optional
 
 import httpx
 
-API_VERSION = "0.32.1"
+API_VERSION = "0.33.0"
 
 
 @dataclass
@@ -228,6 +228,22 @@ class StructuralDesignClient:
         data = envelope["data"]
         if data.get("schema_version") != "beam-supplied-check-result/v2":
             raise RuntimeError("Supplied beam check returned an incompatible result")
+        if data.get("status") == "PASS":
+            checks = data.get("longitudinal", {}).get("checks", {})
+            physical = checks.get("physical_flexure") or {}
+            identity = data.get("result_envelope", {}).get("result_identity") or {}
+            if (
+                physical.get("status") != "PASS"
+                or physical.get("execution") != "completed"
+                or physical.get("applicability") != "applicable"
+                or not physical.get("capacity_result_id")
+                or not physical.get("input_hash")
+                or physical["input_hash"] != identity.get("input_hash")
+                or checks.get("has_known_failure") is not False
+            ):
+                raise RuntimeError(
+                    "Supplied beam PASS lacks matching physical flexure evidence"
+                )
         return data
 
     def calculate_geometry(

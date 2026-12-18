@@ -9,6 +9,7 @@ import {
   unwrapResponse,
   designBeam,
   checkSuppliedBeam,
+  parseBeamSuppliedCheckResult,
   loadSampleData,
   generateBeamGeometry,
   checkHealth,
@@ -66,7 +67,25 @@ function suppliedCheckResult(request: BeamSuppliedCheckRequestV2) {
       recommended_tension: null,
       supplied_tension: { area_provided_mm2: 1256.6 },
       supplied_compression_or_hanger: { area_provided_mm2: 226.2 },
-      checks: { supply_complete: true },
+      checks: {
+        supply_complete: true,
+        detailing_status: 'PASS',
+        has_known_failure: false,
+        physical_flexure: {
+          status: 'PASS',
+          execution: 'completed',
+          applicability: 'applicable',
+          tension_face: 'bottom',
+          signed_moment_knm: request.actions.mu_knm,
+          input_hash: 'a'.repeat(64),
+          capacity_result_id: 'fixture:physical-capacity',
+          capacity_knm: 203.99,
+          equilibrium_neutral_axis_depth_mm: 170.04,
+          limiting_neutral_axis_depth_mm: 201.59,
+          over_reinforced: false,
+          utilization: request.actions.mu_knm / 203.99,
+        },
+      },
       issues: [],
       clause_refs: { longitudinal_reinforcement: 'IS 456:2000 Cl 26.5.1' },
       provenance: {
@@ -94,7 +113,16 @@ function suppliedCheckResult(request: BeamSuppliedCheckRequestV2) {
       issues: [],
       clause_refs: { shear_strength: 'IS 456:2000 Cl 40' },
     },
-    result_envelope: RESULT_CONTRACT,
+    result_envelope: {
+      ...RESULT_CONTRACT,
+      result_identity: {
+        contract_version: 'beam-supplied-check/v2',
+        library_version: 'fixture',
+        calculation_identity: 'fixture:physical-flexure',
+        artifact_sha256: null,
+        input_hash: 'a'.repeat(64),
+      },
+    },
     limitations: ['One ordinary rectangular beam and one factored case only.'],
   };
 }
@@ -246,12 +274,17 @@ describe('Detailing Router', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(fixtures.detailingRequest),
     });
-    const data = await res.json();
+    const payload = await res.json();
 
+    expect(payload.success).toBe(true);
+    const { data } = payload;
     expect(data.success).toBe(true);
-    expect(data).toHaveProperty('tension_bars');
-    expect(data).toHaveProperty('ast_provided');
-    expect(data.ast_provided).toBeGreaterThan(0);
+    expect(data.tension_bars[0].bar_diameter).toBe(20);
+    expect(data.compression_bars[0].bar_diameter).toBe(12);
+    expect(data.ast_provided).toBeGreaterThan(fixtures.detailingRequest.ast_required);
+    expect(data.ld_tension).toBe(906.25);
+    expect(data.ld_compression).toBe(435);
+    expect(data.anchorage_length).toBe(data.ld_tension);
   });
 
   it('GET /api/v1/detailing/bar-areas — returns standard bars', async () => {
@@ -873,7 +906,7 @@ describe('API Response Contract — unwrap enforcement', () => {
     );
   });
 
-  it.each(['PASS', 'FAIL'] as const)(
+  it.each(['PASS', 'FAIL', 'HOLD'] as const)(
     'checkSuppliedBeam() preserves V2 correlation and %s status', async (status) => {
     const request = {
       schema_version: 'beam-supplied-check/v2',
@@ -905,7 +938,36 @@ describe('API Response Contract — unwrap enforcement', () => {
       },
     } satisfies BeamSuppliedCheckRequestV2;
     const evaluated = suppliedCheckResult(request);
-    const response = status === 'PASS' ? evaluated : {
+    const response = status === 'PASS' ? evaluated : status === 'HOLD' ? {
+      ...evaluated,
+      status,
+      longitudinal: {
+        ...evaluated.longitudinal,
+        status,
+        checks: {
+          ...evaluated.longitudinal.checks,
+          detailing_status: 'HOLD',
+          has_known_failure: true,
+          physical_flexure: {
+            ...evaluated.longitudinal.checks.physical_flexure,
+            status: 'FAIL',
+            over_reinforced: true,
+            equilibrium_neutral_axis_depth_mm: 257.59,
+            limiting_neutral_axis_depth_mm: 200.45,
+          },
+        },
+      },
+      result_envelope: {
+        ...evaluated.result_envelope,
+        intake_status: 'PARTIAL',
+        engineering_status: 'FAIL',
+        overall_status: 'HOLD',
+        issues: [
+          { code: 'FLEXURE.OVER_REINFORCED', path: 'reinforcement', message: 'Limit exceeded.' },
+          { code: 'BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED', path: 'support', message: 'Missing support.' },
+        ],
+      },
+    } : {
       ...evaluated,
       status,
       shear: {
@@ -933,7 +995,12 @@ describe('API Response Contract — unwrap enforcement', () => {
     expect(result.correlation_id).toBe('REACT-B1-ULS');
     expect(result.status).toBe(status);
     expect(result.result_envelope.overall_status).toBe(status);
-    expect(result.shear.total_capacity_kn).toBe(status === 'PASS' ? 186 : null);
+    expect(result.shear.total_capacity_kn).toBe(status === 'FAIL' ? null : 186);
+    if (status === 'HOLD') {
+      expect(result.result_envelope.engineering_status).toBe('FAIL');
+      expect(result.longitudinal.checks.physical_flexure.status).toBe('FAIL');
+      expect(result.result_envelope.issues[0].code).toBe('FLEXURE.OVER_REINFORCED');
+    }
   });
 
   it('checkSuppliedBeam() rejects an incomplete V2 result projection', async () => {
@@ -966,7 +1033,11 @@ describe('API Response Contract — unwrap enforcement', () => {
         source_reference: 'Project bar catalogue',
       },
     } satisfies BeamSuppliedCheckRequestV2;
-    const incomplete = { ...suppliedCheckResult(request), longitudinal: undefined };
+    const legacy = suppliedCheckResult(request);
+    expect(() => parseBeamSuppliedCheckResult({
+      ...legacy, longitudinal: { ...legacy.longitudinal, checks: { supply_complete: true } },
+    })).toThrow('physical flexure evidence');
+    const incomplete = { ...legacy, longitudinal: undefined };
     mockFetch({ success: true, data: incomplete });
 
     await expect(checkSuppliedBeam(request)).rejects.toThrow(

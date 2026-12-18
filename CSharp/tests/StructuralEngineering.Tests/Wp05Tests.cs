@@ -225,6 +225,36 @@ public class Wp05Tests
     }
 
     [Theory]
+    [InlineData(27, EngineeringState.Pass)]
+    [InlineData(39, EngineeringState.Fail)]
+    public void ArrangementChecksObstaclesAgainstRoundedLinkBends(double insetMm, EngineeringState expected)
+    {
+        var corners = new[] { (insetMm, insetMm), (300 - insetMm, insetMm),
+            (300 - insetMm, 500 - insetMm), (insetMm, 500 - insetMm) };
+        var expectedDistance = Math.Abs(Math.Sqrt(2) * (49 - insetMm) - 20);
+        for (var index = 0; index < corners.Length; index++)
+        {
+            var (x, y) = corners[index];
+            var result = Detailing.CheckReinforcementArrangement(new(
+                "IS456-WP05", "B1", "SPAN-1@MID", "reinforcement:R1", 300, 500, 25, 20,
+                [Bar("T1", ReinforcementRole.TopLongitudinal, 60, 60, 16),
+                 Bar("T2", ReinforcementRole.TopLongitudinal, 240, 60, 16),
+                 Bar("B1", ReinforcementRole.BottomLongitudinal, 60, 440, 16),
+                 Bar("B2", ReinforcementRole.BottomLongitudinal, 240, 440, 16)],
+                [new("L1", 8, 29, 271, 29, 471, 16, true)],
+                [ReinforcementRole.TopLongitudinal, ReinforcementRole.BottomLongitudinal],
+                10, [new("SLEEVE", x, y, 10, 0)]));
+
+            Assert.Equal(expected, result.Engineering);
+            var bend = Assert.Single(result.Outputs!.ObstacleChecks, item =>
+                item.ReinforcementKind == "link_bend" && item.SegmentIndex == index + 5);
+            Assert.Equal(expectedDistance, bend.CentreDistanceMm, 10);
+            Assert.Equal(9, bend.RequiredDistanceMm);
+            Assert.Equal(expected == EngineeringState.Pass, bend.Passed);
+        }
+    }
+
+    [Theory]
     [InlineData(16, 41, EngineeringState.Fail)]
     [InlineData(16, 43.34314575050762, EngineeringState.Pass)]
     [InlineData(16, 44, EngineeringState.Pass)]
@@ -271,9 +301,31 @@ public class Wp05Tests
             StressState.Compression, true, 50, "A")));
 
         Assert.Equal(EngineeringState.Pass, coupler.Engineering);
-        Assert.True(coupler.Outputs!.SpliceChecks[0].LapPermittedForDiameter);
+        Assert.False(coupler.Outputs!.SpliceChecks[0].LapPermittedForDiameter);
         Assert.Equal(ExecutionState.RejectedInput, malformed.Execution);
         Assert.Equal("SPLICE.INVALID", malformed.Diagnostics[0].Code);
+    }
+
+    [Theory]
+    [InlineData(2500, 1000, EngineeringState.Pass)]
+    [InlineData(3000, 500, EngineeringState.Fail)]
+    [InlineData(3600, 0, EngineeringState.Fail)]
+    public void LapMeasuresTheSharedPhysicalBarPath(double secondBarStart, double overlap, EngineeringState expected)
+    {
+        var request = new LapCurtailmentCheckRequest(
+            "IS456-WP05", "B1", "SPAN-1", "demand:R1", "reinforcement:R1", 0, 6000,
+            450, 20, 415, BarSurface.Deformed,
+            [Bar("B1", ReinforcementRole.BottomLongitudinal, 60, 440, end: 3500),
+             Bar("B2", ReinforcementRole.BottomLongitudinal, 150, 440, start: secondBarStart)],
+            [new("mid", 3000, ReinforcementRole.BottomLongitudinal, 0, 0, 0, "ULS-mid")],
+            [new("SP-1", SpliceKind.Lap, ["B1", "B2"], 2500, 3500, StressState.Tension, false, 50, "A")],
+            []);
+
+        var result = Detailing.CheckLapsAndCurtailment(request);
+        var splice = Assert.Single(result.Outputs!.SpliceChecks);
+        Assert.Equal(overlap, splice.ActualLengthMm, 12);
+        Assert.Equal(940.234375, splice.RequiredLengthMm!.Value, 12);
+        Assert.Equal(expected, result.Engineering);
     }
 
     [Fact]
@@ -318,10 +370,23 @@ public class Wp05Tests
         {
             Curtailments = [cutoff with { ExtraLinksRequired = true }]
         });
+        var wrongEnd = Detailing.CheckLapsAndCurtailment(request with
+        {
+            Curtailments = [cutoff with { ActualEndXMm = 5200 }]
+        });
+        var shortExtension = Detailing.CheckLapsAndCurtailment(request with
+        {
+            Bars = [bars[0], bars[1], bars[2] with { EndStationMm = 4400 }],
+            Curtailments = [cutoff with { ActualEndXMm = 4400, RequiredExtensionMm = 300 }]
+        });
 
         Assert.Equal(EngineeringState.Pass, notRequired.Engineering);
         Assert.Equal(EngineeringState.Fail, requiredMissing.Engineering);
         Assert.Null(requiredMissing.Outputs!.CurtailmentChecks[0].ExtraLinksResultId);
         Assert.False(requiredMissing.Outputs.CurtailmentChecks[0].ExtraLinksOk);
+        Assert.Equal(ExecutionState.RejectedInput, wrongEnd.Execution);
+        Assert.Equal("CURTAILMENT.PATH_MISMATCH", wrongEnd.Diagnostics[0].Code);
+        Assert.Equal(EngineeringState.Fail, shortExtension.Engineering);
+        Assert.Equal(450, shortExtension.Outputs!.CurtailmentChecks[0].RequiredExtensionMm);
     }
 }

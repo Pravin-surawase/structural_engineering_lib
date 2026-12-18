@@ -1039,6 +1039,28 @@ def _validate_mapping(snapshot: AnalysisSnapshotV1) -> EtabsSnapshotResultV1 | N
             "Retain an acyclic combination dependency graph.",
         )
     for selection in snapshot.result_selections:
+        raw_selection = raw_by_id[selection.evidence_reference]
+        data = _raw_fields(raw_selection)
+        identities: tuple[tuple[str, str], ...] = (
+            ("name", selection.source_name),
+            ("kind", selection.kind.value),
+        )
+        if "data" in raw_selection.fields:
+            identities += (
+                ("id", selection.selection_id),
+                ("source_id", selection.source_id),
+            )
+        if (
+            raw_selection.record_kind is not RawModelRecordKind.RESULT_SELECTION
+            or data.get("selected") is not True
+            or not _matches_raw(data, identities, ())
+        ):
+            return _blocked(
+                "ETABS.SELECTION_UNPROVED",
+                f"result_selections[{selection.selection_id}]",
+                "The selected result conflicts with its retained source selection.",
+                "Retain the matching selected case or combination from the source capture.",
+            )
         source = (
             cases if selection.kind is ResultSelectionKind.LOAD_CASE else combinations
         )

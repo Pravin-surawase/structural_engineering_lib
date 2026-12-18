@@ -159,6 +159,145 @@ python3 Python/examples/analysis_snapshot_replay.py
 python3 Python/examples/analysis_snapshot_replay.py /path/to/snapshot.json
 ```
 
+## Synthetic G+1 reference building
+
+[SYNTHETIC-G1 revision 1](g1_reference/reference.json) fixes the expected
+inventory before any calculation. Run the [inventory](g1_reference/inventory.py)
+from the repository root with the Python standard library.
+
+```bash
+./scripts/python_runtime.sh -I Python/examples/g1_reference/inventory.py > g1-inventory.json
+```
+
+The December 14 proposal supplied connectivity only. Trial dimensions,
+sections and grades under `trial` are synthetic software inputs. The grid has
+two 5 m bays in X, two 4 m bays in Y and two 3.2 m storeys above B0. L1 is
+the first suspended floor and RF is the roof. Grid lengths run centre to
+centre. The two beam face stations are measured from the i support centre.
+Gross bay boundaries are listed in low Y, low X, high Y, high X order.
+
+The script reconstructs the expected adjacency from the axes and compares it
+with every proposed ID, connection and incident set. It expands the required
+checks for 24 spans, 18 column segments, 8 gross bays, 18 intersections and 9
+base positions. For example, look up `members["L1-X-2-AB"]` and its
+`L1-X-2-AB/anchorage` check. Resolve the check name under
+`requirements.spans.checks` and input IDs under `missing_inputs`.
+
+**HOLD** applies to the whole reference. All 405 member checks and 8 additional
+scope checks start unresolved. These are review obligations, including
+applicability decisions. They measure neither implemented coverage nor safety.
+The ground slab is provisionally excluded as on grade. Stairs, openings,
+other members and actual foundation units remain open. Confirm them from the
+source before assigning individual IDs. A change to the reference, its scope
+or its assumptions requires a new revision. Keep real project evidence separate.
+
+### First connected case and method limits
+
+Follow `first_trace` from bay L1-P-A1 along L1-X-2-AB and L1-X-2-BC to L1-B2,
+then through both B2 column segments to F-B2. The joint has four beam ends
+and two column ends. RF-B2 has no upper column. The selected path alone
+cannot supply the actions at either joint. Preserve the signed, simultaneous
+[frame and reaction rows](../structural_lib/core/analysis_contracts.py)
+for each source selection and step, with their units, side and orientation.
+
+| Before using a calculation | Evidence still needed |
+|---|---|
+| [Gravity V1](../../docs/specs/building-gravity-v1.md) | Its one-storey, one-panel load path cannot represent this frame. Obtain an independently reviewed analysis and reconcile load ownership and global stability. |
+| [Slab](../structural_lib/services/slab_action_set.py) and [stair](../structural_lib/services/staircase_api.py) | Establish net panels and support directions. Verify openings, flights and landings before using rectangular panels or straight flights. |
+| [Continuous beam](../structural_lib/services/beam_continuous.py) | The rectangular station check holds nonzero torsion. Resolve axial and transverse components, effective flange behaviour, service and actual anchorage separately. |
+| [Positioned column](../structural_lib/services/column_positioned_member.py) | A short braced station needs verified effective lengths and concurrent biaxial actions. Check sway, slenderness and the rest of the stack. |
+| [Ductile joint](../structural_lib/services/ductile_joint.py) | Establish applicability of the regular interior or specific exterior configuration. Roof terminations, corners and slab participation require explicit review. |
+| [Isolated footing](../structural_lib/services/footing_api.py) | Establish actual support grouping, moments, eccentricity, contact and soil basis before selecting a method. Nine reactions cannot establish nine concentric footings. |
+
+### D03 independent engineering references
+
+Use the [synthetic assumptions and proposed bars](../../docs/verification/g1-d03/basis.json),
+[external actions](../../docs/verification/g1-d03/actions.json) and
+[frozen targets](../../docs/verification/g1-d03/targets.json) together. The
+original inventory stays on HOLD. This is a numerical benchmark for selected
+checks. No independent engineer has reviewed the building.
+
+The frame has 27 nodes, 42 elastic members, fixed bases and rigid centreline
+joints. All eight gross bays use a deliberately simple load path. Independent
+one-metre strips span 4 m in Y between the X beams. The transverse beams
+carry their own assigned line weight. This assumption makes the slab
+transfer hand-checkable and excludes plate action and slab flanges. Both
+levels together contribute 1,120 kN of area load, 324 kN of beam weight
+and 324 kN of column weight. Base reactions sum to 1,768 kN under S0.
+Separate S and U probes apply gravity alone or gravity with a reversible
+roof force. These six probes do not cover a code load catalogue.
+
+Each action is identified by analysis revision, selector, object and end
+at static step 1. Forces and moments act **on the element** at i then j in
+global XYZ. To obtain the joint free body, reverse the element actions.
+At L1-B2 include the 18 kN gravity load times its case factor. For the
+selected X beams, axes 1, 2 and 3 point along X, Z and negative Y. At a
+cut take the resultant of loads on the left segment about the cut. Positive
+P is compression and positive sagging is −M3. Column end actions use
+compression positive, centroidal global moments and the opposite sign
+at j for the same cut convention. Never take independent component maxima.
+
+| Selected obligation | Expected evidence and boundary |
+|---|---|
+| L1-P-A1 | U0 strip demand is 24 kN·m/m. Bottom steel P1, P2 and P3 give 26.050, 13.217 and 30.679 kN·m/m respectively. P2 fails flexure. No service verdict. |
+| L1-X-2-AB and BC | U0 gives −117.497 kN·m at the middle centreline and −88.028 kN·m at either physical face. Both spans also carry 17.370 kN tension. A pure bending capacity cannot qualify the member. |
+| B2 stack | Check both ends of each segment under concurrent P, Mx and My. U+ and U− tie at the upper segment roof end. The short-section diagnostic assumes 3,200 mm for the minimum eccentricity probe. Bracing and effective lengths are unresolved. |
+| F-B2 | S0 vertical reaction is 382.085 kN. Reverse the reaction on transfer to the pad, translate all moments to its underside and include pad weight exactly once. |
+| PAD-B2 | One synthetic 2.4 m square pad directly below B2 only. S+ and S− exchange high and low corners, spanning 70.006 to 87.662 kPa. The concentric method is outside scope there. U0 alone supplies uniform net strength demands. No soil approval. |
+| L1-B2 | All six ends must balance. J1 gives eight beam bar intersections with C1 vertical bars. J2 removes these intersections while changing beam steel and capacity. Clearance here covers only straight beam bars against column bars. Joint shear, hierarchy, confinement, anchorage and fabrication remain on HOLD. |
+
+#### Precision and provenance
+
+- [Udoeyo, Structural Analysis, chapter 11](https://temple.manifoldapp.org/read/structural-analysis/section/6d344a90-d3fe-4c7d-849a-80a3ce739be9) gives the slope-deflection basis. A separate equal-span beam with simple outer supports gives −164.0625 kN·m at the middle support under 52.5 kN/m. Its boundary conditions differ from this frame.
+- [IIT Kharagpur Lesson 6, §3.6.4.10](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l6.pdf) is a separate M20/Fe415 worked control. With its coefficients, 895.841394 mm² agrees with 895.84 mm² in print. The limiting moment 139.725 kN·m is exactly half a printed unit from 139.72. Use decimal half-unit intervals only for these printed values.
+- [Lesson 4](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l4.pdf), [Lesson 26](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m10l26.pdf) and [Lesson 28](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m11l28.pdf) cover flexure, biaxial columns and footing pressure. Follow the [IS 456 source and material record](../../docs/verification/library-027-comparator-reference.md#calculation-basis). Strip flexure uses the 0.36/0.42 block and 0.87 fy. Both beam models use net bar forces and the representative steel curve. Changing only the concrete block changes B1 pure bending resistance from 188.160 to 188.241 kN·m. Compare like methods separately.
+- The [independent replay](../../docs/verification/check_g1_d03_reference.py) uses equilibrium, the existing section integration and fixed-load column references. The column check uses IS 456 clauses 25.4 and 39.6. U0 footing flexure and shear demands use column faces, one effective depth and a half-depth punching perimeter respectively. Use the recorded component tolerances of 1e−7 absolute plus 1e−9 relative in the stated units. The floor covers floating-point cancellation and the 12-decimal action snapshot. It cannot excuse model differences, a changed sign or an incomplete case.
+
+#### Reproduce the evidence
+
+Run from the repository root. The ordinary checks need no external solver
+and cannot rewrite the frozen files.
+
+```bash
+./scripts/python_runtime.sh docs/verification/check_g1_d03_reference.py
+./scripts/python_runtime.sh -m pytest Python/tests/g1_d03 -q
+```
+
+The optional [frame replay](../../docs/verification/g1-d03/solvers.py) uses
+[OpenSees](https://opensees.github.io/OpenSeesDocumentation/user/manual/model/elements/elasticBeamColumn.html)
+3.8.0 and [PyNiteFEA](https://pynite.readthedocs.io/en/stable/FEModel3D.html)
+3.3.0. OpenSees reads the grid. PyNite builds the members independently,
+changes the axis order and uses separately tabulated line loads. Compare
+every end component and base reaction for each selector.
+
+The optional [column replay](../tests/g1_d03/sections.py) uses SciPy
+quadrature. The separate [section comparison](../../docs/verification/g1-d03/rcdesign_probe.py)
+uses [rcdesign 0.4.13](https://pypi.org/project/rcdesign/0.4.13/).
+The matching integrated beam cases agreed. **Exclude the external column
+result.** Both 0.4.13 and [0.4.18](https://pypi.org/project/rcdesign/0.4.18/)
+returned +434.783 MPa for both signs of 0.005 strain in the Fe500 material
+probe. At the U+ lower-column x-axis reference plane, the signed solution
+requires 458.502 kN. The external result of 1,278.048 kN differs by twice
+the force of three saturated tension bars. The independent column check
+uses signed stresses and adaptive integration. Both replay paths leave
+the external library unchanged.
+
+For an isolated macOS arm64 replay with Python 3.11, use a temporary
+dependency directory. The external tools are outside the product dependencies.
+
+```bash
+deps="$(mktemp -d)"
+./scripts/python_runtime.sh -m pip install --target "$deps" openseespymac==3.8.0.0 PyNiteFEA==3.3.0 rcdesign==0.4.13 numpy==2.4.3 scipy==1.17.1 sympy==1.14.0
+PYTHONPATH="$deps" ./scripts/python_runtime.sh docs/verification/g1-d03/solvers.py
+PYTHONPATH="$deps" ./scripts/python_runtime.sh Python/tests/g1_d03/sections.py
+PYTHONPATH="$deps" ./scripts/python_runtime.sh docs/verification/g1-d03/rcdesign_probe.py
+```
+
+For the additional 0.4.18 comparison use the [isolated working directory
+procedure](../../docs/verification/library-027-comparator-reference.md)
+with its original project metadata and a compatible interpreter. Keep the
+external results separate from future installed StructLib observations.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

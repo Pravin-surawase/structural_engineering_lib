@@ -9,8 +9,8 @@ tags: []
 
 # Verification Examples Pack
 
-**Version:** 0.32.1
-**Last Updated:** 2026-12-01<br>
+**Version:** 0.33.0
+**Last Updated:** 2026-12-18<br>
 **Purpose:** Build trust through traceable, verifiable benchmark calculations.
 
 ---

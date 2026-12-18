@@ -17,11 +17,11 @@ def test_contract_matrix_has_no_unowned_or_unresolved_components():
     matrix = audit.build_matrix()
     assert matrix["counts"] == {
         "surfaces": 16,
-        "projections": 1450,
+        "projections": 1466,
         "operations": 92,
         "paths": 91,
-        "components": 491,
-        "family_fields": 564,
+        "components": 497,
+        "family_fields": 568,
     }
     assert all(item["operations"] and item["name"] for item in matrix["components"])
     assert all(

@@ -16,8 +16,15 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
+from structural_lib.beam.flexure import (
+    _BarDepth,
+    _flexural_capacity,
+    _flexure_decision,
+    _RectangularDepthSection,
+)
+from structural_lib.beam.reinforcement import Face
 from structural_lib.codes.is456.beam.detailing import (
     AnchorageCheckResult,
     calculate_bar_spacing,
@@ -324,6 +331,126 @@ def _layer_centres_from_face_mm(
     return tuple(centres)
 
 
+def _bar_depths(
+    arrangement: LongitudinalBarLayersV1,
+    centres_mm: tuple[float, ...],
+    face: Face,
+    depth_mm: float,
+) -> tuple[_BarDepth, ...]:
+    """Expand the declared layers inward from their physical face."""
+    return tuple(
+        _BarDepth(
+            bar_id=f"{face.value}-{layer}-{index}",
+            diameter_mm=arrangement.diameter_mm,
+            y_from_top_mm=centre if face is Face.TOP else depth_mm - centre,
+            face=face,
+            layer=layer,
+        )
+        for layer, (count, centre) in enumerate(
+            zip(arrangement.bars_per_layer, centres_mm, strict=True), start=1
+        )
+        for index in range(1, count + 1)
+    )
+
+
+def _evaluate_physical_flexure(
+    *,
+    tension: LongitudinalBarLayersV1,
+    compression: LongitudinalBarLayersV1,
+    profile_id: str,
+    input_hash: str,
+    face: Face,
+    moment_knm: float,
+    width_mm: float,
+    depth_mm: float,
+    fck_nmm2: float,
+    fy_nmm2: float,
+    cover_mm: float,
+    stirrup_dia_mm: float,
+    compression_centres_mm: tuple[float, ...] | None = None,
+) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """Check the actual bars on both faces with the section equilibrium owner."""
+    opposite = Face.BOTTOM if face is Face.TOP else Face.TOP
+    tension_centres = _layer_centres_from_face_mm(
+        tension, cover_mm=cover_mm, stirrup_dia_mm=stirrup_dia_mm
+    )
+    if compression_centres_mm is None:
+        compression_centres_mm = _layer_centres_from_face_mm(
+            compression,
+            cover_mm=cover_mm,
+            stirrup_dia_mm=stirrup_dia_mm,
+        )
+    capacity = _flexural_capacity(
+        _RectangularDepthSection(
+            profile_id=profile_id,
+            web_width_mm=width_mm,
+            depth_mm=depth_mm,
+            concrete_strength_n_per_mm2=fck_nmm2,
+            steel_yield_strength_n_per_mm2=fy_nmm2,
+            bars=_bar_depths(tension, tension_centres, face, depth_mm)
+            + _bar_depths(
+                compression,
+                compression_centres_mm,
+                opposite,
+                depth_mm,
+            ),
+            tension_face=face,
+        )
+    )
+    signed_moment = -moment_knm if face is Face.TOP else moment_knm
+    decision = _flexure_decision(capacity, signed_moment)
+    evidence: dict[str, Any] = {
+        "status": "HOLD" if decision is None else "PASS" if decision.passed else "FAIL",
+        "execution": capacity.execution.value,
+        "applicability": capacity.applicability.value,
+        "tension_face": face.value,
+        "signed_moment_knm": signed_moment,
+        "input_hash": input_hash,
+        "capacity_result_id": capacity.result_id,
+        "method_revision_id": capacity.provenance.method_revision_id,
+        "code_data_revision_id": capacity.provenance.code_data_revision_id,
+        "source_references": list(capacity.provenance.source_references),
+        "capacity_knm": capacity.outputs.get("capacity_knm"),
+        "effective_depth_mm": capacity.outputs.get("effective_depth_mm"),
+        "compression_steel_depth_mm": capacity.outputs.get(
+            "compression_steel_depth_mm"
+        ),
+        "over_reinforced": capacity.outputs.get("over_reinforced"),
+        "equilibrium_neutral_axis_depth_mm": capacity.outputs.get(
+            "equilibrium_neutral_axis_depth_mm"
+        ),
+        "limiting_neutral_axis_depth_mm": capacity.outputs.get(
+            "limiting_neutral_axis_depth_mm"
+        ),
+        "utilization": decision.utilization if decision else None,
+        "minimum_steel_pass": decision.minimum_steel_pass if decision else None,
+        "maximum_steel_pass": decision.maximum_steel_pass if decision else None,
+        "moment_pass": decision.moment_pass if decision else None,
+    }
+    issues = [
+        {"code": item.code, "path": "reinforcement", "message": item.message}
+        for item in capacity.diagnostics
+    ]
+    if decision is not None:
+        if not decision.minimum_steel_pass or not decision.maximum_steel_pass:
+            issues.append(
+                {
+                    "code": "FLEXURE.STEEL_LIMIT",
+                    "path": "reinforcement",
+                    "message": "The physical section violates a longitudinal steel area limit.",
+                }
+            )
+        if not decision.moment_pass:
+            issues.append(
+                {
+                    "code": "FLEXURE.MOMENT_EXCEEDED",
+                    "path": "actions.mu_knm",
+                    "message": "The factored moment exceeds the supplied section resistance.",
+                }
+            )
+    return evidence, issues
+
+
 def _weighted_centroid_from_face_mm(
     arrangement: LongitudinalBarLayersV1, centres_mm: tuple[float, ...]
 ) -> float:
@@ -369,8 +496,54 @@ def evaluate_supplied_beam_reinforcement_v1(
     selection: BeamReinforcementSelectionConstraintsV1,
     supplied: SuppliedBeamReinforcementV1 | None,
 ) -> BeamReinforcementEvaluationV1:
-    """Recommend bars, then independently evaluate the exact supplied arrangement."""
+    """Check detailing and areas against caller-provided steel demands.
 
+    This function has no moment input. Use beam.check_supplied for a physical
+    flexure decision on a supplied rectangular beam.
+    """
+
+    return _evaluate_reinforcement(
+        use_width_screen=True,
+        ast_required_mm2=ast_required_mm2,
+        asc_required_mm2=asc_required_mm2,
+        b_mm=b_mm,
+        D_mm=D_mm,
+        d_design_mm=d_design_mm,
+        d_dash_design_mm=d_dash_design_mm,
+        cover_mm=cover_mm,
+        stirrup_dia_mm=stirrup_dia_mm,
+        fck_nmm2=fck_nmm2,
+        fy_nmm2=fy_nmm2,
+        vu_kn=vu_kn,
+        support_width_start_mm=support_width_start_mm,
+        support_width_end_mm=support_width_end_mm,
+        support_width_source_reference=support_width_source_reference,
+        selection=selection,
+        supplied=supplied,
+    )
+
+
+def _evaluate_reinforcement(
+    *,
+    use_width_screen: bool,
+    ast_required_mm2: float,
+    asc_required_mm2: float,
+    b_mm: float,
+    D_mm: float,
+    d_design_mm: float,
+    d_dash_design_mm: float | None,
+    cover_mm: float,
+    stirrup_dia_mm: float,
+    fck_nmm2: float,
+    fy_nmm2: float,
+    vu_kn: float,
+    support_width_start_mm: float | None,
+    support_width_end_mm: float | None,
+    support_width_source_reference: str | None,
+    selection: BeamReinforcementSelectionConstraintsV1,
+    supplied: SuppliedBeamReinforcementV1 | None,
+) -> BeamReinforcementEvaluationV1:
+    """Evaluate bar groups before composing the selected support method."""
     if not isinstance(selection, BeamReinforcementSelectionConstraintsV1):
         raise TypeError("selection must be BeamReinforcementSelectionConstraintsV1")
     if supplied is not None and not isinstance(supplied, SuppliedBeamReinforcementV1):
@@ -433,7 +606,11 @@ def evaluate_supplied_beam_reinforcement_v1(
     limitations = (
         "Rectangular, non-bundled bars of one diameter per tension/top group only.",
         "No curtailment, lap location, joint congestion, construction sequence, or seismic capacity-design claim.",
-        "Anchorage uses the maintained conservative simple-support check with zero M1/V enhancement.",
+        (
+            "Anchorage uses the maintained conservative simple-support check with zero M1/V enhancement."
+            if use_width_screen
+            else "Physical anchorage checks the submitted bottom bar paths. No cage fit or joint approval."
+        ),
         "Qualified structural-engineering review remains required.",
     )
     clause_refs = {
@@ -537,7 +714,7 @@ def evaluate_supplied_beam_reinforcement_v1(
     )
     start_anchorage: AnchorageCheckResult | None = None
     end_anchorage: AnchorageCheckResult | None = None
-    if support_complete:
+    if use_width_screen and support_complete:
         assert support_width_start_mm is not None
         assert support_width_end_mm is not None
         start_anchorage = check_anchorage_at_simple_support(
@@ -633,7 +810,7 @@ def evaluate_supplied_beam_reinforcement_v1(
                 "Tension and top reinforcement groups do not retain the required clear vertical separation.",
             )
         )
-    if not support_complete:
+    if use_width_screen and not support_complete:
         issues.append(
             _issue(
                 "BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED",
@@ -657,7 +834,7 @@ def evaluate_supplied_beam_reinforcement_v1(
             )
 
     status: ReinforcementStatus
-    if not support_complete or not compression_depth_complete:
+    if (use_width_screen and not support_complete) or not compression_depth_complete:
         status = "HOLD"
     elif issues:
         status = "FAIL"

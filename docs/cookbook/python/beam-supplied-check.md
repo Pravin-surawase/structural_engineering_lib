@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-09-27
+last_updated: 2026-12-17
 doc_type: guide
 complexity: advanced
 tags: [beam, supplied-reinforcement, canonical-api, lib-pro-015-d1]
@@ -54,6 +54,20 @@ a valid flexural demand for the submitted compression depth, the result
 contains the flexure issue and sets `flexural_demand_evaluated` to false.
 Read the supplied areas from the reinforcement groups in this branch. The
 legacy numeric demand fields carry zero placeholders for the unevaluated areas.
+
+Read `result.longitudinal.checks["physical_flexure"]` for the physical
+section decision. The check uses every bar's depth from its declared face,
+including the opposite group. It shares the equilibrium calculation, steel
+limits and moment check with signed sections. The signed moment is negative
+for top tension. A moment utilization below one can still accompany
+`FLEXURE.OVER_REINFORCED` when the equilibrium neutral axis exceeds its limit.
+Layer depths alone cannot establish horizontal bar positions or cage fit.
+
+Keep both status fields in automation. If support evidence is missing,
+`result.status` stays `HOLD`. A known failure still gives
+`result.result_envelope.engineering_status.value == "FAIL"`. Inspect the
+issues and the individual checks before reusing any result. A physical check
+that cannot run reports `HOLD` with its execution and applicability states.
 
 `shear.provided_stirrup_capacity_kn` is the raw contribution from the
 submitted vertical links. `shear.total_capacity_kn` caps the sum of the
@@ -161,6 +175,9 @@ payload = json.loads(
 request = beam.load_supplied_check(payload)
 result = beam.check_supplied(request)
 assert result.status == "PASS"
+physical = result.longitudinal.checks["physical_flexure"]
+assert physical["status"] == "PASS"
+assert isclose(physical["equilibrium_neutral_axis_depth_mm"], 170.038224, abs_tol=1e-6)
 assert result.effective_depth_resolution["d_mm"] == 442.0
 assert isclose(
     result.longitudinal.checks["tension_area"]["required_mm2"],
@@ -186,11 +203,21 @@ except InputContractError as error:
     issue = error.issues[0]
     assert issue.code == "CROSS_FIELD_CONTRACT_INVALID"
     assert issue.path == "section"
+else:
+    raise AssertionError("Missing effective depth must be rejected")
 ```
 
 ## Engineering `FAIL`
 
 ```python
+larger = copy.deepcopy(payload)
+larger["reinforcement"]["tension"]["diameter_mm"] = 25.0
+larger["section"]["effective_depth_basis"]["tension_bar_diameter_mm"] = 25.0
+over = beam.check_supplied(beam.load_supplied_check(larger))
+assert over.longitudinal.checks["tension_area"]["is_adequate"]
+assert over.status == over.longitudinal.checks["physical_flexure"]["status"] == "FAIL"
+assert any(i.code == "FLEXURE.OVER_REINFORCED" for i in over.result_envelope.issues)
+
 failed_payload = copy.deepcopy(payload)
 failed_payload["actions"]["vu_kn"] = 200.0
 failed_payload["reinforcement"]["stirrup_spacing_mm"] = 300.0
@@ -234,6 +261,11 @@ held = beam.check_supplied(beam.load_supplied_check(held_payload))
 assert held.status == "HOLD"
 assert held.result_envelope.overall_status.value == "HOLD"
 
+mixed = beam.check_supplied(beam.load_supplied_check({**larger, "support": None}))
+assert mixed.status == "HOLD"
+assert mixed.result_envelope.engineering_status.value == "FAIL"
+assert mixed.longitudinal.checks["physical_flexure"]["status"] == "FAIL"
+
 top_payload = copy.deepcopy(payload)
 top_payload["actions"]["primary_tension_face"] = "TOP"
 top = beam.check_supplied(beam.load_supplied_check(top_payload))
@@ -250,5 +282,7 @@ dictionary and preserve `correlation_id`. See the
 [V1 migration](../../migration/beam-supplied-check-v2.md) and
 [beam facade reference](../../reference/beam-facade.md).
 
-Replay these examples with a local build of source package version
-`0.32.1`. Results require qualified review.
+These examples use the updated source checkout. The published `0.32.1`
+wheel predates the physical check. Rerun saved supplied checks that lack
+`physical_flexure` with a verified build before relying on those results.
+Results require qualified review.

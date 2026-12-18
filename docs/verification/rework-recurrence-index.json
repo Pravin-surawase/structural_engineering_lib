@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-11-08",
+  "updated": "2026-12-18",
   "tracking_rule": "One occurrence is one confirmed event or repair, not one mention. Reuse an existing RR-NNN for the same root-cause pattern, increment occurrences, update cumulative observed minutes when measured, and add only a deep-detail link. Create a new ID only for a distinct root cause.",
   "time_rule": "Numeric bounds are cumulative observed or reconstructed rework minutes. Null bounds mean the pattern was confirmed but not separately timed; explain the evidence boundary in basis. Child patterns whose aggregate_parent is set must not be added to the parent's time.",
   "patterns": [
@@ -834,17 +834,18 @@
     {
       "id": "RR-051",
       "pattern": "Frozen dependency inventory retains versions rejected by the scheduled vulnerability audit",
-      "occurrences": 1,
+      "occurrences": 2,
       "observed_minutes": {
         "minimum": null,
         "maximum": null,
-        "basis": "Weekly run40260462269 failed its strict locked Python audit on26October2026 with55 advisory entries in6 packages. LIB-MAINT-20261029 reproduced70 advisory entries in7 packages on the retained lock; this is the same unresolved inventory, not a second occurrence or a count of distinct vulnerabilities. The constrained resolver requires seven fixed package versions plus python-discovery1.6.1, and synchronized direct Black pins. No exploit was reproduced; correction time was not separately measured. The initial Virtualenv21.14.9 candidate retained GHSA-4f8h-vr72-p32c and was rejected. Final21.14.13 resolves in the retained140-package inventory and its exact strict audit reports zero known findings; pip check, environment creation and affected consumers pass. This repair is part of the same occurrence."
+        "basis": "Weekly run40260462269 failed its strict locked Python audit on26October2026 with55 advisory entries in6 packages. LIB-MAINT-20261029 reproduced70 advisory entries in7 packages on the retained lock; this is the same unresolved inventory, not a second occurrence or a count of distinct vulnerabilities. The constrained resolver requires seven fixed package versions plus python-discovery1.6.1, and synchronized direct Black pins. No exploit was reproduced; correction time was not separately measured. The initial Virtualenv21.14.9 candidate retained GHSA-4f8h-vr72-p32c and was rejected. Final21.14.13 resolves in the retained140-package inventory and its exact strict audit reports zero known findings; pip check, environment creation and affected consumers pass. This repair is part of the same occurrence. The 0.33.0 release audit found 30 entries against the single filelock development pin. This second repair was not separately timed."
       },
       "short_solution": "Resolve fixed versions against the retained inventory, synchronize direct pins, and require the exact strict audit plus affected consumer evidence.",
-      "last_seen_task": "LIB-MAINT-20261029",
+      "last_seen_task": "STRUCTLIB-RELEASE-NEXT",
       "aggregate_parent": null,
       "details": [
-        "docs/planning/library-usability-improvement.md#post-s2-maintenance--29-october-2026"
+        "docs/planning/library-usability-improvement.md#post-s2-maintenance--29-october-2026",
+        "docs/SESSION_LOG.md#2026-12-18--session-integrated-0330-release-qualification"
       ]
     }
   ]

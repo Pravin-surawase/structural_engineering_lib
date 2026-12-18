@@ -27,7 +27,7 @@ extra turns and pitches at both ends.
 
 Use the [example script](../../../Python/examples/circular_column_detailing.py)
 and [frozen cases](../../verification/library-029-col07-circular-member.json)
-with the audited source wheel, version `0.32.1`. Render the original
+with the audited source wheel, version `0.33.0`. Render the original
 checked result with `column.render_circular_detailing_html`,
 `column.render_circular_detailing_svg` or
 `column.render_circular_detailing_bbs_csv`. The SVG and BBS functions return

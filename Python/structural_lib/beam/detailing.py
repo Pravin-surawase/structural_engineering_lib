@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 from itertools import pairwise
@@ -2406,6 +2407,39 @@ def _point_to_segment_distance(
     return math.hypot(point_x - nearest_x, point_y - nearest_y)
 
 
+def _link_obstacle_distances(
+    obstacle: CircularObstacle, link: LinkCage
+) -> Iterator[tuple[str, int, float]]:
+    """Measure to each tangent straight and quarter bend of the link centreline."""
+    radius = link.internal_bend_radius_mm + link.diameter_mm / 2
+    left, right = link.left_centre_x_mm, link.right_centre_x_mm
+    top, bottom = link.top_centre_y_mm, link.bottom_centre_y_mm
+    x, y = obstacle.x_from_left_mm, obstacle.y_from_top_mm
+    straights = (
+        (left + radius, top, right - radius, top),
+        (right, top + radius, right, bottom - radius),
+        (right - radius, bottom, left + radius, bottom),
+        (left, bottom - radius, left, top + radius),
+    )
+    for index, segment in enumerate(straights, start=1):
+        yield "link_segment", index, _point_to_segment_distance(x, y, *segment)
+
+    bends = (
+        (left + radius, top + radius, -1, -1),
+        (right - radius, top + radius, 1, -1),
+        (right - radius, bottom - radius, 1, 1),
+        (left + radius, bottom - radius, -1, 1),
+    )
+    for index, (centre_x, centre_y, outward_x, outward_y) in enumerate(bends, start=5):
+        dx = (x - centre_x) * outward_x
+        dy = (y - centre_y) * outward_y
+        if dx >= 0 and dy >= 0:
+            distance = abs(math.hypot(dx, dy) - radius)
+        else:
+            distance = min(math.hypot(dx - radius, dy), math.hypot(dx, dy - radius))
+        yield "link_bend", index, distance
+
+
 def _bar_fits_link(bar: LongitudinalBarPath, link: LinkCage) -> bool:
     """Contain the whole bar circle inside the link's rounded inner surface."""
 
@@ -2884,28 +2918,17 @@ def check_reinforcement_arrangement(
                     "passed": passed,
                 }
             )
-        for link in request.links:
-            corners = (
-                (link.left_centre_x_mm, link.top_centre_y_mm),
-                (link.right_centre_x_mm, link.top_centre_y_mm),
-                (link.right_centre_x_mm, link.bottom_centre_y_mm),
-                (link.left_centre_x_mm, link.bottom_centre_y_mm),
+        for link, link_check in zip(request.links, link_checks, strict=True):
+            if not link_check["bend_fit_ok"]:
+                continue
+            required = (
+                obstacle.diameter_mm / 2
+                + link.diameter_mm / 2
+                + obstacle.required_clearance_mm
             )
-            for segment_index, (start, end) in enumerate(
-                zip(corners, (*corners[1:], corners[0]), strict=True),
-                start=1,
+            for kind, segment_index, centre_distance in _link_obstacle_distances(
+                obstacle, link
             ):
-                centre_distance = _point_to_segment_distance(
-                    obstacle.x_from_left_mm,
-                    obstacle.y_from_top_mm,
-                    *start,
-                    *end,
-                )
-                required = (
-                    obstacle.diameter_mm / 2
-                    + link.diameter_mm / 2
-                    + obstacle.required_clearance_mm
-                )
                 passed = centre_distance + 1e-9 >= required
                 if not passed:
                     fail(
@@ -2917,7 +2940,7 @@ def check_reinforcement_arrangement(
                 obstacle_checks.append(
                     {
                         "obstacle_id": obstacle.obstacle_id,
-                        "reinforcement_kind": "link_segment",
+                        "reinforcement_kind": kind,
                         "link_id": link.link_id,
                         "segment_index": segment_index,
                         "centre_distance_mm": centre_distance,

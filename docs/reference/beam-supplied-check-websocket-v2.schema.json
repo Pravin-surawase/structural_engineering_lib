@@ -35,6 +35,207 @@
       "title": "BeamBarLayersV2",
       "type": "object"
     },
+    "BeamPhysicalFlexureResponseV2": {
+      "description": "Physical resistance at the declared face for the echoed request.",
+      "properties": {
+        "applicability": {
+          "enum": [
+            "applicable",
+            "not_applicable",
+            "unknown"
+          ],
+          "title": "Applicability",
+          "type": "string"
+        },
+        "capacity_knm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Capacity Knm"
+        },
+        "capacity_result_id": {
+          "title": "Capacity Result Id",
+          "type": "string"
+        },
+        "code_data_revision_id": {
+          "title": "Code Data Revision Id",
+          "type": "string"
+        },
+        "compression_steel_depth_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Compression Steel Depth Mm"
+        },
+        "effective_depth_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective Depth Mm"
+        },
+        "equilibrium_neutral_axis_depth_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Equilibrium Neutral Axis Depth Mm"
+        },
+        "execution": {
+          "enum": [
+            "completed",
+            "rejected_input"
+          ],
+          "title": "Execution",
+          "type": "string"
+        },
+        "input_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Input Hash",
+          "type": "string"
+        },
+        "limiting_neutral_axis_depth_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Limiting Neutral Axis Depth Mm"
+        },
+        "maximum_steel_pass": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Steel Pass"
+        },
+        "method_revision_id": {
+          "title": "Method Revision Id",
+          "type": "string"
+        },
+        "minimum_steel_pass": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum Steel Pass"
+        },
+        "moment_pass": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Moment Pass"
+        },
+        "over_reinforced": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Over Reinforced"
+        },
+        "signed_moment_knm": {
+          "title": "Signed Moment Knm",
+          "type": "number"
+        },
+        "source_references": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source References",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "HOLD"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "tension_face": {
+          "enum": [
+            "top",
+            "bottom"
+          ],
+          "title": "Tension Face",
+          "type": "string"
+        },
+        "utilization": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Utilization"
+        }
+      },
+      "required": [
+        "status",
+        "execution",
+        "applicability",
+        "tension_face",
+        "signed_moment_knm",
+        "input_hash",
+        "capacity_result_id",
+        "method_revision_id",
+        "code_data_revision_id",
+        "source_references",
+        "capacity_knm",
+        "effective_depth_mm",
+        "compression_steel_depth_mm",
+        "over_reinforced",
+        "equilibrium_neutral_axis_depth_mm",
+        "limiting_neutral_axis_depth_mm",
+        "utilization",
+        "minimum_steel_pass",
+        "maximum_steel_pass",
+        "moment_pass"
+      ],
+      "title": "BeamPhysicalFlexureResponseV2",
+      "type": "object"
+    },
     "BeamReinforcementSelectionV2": {
       "additionalProperties": false,
       "description": "Caller-owned limits used by the bounded arrangement evaluator.",
@@ -381,6 +582,35 @@
       "title": "BeamSuppliedDepthResolutionV2",
       "type": "object"
     },
+    "BeamSuppliedLongitudinalChecksV2": {
+      "additionalProperties": true,
+      "description": "Keep the area, spacing and anchorage details returned for each case.",
+      "properties": {
+        "detailing_status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "HOLD"
+          ],
+          "title": "Detailing Status",
+          "type": "string"
+        },
+        "has_known_failure": {
+          "title": "Has Known Failure",
+          "type": "boolean"
+        },
+        "physical_flexure": {
+          "$ref": "#/$defs/BeamPhysicalFlexureResponseV2"
+        }
+      },
+      "required": [
+        "physical_flexure",
+        "detailing_status",
+        "has_known_failure"
+      ],
+      "title": "BeamSuppliedLongitudinalChecksV2",
+      "type": "object"
+    },
     "BeamSuppliedLongitudinalResponseV2": {
       "description": "Transport projection of the accepted longitudinal evaluator.",
       "properties": {
@@ -393,9 +623,7 @@
           "type": "number"
         },
         "checks": {
-          "additionalProperties": true,
-          "title": "Checks",
-          "type": "object"
+          "$ref": "#/$defs/BeamSuppliedLongitudinalChecksV2"
         },
         "clause_refs": {
           "additionalProperties": {

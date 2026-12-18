@@ -43,6 +43,7 @@ SearchTerminalState = Literal[
     "BUDGET_EXHAUSTED_INCOMPLETE",
     "NO_FEASIBLE_CANDIDATE",
     "BLOCKED_MANDATORY_CHECK",
+    "BLOCKED_COMPARISON_BASIS",
 ]
 _ModelT = TypeVar("_ModelT", bound=StrictPublicModel)
 
@@ -184,6 +185,7 @@ class OptimizationSearchBudgetV1(StrictPublicModel):
             "COMPLETE_ENUMERATION",
             "NO_FEASIBLE_CANDIDATE",
             "BLOCKED_MANDATORY_CHECK",
+            "BLOCKED_COMPARISON_BASIS",
         }
         if self.enumeration_complete != complete_state:
             raise ValueError("terminal state and enumeration completeness disagree")
@@ -200,11 +202,25 @@ class BeamCandidateProjectionV1(StrictPublicModel):
     evaluation_sha256: str = Field(pattern=_SHA)
     verdict: Literal["PASS", "FAIL", "HOLD"]
     existing_property_id: str
-    steel_mass_kg: float = Field(gt=0)
-    total_cost: float = Field(ge=0)
-    congestion_score: float = Field(gt=0)
+    steel_mass_kg: float | None = Field(gt=0)
+    total_cost: float | None = Field(ge=0)
+    congestion_score: float | None = Field(gt=0)
     maximum_utilization: float | None = Field(ge=0)
-    bar_mark_count: int = Field(ge=3)
+    bar_mark_count: int | None = Field(ge=3)
+
+    @model_validator(mode="after")
+    def validate_quantities(self) -> Self:
+        if self.route != "DIRECT" or self.verdict == "PASS":
+            if None in (
+                self.steel_mass_kg,
+                self.total_cost,
+                self.congestion_score,
+                self.bar_mark_count,
+            ):
+                raise ValueError(
+                    "Ranked or passing projections require complete quantities"
+                )
+        return self
 
 
 class BeamCandidateSearchResultV1(StrictPublicModel):
@@ -243,15 +259,31 @@ class BeamCandidateSearchResultV1(StrictPublicModel):
         if self.provisional_shortlist and self.budget.terminal_state not in {
             "BUDGET_EXHAUSTED_INCOMPLETE",
             "BLOCKED_MANDATORY_CHECK",
+            "BLOCKED_COMPARISON_BASIS",
         }:
             raise ValueError(
                 "provisional shortlist requires an incomplete or blocked search"
             )
         identities = {
             item.candidate_sha256: (item.evaluation_sha256, item.verdict)
-            for item in self.direct
+            for item in self.evaluations
         }
+        if identities != {
+            item.candidate_sha256: (item.evaluation_sha256, item.verdict)
+            for item in self.direct
+        }:
+            raise ValueError("direct projections must match the evaluated candidates")
+        action_rows = {
+            item.evaluation_sha256: item.action_row_sha256 for item in self.evaluations
+        }
+        if (
+            self.optimality_claimed or self.pareto_complete or self.infeasible_claimed
+        ) and len(set(action_rows.values())) > 1:
+            raise ValueError("search claims require a common signed action row")
+        ranking_action_rows: set[str] = set()
         for projection in (*self.cost_ranked, *self.pareto_front):
+            if projection.verdict != "PASS":
+                raise ValueError("rankings require passing candidate evaluations")
             if identities.get(projection.candidate_sha256) != (
                 projection.evaluation_sha256,
                 projection.verdict,
@@ -259,6 +291,11 @@ class BeamCandidateSearchResultV1(StrictPublicModel):
                 raise ValueError(
                     "route projections changed the B1B identity or verdict"
                 )
+            if projection.evaluation_sha256 not in action_rows:
+                raise ValueError("ranked projection has no evaluated candidate")
+            ranking_action_rows.add(action_rows[projection.evaluation_sha256])
+        if len(ranking_action_rows) > 1:
+            raise ValueError("ranked candidates require a common signed action row")
         return self
 
 
@@ -305,7 +342,10 @@ def _maximum_utilization(result: BeamCandidateEvaluationResultV2) -> float | Non
     checks = result.supplied_check["longitudinal"]["checks"]
     if checks.get("flexural_demand_evaluated") is False:
         return None
-    ratios = [float(shear)]
+    physical = checks.get("physical_flexure")
+    if not physical or physical.get("utilization") is None:
+        return None
+    ratios = [float(shear), float(physical["utilization"])]
     for name in ("tension_area", "compression_area"):
         required = float(checks[name]["required_mm2"])
         provided = float(checks[name]["provided_mm2"])
@@ -339,6 +379,12 @@ def _projection(
     )
 
 
+def _ranking_value(value: float | None) -> float:
+    if value is None:
+        raise ValueError("Cannot rank an unresolved reinforcement quantity")
+    return value
+
+
 def _tie_key(
     candidate: BeamCandidateDefinitionV2,
     result: BeamCandidateEvaluationResultV2,
@@ -350,7 +396,7 @@ def _tie_key(
             utilization = _maximum_utilization(result)
             values.append(float("inf") if utilization is None else utilization)
         elif tie_break == "FEWER_BAR_MARKS":
-            values.append(result.composition.bar_mark_count)
+            values.append(_ranking_value(result.composition.bar_mark_count))
         else:
             values.append(candidate.existing_property_id)
     values.append(candidate.candidate_sha256)
@@ -365,7 +411,7 @@ def _objective_values(
         "COST": result.composition.total_cost,
         "CONGESTION": result.composition.congestion_score,
     }
-    return tuple(values[name] for name in criteria.objectives)
+    return tuple(_ranking_value(values[name]) for name in criteria.objectives)
 
 
 def _dominates(left: tuple[float, ...], right: tuple[float, ...]) -> bool:
@@ -387,7 +433,7 @@ def _ranked_pairs(
     return sorted(
         accepted,
         key=lambda item: (
-            item[1].composition.total_cost,
+            _ranking_value(item[1].composition.total_cost),
             *_tie_key(item[0], item[1], criteria),
         ),
     )
@@ -410,6 +456,17 @@ def _pareto_pairs(
         )
     ]
     return sorted(front, key=lambda item: _tie_key(item[0], item[1], criteria))
+
+
+def _comparison_basis(
+    candidate: BeamCandidateDefinitionV2,
+) -> tuple[str, str, str | None, float]:
+    return (
+        candidate.action_row.row_sha256,
+        candidate.strength_scenario_id,
+        candidate.strength_action_basis,
+        candidate.schedule.span_mm,
+    )
 
 
 def search_beam_candidates_v1(
@@ -463,38 +520,43 @@ def search_beam_candidates_v1(
         terminal: SearchTerminalState = "BUDGET_EXHAUSTED_INCOMPLETE"
     elif has_hold:
         terminal = "BLOCKED_MANDATORY_CHECK"
+    elif len({_comparison_basis(item) for item in domain.candidates}) > 1:
+        terminal = "BLOCKED_COMPARISON_BASIS"
     elif accepted_count == 0:
         terminal = "NO_FEASIBLE_CANDIDATE"
     else:
         terminal = "COMPLETE_ENUMERATION"
-    ranked = _ranked_pairs(evaluated_candidates, evaluations, criteria)
-    pareto = _pareto_pairs(ranked, criteria)
     allow_shortlist = (
         terminal == "BUDGET_EXHAUSTED_INCOMPLETE"
         and criteria.stop_policy.allow_incomplete_shortlist
     )
-    expose_rankings = enumeration_complete or allow_shortlist
+    accepted_bases = {
+        _comparison_basis(candidate)
+        for candidate, result in zip(evaluated_candidates, evaluations, strict=True)
+        if result.verdict == "PASS"
+    }
+    expose_rankings = (enumeration_complete or allow_shortlist) and len(
+        accepted_bases
+    ) <= 1
+    ranked = (
+        _ranked_pairs(evaluated_candidates, evaluations, criteria)
+        if expose_rankings
+        else []
+    )
+    pareto = _pareto_pairs(ranked, criteria)
     direct = tuple(
         _projection("DIRECT", index, candidate, result)
         for index, (candidate, result) in enumerate(
             zip(evaluated_candidates, evaluations, strict=True), start=1
         )
     )
-    cost_ranked = (
-        tuple(
-            _projection("COST", index, candidate, result)
-            for index, (candidate, result) in enumerate(ranked, start=1)
-        )
-        if expose_rankings
-        else ()
+    cost_ranked = tuple(
+        _projection("COST", index, candidate, result)
+        for index, (candidate, result) in enumerate(ranked, start=1)
     )
-    pareto_front = (
-        tuple(
-            _projection("PARETO", index, candidate, result)
-            for index, (candidate, result) in enumerate(pareto, start=1)
-        )
-        if expose_rankings
-        else ()
+    pareto_front = tuple(
+        _projection("PARETO", index, candidate, result)
+        for index, (candidate, result) in enumerate(pareto, start=1)
     )
     budget_payload: dict[str, Any] = {
         "schema_version": "optimization-search-budget/v1",
@@ -529,7 +591,12 @@ def search_beam_candidates_v1(
         "pareto_complete": terminal == "COMPLETE_ENUMERATION" and bool(pareto),
         "infeasible_claimed": terminal == "NO_FEASIBLE_CANDIDATE",
         "provisional_shortlist": (
-            terminal in {"BUDGET_EXHAUSTED_INCOMPLETE", "BLOCKED_MANDATORY_CHECK"}
+            terminal
+            in {
+                "BUDGET_EXHAUSTED_INCOMPLETE",
+                "BLOCKED_MANDATORY_CHECK",
+                "BLOCKED_COMPARISON_BASIS",
+            }
             and bool(cost_ranked)
         ),
     }

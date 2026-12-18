@@ -212,6 +212,6 @@ See the [HAND-01 arithmetic and replay](../../verification/india-2-flat-family-a
 - Exact signatures, units, enums, field decisions, and status guidance:
   [family facade contracts](../../reference/family-facade-contracts.md)
 
-Replay this recipe with a local build of source package version `0.32.1`.
+Replay this recipe with a local build of source package version `0.33.0`.
 Use the [release guide](../../getting-started/release-status.md) for the public
 package. Results require qualified review.

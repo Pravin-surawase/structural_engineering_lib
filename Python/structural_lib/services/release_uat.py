@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
 import hashlib
 import io
@@ -12,9 +13,11 @@ import sys
 import sysconfig
 import tempfile
 from collections.abc import Callable
+from importlib import metadata
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import structural_lib
 from structural_lib import __main__ as cli_main
@@ -38,6 +41,12 @@ _ENTRYPOINT_RESOURCE = files("structural_lib").joinpath(
 )
 
 
+def _require(condition: bool, message: str) -> None:
+    """Enforce a receipt check in every Python optimization mode."""
+    if not condition:
+        raise AssertionError(message)
+
+
 def _beam(**updates: Any) -> dict[str, Any]:
     value: dict[str, Any] = {
         "schema_version": "project-beam-design/v1",
@@ -57,10 +66,13 @@ def _beam(**updates: Any) -> dict[str, Any]:
 def _assert_blocked(payload: dict[str, Any]) -> dict[str, Any]:
     result = design_project_beams_v1([payload]).to_dict()
     member = result["members"][0]
-    assert member["intake_status"] == "BLOCKED"
-    assert member["calculation_status"] == "NOT_EVALUATED"
-    assert member["overall_status"] == "BLOCKED"
-    assert member["calculation"] is None
+    _require(member["intake_status"] == "BLOCKED", "Intake must be BLOCKED.")
+    _require(
+        member["calculation_status"] == "NOT_EVALUATED"
+        and member["calculation"] is None,
+        "Blocked input must produce no calculation.",
+    )
+    _require(member["overall_status"] == "BLOCKED", "Overall status must be BLOCKED.")
     return {"issue_codes": [issue["code"] for issue in member["issues"]]}
 
 
@@ -88,10 +100,17 @@ def _assert_cli_blocked(
         path = Path(directory) / f"input{suffix}"
         _write(path, text)
         rc, stdout, stderr = _capture_cli(["design", str(path), *(extra or [])])
-    assert rc != 0
-    assert stdout == ""
-    assert "Design complete" not in stderr
-    return {"return_code": rc, "stderr": stderr.splitlines()[-1]}
+    _require(rc != 0, "CLI must return a nonzero exit code for rejected input.")
+    _require(stdout == "", "CLI must withhold calculation output for rejected input.")
+    _require(
+        bool(stderr.strip()) and "Design complete" not in stderr,
+        "CLI must report a rejection diagnostic.",
+    )
+    return {
+        "return_code": rc,
+        "stderr": stderr.splitlines()[-1],
+        "cli_commands": ["design"],
+    }
 
 
 def _case_cli_design_valid() -> dict[str, Any]:
@@ -100,13 +119,17 @@ def _case_cli_design_valid() -> dict[str, Any]:
         _write(path, f"{_CLI_HEADER}\n{_CLI_VALID_ROW}")
         rc, stdout, stderr = _capture_cli(["design", str(path)])
     payload = json.loads(stdout)
-    assert rc == 0 and payload["schema_version"] == 1
-    assert payload["summary"]["total_beams"] == 1
-    assert "Warning: Skipping row" not in stdout
+    _require(
+        rc == 0 and payload["schema_version"] == 1,
+        "CLI must emit a successful v1 design envelope.",
+    )
+    _require(payload["summary"]["total_beams"] == 1, "CLI must return one beam.")
+    _require("Warning: Skipping row" not in stdout, "Diagnostics belong on stderr.")
     return {
         "beams": 1,
         "diagnostics_stream": "stderr",
         "stderr_lines": len(stderr.splitlines()),
+        "cli_commands": ["design"],
     }
 
 
@@ -174,28 +197,48 @@ def _case_cli_design_downstream_consumers() -> dict[str, Any]:
             ["detail", str(design_path), "-o", str(detail_path)],
         ]
         for command in commands:
-            rc, _stdout, _stderr = _capture_cli(command)
-            assert rc == 0
+            rc, _stdout, stderr = _capture_cli(command)
+            _require(rc == 0, f"CLI {command[0]} failed: {stderr.strip()}")
         from structural_lib.services import dxf_export
 
         dxf_exercised = dxf_export.EZDXF_AVAILABLE
         if dxf_exercised:
-            rc, _stdout, _stderr = _capture_cli(
+            rc, _stdout, stderr = _capture_cli(
                 ["dxf", str(design_path), "-o", str(root / "drawing.dxf")]
             )
-            assert rc == 0
-        assert json.loads(design_path.read_text(encoding="utf-8"))["beams"]
-        assert json.loads(bbs_path.read_text(encoding="utf-8"))["items"]
-        assert json.loads(detail_path.read_text(encoding="utf-8"))["beams"]
-    return {"bbs": True, "detail": True, "dxf_exercised": dxf_exercised}
+            _require(rc == 0, f"CLI dxf failed: {stderr.strip()}")
+        _require(
+            bool(json.loads(design_path.read_text(encoding="utf-8"))["beams"]),
+            "Design must write its beam results.",
+        )
+        _require(
+            bool(json.loads(bbs_path.read_text(encoding="utf-8"))["items"]),
+            "BBS must write its bar items.",
+        )
+        _require(
+            bool(json.loads(detail_path.read_text(encoding="utf-8"))["beams"]),
+            "Detailing must write its beam records.",
+        )
+    exercised = [command[0] for command in commands]
+    if dxf_exercised:
+        exercised.append("dxf")
+    return {
+        "bbs": True,
+        "detail": True,
+        "dxf_exercised": dxf_exercised,
+        "cli_commands": exercised,
+    }
 
 
 def _case_complete_canonical_row() -> dict[str, Any]:
     result = design_project_beams_v1([_beam()]).to_dict()
     member = result["members"][0]
-    assert member["intake_status"] == "VALID"
-    assert member["calculation_status"] == "COMPLETED"
-    assert member["overall_status"] in {"PASS", "FAIL"}
+    _require(member["intake_status"] == "VALID", "Canonical input must be valid.")
+    _require(
+        member["calculation_status"] == "COMPLETED"
+        and member["overall_status"] in {"PASS", "FAIL"},
+        "Canonical input must complete with a calculation verdict.",
+    )
     return {"overall_status": member["overall_status"]}
 
 
@@ -208,8 +251,14 @@ def _case_named_adapter_alias() -> dict[str, Any]:
             "Mu (kN-m),Vu (kN)\nB1,300,500,5000,25,500,40,150,80",
         )
         result = parse_single_csv_lossless(path, format_hint="generic")
-    assert result.status is ImportStatus.ACCEPTED and result.batch is not None
-    assert all(row.status is ImportStatus.ACCEPTED for row in result.ledger.rows)
+    _require(
+        result.status is ImportStatus.ACCEPTED and result.batch is not None,
+        "The named adapter must accept the alias and return a batch.",
+    )
+    _require(
+        all(row.status is ImportStatus.ACCEPTED for row in result.ledger.rows),
+        "The ledger must mark every input row accepted.",
+    )
     return {"rows": result.ledger.totals.source_rows}
 
 
@@ -249,25 +298,38 @@ def _case_conflicting_depth_basis() -> dict[str, Any]:
 
 def _case_duplicate_member_identity() -> dict[str, Any]:
     result = design_project_beams_v1([_beam(), _beam()]).to_dict()
-    assert result["summary"]["blocked"] == 2
-    assert result["summary"]["evaluated"] == 0
-    assert all(member["overall_status"] == "BLOCKED" for member in result["members"])
+    _require(
+        result["summary"]["blocked"] == 2 and result["summary"]["evaluated"] == 0,
+        "Both duplicate identities must be blocked without evaluation.",
+    )
+    _require(
+        all(member["overall_status"] == "BLOCKED" for member in result["members"]),
+        "Both member records must report BLOCKED.",
+    )
     return {"blocked": 2}
 
 
 def _case_explicit_valid_zero() -> dict[str, Any]:
     result = design_project_beams_v1([_beam(vu_kn=0)]).to_dict()
     member = result["members"][0]
-    assert member["intake_status"] == "VALID"
-    assert member["calculation_status"] == "COMPLETED"
+    _require(
+        member["intake_status"] == "VALID"
+        and member["calculation_status"] == "COMPLETED",
+        "Explicit zero shear must be accepted and evaluated.",
+    )
+    _require(member["input"]["vu_kn"] == 0, "The normalized shear must remain zero.")
     return {"vu_kn": member["input"]["vu_kn"]}
 
 
 def _case_empty_batch() -> dict[str, Any]:
     result = design_project_beams_v1([]).to_dict()
-    assert result["summary"]["overall_status"] == "BLOCKED"
-    assert result["summary"]["calculation_status"] == "NOT_EVALUATED"
-    assert result["summary"]["passed"] == 0
+    summary = result["summary"]
+    _require(
+        summary["overall_status"] == "BLOCKED"
+        and summary["calculation_status"] == "NOT_EVALUATED"
+        and summary["passed"] == 0,
+        "An empty batch must be blocked with zero passing members.",
+    )
     return {"overall_status": "BLOCKED"}
 
 
@@ -279,9 +341,12 @@ def _case_ambiguous_adapter() -> dict[str, Any]:
             "Story,Label,b (mm),D (mm),Mu (kN-m),Vu (kN)\n" "L1,B1,300,500,150,80",
         )
         result = parse_single_csv_lossless(path, format_hint="auto")
-    assert result.status is ImportStatus.BLOCKED
-    assert len(result.ledger.adapter_selection.candidates) > 1
-    assert ImportIssueCode.AMBIGUOUS_FORMAT in {issue.code for issue in result.issues}
+    _require(result.status is ImportStatus.BLOCKED, "Ambiguous import must be blocked.")
+    _require(
+        len(result.ledger.adapter_selection.candidates) > 1
+        and ImportIssueCode.AMBIGUOUS_FORMAT in {issue.code for issue in result.issues},
+        "An ambiguous import must report the candidate adapters.",
+    )
     return {"candidates": list(result.ledger.adapter_selection.candidates)}
 
 
@@ -294,9 +359,14 @@ def _case_invalid_import_row() -> dict[str, Any]:
             "B1,300,500,25,500,40,5000,bad,80",
         )
         result = parse_single_csv_lossless(path, format_hint="generic")
-    assert result.status is ImportStatus.BLOCKED and result.batch is None
-    assert result.ledger.totals.source_rows == 1
-    assert result.ledger.totals.blocked_rows == 1
+    _require(
+        result.status is ImportStatus.BLOCKED and result.batch is None,
+        "Invalid import must withhold its batch.",
+    )
+    _require(
+        result.ledger.totals.source_rows == result.ledger.totals.blocked_rows == 1,
+        "The ledger must account for the rejected source row.",
+    )
     return {"blocked_rows": 1}
 
 
@@ -321,8 +391,11 @@ def _case_adapter_row_loss_guard() -> dict[str, Any]:
             result = parse_single_csv_lossless(path, format_hint="generic")
     finally:
         import_service._ADAPTER_FACTORIES["generic"] = original
-    assert result.status is ImportStatus.BLOCKED
-    assert ImportIssueCode.ADAPTER_ROW_LOSS in {issue.code for issue in result.issues}
+    _require(
+        result.status is ImportStatus.BLOCKED
+        and ImportIssueCode.ADAPTER_ROW_LOSS in {issue.code for issue in result.issues},
+        "Adapter row loss must block the import with a diagnostic.",
+    )
     return {"issue": ImportIssueCode.ADAPTER_ROW_LOSS.value}
 
 
@@ -340,10 +413,14 @@ def _case_unmatched_geometry_force() -> dict[str, Any]:
             forces,
             format_hint="generic",
         )
-    assert result.status is ImportStatus.BLOCKED
+    _require(
+        result.status is ImportStatus.BLOCKED, "An unmatched input must be blocked."
+    )
     codes = {issue.code for issue in result.issues}
-    assert ImportIssueCode.UNMATCHED_GEOMETRY in codes
-    assert ImportIssueCode.UNMATCHED_FORCE in codes
+    _require(
+        {ImportIssueCode.UNMATCHED_GEOMETRY, ImportIssueCode.UNMATCHED_FORCE} <= codes,
+        "The ledger must report both unmatched input records.",
+    )
     return {"unmatched": 2}
 
 
@@ -359,7 +436,10 @@ def _case_column_missing_materials() -> dict[str, Any]:
             Asc_mm2=2412,
         )
     except TypeError as exc:
-        assert "fck_nmm2" in str(exc)
+        _require(
+            "fck_nmm2" in str(exc),
+            "Column refusal must identify missing concrete grade.",
+        )
         return {"blocked": True}
     raise AssertionError("column calculation ran without explicit materials")
 
@@ -406,10 +486,13 @@ def _case_assumed_footing_basis() -> dict[str, Any]:
     result = design_concentric_isolated_footing_is456(
         _footing_input(allowable_soil_pressure_origin="assumed")
     )
-    assert result.status == "HOLD"
-    assert (
+    _require(
+        result.status == "HOLD", "Assumed allowable soil pressure must hold design."
+    )
+    _require(
         "ASSUMED_BASIS_REQUIRES_VERIFICATION:allowable_soil_pressure_origin"
-        in result.hold_reasons
+        in result.hold_reasons,
+        "The hold must identify the assumed soil-pressure basis.",
     )
     return {"status": result.status}
 
@@ -421,16 +504,21 @@ def _case_insufficient_footing_dowels() -> dict[str, Any]:
             available_dowel_development_length_into_column_mm=100.0,
         )
     )
-    assert result.status == "FAIL"
-    assert result.load_transfer.is_safe is False
+    _require(
+        result.status == "FAIL" and result.load_transfer.is_safe is False,
+        "Insufficient dowel development length must fail load transfer.",
+    )
     return {"status": result.status}
 
 
 def _case_safe_result_review_boundary() -> dict[str, Any]:
     result = design_project_beams_v1([_beam(mu_knm=100, vu_kn=50)]).to_dict()
     member = result["members"][0]
-    assert member["overall_status"] == "PASS"
-    assert member["qualified_review_required"] is True
+    _require(
+        member["overall_status"] == "PASS"
+        and member["qualified_review_required"] is True,
+        "A passing beam calculation must still require qualified review.",
+    )
     slab = api.design_one_way_slab_is456(
         short_effective_span_mm=2500,
         long_effective_span_mm=7500,
@@ -444,10 +532,17 @@ def _case_safe_result_review_boundary() -> dict[str, Any]:
         distribution_bar_diameter_mm=8,
         distribution_bar_spacing_mm=250,
     )
-    assert slab.detailing is not None
-    assert slab.detailing.qualified_review_required is True
+    if slab.detailing is None:
+        raise AssertionError("The slab calculation must provide detailing.")
+    _require(
+        slab.detailing.qualified_review_required is True,
+        "Slab detailing must require qualified review.",
+    )
     serialized = repr(slab.detailing).lower()
-    assert "no_qualified_review_required" not in serialized
+    _require(
+        "no_qualified_review_required" not in serialized,
+        "Slab detailing must preserve its qualified-review requirement.",
+    )
     return {"beam": "PASS", "slab_review_required": True}
 
 
@@ -465,24 +560,31 @@ def _advertised_entry_points(matrix_case_ids: set[str]) -> dict[str, Any]:
 
     inventory_bytes = _ENTRYPOINT_RESOURCE.read_bytes()
     inventory = json.loads(inventory_bytes)
-    assert inventory["family_facade_registry"] == (
-        "structural_lib.services.family_facade_registry.FAMILY_FACADE_WORKFLOWS"
+    _require(
+        inventory["family_facade_registry"]
+        == "structural_lib.services.family_facade_registry.FAMILY_FACADE_WORKFLOWS",
+        "Inventory must refer to the maintained family facade registry.",
     )
     cli_entries = inventory["entry_points"]
     commands = [entry["command"] for entry in cli_entries]
-    assert len(commands) == len(set(commands))
+    _require(
+        len(commands) == len(set(commands)),
+        "Inventory contains duplicate CLI commands.",
+    )
 
     parser = cli_main._build_parser()
     command_action = next(
         action for action in parser._actions if action.dest == "command"
     )
     choices = command_action.choices
-    assert isinstance(choices, dict)
+    if not isinstance(choices, dict):
+        raise AssertionError("The CLI parser must provide command choices.")
     live_commands = set(choices)
-    assert set(commands) == live_commands, {
-        "missing_inventory_entries": sorted(live_commands - set(commands)),
-        "stale_inventory_entries": sorted(set(commands) - live_commands),
-    }
+    _require(
+        set(commands) == live_commands,
+        f"CLI inventory disagrees with the parser. Missing: {sorted(live_commands - set(commands))}. "
+        f"Stale: {sorted(set(commands) - live_commands)}.",
+    )
     allowed_classifications = {
         "calculation_entry",
         "result_consumer",
@@ -492,10 +594,16 @@ def _advertised_entry_points(matrix_case_ids: set[str]) -> dict[str, Any]:
         "held",
     }
     for entry in cli_entries:
-        assert entry["classification"] in allowed_classifications
-        assert entry["acceptance"]
+        _require(
+            entry["classification"] in allowed_classifications
+            and bool(entry["acceptance"]),
+            f'Inventory entry {entry["id"]} needs a classification and acceptance reference.',
+        )
         if entry["id"] == "cli.design":
-            assert set(entry["acceptance"]).issubset(matrix_case_ids)
+            _require(
+                set(entry["acceptance"]).issubset(matrix_case_ids),
+                "CLI design acceptance references must name cases in this matrix.",
+            )
     family_entries = [
         {
             "id": f"python.{workflow.journey_id}",
@@ -548,32 +656,100 @@ def _public_examples() -> dict[str, Any]:
         is_seismic=False,
     )
     batch = design_project_beams_v1([_beam()])
-    assert beam.summary() and batch.summary.evaluated == 1
+    _require(
+        bool(beam.summary()) and batch.summary.evaluated == 1,
+        "The beam service and README batch examples must produce results.",
+    )
     return {"maintained_beam_service": True, "python_readme_batch": True}
 
 
+def _installed_wheel(package_origin: Path) -> dict[str, Any]:
+    purelib = Path(sysconfig.get_paths()["purelib"]).resolve()
+    _require(
+        package_origin.is_relative_to(purelib),
+        f"Expected an installed package under {purelib}. Imported {package_origin}.",
+    )
+    try:
+        distribution = metadata.distribution("structural-lib-is456")
+    except metadata.PackageNotFoundError as exc:
+        raise AssertionError("Installed wheel metadata is missing.") from exc
+    record = distribution.read_text("RECORD")
+    _require(
+        bool(distribution.read_text("WHEEL")) and bool(record),
+        "Installed wheel metadata must include WHEEL and RECORD.",
+    )
+    _require(
+        distribution.version == structural_lib.__version__,
+        "The installed distribution version must match the imported package version.",
+    )
+    package_files = [
+        path
+        for path in distribution.files or ()
+        if path.parts[0] == "structural_lib" and "__pycache__" not in path.parts
+    ]
+    _require(
+        any(
+            path.as_posix() == "structural_lib/__init__.py"
+            and Path(str(distribution.locate_file(path))).resolve() == package_origin
+            for path in package_files
+        ),
+        "The imported package must match the installed wheel RECORD.",
+    )
+    for path in package_files:
+        recorded_hash = path.hash
+        if recorded_hash is None:
+            raise AssertionError(f"Installed wheel RECORD has no hash for {path}.")
+        installed_file = Path(str(distribution.locate_file(path)))
+        digest = hashlib.new(recorded_hash.mode, installed_file.read_bytes()).digest()
+        digest_text = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+        _require(
+            digest_text == recorded_hash.value,
+            f"Installed file {path} differs from its wheel RECORD.",
+        )
+    direct_url = json.loads(distribution.read_text("direct_url.json") or "{}")
+    archive_sha256 = None
+    if urlsplit(direct_url.get("url", "")).path.endswith(".whl"):
+        archive = direct_url.get("archive_info", {})
+        archive_sha256 = archive.get("hashes", {}).get("sha256")
+        if archive_sha256 is None:
+            algorithm, _, digest = archive.get("hash", "").partition("=")
+            if algorithm == "sha256":
+                archive_sha256 = digest
+    return {
+        "version": distribution.version,
+        "archive_sha256": archive_sha256,
+        "recorded_package_files": len(package_files),
+    }
+
+
 def run(*, require_installed_wheel: bool = False) -> dict[str, Any]:
+    """Run the maintained release input-safety cases and return their receipt."""
     matrix_bytes = _MATRIX_RESOURCE.read_bytes()
     matrix = json.loads(matrix_bytes)
     matrix_cases = matrix["cases"]
     ids = [case["id"] for case in matrix_cases]
-    assert len(ids) == len(set(ids))
-    assert set(ids) == set(_HANDLERS), {
-        "missing_handlers": sorted(set(ids) - set(_HANDLERS)),
-        "undeclared_handlers": sorted(set(_HANDLERS) - set(ids)),
-    }
+    _require(
+        len(ids) == len(set(ids)), "Release UAT matrix contains duplicate case IDs."
+    )
+    _require(
+        set(ids) == set(_HANDLERS),
+        f"Release UAT matrix disagrees with the handlers. Missing: {sorted(set(ids) - set(_HANDLERS))}. "
+        f"Undeclared: {sorted(set(_HANDLERS) - set(ids))}.",
+    )
 
     package_origin = Path(structural_lib.__file__).resolve()
-    if require_installed_wheel:
-        purelib = Path(sysconfig.get_paths()["purelib"]).resolve()
-        assert package_origin.is_relative_to(purelib), (package_origin, purelib)
+    installation = _installed_wheel(package_origin) if require_installed_wheel else None
 
     results = []
     for case in matrix_cases:
-        detail = _HANDLERS[case["id"]]()
+        case_id = case["id"]
+        try:
+            detail = _HANDLERS[case_id]()
+        except AssertionError as exc:
+            raise AssertionError(f"Release UAT case {case_id}: {exc}") from exc
         results.append(
             {
-                "id": case["id"],
+                "id": case_id,
                 "expected": case["expected"],
                 "status": "PASS",
                 "detail": detail,
@@ -583,17 +759,26 @@ def run(*, require_installed_wheel: bool = False) -> dict[str, Any]:
     from structural_lib.services.evidence import get_library_content_identity
 
     entry_points = _advertised_entry_points(set(ids))
+    cli_commands_exercised = sorted(
+        {
+            command
+            for result in results
+            for command in result["detail"].get("cli_commands", ())
+        }
+    )
 
     return {
         "schema_version": "exact-wheel-uat-receipt/v1",
         "status": "PASS",
         "package_version": structural_lib.__version__,
         "package_origin": str(package_origin),
+        "installation": installation,
         "library_content_identity": get_library_content_identity(),
         "matrix_schema_version": matrix["schema_version"],
         "matrix_sha256": hashlib.sha256(matrix_bytes).hexdigest(),
         "case_count": len(results),
         "cases": results,
+        "cli_commands_exercised": cli_commands_exercised,
         "advertised_entry_points": entry_points,
         "public_examples": _public_examples(),
         "qualified_review_required": True,
@@ -603,10 +788,27 @@ def run(*, require_installed_wheel: bool = False) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--require-installed-wheel", action="store_true")
-    parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--require-installed-wheel",
+        action="store_true",
+        help="Verify the installed distribution and its package file hashes.",
+    )
+    parser.add_argument(
+        "--expected-wheel-sha256",
+        help="Require this SHA-256 for the wheel archive recorded at installation.",
+    )
+    parser.add_argument(
+        "--output", type=Path, help="Write the JSON receipt to this path."
+    )
     args = parser.parse_args(argv)
+    if args.expected_wheel_sha256 is not None and not args.require_installed_wheel:
+        parser.error("--expected-wheel-sha256 requires --require-installed-wheel")
     receipt = run(require_installed_wheel=args.require_installed_wheel)
+    if args.expected_wheel_sha256 is not None:
+        _require(
+            receipt["installation"]["archive_sha256"] == args.expected_wheel_sha256,
+            "The installed archive SHA-256 does not match the expected wheel.",
+        )
     serialized = json.dumps(receipt, indent=2, sort_keys=True) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)

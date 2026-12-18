@@ -3,9 +3,10 @@
 """
 Bar Bending Schedule (BBS) Module — IS 2502:1999 / SP 34:1987
 
-This module generates Bar Bending Schedules (BBS) and Bill of Materials (BOM)
-from beam detailing results. Outputs are deterministic and suitable for
-fabrication and site use.
+This module generates deterministic bar bending and material estimates from
+beam detailing results. The estimated cut lengths use the declared span and
+development allowances. The resolved bar-path workflow carries explicit
+fabrication geometry and its associated check evidence.
 
 References:
 - IS 2502:1999 (Steel for Reinforcement)
@@ -23,15 +24,18 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from structural_lib.beam.reinforcement import _has_single_hoop_geometry
 from structural_lib.codes.is456.beam.detailing import (
     BeamDetailingResult,
     BeamDetailingWithStirrupStations,
 )
 from structural_lib.core.data_types import CuttingAssignment, CuttingPlan
+from structural_lib.core.errors import InputContractError, InputIssueV1
 from structural_lib.core.validation import (
     require_nonblank_string,
     require_positive_real,
 )
+from structural_lib.services.beam_detailing_binding import _layout_hash
 
 # =============================================================================
 # Constants
@@ -393,6 +397,56 @@ def _bar_mark_sort_key(item: BBSLineItem) -> tuple:
     )
 
 
+def _require_zone_output_geometry(detailing: BeamDetailingResult) -> None:
+    """The zone schedule and drawing each model one closed loop per station.
+
+    A leg count specifies shear area, but cannot distinguish nested hoops,
+    overlapping hoops or separate ties, each with different bends and lengths.
+    """
+    if not detailing.is_valid or detailing.design_accepted is False:
+        raise InputContractError(
+            (
+                InputIssueV1(
+                    code="CONSUMER_RESULT_NOT_ACCEPTED",
+                    path="detailing",
+                    message="The source design or physical detailing checks did not pass.",
+                ),
+            )
+        )
+    if (
+        detailing.design_accepted is not None
+        or detailing.verified_layout_sha256 is not None
+    ) and (
+        detailing.design_accepted is not True
+        or detailing.verified_layout_sha256 != _layout_hash(detailing)
+    ):
+        raise InputContractError(
+            (
+                InputIssueV1(
+                    code="DETAILING_LAYOUT_STALE",
+                    path="detailing",
+                    message="The reinforcement layout changed after verification. Rerun design and detailing.",
+                ),
+            )
+        )
+    issues = [
+        InputIssueV1(
+            code="STIRRUP_PATH_REQUIRED",
+            path=f"detailing.stirrups[{index}].legs",
+            received=stirrup.legs,
+            message=(
+                f"{detailing.beam_id} requires {stirrup.legs} legs. The zone output "
+                "can represent only a single two-legged closed hoop at each station."
+            ),
+            suggestion="Provide explicit transverse link paths for scheduling and drawing.",
+        )
+        for index, stirrup in enumerate(detailing.stirrups)
+        if not _has_single_hoop_geometry(stirrup.legs)
+    ]
+    if issues:
+        raise InputContractError(issues)
+
+
 def _validate_detailing_for_bbs(detailing: object) -> BeamDetailingResult:
     """Reject invalid or incomplete producer output before BBS generation."""
     if not isinstance(detailing, BeamDetailingResult):
@@ -510,6 +564,7 @@ def _validate_detailing_for_bbs(detailing: object) -> BeamDetailingResult:
                 raise ValueError("side-face provided area is below the required area.")
             if side.spacing > side.max_spacing + 1e-9:
                 raise ValueError("side-face bar spacing exceeds the maximum spacing.")
+    _require_zone_output_geometry(detailing)
     if b - 2 * cover <= 0 or D - 2 * cover <= 0:
         raise ValueError("cover leaves no positive BBS stirrup dimensions.")
     return detailing
@@ -650,7 +705,7 @@ def generate_bbs_from_detailing(
     detailing: BeamDetailingResult,
 ) -> list[BBSLineItem]:
     """
-    Generate BBS line items from a BeamDetailingResult.
+    Generate estimated BBS line items from a BeamDetailingResult.
 
     Args:
         detailing: Beam detailing result
@@ -662,6 +717,7 @@ def generate_bbs_from_detailing(
     items = []
 
     zones = ["start", "mid", "end"]
+    top_ld_mm = detailing.ld_tension
     if detailing.torsion is not None:
         bottom_schedule = [
             (max(detailing.bottom_bars, key=lambda item: item.count), "full")
@@ -670,6 +726,8 @@ def generate_bbs_from_detailing(
     else:
         bottom_schedule = list(zip(detailing.bottom_bars, zones, strict=False))
         top_schedule = list(zip(detailing.top_bars, zones, strict=False))
+        # This schedule has no stress-state evidence for individual bars.
+        top_ld_mm = max(top_ld_mm, detailing.ld_compression)
 
     # Process physical bottom bars. Torsion corner bars remain full-span.
     for bar_arr, zone in bottom_schedule:
@@ -713,11 +771,7 @@ def generate_bbs_from_detailing(
             cut_length = calculate_straight_bar_length(
                 span_mm=detailing.span,
                 cover_mm=detailing.cover,
-                ld_mm=(
-                    detailing.ld_tension
-                    if detailing.torsion is not None
-                    else detailing.ld_compression
-                ),
+                ld_mm=top_ld_mm,
                 location="top",
                 zone=zone,
             )

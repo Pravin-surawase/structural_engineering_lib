@@ -96,7 +96,7 @@ public static class Detailing
     public static ResultEnvelope<LapCurtailmentCheckOutput> CheckLapsAndCurtailment(LapCurtailmentCheckRequest request)
     {
         var inputs = Inputs(request);
-        var source = Source("is456-lap-curtailment-evidence-check-wp05-v2", request.CodeDataRevisionId);
+        var source = Source("is456-lap-curtailment-evidence-check-wp05-v3", request.CodeDataRevisionId);
         if (!Text(request.ProfileId) || !Text(request.MemberId) || !Text(request.PhysicalSpanId) || !Text(request.DemandRevisionId) || !Text(request.ReinforcementRevisionId) || request.CodeDataRevisionId != Is456Revision || !Positive(request.EffectiveDepthMm) || !Positive(request.ConcreteGradeNPerMm2) || !Positive(request.SteelYieldStrengthNPerMm2) || !Enum.IsDefined(request.BarSurface) || !Finite(request.MemberStartXMm, request.MemberEndXMm) || request.MemberStartXMm >= request.MemberEndXMm)
             return Rejected<LapCurtailmentCheckOutput>(LapCurtailmentCheckOperation, inputs, source, "INPUT.INVALID", "The lap and curtailment check requires complete identities, member geometry, materials, and revision binding.", "request");
         if (request.Bars is not { Count: > 0 } || request.Demands is not { Count: > 0 }) return Missing<LapCurtailmentCheckOutput>(LapCurtailmentCheckOperation, inputs, source, "Actual bar paths and the current station steel-demand envelope are required.", "bars,demands");
@@ -124,18 +124,26 @@ public static class Detailing
         }
         foreach (var splice in request.Splices)
         {
-            if (!Text(splice.SpliceId) || !Enum.IsDefined(splice.Kind) || !Enum.IsDefined(splice.StressState) || !Identifiers(splice.BarIds) || splice.BarIds.Distinct().Count() != splice.BarIds.Count || splice.BarIds.Any(id => !bars.ContainsKey(id)) || !Finite(splice.StartXMm, splice.EndXMm) || splice.StartXMm >= splice.EndXMm || splice.PercentageSplicedAtSection is <= 0 or > 100 || !Text(splice.StaggerGroup) || (splice.DirectTension && splice.StressState != StressState.Tension) || splice.StartXMm < request.MemberStartXMm || splice.EndXMm > request.MemberEndXMm)
+            var isLap = splice.Kind == SpliceKind.Lap;
+            if (!Text(splice.SpliceId) || !Enum.IsDefined(splice.Kind) || !Enum.IsDefined(splice.StressState) || !Identifiers(splice.BarIds) || splice.BarIds.Distinct().Count() != splice.BarIds.Count || splice.BarIds.Any(id => !bars.ContainsKey(id)) || (isLap && splice.BarIds.Count < 2) || !Finite(splice.StartXMm, splice.EndXMm, splice.PercentageSplicedAtSection) || splice.StartXMm >= splice.EndXMm || splice.PercentageSplicedAtSection is <= 0 or > 100 || !Text(splice.StaggerGroup) || (splice.DirectTension && splice.StressState != StressState.Tension) || splice.StartXMm < request.MemberStartXMm || splice.EndXMm > request.MemberEndXMm)
                 return Rejected<LapCurtailmentCheckOutput>(LapCurtailmentCheckOperation, inputs, source, "SPLICE.INVALID", "Every splice requires an ordered zone, actual bar ids, stress state, percentage, and stagger group.", $"splices[{splice.SpliceId}]");
             var spliceBars = splice.BarIds.Select(id => bars[id]).ToArray();
             var zoneAllowed = !(request.ProhibitedSpliceZones ?? []).Any(z =>
                 Overlap(splice.StartXMm, splice.EndXMm, z.StartXMm, z.EndXMm));
             var percentOk = splice.PercentageSplicedAtSection <= 50;
-            var lapAllowed = splice.Kind != SpliceKind.Lap || spliceBars.All(b => b.DiameterMm <= 36);
+            var lapAllowed = spliceBars.All(b => b.DiameterMm <= 36);
+            var actualLength = splice.EndXMm - splice.StartXMm;
             var ids = new List<string>();
             double? required = null;
             var qualification = true;
-            if (splice.Kind == SpliceKind.Lap)
+            if (isLap)
             {
+                var physicalStart = Math.Max(request.MemberStartXMm, spliceBars.Max(bar => bar.StartStationMm));
+                var physicalEnd = Math.Min(request.MemberEndXMm, spliceBars.Min(bar => bar.EndStationMm));
+                actualLength = Math.Max(0, Math.Min(splice.EndXMm, physicalEnd) - Math.Max(splice.StartXMm, physicalStart));
+                if (physicalStart < physicalEnd)
+                    zoneAllowed &= !(request.ProhibitedSpliceZones ?? []).Any(z =>
+                        Overlap(physicalStart, physicalEnd, z.StartXMm, z.EndXMm));
                 var lengths = new List<double>();
                 foreach (var bar in spliceBars)
                 {
@@ -165,33 +173,41 @@ public static class Detailing
                             30 * bar.DiameterMm));
                 }
                 required = lengths.Max();
-                qualification = splice.EndXMm - splice.StartXMm + 1e-9 >= required;
+                qualification = actualLength + 1e-9 >= required;
             }
             else qualification = Text(splice.CouplerQualificationReference) && Text(splice.InstallationReference);
-            var passed = zoneAllowed && percentOk && lapAllowed && qualification;
+            var passed = zoneAllowed && percentOk && (!isLap || lapAllowed) && qualification;
             if (!passed) diagnostics.Add(Error(LapCurtailmentCheckOperation, "SPLICE.NONCOMPLIANT", "The splice fails its length or qualification, permitted bar diameter, percentage, staggering, or zone rule.", $"splices[{splice.SpliceId}]"));
-            spliceChecks.Add(new(splice.SpliceId, splice.Kind, splice.BarIds, spliceBars.Max(b => b.DiameterMm), splice.EndXMm - splice.StartXMm, required, ids, lapAllowed, percentOk, splice.StaggerGroup, zoneAllowed, qualification, passed));
+            spliceChecks.Add(new(splice.SpliceId, splice.Kind, splice.BarIds, spliceBars.Max(b => b.DiameterMm), actualLength, required, ids, lapAllowed, percentOk, splice.StaggerGroup, zoneAllowed, qualification, passed));
         }
         var cutoffChecks = new List<CurtailmentCheck>();
         foreach (var cutoff in request.Curtailments)
         {
-            if (!Text(cutoff.CutoffId) || !bars.ContainsKey(cutoff.BarId) || !demands.TryGetValue(cutoff.DemandStationId, out var demand) || !Enum.IsDefined(cutoff.Direction) || !Positive(cutoff.RequiredExtensionMm) || !Identifiers(cutoff.ContinuingBarIds) || cutoff.ContinuingBarIds.Distinct().Count() != cutoff.ContinuingBarIds.Count || cutoff.ContinuingBarIds.Any(id => !bars.ContainsKey(id)) || cutoff.ContinuingBarIds.Contains(cutoff.BarId) || !Finite(cutoff.TheoreticalCutoffXMm, cutoff.ActualEndXMm))
+            if (!Text(cutoff.CutoffId) || !bars.TryGetValue(cutoff.BarId, out var terminatedBar) || !demands.TryGetValue(cutoff.DemandStationId, out var demand) || !Enum.IsDefined(cutoff.Direction) || !Positive(cutoff.RequiredExtensionMm) || !Identifiers(cutoff.ContinuingBarIds) || cutoff.ContinuingBarIds.Distinct().Count() != cutoff.ContinuingBarIds.Count || cutoff.ContinuingBarIds.Any(id => !bars.ContainsKey(id)) || cutoff.ContinuingBarIds.Contains(cutoff.BarId) || !Finite(cutoff.TheoreticalCutoffXMm, cutoff.ActualEndXMm))
                 return Rejected<LapCurtailmentCheckOutput>(LapCurtailmentCheckOperation, inputs, source, "CURTAILMENT.INVALID", "Every curtailment requires its actual bar, demand station, direction, required extension, and identified continuing bars.", $"curtailments[{cutoff.CutoffId}]");
-            var extension = cutoff.Direction == AnchorageDirection.IncreasingX
-                ? cutoff.ActualEndXMm - cutoff.TheoreticalCutoffXMm
-                : cutoff.TheoreticalCutoffXMm - cutoff.ActualEndXMm;
+            var actualEnd = cutoff.Direction == AnchorageDirection.IncreasingX
+                ? terminatedBar.EndStationMm : terminatedBar.StartStationMm;
+            if (Math.Abs(cutoff.ActualEndXMm - actualEnd) > 1e-9 ||
+                cutoff.TheoreticalCutoffXMm < Math.Max(request.MemberStartXMm, terminatedBar.StartStationMm) ||
+                cutoff.TheoreticalCutoffXMm > Math.Min(request.MemberEndXMm, terminatedBar.EndStationMm) ||
+                actualEnd < request.MemberStartXMm || actualEnd > request.MemberEndXMm)
+                return Rejected<LapCurtailmentCheckOutput>(LapCurtailmentCheckOperation, inputs, source, "CURTAILMENT.PATH_MISMATCH", "The theoretical station and declared end must agree with the named bar path and direction.", $"curtailments[{cutoff.CutoffId}]");
+            if (demand.Role != terminatedBar.Role)
+                return Rejected<LapCurtailmentCheckOutput>(LapCurtailmentCheckOperation, inputs, source, "CURTAILMENT.DEMAND_ROLE_MISMATCH", "The termination demand must cover the same reinforcement role as the terminated bar.", $"curtailments[{cutoff.CutoffId}].demand_station_id");
+            var extension = Math.Abs(actualEnd - cutoff.TheoreticalCutoffXMm);
+            var requiredExtension = Math.Max(cutoff.RequiredExtensionMm, Math.Max(request.EffectiveDepthMm, 12 * terminatedBar.DiameterMm));
             var continuing = cutoff.ContinuingBarIds
                 .Select(id => bars[id])
                 .Where(b => b.Role == demand.Role && b.StartStationMm <= demand.StationXMm && demand.StationXMm <= b.EndStationMm)
                 .Sum(Area);
-            var extensionOk = extension + 1e-9 >= cutoff.RequiredExtensionMm;
+            var extensionOk = extension + 1e-9 >= requiredExtension;
             var steelOk = continuing + 1e-9 >= demand.RequiredAreaMm2;
             var anchorageOk = cutoff.AnchorageCheck.Qualifies(AnchorageCheckOperation);
             var shearOk = cutoff.ShearCutoffCheck.Qualifies(ShearCheckOperation);
             var linksOk = !cutoff.ExtraLinksRequired || cutoff.ExtraLinksCheck?.Qualifies(ShearCheckOperation) == true;
             var passed = extensionOk && steelOk && anchorageOk && shearOk && linksOk;
             if (!passed) diagnostics.Add(Error(LapCurtailmentCheckOperation, "CURTAILMENT.NONCOMPLIANT", "The actual termination fails extension, remaining-steel, anchorage, shear-at-cutoff, or extra-link evidence.", $"curtailments[{cutoff.CutoffId}]"));
-            cutoffChecks.Add(new(cutoff.CutoffId, cutoff.BarId, cutoff.DemandStationId, demand.ActionRowId, extension, cutoff.RequiredExtensionMm, extensionOk, cutoff.ContinuingBarIds, continuing, demand.RequiredAreaMm2, steelOk, cutoff.AnchorageCheck.ResultId, anchorageOk, cutoff.ShearCutoffCheck.ResultId, shearOk, cutoff.ExtraLinksRequired, cutoff.ExtraLinksCheck?.ResultId, linksOk, passed));
+            cutoffChecks.Add(new(cutoff.CutoffId, cutoff.BarId, cutoff.DemandStationId, demand.ActionRowId, extension, requiredExtension, extensionOk, cutoff.ContinuingBarIds, continuing, demand.RequiredAreaMm2, steelOk, cutoff.AnchorageCheck.ResultId, anchorageOk, cutoff.ShearCutoffCheck.ResultId, shearOk, cutoff.ExtraLinksRequired, cutoff.ExtraLinksCheck?.ResultId, linksOk, passed));
         }
         var passedAll = diagnostics.Count == 0;
         return ResultFactory.Completed<LapCurtailmentCheckOutput>(
@@ -650,20 +666,14 @@ public static class Detailing
                 if (!pass) Fail("OBSTACLE.CLASH", "A reinforcement bar clashes with a resolved joint or construction obstacle.", $"obstacles[{o.ObstacleId}],bars[{b.BarId}]");
                 obstacleChecks.Add(new(o.ObstacleId, "bar", b.BarId, null, null, d, need, pass));
             }
-            foreach (var link in request.Links)
+            foreach (var (link, linkCheck) in request.Links.Zip(linkChecks))
             {
-                foreach (var (index, x1, y1, x2, y2) in LinkSegments(link))
+                if (!linkCheck.BendFitOk) continue;
+                var requiredDistance = o.DiameterMm / 2 +
+                    link.DiameterMm / 2 +
+                    o.RequiredClearanceMm;
+                foreach (var (kind, index, distance) in LinkObstacleDistances(o, link))
                 {
-                    var distance = PointSegmentDistance(
-                        o.XFromLeftMm,
-                        o.YFromTopMm,
-                        x1,
-                        y1,
-                        x2,
-                        y2);
-                    var requiredDistance = o.DiameterMm / 2 +
-                        link.DiameterMm / 2 +
-                        o.RequiredClearanceMm;
                     var passed = distance + 1e-9 >= requiredDistance;
                     if (!passed)
                     {
@@ -674,7 +684,7 @@ public static class Detailing
                     }
                     obstacleChecks.Add(new(
                         o.ObstacleId,
-                        "link_segment",
+                        kind,
                         null,
                         link.LinkId,
                         index,
@@ -765,12 +775,35 @@ public static class Detailing
         }
         return Math.Min(16 * path.Development.BarDiameterMm, path.Bends.Sum(b => 4 * path.Development.BarDiameterMm * b.AngleDegrees / 45));
     }
-    private static IEnumerable<(int Index, double X1, double Y1, double X2, double Y2)> LinkSegments(LinkCage l)
+    private static IEnumerable<(string Kind, int Index, double Distance)> LinkObstacleDistances(
+        CircularObstacle obstacle, LinkCage link)
     {
-        yield return (1, l.LeftCentreXMm, l.TopCentreYMm, l.RightCentreXMm, l.TopCentreYMm);
-        yield return (2, l.RightCentreXMm, l.TopCentreYMm, l.RightCentreXMm, l.BottomCentreYMm);
-        yield return (3, l.RightCentreXMm, l.BottomCentreYMm, l.LeftCentreXMm, l.BottomCentreYMm);
-        yield return (4, l.LeftCentreXMm, l.BottomCentreYMm, l.LeftCentreXMm, l.TopCentreYMm);
+        var radius = link.InternalBendRadiusMm + link.DiameterMm / 2;
+        var (left, right) = (link.LeftCentreXMm, link.RightCentreXMm);
+        var (top, bottom) = (link.TopCentreYMm, link.BottomCentreYMm);
+        var (x, y) = (obstacle.XFromLeftMm, obstacle.YFromTopMm);
+        yield return ("link_segment", 1, PointSegmentDistance(x, y, left + radius, top, right - radius, top));
+        yield return ("link_segment", 2, PointSegmentDistance(x, y, right, top + radius, right, bottom - radius));
+        yield return ("link_segment", 3, PointSegmentDistance(x, y, right - radius, bottom, left + radius, bottom));
+        yield return ("link_segment", 4, PointSegmentDistance(x, y, left, bottom - radius, left, top + radius));
+
+        var bends = new[]
+        {
+            (left + radius, top + radius, -1, -1),
+            (right - radius, top + radius, 1, -1),
+            (right - radius, bottom - radius, 1, 1),
+            (left + radius, bottom - radius, -1, 1)
+        };
+        for (var index = 0; index < bends.Length; index++)
+        {
+            var (centreX, centreY, outwardX, outwardY) = bends[index];
+            var dx = (x - centreX) * outwardX;
+            var dy = (y - centreY) * outwardY;
+            var distance = dx >= 0 && dy >= 0
+                ? Math.Abs(Distance(dx, dy) - radius)
+                : Math.Min(Distance(dx - radius, dy), Distance(dx, dy - radius));
+            yield return ("link_bend", index + 5, distance);
+        }
     }
     private static string RoleWireName(ReinforcementRole role) => role switch
     {

@@ -204,16 +204,65 @@ The request accepts four separate design-basis groups:
 Missing component bases do not cause invented defaults. They produce a visible
 `HOLD` for the affected component.
 
-For beams, a supplied design basis is not the same as completed detailing.
-Flexure first calculates required `Ast`/`Asc`. Selection constraints may then
-produce a preliminary recommendation, but only exact supplied tension and
-compression-or-hanger layers receive area, horizontal and vertical clear
-spacing, effective-depth identity, group-clearance, and both-support anchorage
-checks. Missing bars retain the calculated result on `HOLD`; inadequate
-supplied bars produce `FAIL`; only a complete passing arrangement can advance
-the beam component to bounded `PASS`. Square-column support widths may be
-resolved from the accepted physical model. Ambiguous or non-square support
-orientation remains `HOLD` rather than selecting a hidden dimension.
+Read each beam's `component.result_envelope` for the combined decision.
+The nested beam design calculates required `Ast` and `Asc`. Its own
+`is_ok` covers design demand only. Missing supplied bars keep the component
+on `HOLD`, even when a preliminary recommendation exists.
+
+For supplied layers, `component.result.reinforcement_evaluation` includes
+area, spacing, depth, group clearance and anchorage checks. Its
+`checks.physical_flexure` uses the factored sagging action and actual layer
+depths. Its input hash binds the action, beam basis, model, section and ledger.
+Use the evaluation's `provenance.action_id` to find the exact action in
+`actions`. The calculation book retains the component's failure issues even
+when another component holds the building. Gravity V1 still uses a supplied
+shear design basis and makes no claim about the installed link spacing.
+Square-column support widths come from the accepted physical model.
+Ambiguous or non-square support orientation remains `HOLD`.
+
+### Choose the beam anchorage method
+
+With no `physical_anchorage` on the beam design basis, V1 retains the
+conservative width screen. It assigns zero credit to moment resistance
+divided by shear. A bend flag can affect that screen. It cannot establish
+an actual bar path. All ten original hall screens still fail.
+
+To check physical paths instead, use the
+[runnable B1 example](https://github.com/Pravin-surawase/structural_engineering_lib/blob/ef41bf31f0a9788cc210e908dd05c6255dce676f/Python/examples/gravity_support_paths.py).
+The caller selects this method by supplying `GravityPhysicalAnchorageV1`.
+The library runs only the selected method and never substitutes a passing
+screen for missing or failed paths.
+
+1. Match `beam_id`, the factored `action_id` and the reviewed schedule's
+   `supplied_reinforcement_source_reference` to `reinforcement_revision`.
+   Take `input_hash` from the corresponding `checks.physical_flexure`.
+   Reconcile the revision with the source drawing before reusing evidence.
+   Keep the separate path drawing reference in `source_reference`. The
+   design basis hash includes the paths. The flexure input hash excludes
+   them so the submitted paths can refer to that calculation.
+2. Use the beam's start node as zero and the end node as positive span in mm.
+   Enter the support column IDs, near faces and centres. Provide the actual
+   extent of every full-span bottom bar. IDs such as `bottom-2-3` mean the
+   third bar in the second layer counted from the tension face. The example
+   uses the same 300 mm square supports as the original hall.
+3. Select `STRAIGHT` or the shared upward `BEND_90` detail at each end.
+   For a bend, give the tangent station, bend ID, angle, internal radius,
+   vertical extension and schedule reference. The model checks the envelope
+   and credits the bend through the existing anchorage calculation. It does
+   not qualify the bend schedule, cage fit, laps or joint detailing.
+4. Inspect `start_anchorage` and `end_anchorage` separately. Both identify
+   the factored action, the end's own ledger reactions and the checks per
+   bar. Under this conservative full-span profile, every submitted tension
+   bar must meet the straight extension and development criteria. A known
+   deficit is retained if the other end is unresolved. Missing bars, a
+   stale identity, unverified geometry, top tension, zero shear or a point
+   load directly on the support prevent a physical PASS.
+
+The example's eight 20 mm bars give PASS for B1 with 275 mm extension.
+Reducing the start extension to 250 mm gives FAIL. The check reuses
+`beam.detailing.check_anchorage` and the supplied section resistance.
+Both examples leave B2 and F1 through F4 on HOLD. These are synthetic
+checks for automation and require qualified review.
 
 ## Exact member actions
 
@@ -280,11 +329,13 @@ complete supported arrangement can `PASS`. Other bends, mechanical anchorage,
 curtailment, laps, bar-to-bar collision modelling, coordinates, and complete
 bar-bending schedules remain held.
 
-The beam adapter additionally calls
-`evaluate_supplied_beam_reinforcement_v1` after the canonical flexure/shear
-calculation. A canonical design failure always remains `FAIL`; the supplied-bar
-evaluation can govern an otherwise passing design as `HOLD` or `FAIL`, but it
-cannot convert a design failure to `PASS`.
+The beam adapter shares the supplied V2 longitudinal and physical flexure
+checks. A failed design with no usable steel demand skips the area comparison
+and retains the design failure. The independent check of the supplied layers
+still reports any known physical failures. Supplied bars can change a passing
+design to `HOLD` or `FAIL`. They cannot clear a design failure. The calculation
+book rejects a passing beam if its physical evidence is missing or belongs to
+another beam, action or design basis.
 
 ## Status contract
 
@@ -304,6 +355,36 @@ errors, any component failure makes the aggregate `FAIL`; otherwise it is
 aggregate envelope deterministically promotes the first governing component
 issue so CLI, REST, and UI users can see the reason beside the overall status.
 Every result still requires qualified structural-engineering review.
+
+## Failure and coverage summary for Python
+
+```python
+import structural_lib as lib
+
+request = lib.get_gravity_workflow_example_request_v1()
+run = lib.run_gravity_workflow_with_book_v1(request)
+summary = lib.summarize_gravity_workflow_v1(request, run.workflow_result)
+assert summary == lib.summarize_gravity_workflow_v1(request, run.calculation_book)
+assert summary["overall_status"] == "HOLD"
+assert summary["failed_ids"] == []
+assert summary["held_ids"] == ["B1", "B2", "F1", "F2", "F3", "F4"]
+```
+
+The projection compares the request with the stored revision, expected
+components and generated actions. It leaves the original hashes, aggregate
+and review status intact. Inspect `freshness_status`, `failed_ids` and
+`outstanding_member_ids` separately. A partial failure appears in both lists.
+Each member carries its reasons and original issues. Stale observations
+remain visible in the issues and cannot establish a current verdict.
+
+The hall has 11 unique components and 15 required component/action bindings.
+Each slab, beam and column uses the factored action. Both service and factored
+actions feed each footing's single verdict. A binding counts as evaluated
+when the component has a current, complete PASS or FAIL. Missing rows are
+reported even if there is no component result. The original hall resolves
+five bindings. Changing only P1's spacing from 100 to 225 mm leaves the
+same six holds and adds P1 to `failed_ids`. Complete coverage alone conveys
+neither a passing design nor professional approval.
 
 ## Product surfaces and calculation book
 

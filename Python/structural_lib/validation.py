@@ -1,8 +1,8 @@
-"""Backward compatibility stub.
+"""Compatibility imports for list-returning validation helpers.
 
-This module has been migrated to: structural_lib.core.validation
-All functionality is re-exported here for backward compatibility.
-Prefer importing directly from structural_lib.core.validation."""
+Use ``structural_lib.core.validation`` for the complete validation API,
+including the helpers that raise on invalid input.
+"""
 
 from __future__ import annotations
 

@@ -257,7 +257,24 @@ export interface BeamSuppliedCheckResultV2 {
     status: 'PASS' | 'FAIL' | 'HOLD';
     ast_required_mm2: number;
     asc_required_mm2: number;
-    checks: Record<string, unknown>;
+    checks: {
+      detailing_status: 'PASS' | 'FAIL' | 'HOLD';
+      has_known_failure: boolean;
+      physical_flexure: {
+        status: 'PASS' | 'FAIL' | 'HOLD';
+        execution: 'completed' | 'rejected_input';
+        applicability: 'applicable' | 'not_applicable' | 'unknown';
+        input_hash: string;
+        capacity_result_id: string;
+        tension_face: 'top' | 'bottom';
+        signed_moment_knm: number;
+        capacity_knm: number | null;
+        equilibrium_neutral_axis_depth_mm: number | null;
+        limiting_neutral_axis_depth_mm: number | null;
+        over_reinforced: boolean | null;
+        utilization: number | null;
+      } & Record<string, unknown>;
+    } & Record<string, unknown>;
     issues: Array<{ code: string; message: string }>;
     limitations: string[];
   } & Record<string, unknown>;
@@ -662,9 +679,32 @@ export function parseBeamSuppliedCheckResult(
     throw new Error('Supplied beam check result is missing or incompatible');
   }
   const resultEnvelope = parseStructuralResultEnvelope(value.result_envelope);
+  const checks = longitudinal.checks;
+  const physical = checks.physical_flexure;
+  const failed = checks.has_known_failure === true || shear.status === 'FAIL';
+  if (
+    !isRecord(physical)
+    || typeof checks.has_known_failure !== 'boolean'
+    || !['PASS', 'FAIL', 'HOLD'].includes(String(checks.detailing_status))
+    || !['PASS', 'FAIL', 'HOLD'].includes(String(physical.status))
+    || typeof physical.input_hash !== 'string'
+    || physical.input_hash !== resultEnvelope.result_identity?.input_hash
+    || typeof physical.capacity_result_id !== 'string'
+    || physical.tension_face !== String(value.primary_tension_face).toLowerCase()
+    || physical.signed_moment_knm !== (value.primary_tension_face === 'TOP' ? -1 : 1) * Number(requestActions.mu_knm)
+    || (physical.status === 'FAIL' && !checks.has_known_failure)
+    || (physical.status === 'HOLD' && value.status !== 'HOLD')
+    || (value.status === 'PASS' && (
+      physical.status !== 'PASS' || physical.execution !== 'completed'
+      || physical.applicability !== 'applicable' || failed
+    ))
+  ) {
+    throw new Error('Supplied beam check lacks matching physical flexure evidence');
+  }
   if (
     value.status !== 'ERROR'
-    && resultEnvelope.engineering_status !== value.status
+    && (resultEnvelope.overall_status !== value.status
+      || resultEnvelope.engineering_status !== (failed ? 'FAIL' : value.status))
   ) {
     throw new Error('Supplied beam check has contradictory terminal status');
   }

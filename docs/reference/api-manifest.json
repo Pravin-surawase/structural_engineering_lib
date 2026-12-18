@@ -1,8 +1,8 @@
 {
-  "generated": "2026-11-29",
+  "generated": "2026-12-18",
   "module": "structural_lib.api",
   "python": "3.11.15",
-  "count": 245,
+  "count": 250,
   "symbols": [
     {
       "name": "AuditLogEntry",
@@ -355,6 +355,16 @@
       "signature": "(*args, **kwds)"
     },
     {
+      "name": "GravityAnchorageBarV1",
+      "kind": "class",
+      "signature": "(**data: 'Any') -> 'None'"
+    },
+    {
+      "name": "GravityAnchorageBendV1",
+      "kind": "class",
+      "signature": "(**data: 'Any') -> 'None'"
+    },
+    {
       "name": "GravityBeamDesignBasisV1",
       "kind": "class",
       "signature": "(**data: 'Any') -> 'None'"
@@ -366,6 +376,11 @@
     },
     {
       "name": "GravityLongitudinalBarLayersV1",
+      "kind": "class",
+      "signature": "(**data: 'Any') -> 'None'"
+    },
+    {
+      "name": "GravityPhysicalAnchorageV1",
       "kind": "class",
       "signature": "(**data: 'Any') -> 'None'"
     },
@@ -386,6 +401,11 @@
     },
     {
       "name": "GravityPracticalActionV1",
+      "kind": "class",
+      "signature": "(**data: 'Any') -> 'None'"
+    },
+    {
+      "name": "GravitySupportFaceV1",
       "kind": "class",
       "signature": "(**data: 'Any') -> 'None'"
     },
@@ -712,7 +732,7 @@
     {
       "name": "calculate_development_length_unrounded",
       "kind": "function",
-      "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87) -> 'float'"
+      "signature": "(bar_dia: 'float', fck: 'float', fy: 'float', bar_type: 'str' = 'deformed', stress_ratio: 'float' = 0.87, *, in_compression: 'bool' = False) -> 'float'"
     },
     {
       "name": "calculate_effective_length_is456",
@@ -1183,6 +1203,11 @@
       "name": "suggest_beam_design_improvements",
       "kind": "function",
       "signature": "(*, units: 'str', design: 'beam_pipeline.BeamDesignOutput', span_mm: 'float | None' = None, mu_knm: 'float | None' = None, vu_kn: 'float | None' = None) -> 'DesignSuggestionsResult'"
+    },
+    {
+      "name": "summarize_gravity_workflow_v1",
+      "kind": "function",
+      "signature": "(request: 'GravityWorkflowRequestV1', result: 'GravityWorkflowResultV1 | GravityCalculationBookV1') -> 'dict[str, Any]'"
     },
     {
       "name": "validate_design_results",

@@ -36,14 +36,14 @@ from structural_lib.core.data_types import (
 from structural_lib.core.errors import DesignError
 from structural_lib.core.result_contract import (
     EngineeringStatus,
+    IntakeStatus,
     OverallStatus,
     StructuralIssueV1,
 )
 from structural_lib.core.validation import UnitsValidationError as UnitsValidationError
 from structural_lib.core.validation import validate_units
 from structural_lib.services.beam_detailing_binding import (
-    _require_generated_detailing_depth,
-    _require_generated_detailing_shear,
+    _verify_generated_detailing,
 )
 from structural_lib.services.project_beam import (
     EffectiveDepthBasisV1,
@@ -871,7 +871,7 @@ def design_single_beam(
 
     # Generate detailing if requested
     detailing_output = None
-    detailing_result = None
+    verified = None
     if include_detailing:
         try:
             detailing_result = detailing.create_beam_detailing(
@@ -910,6 +910,21 @@ def design_single_beam(
                 raise
             detailing_output = DetailingOutput(remarks=str(exc))
         else:
+            verified = _verify_generated_detailing(
+                detailing_result,
+                strength_passed=case_result.is_ok,
+                d_mm=resolved_d_mm,
+                d_dash_mm=resolved_d_dash_mm,
+                compression_required_mm2=case_result.flexure.Asc_required,
+                assumed_asv_mm2=asv_mm2,
+                maximum_spacing_mm=case_result.shear.spacing,
+                flexural_ast_mm2=case_result.flexure.Ast_required,
+                moment_knm=mu_knm,
+                fck_nmm2=fck_nmm2,
+                fy_nmm2=fy_nmm2,
+                pt_percent=pt_percent,
+            )
+            detailing_result = verified.detailing
             detailing_output = DetailingOutput(
                 ld_tension_mm=detailing_result.ld_tension,
                 lap_length_mm=detailing_result.lap_length,
@@ -932,6 +947,7 @@ def design_single_beam(
                 stirrups=[
                     {
                         "diameter": stir.diameter,
+                        "legs": stir.legs,
                         "spacing": stir.spacing,
                         "callout": stir.callout(),
                     }
@@ -940,22 +956,6 @@ def design_single_beam(
                 is_valid=detailing_result.is_valid,
                 remarks=detailing_result.remarks,
             )
-
-    if detailing_result is not None and detailing_result.is_valid and case_result.is_ok:
-        _require_generated_detailing_depth(
-            detailing_result,
-            d_mm=resolved_d_mm,
-            d_dash_mm=resolved_d_dash_mm,
-            compression_required_mm2=case_result.flexure.Asc_required,
-        )
-        _require_generated_detailing_shear(
-            detailing_result,
-            assumed_asv_mm2=asv_mm2,
-            maximum_spacing_mm=case_result.shear.spacing,
-            d_mm=resolved_d_mm,
-            flexural_ast_mm2=case_result.flexure.Ast_required,
-            pt_percent=pt_percent,
-        )
 
     # The design identity and numeric utilization describe the strength checks.
     # The pipeline verdict also includes the requested arrangement.
@@ -976,21 +976,38 @@ def design_single_beam(
             governing_check = "detailing_invalid"
         is_ok = False
         if result_envelope is not None:
-            result_envelope = {
-                **result_envelope,
-                "issues": [
-                    *result_envelope["issues"],
+            issues = (
+                verified.issues
+                if verified
+                else (
                     StructuralIssueV1(
                         code="BEAM_DETAILING_CHECK_FAILED",
                         path="detailing",
                         message=detailing_output.remarks,
-                    ).to_dict(),
+                    ),
+                )
+            )
+            result_envelope = {
+                **result_envelope,
+                "issues": [
+                    *result_envelope["issues"],
+                    *(issue.to_dict() for issue in issues),
                 ],
             }
             if result_envelope["overall_status"] == OverallStatus.PASS:
+                held = verified is not None and verified.held
                 result_envelope.update(
-                    engineering_status=EngineeringStatus.FAIL.value,
-                    overall_status=OverallStatus.FAIL.value,
+                    intake_status=(
+                        IntakeStatus.PARTIAL.value if held else IntakeStatus.VALID.value
+                    ),
+                    engineering_status=(
+                        verified.engineering_status.value
+                        if verified
+                        else EngineeringStatus.FAIL.value
+                    ),
+                    overall_status=(
+                        OverallStatus.HOLD.value if held else OverallStatus.FAIL.value
+                    ),
                 )
 
     return BeamDesignOutput(

@@ -19,7 +19,7 @@ Its 30 obligations comprise 18 member rules, including ordinary seismic
 non-applicability, and full tension development at 12 actual bar ends.
 Engineering approval remains **unreviewed**, even when every leaf qualifies.
 
-Use the StructLib 0.32.1 wheel built from the same revision as this guide, or
+Use the StructLib 0.33.0 wheel built from the same revision as this guide, or
 install that revision's source in a clean environment. Confirm the installed
 version and path with `python -m structural_lib install-preflight`.
 

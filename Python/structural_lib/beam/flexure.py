@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TypedDict
 
+from structural_lib.codes.is456.beam.flexure import _maximum_longitudinal_area_mm2
 from structural_lib.codes.is456.section_materials import (
     ELASTIC_MODULUS_N_PER_MM2,
     ULTIMATE_CONCRETE_STRAIN,
@@ -84,6 +85,38 @@ class FlexureCheckRequest:
     negative_design_moment_knm: float | None = None
 
 
+@dataclass(frozen=True)
+class _BarDepth:
+    """A longitudinal bar resolved from a layer, with no horizontal position."""
+
+    bar_id: str
+    diameter_mm: float
+    y_from_top_mm: float
+    face: Face
+    layer: int
+
+
+@dataclass(frozen=True)
+class _RectangularDepthSection:
+    """Internal flexure basis for supplied layers at zero axial force."""
+
+    profile_id: str
+    web_width_mm: float
+    depth_mm: float
+    concrete_strength_n_per_mm2: float
+    steel_yield_strength_n_per_mm2: float
+    bars: tuple[_BarDepth, ...]
+    tension_face: Face
+    section_kind = SectionKind.RECTANGULAR
+    flange_width_mm = None
+    flange_thickness_mm = None
+    axial_force_kn = 0.0
+    code_data_revision_id = CODE_DATA_REVISION
+
+
+_Section = FlexuralCapacityRequest | _RectangularDepthSection
+
+
 def _provenance(revision: str, method: str) -> Provenance:
     return Provenance(
         revision,
@@ -112,7 +145,7 @@ def _diagnostic(
     )
 
 
-def _inputs(request: FlexuralCapacityRequest) -> dict[str, dict[str, object]]:
+def _inputs(request: _Section) -> dict[str, dict[str, object]]:
     return effective_inputs(
         profile_id=request.profile_id,
         section_kind=request.section_kind,
@@ -145,9 +178,7 @@ def _numeric_issues(operation: str, values: dict[str, object]) -> list[Diagnosti
     return issues
 
 
-def _capacity_input_issues(
-    request: FlexuralCapacityRequest, operation: str
-) -> list[Diagnostic]:
+def _capacity_input_issues(request: _Section, operation: str) -> list[Diagnostic]:
     values: dict[str, object] = {
         "web_width_mm": request.web_width_mm,
         "depth_mm": request.depth_mm,
@@ -163,9 +194,13 @@ def _capacity_input_issues(
         "section_kind": (request.section_kind, SectionKind),
         "tension_face": (request.tension_face, Face),
     }
-    for index, bar in enumerate(request.bars or ()):
+    bars: tuple[BarPosition | _BarDepth, ...] = request.bars or ()
+    for index, bar in enumerate(bars):
         values[f"bars[{index}].diameter_mm"] = bar.diameter_mm
-        values[f"bars[{index}].x_from_left_mm"] = bar.x_from_left_mm
+        if isinstance(request, FlexuralCapacityRequest):
+            values[f"bars[{index}].x_from_left_mm"] = getattr(
+                bar, "x_from_left_mm", None
+            )
         values[f"bars[{index}].y_from_top_mm"] = bar.y_from_top_mm
         enum_fields[f"bars[{index}].face"] = (bar.face, Face)
     issues = _numeric_issues(operation, values)
@@ -183,14 +218,14 @@ def _capacity_input_issues(
     return issues
 
 
-def _bar_area(bar: BarPosition) -> float:
+def _bar_area(bar: BarPosition | _BarDepth) -> float:
     return math.pi * bar.diameter_mm**2 / 4.0
 
 
 def _depth_from_compression_face(
     depth_mm: float,
     tension_face: Face,
-    bars: tuple[BarPosition, ...],
+    bars: tuple[BarPosition | _BarDepth, ...],
 ) -> float:
     area = sum(_bar_area(bar) for bar in bars)
     y_from_top = sum(_bar_area(bar) * bar.y_from_top_mm for bar in bars) / area
@@ -198,7 +233,7 @@ def _depth_from_compression_face(
 
 
 def _concrete_block(
-    request: FlexuralCapacityRequest,
+    request: _Section,
     x_mm: float,
     d_mm: float,
 ) -> tuple[float, float, bool]:
@@ -224,7 +259,7 @@ def _concrete_block(
 
 
 def _bar_responses(
-    request: FlexuralCapacityRequest,
+    request: _Section,
     x_mm: float,
 ) -> list[_BarResponse]:
     responses: list[_BarResponse] = []
@@ -264,6 +299,11 @@ def flexural_capacity(request: FlexuralCapacityRequest) -> OperationResult:
     Invalid numeric inputs and physical face values return a rejected-input
     result with field-specific diagnostics and empty outputs.
     """
+    return _flexural_capacity(request)
+
+
+def _flexural_capacity(request: _Section) -> OperationResult:
+    """Solve the same per-bar equilibrium for exact positions and layer depths."""
     provenance = _provenance(
         request.code_data_revision_id, "is456-flexural-capacity-wp01-v3"
     )
@@ -510,7 +550,7 @@ def flexural_capacity(request: FlexuralCapacityRequest) -> OperationResult:
         max(0.0, float(row["net_force_n"])) for row in responses
     )
     capacity_knm = (concrete_moment + steel_moment) / 1_000_000.0
-    max_area = 0.04 * request.web_width_mm * request.depth_mm
+    max_area = _maximum_longitudinal_area_mm2(request.web_width_mm, request.depth_mm)
     min_area = 0.85 * request.web_width_mm * d_mm / fy
     diagnostics: list[Diagnostic] = []
     if over_reinforced:
@@ -554,6 +594,58 @@ def flexural_capacity(request: FlexuralCapacityRequest) -> OperationResult:
         engineering=EngineeringState.FAIL if over_reinforced else EngineeringState.PASS,
         diagnostics=diagnostics,
         provenance=provenance,
+    )
+
+
+@dataclass(frozen=True)
+class _FlexureDecision:
+    capacity_knm: float
+    utilization: float | None
+    minimum_steel_pass: bool
+    maximum_steel_pass: bool
+    moment_pass: bool
+    passed: bool
+
+
+def _flexure_decision(
+    capacity: OperationResult,
+    demand_knm: float,
+    *,
+    absolute_tolerance_knm: float | None = None,
+) -> _FlexureDecision | None:
+    """Check one face. Section rows use relative tolerance, WP01 an absolute one."""
+    if (
+        capacity.execution is not ExecutionState.COMPLETED
+        or capacity.applicability is not ApplicabilityState.APPLICABLE
+        or capacity.engineering is EngineeringState.NOT_EVALUATED
+    ):
+        return None
+    output = capacity.outputs
+    ast = float(output["tension_steel_area_mm2"])
+    asc = float(output["compression_steel_area_mm2"])
+    minimum_ok = ast + 1e-9 >= float(output["minimum_tension_steel_area_mm2"])
+    # IS 456:2000 26.5.1.1(b) and 26.5.1.2 limit each group separately.
+    maximum_ok = (
+        ast <= float(output["maximum_tension_steel_area_mm2"]) + 1e-9
+        and asc <= float(output["maximum_compression_steel_area_mm2"]) + 1e-9
+    )
+    resistance = float(output["capacity_knm"])
+    utilization = abs(demand_knm) / resistance if resistance > 0 else None
+    moment_ok = utilization is not None and (
+        utilization <= 1 + 1e-12
+        if absolute_tolerance_knm is None
+        else abs(demand_knm) <= resistance + absolute_tolerance_knm
+    )
+    return _FlexureDecision(
+        resistance,
+        utilization,
+        minimum_ok,
+        maximum_ok,
+        moment_ok,
+        capacity.engineering is EngineeringState.PASS
+        and minimum_ok
+        and maximum_ok
+        and moment_ok,
     )
 
 
@@ -650,39 +742,27 @@ def check_flexure(request: FlexureCheckRequest) -> OperationResult:
             diagnostics.extend(capacity.diagnostics)
             all_pass = False
             continue
-        if capacity.applicability is ApplicabilityState.NOT_APPLICABLE:
+        decision = _flexure_decision(capacity, demand, absolute_tolerance_knm=1e-9)
+        if decision is None:
             any_not_applicable = True
             diagnostics.extend(capacity.diagnostics)
             all_pass = False
             continue
-        output = capacity.outputs
-        ast = float(output["tension_steel_area_mm2"])
-        asc = float(output["compression_steel_area_mm2"])
-        minimum_ok = ast + 1e-9 >= float(output["minimum_tension_steel_area_mm2"])
-        # IS 456:2000 26.5.1.1(b) and 26.5.1.2 limit each group separately.
-        maximum_ok = (
-            ast <= float(output["maximum_tension_steel_area_mm2"]) + 1e-9
-            and asc <= float(output["maximum_compression_steel_area_mm2"]) + 1e-9
+        utilization = (
+            decision.utilization if decision.utilization is not None else math.inf
         )
-        capacity_value = float(output["capacity_knm"])
-        utilization = demand / capacity_value if capacity_value > 0 else math.inf
         utilizations.append(utilization)
-        passed = (
-            capacity.engineering is EngineeringState.PASS
-            and minimum_ok
-            and maximum_ok
-            and demand <= capacity_value + 1e-9
-        )
+        passed = decision.passed
         all_pass = all_pass and passed
         checks.append(
             {
                 "sign": sign,
                 "tension_face": face,
                 "demand_knm": demand,
-                "capacity_knm": capacity_value,
+                "capacity_knm": decision.capacity_knm,
                 "utilization": utilization,
-                "minimum_steel_pass": minimum_ok,
-                "maximum_steel_pass": maximum_ok,
+                "minimum_steel_pass": decision.minimum_steel_pass,
+                "maximum_steel_pass": decision.maximum_steel_pass,
                 "capacity_result_id": capacity.result_id,
                 "engineering": "pass" if passed else "fail",
             }

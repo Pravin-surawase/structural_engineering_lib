@@ -175,10 +175,10 @@ function primitiveToCellValue(value) {
   if (typeof normalized === "number") {
     return { type: "Double", basicValue: normalized };
   }
-  throw new Error("The W2 Excel projection contains an unsupported cell value.");
+  throw new Error("The Excel projection contains an unsupported cell value.");
 }
 
-function toCellValueMatrix(rows) {
+export function toCellValueMatrix(rows) {
   return rows.map((row) => row.map(primitiveToCellValue));
 }
 

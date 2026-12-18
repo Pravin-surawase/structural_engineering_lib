@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from pydantic import ValidationError
 
@@ -15,6 +17,8 @@ from structural_lib.services.beam_candidate_evaluator import (
 from structural_lib.services.beam_candidate_search import (
     BeamCandidateSearchDomainDraftV1,
     BeamCandidateSearchRequestV1,
+    BeamCandidateSearchResultV1,
+    _digest,
     build_beam_candidate_search_domain_v1,
     search_beam_candidates_v1,
 )
@@ -34,6 +38,7 @@ def _variant(
     candidate_id: str,
     tension_count: int,
     tension_diameter_mm: float = 20.0,
+    legs: int = 2,
 ):
     schedule_draft = BeamMemberReinforcementScheduleDraftV1.model_validate(
         candidate.schedule.model_dump(
@@ -62,6 +67,10 @@ def _variant(
             update={
                 "schedule_id": f"fixture:schedule:{candidate_id}",
                 "longitudinal_layers": layers,
+                "transverse_zones": tuple(
+                    zone.model_copy(update={"legs": legs})
+                    for zone in schedule_draft.transverse_zones
+                ),
             }
         ),
         criteria=criteria,
@@ -124,6 +133,34 @@ def _search(criteria, catalogue, domain, *, maximum: int, bind_sources: bool = T
     )
 
 
+def test_held_link_geometry_never_becomes_a_numeric_price_or_mass() -> None:
+    criteria, catalogue, base = _candidate()
+    unknown = _variant(
+        criteria,
+        catalogue,
+        base,
+        candidate_id="missing-paths",
+        tension_count=4,
+        legs=4,
+    )
+    domain = _domain(criteria, catalogue, (unknown,))
+    result = _search(criteria, catalogue, domain, maximum=1, bind_sources=False)
+    quantities = result.evaluations[0].composition
+    assert quantities.status == "HOLD"
+    assert quantities.longitudinal_mass_kg > 0
+    assert quantities.transverse_mass_kg is quantities.stirrup_count is None
+    assert quantities.total_cost is quantities.total_steel_mass_kg is None
+    assert quantities.congestion_score is quantities.bar_mark_count is None
+    assert result.direct[0].total_cost is result.direct[0].steel_mass_kg is None
+    assert not result.cost_ranked and not result.pareto_front
+    assert (
+        BeamCandidateSearchResultV1.model_validate_json(
+            result.model_dump_json(), strict=False
+        )
+        == result
+    )
+
+
 def test_complete_search_is_order_independent_and_routes_one_b1b_identity() -> None:
     criteria, catalogue, base = _candidate()
     heavier = _variant(
@@ -158,6 +195,62 @@ def test_complete_search_is_order_independent_and_routes_one_b1b_identity() -> N
         source = direct[projection.candidate_sha256]
         assert projection.evaluation_sha256 == source.evaluation_sha256
         assert projection.verdict == source.verdict == "PASS"
+
+
+def test_physical_failure_stays_in_evidence_and_out_of_both_ranked_exports() -> None:
+    criteria, catalogue, control = _candidate(m3_knm=150, flexure_control=True)
+    over = _variant(
+        criteria,
+        catalogue,
+        control,
+        candidate_id="four-25",
+        tension_count=4,
+        tension_diameter_mm=25.0,
+    )
+    result = _search(
+        criteria, catalogue, _domain(criteria, catalogue, (control, over)), maximum=2
+    )
+    exported = json.loads(result.model_dump_json())
+    assert result.budget.accepted_count == 1
+    assert {row["candidate_id"]: row["verdict"] for row in exported["direct"]} == {
+        control.candidate_id: "PASS",
+        over.candidate_id: "FAIL",
+    }
+    failed = next(
+        row
+        for row in exported["evaluations"]
+        if row["candidate_id"] == over.candidate_id
+    )
+    checks = failed["supplied_check"]["longitudinal"]["checks"]
+    assert (
+        checks["tension_area"]["is_adequate"]
+        and checks["compression_area"]["is_adequate"]
+    )
+    assert checks["physical_flexure"]["over_reinforced"] is True
+    assert [
+        (item["check"], item["status"])
+        for item in failed["checks"]
+        if item["status"] != "PASS"
+    ] == [("FLEXURE", "FAIL")]
+    for route in ("cost_ranked", "pareto_front"):
+        assert [item["candidate_id"] for item in exported[route]] == [
+            control.candidate_id
+        ]
+    assert (
+        BeamCandidateSearchResultV1.model_validate_json(
+            result.model_dump_json(), strict=False
+        )
+        == result
+    )
+
+    # A consistent outer checksum cannot promote a failed direct row to a ranking.
+    payload = result.model_dump(mode="python", exclude={"result_sha256"})
+    rejected = next(item for item in result.direct if item.verdict == "FAIL")
+    payload["cost_ranked"] = (rejected.model_copy(update={"route": "COST"}),)
+    with pytest.raises(ValidationError, match="rankings require passing"):
+        BeamCandidateSearchResultV1.model_validate(
+            {**payload, "result_sha256": _digest(payload)}
+        )
 
 
 def test_budget_exhaustion_never_claims_optimum_pareto_or_infeasibility() -> None:
@@ -322,6 +415,44 @@ def test_search_never_ranks_a_candidate_with_reused_supplemental_results() -> No
     assert {item.candidate_id for item in result.pareto_front} == {
         reviewed.candidate_id
     }
+
+
+def test_search_withholds_rankings_across_different_signed_demands() -> None:
+    criteria, catalogue, normal = _candidate()
+    _, _, lower = _candidate(m3_knm=60)
+    low = _variant(
+        criteria, catalogue, lower, candidate_id="different-demand", tension_count=3
+    )
+    normal, normal_sources, rows = _bound_candidate(
+        criteria, catalogue, normal, service_moment_knm=50.0
+    )
+    low, low_sources, low_rows = _bound_candidate(
+        criteria, catalogue, low, service_moment_knm=50.0
+    )
+    assert rows == low_rows
+    result = search_beam_candidates_v1(
+        BeamCandidateSearchRequestV1(
+            search_id="fixture:mixed-demand",
+            domain=_domain(criteria, catalogue, (normal, low)),
+            maximum_generated_candidates=2,
+            maximum_evaluated_candidates=2,
+        ),
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=normal_sources + low_sources,
+        service_action_rows=rows,
+    )
+
+    assert {item.candidate_id: item.verdict for item in result.direct} == {
+        normal.candidate_id: "PASS",
+        low.candidate_id: "PASS",
+    }
+    assert result.budget.enumeration_complete
+    assert result.budget.terminal_state == "BLOCKED_COMPARISON_BASIS"
+    assert result.cost_ranked == result.pareto_front == ()
+    assert not result.optimality_claimed
+    assert not result.pareto_complete
+    assert not result.infeasible_claimed
 
 
 def test_one_held_candidate_keeps_complete_domain_ranking_provisional() -> None:

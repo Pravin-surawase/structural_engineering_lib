@@ -27,6 +27,11 @@ public static class OptimizationOperations
             "docs/planning/xll-product/library-definition/pf11/baseline.json"
         ]);
 
+    private static readonly Provenance ComparableCostSource = Source with
+    {
+        MethodRevisionId = "structural-beam-optimization-wp08-v2"
+    };
+
     public static CandidateResultBinding CandidateResultBinding<T>(
         ResultEnvelope<T> result,
         T output) => new(
@@ -65,13 +70,14 @@ public static class OptimizationOperations
         CandidateRankingRequest request)
     {
         var inputs = ResultFactory.Effective(("request", request));
+        var source = UsesCostObjective(request.ObjectiveProfile) ? ComparableCostSource : Source;
         try
         {
             var output = Rank(request);
             if (output.TerminalState == SearchTerminalState.CompleteEnumeration)
             {
                 return ResultFactory.Completed(
-                    RankOperation, inputs, output, Source);
+                    RankOperation, inputs, output, source);
             }
 
             if (output.TerminalState == SearchTerminalState.NoFeasibleCandidate)
@@ -80,7 +86,7 @@ public static class OptimizationOperations
                     RankOperation,
                     inputs,
                     output,
-                    Source,
+                    source,
                     EngineeringState.Fail,
                     Error(RankOperation, "SEARCH.NO_FEASIBLE_CANDIDATE"));
             }
@@ -89,7 +95,7 @@ public static class OptimizationOperations
                 RankOperation,
                 inputs,
                 output,
-                Source,
+                source,
                 FreshnessState.Current,
                 Error(
                     RankOperation,
@@ -100,7 +106,7 @@ public static class OptimizationOperations
             return ResultFactory.Rejected<CandidateRankingOutput>(
                 RankOperation,
                 inputs,
-                Source,
+                source,
                 Error(RankOperation, error.Message));
         }
     }
@@ -110,6 +116,7 @@ public static class OptimizationOperations
     {
         request = request with { Domain = NormalizeDomain(request.Domain) };
         var inputs = ResultFactory.Effective(("request", request));
+        var source = UsesCostObjective(request.ObjectiveProfile) ? ComparableCostSource : Source;
         try
         {
             var domain = Build(request.Domain);
@@ -129,7 +136,7 @@ public static class OptimizationOperations
             if (ranking.TerminalState == SearchTerminalState.CompleteEnumeration)
             {
                 return ResultFactory.Completed(
-                    OptimizeOperation, inputs, output, Source);
+                    OptimizeOperation, inputs, output, source);
             }
 
             if (ranking.TerminalState == SearchTerminalState.NoFeasibleCandidate)
@@ -138,7 +145,7 @@ public static class OptimizationOperations
                     OptimizeOperation,
                     inputs,
                     output,
-                    Source,
+                    source,
                     EngineeringState.Fail,
                     Error(OptimizeOperation, "SEARCH.NO_FEASIBLE_CANDIDATE"));
             }
@@ -147,7 +154,7 @@ public static class OptimizationOperations
                 OptimizeOperation,
                 inputs,
                 output,
-                Source,
+                source,
                 FreshnessState.Current,
                 Error(
                     OptimizeOperation,
@@ -158,7 +165,7 @@ public static class OptimizationOperations
             return ResultFactory.Rejected<BeamOptimizationOutput>(
                 OptimizeOperation,
                 inputs,
-                Source,
+                source,
                 Error(OptimizeOperation, error.Message));
         }
     }
@@ -338,6 +345,7 @@ public static class OptimizationOperations
         var exclusions = new List<CandidateExclusion>(initialExclusions);
         var records = new List<CandidateEvaluationRecord>();
         var feasible = new List<EvaluatedCandidate>();
+        var usesCost = UsesCostObjective(request.ObjectiveProfile);
         var engineeringFailCount = 0;
         var incompleteCount = exclusions.Count(
             item => item.Disposition == CandidateDisposition.Incomplete);
@@ -402,7 +410,10 @@ public static class OptimizationOperations
 
             if (disposition == CandidateDisposition.Feasible)
             {
-                feasible.Add(new EvaluatedCandidate(candidate, evaluation, metrics));
+                var exactCost = usesCost
+                    ? decimal.Parse(evaluation.Cost!.TotalDecimal, CultureInfo.InvariantCulture)
+                    : (decimal?)null;
+                feasible.Add(new EvaluatedCandidate(candidate, evaluation, metrics, exactCost));
             }
             else
             {
@@ -412,6 +423,26 @@ public static class OptimizationOperations
                     distinctReasons,
                     evaluation.MemberBinding.ResultId));
             }
+        }
+
+        if (usesCost && CostComparisonIssue(feasible) is { } comparisonIssue)
+        {
+            string[] reasons = [comparisonIssue];
+            for (var index = 0; index < records.Count; index++)
+            {
+                var record = records[index];
+                if (record.Disposition != CandidateDisposition.Feasible)
+                    continue;
+                records[index] = record with
+                {
+                    Disposition = CandidateDisposition.Incomplete,
+                    ReasonCodes = reasons
+                };
+                exclusions.Add(new CandidateExclusion(
+                    record.CandidateId, CandidateDisposition.Incomplete, reasons, record.MemberBinding?.ResultId));
+            }
+            incompleteCount += feasible.Count;
+            feasible.Clear();
         }
 
         var recordedIds = records
@@ -1021,6 +1052,38 @@ public static class OptimizationOperations
         return reasons;
     }
 
+    private static bool UsesCostObjective(CandidateObjectiveProfile profile) =>
+        profile.Objectives.Contains(CandidateObjectiveKind.Cost);
+
+    private static string? CostComparisonIssue(IReadOnlyList<EvaluatedCandidate> feasible)
+    {
+        if (feasible.Count < 2)
+            return null;
+
+        var reference = feasible[0].Evaluation.Cost!;
+        var rates = reference.Lines.Select(RateBasis).ToHashSet();
+        var included = reference.IncludedCategories.ToHashSet();
+        var excluded = reference.ExcludedCategories.ToHashSet();
+        var rateBasisMismatch = false;
+        foreach (var candidate in feasible.Skip(1))
+        {
+            var cost = candidate.Evaluation.Cost!;
+            if (cost.Currency != reference.Currency)
+                return "OBJECTIVE.COST_CURRENCY_MISMATCH";
+            rateBasisMismatch |= cost.RateProfileId != reference.RateProfileId ||
+                cost.RateProfileRevisionId != reference.RateProfileRevisionId ||
+                cost.ValuationDate != reference.ValuationDate ||
+                cost.Geography != reference.Geography || cost.Source != reference.Source ||
+                !included.SetEquals(cost.IncludedCategories) ||
+                !excluded.SetEquals(cost.ExcludedCategories) ||
+                !rates.SetEquals(cost.Lines.Select(RateBasis));
+        }
+        return rateBasisMismatch ? "OBJECTIVE.COST_BASIS_MISMATCH" : null;
+    }
+
+    private static (string Id, CostCategory Category, CostBasis Basis, string Unit, string UnitRate) RateBasis(
+        CostLine line) => (line.RateId, line.Category, line.Basis, line.Unit, line.UnitRateDecimal);
+
     private static ObjectiveMetric[] ObjectiveMetrics(
         BeamCandidateDefinition candidate,
         CandidateEvaluation evaluation,
@@ -1242,9 +1305,10 @@ public static class OptimizationOperations
         {
             for (var index = 0; index < left.Metrics.Count; index++)
             {
-                var leftValue = ObjectiveSortValue(left.Metrics[index]);
-                var rightValue = ObjectiveSortValue(right.Metrics[index]);
-                var comparison = leftValue.CompareTo(rightValue);
+                var metric = left.Metrics[index];
+                var comparison = metric.Kind == CandidateObjectiveKind.Cost
+                    ? left.ExactCost!.Value.CompareTo(right.ExactCost!.Value)
+                    : ObjectiveSortValue(metric).CompareTo(ObjectiveSortValue(right.Metrics[index]));
                 if (comparison != 0)
                 {
                     return comparison;
@@ -1589,7 +1653,8 @@ public static class OptimizationOperations
     private sealed record EvaluatedCandidate(
         BeamCandidateDefinition Candidate,
         CandidateEvaluation Evaluation,
-        IReadOnlyList<ObjectiveMetric> Metrics);
+        IReadOnlyList<ObjectiveMetric> Metrics,
+        decimal? ExactCost);
 }
 
 public static class CandidateDomainOperations

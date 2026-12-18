@@ -74,7 +74,22 @@ class _Transport:
                         "correlation_id": request["correlation_id"],
                         "status": "PASS",
                         "request": request,
-                        "result_envelope": {"engineering_status": "PASS"},
+                        "result_envelope": {
+                            "engineering_status": "PASS",
+                            "result_identity": {"input_hash": "a" * 64},
+                        },
+                        "longitudinal": {
+                            "checks": {
+                                "has_known_failure": False,
+                                "physical_flexure": {
+                                    "status": "PASS",
+                                    "execution": "completed",
+                                    "applicability": "applicable",
+                                    "capacity_result_id": "fixture:physical-capacity",
+                                    "input_hash": "a" * 64,
+                                },
+                            }
+                        },
                     },
                 }
             )
@@ -194,6 +209,20 @@ def test_python_client_exposes_supplied_beam_v2_route():
     assert result["schema_version"] == "beam-supplied-check-result/v2"
     assert result["correlation_id"] == "CLIENT-B1-ULS"
     assert result["result_envelope"]["engineering_status"] == "PASS"
+    assert result["longitudinal"]["checks"]["physical_flexure"]["status"] == "PASS"
+
+
+def test_python_client_rejects_legacy_supplied_pass_without_physical_check():
+    class LegacyTransport(_Transport):
+        def post(self, path: str, **kwargs) -> _Response:
+            response = super().post(path, **kwargs)
+            response.payload["data"]["longitudinal"]["checks"].pop("physical_flexure")
+            return response
+
+    client = StructuralDesignClient.__new__(StructuralDesignClient)
+    client._client = LegacyTransport()
+    with pytest.raises(RuntimeError, match="physical flexure evidence"):
+        client.check_supplied_beam_v2({"correlation_id": "OLD-B1"})
 
 
 def test_generated_clients_advertise_the_release_api_version():

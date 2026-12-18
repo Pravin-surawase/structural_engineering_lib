@@ -83,20 +83,124 @@ Office document settings retain only the workbook instance ID, stale flag, and a
 
 ## User surfaces
 
-CLI:
+### Run the selected-table contract from Python
+
+For StructLib 0.32.1 and the `excel-workbook-contract/v1` schema, save the
+following as `workbook-table.json` in an empty directory. The two synthetic
+rows use the same geometry. The first provides numeric actions, while the
+second deliberately supplies the moment as text so the ledger records a
+blocked row. The first source row is Excel row 5.
+
+```json
+{
+  "selection": {
+    "workbook_instance_id": "E1-DOCS",
+    "first_data_row_number": 5,
+    "locale": "en-IN",
+    "calculation_mode": "AUTOMATIC"
+  },
+  "headers": [
+    "Row ID", "Beam ID", "Case ID", "Mu (kN·m)", "Vu (kN)",
+    "b (mm)", "D (mm)", "Depth Basis", "Effective d (mm)",
+    "Clear Cover (mm)", "Stirrup Dia (mm)", "Tension Bar Dia (mm)",
+    "d' (mm)", "Asv (mm²)", "fck (N/mm²)", "fy (N/mm²)", "Shear Basis"
+  ],
+  "rows": [
+    ["R1", "B1", "ULS-1", 150, 100, 300, 500, "DERIVED_FROM_BARS",
+      null, 40, 8, 18, null, 100, 25, 500, "AUTO_FROM_FLEXURE"],
+    ["R2", "B2", "ULS-1", "150", 100, 300, 500, "DERIVED_FROM_BARS",
+      null, 40, 8, 18, null, 100, 25, 500, "AUTO_FROM_FLEXURE"]
+  ]
+}
+```
 
 ```bash
 python -m structural_lib excel-v1 definition
-python -m structural_lib excel-v1 preview workbook-table.json
-python -m structural_lib excel-v1 run workbook-table.json --mapping-hash HASH
+python -m structural_lib excel-v1 preview workbook-table.json -o mapping.json
 ```
 
-REST:
+Open `mapping.json`, confirm the field-to-column mapping, and copy its
+`mapping_hash` into the run command.
+
+```bash
+python -m structural_lib excel-v1 run workbook-table.json --mapping-hash HASH -o results.json
+python -m structural_lib excel-v1 run workbook-table.json --mapping-hash HASH --format markdown
+```
+
+| CLI argument | Use | Default |
+|---|---|---|
+| `definition`, `preview`, `run` | Choose contract details, mapping, or calculation | Required |
+| `input` | JSON selected-table snapshot for preview and run | Omit for definition |
+| `--mapping-hash` | Exact 64-character reviewed preview SHA-256 | Required for run |
+| `--format` | JSON for all phases, or a Markdown summary for run | `json` |
+| `-o`, `--output` | Destination path | Standard output |
+
+The example records one accepted row with `PASS` and a passport. The second
+row has overall status `BLOCKED`, engineering status `HOLD`, and issue
+`E_EXCEL_NUMBER_REQUIRED`. A successful command exit means it produced the
+ledger. Read the counts and each row outcome before using the result.
+
+The Python service also builds and verifies the complete review bundle:
+
+```python
+from pathlib import Path
+
+from structural_lib.core.excel_workbook import (
+    ExcelFreshnessRequestV1,
+    ExcelReviewBundleExportRequestV1,
+    ExcelWorkbookPreviewRequestV1,
+    ExcelWorkbookRunRequestV1,
+)
+from structural_lib.services.excel_workbench import (
+    build_excel_mapping_preview_v1,
+    build_excel_review_bundle_v1,
+    check_excel_workbook_freshness_v1,
+    retain_excel_workbook_evidence_v1,
+    run_excel_workbook_v1,
+    serialize_excel_review_bundle_v1,
+)
+
+request = ExcelWorkbookPreviewRequestV1.model_validate_json(
+    Path("workbook-table.json").read_text(encoding="utf-8")
+)
+preview = build_excel_mapping_preview_v1(request)
+assert not preview.is_blocked
+# The mapping for this synthetic fixture has been reviewed.
+run = run_excel_workbook_v1(ExcelWorkbookRunRequestV1(
+    selection=request.selection,
+    headers=request.headers,
+    rows=request.rows,
+    confirmed_mapping_hash=preview.mapping_hash,
+))
+evidence = retain_excel_workbook_evidence_v1(run)
+freshness = check_excel_workbook_freshness_v1(ExcelFreshnessRequestV1(
+    previous_evidence=evidence, current_request=request,
+))
+assert freshness.freshness_status == "CURRENT"
+bundle = build_excel_review_bundle_v1(ExcelReviewBundleExportRequestV1(
+    current_request=request,
+    previous_evidence=evidence,
+    confirmed_mapping_hash=preview.mapping_hash,
+))
+Path("review-bundle.json").write_bytes(serialize_excel_review_bundle_v1(bundle))
+```
+
+The four required selection fields are the workbook ID, first data row
+(minimum 2), locale, and calculation mode (`AUTOMATIC`, `MANUAL`, or
+`AUTOMATIC_EXCEPT_TABLES`). The schema fields default to V1, worksheet and
+table identity default to the names above, and the request defaults to
+template version `1.0`, decimal separator `.`, units `IS456`, and
+`MACRO_FREE_OFFICE_JS` trust mode. Supply `null` for unused cells such as
+effective depth in derived mode. The service accepts up to 128 headers and
+10,000 rows. Review export refuses stale source or a mismatched result hash.
+
+### REST routes
 
 - `GET /api/v1/excel-workbench/v1/definition`
 - `POST /api/v1/excel-workbench/v1/mapping-preview`
 - `POST /api/v1/excel-workbench/v1/run`
 - `POST /api/v1/excel-workbench/v1/freshness`
+- `POST /api/v1/excel-workbench/v1/review-bundle`
 
 The Office add-in manifest points to `https://localhost:3000/taskpane.html`. The local Node transport serves only an explicit static-file allowlist and proxies same-origin `/api/` requests to FastAPI on `127.0.0.1:8000`. Certificate and key paths are explicit environment inputs; no secret or certificate is stored in the repository. Microsoft requires an HTTPS `SourceLocation` for Office add-ins: <https://learn.microsoft.com/en-us/javascript/api/manifest/sourcelocation>.
 

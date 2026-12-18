@@ -85,6 +85,8 @@ BOND_STRESS_DEFORMED = {
     45: 3.04,  # Retained grade key; the source row is M40 and above.
     50: 3.04,  # Retained grade key; the source row is M40 and above.
 }
+# IS 456 Cl. 26.2.1.1 compression bond-stress factor.
+_COMPRESSION_BOND_STRESS_FACTOR = 1.25
 
 # Standard bar diameters (mm)
 STANDARD_BAR_DIAMETERS = [8, 10, 12, 16, 20, 25, 32]
@@ -177,13 +179,16 @@ class BeamDetailingResult:
 
     # Detailing parameters
     ld_tension: float  # Development length for tension bars (mm)
-    ld_compression: float  # Development length for compression bars (mm)
+    ld_compression: float  # Compression development length, rounded up to whole mm
     lap_length: float  # Lap splice length (mm)
 
     # Validity
     is_valid: bool
     remarks: str
     torsion: TorsionDetailingResult | None = None
+    # Filled by the design service only. Standalone drafting carries no strength verdict.
+    design_accepted: bool | None = field(default=None, kw_only=True, repr=False)
+    verified_layout_sha256: str | None = field(default=None, kw_only=True, repr=False)
 
     def to_3d_json(self, is_seismic: bool = False) -> dict:
         """
@@ -271,6 +276,8 @@ def calculate_development_length_unrounded(
     fy: float,
     bar_type: str = "deformed",
     stress_ratio: float = 0.87,
+    *,
+    in_compression: bool = False,
 ) -> float:
     """Calculate the exact development length used for compliance decisions.
 
@@ -282,6 +289,7 @@ def calculate_development_length_unrounded(
         fy: Steel yield strength (N/mm²)
         bar_type: "plain" or "deformed"
         stress_ratio: σs/fy ratio (default 0.87 for limit state)
+        in_compression: Apply the compression bond-stress factor when true
 
     Returns:
         Unrounded development length Ld (mm)
@@ -323,6 +331,8 @@ def calculate_development_length_unrounded(
             clause_ref="Cl. 26.2.1",
         )
 
+    if not isinstance(in_compression, bool):
+        raise ValueError("in_compression must be a boolean.")
     sigma_s = stress_ratio * fy
     tau_bd = get_bond_stress(fck, bar_type)
 
@@ -334,7 +344,8 @@ def calculate_development_length_unrounded(
             clause_ref="Cl. 26.2.1.1",
         )
 
-    return (bar_dia * sigma_s) / (4 * tau_bd)
+    ld = (bar_dia * sigma_s) / (4 * tau_bd)
+    return ld / _COMPRESSION_BOND_STRESS_FACTOR if in_compression else ld
 
 
 @clause("26.2.1")
@@ -345,7 +356,7 @@ def calculate_development_length(
     bar_type: str = "deformed",
     stress_ratio: float = 0.87,
 ) -> float:
-    """Return whole-millimetre development length for display/scheduling.
+    """Return the tension development length rounded to the nearest mm.
 
     Compliance code must use :func:`calculate_development_length_unrounded`
     so rounding cannot turn a short anchorage into a passing one.
@@ -389,12 +400,12 @@ def calculate_lap_length(
     Raises:
         ValueError: If bar_dia, fck, or fy are invalid.
     """
-    ld = calculate_development_length_unrounded(bar_dia, fck, fy, bar_type)
+    ld = calculate_development_length_unrounded(
+        bar_dia, fck, fy, bar_type, in_compression=not in_tension
+    )
 
     if not in_tension:
-        # Clause 26.2.1.1 allows 25% higher bond stress in compression.
-        compression_ld = ld / 1.25
-        return float(math.ceil(max(compression_ld, 24 * bar_dia)))
+        return float(math.ceil(max(ld, 24 * bar_dia)))
 
     # Tension lap with enhancement factor
     if is_seismic:
@@ -1496,7 +1507,8 @@ def create_beam_detailing(
 
     Notes:
         - If Asc is not provided, uses 0.25 × Ast as a drafting heuristic.
-        - Uses the maximum bar diameter for development and lap lengths.
+        - Uses the maximum longitudinal bar diameter, including torsion side
+          bars, for development and lap lengths.
         - Flags spacing violations via is_valid/remarks; does not raise.
 
     Limitations:
@@ -1645,11 +1657,6 @@ def create_beam_detailing(
         bot_end.diameter,
     )
 
-    # Calculate development/lap lengths
-    ld_tension = calculate_development_length(max_dia, fck, fy)
-    ld_compression = ld_tension  # Same for compression
-    lap_length = calculate_lap_length(max_dia, fck, fy, is_seismic=is_seismic)
-
     # Stirrup arrangements
     legs = stirrup_legs if stirrup_legs is not None else get_stirrup_legs(b)
     zone_length = span / 4  # Approximate zone lengths
@@ -1680,11 +1687,20 @@ def create_beam_detailing(
             max_stirrup_spacing=torsion_max_stirrup_spacing,
             primary_tension_face=primary_tension_face,
         )
+        if torsion_detailing.side_face_bars is not None:
+            max_dia = max(max_dia, torsion_detailing.side_face_bars.diameter)
         assumption_notes.append(
             f"Torsion primary steel was placed on the {primary_tension_face.lower()} "
             "face and longitudinal steel was distributed to the opposite "
             "and required side faces with corner bars enclosed by closed stirrups."
         )
+
+    exact_ld_tension = calculate_development_length_unrounded(max_dia, fck, fy)
+    ld_tension = round(exact_ld_tension, 0)
+    ld_compression = float(
+        math.ceil(exact_ld_tension / _COMPRESSION_BOND_STRESS_FACTOR)
+    )
+    lap_length = calculate_lap_length(max_dia, fck, fy, is_seismic=is_seismic)
 
     # Spacing sanity-check (horizontal clear spacing). Vertical layer clearance is not modeled.
     spacing_violations: list[str] = []

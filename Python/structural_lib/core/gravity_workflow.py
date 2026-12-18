@@ -32,6 +32,10 @@ from structural_lib.core.building_gravity import (
 
 __all__ = [
     "ComponentApplicabilityMatrixV1",
+    "GravityAnchorageBarV1",
+    "GravityAnchorageBendV1",
+    "GravityPhysicalAnchorageV1",
+    "GravitySupportFaceV1",
     "GravityBeamDesignBasisV1",
     "GravityBeamReinforcementBasisV1",
     "GravityColumnDesignBasisV1",
@@ -151,6 +155,49 @@ class GravityBeamReinforcementBasisV1(_FrozenModel):
         return self
 
 
+class GravityAnchorageBendV1(_FrozenModel):
+    """One upward 90-degree bend, with a referenced fabrication detail."""
+
+    bend_id: str = Field(pattern=_ID_PATTERN)
+    angle_degrees: Literal[90]
+    internal_radius_mm: StrictFloat = Field(gt=0)
+    vertical_extension_mm: StrictFloat = Field(gt=0)
+    schedule_reference: str = Field(min_length=1, max_length=512, pattern=r"\S")
+
+
+class GravitySupportFaceV1(_FrozenModel):
+    """Coordinates on the beam axis, measured from its start node."""
+
+    support_id: str = Field(pattern=_ID_PATTERN)
+    near_face_x_mm: StrictFloat
+    centre_x_mm: StrictFloat
+    anchorage_type: Literal["STRAIGHT", "BEND_90"]
+    bend: GravityAnchorageBendV1 | None = None
+
+
+class GravityAnchorageBarV1(_FrozenModel):
+    """Actual straight extent, ending at the tangent where a bend exists."""
+
+    bar_id: str = Field(pattern=_ID_PATTERN)
+    start_x_mm: StrictFloat
+    end_x_mm: StrictFloat
+
+
+class GravityPhysicalAnchorageV1(_FrozenModel):
+    """Explicit simple-support path selection for a versioned bar schedule."""
+
+    beam_id: str = Field(pattern=_ID_PATTERN)
+    action_id: str = Field(min_length=1, max_length=256)
+    input_hash: str = Field(pattern=_SHA256_PATTERN)
+    reinforcement_revision: str = Field(min_length=1, max_length=512, pattern=r"\S")
+    source_reference: str = Field(min_length=1, max_length=512, pattern=r"\S")
+    support_type: Literal["SIMPLE_SUPPORT"]
+    tension_face: Literal["BOTTOM", "TOP"]
+    start: GravitySupportFaceV1 | None = None
+    end: GravitySupportFaceV1 | None = None
+    bars: tuple[GravityAnchorageBarV1, ...] = ()
+
+
 class GravityBeamDesignBasisV1(_FrozenModel):
     beam_id: str = Field(pattern=_ID_PATTERN)
     d_mm: StrictFloat = Field(gt=0)
@@ -163,6 +210,9 @@ class GravityBeamDesignBasisV1(_FrozenModel):
     stirrup_dia_mm: StrictFloat = Field(default=8.0, gt=0)
     effective_depth_source_reference: str = Field(min_length=1, max_length=512)
     reinforcement_basis: GravityBeamReinforcementBasisV1 | None = None
+    physical_anchorage: GravityPhysicalAnchorageV1 | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def validate_reinforcement_geometry(self) -> GravityBeamDesignBasisV1:
@@ -376,7 +426,14 @@ class GravityWorkflowRequestV1(_FrozenModel):
                 for item in self.slab_design_bases
             },
             "BEAM": {
-                item.beam_id: item.model_dump(mode="json")
+                item.beam_id: item.model_dump(
+                    mode="json",
+                    exclude=(
+                        {"physical_anchorage"}
+                        if item.physical_anchorage is None
+                        else set()
+                    ),
+                )
                 for item in self.beam_design_bases
             },
             "COLUMN": {

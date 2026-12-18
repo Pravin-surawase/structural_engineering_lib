@@ -17,7 +17,7 @@
 # spellings/order when projecting the verified freeze; compare normalized
 # package/version maps to ensure no unrelated inventory change.
 #
-# Generated: 2026-11-29; added the workbook test dependencies, retained prior pins
+# Generated: 2026-12-18 with filelock refreshed and all other pins retained
 # =============================================================================
 
 altair==6.2.2
@@ -50,7 +50,7 @@ docstring_parser==0.18.0
 et_xmlfile==2.0.0
 ezdxf==1.4.4
 fastapi==0.141.1
-filelock==4.2.1
+filelock==4.6.2
 fonttools==4.63.0
 ghp-import==2.1.0
 griffelib==2.1.0

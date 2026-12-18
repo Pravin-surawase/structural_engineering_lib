@@ -374,16 +374,17 @@ def supplied_controls(output):
             "source_provenance": "LIB-12 supplied-check diagnostic",
         }
 
+    major, minor, _ = version("structural-lib-is456").split(".", 2)
+    physical_check = (int(major), int(minor)) >= (0, 33)
+    insufficient = ["BEAM_TENSION_REINFORCEMENT_AREA_INSUFFICIENT"]
+    if physical_check:
+        insufficient.append("FLEXURE.MOMENT_EXCEEDED")
     cases = {}
     for name, status, issues in (
         ("adequate", "PASS", []),
         ("missing_support_width", "HOLD", ["BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED"]),
         ("conflicting_depth", "FAIL", ["BEAM_SUPPLIED_EFFECTIVE_DEPTH_MISMATCH"]),
-        (
-            "insufficient_reinforcement",
-            "FAIL",
-            ["BEAM_TENSION_REINFORCEMENT_AREA_INSUFFICIENT"],
-        ),
+        ("insufficient_reinforcement", "FAIL", insufficient),
     ):
         payload = request()
         if name == "missing_support_width":
@@ -411,6 +412,10 @@ def supplied_controls(output):
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         }
         if name == "insufficient_reinforcement":
+            if physical_check:
+                flexure = result.longitudinal.checks["physical_flexure"]
+                same("supplied moment capacity", flexure["moment_pass"], False)
+                same("supplied physical verdict", flexure["status"], "FAIL")
             area = result.longitudinal.checks["tension_area"]
             near("provided steel", area["provided_mm2"], 628.3185307179587)
             near("required steel", area["required_mm2"], 905.7458469878037)

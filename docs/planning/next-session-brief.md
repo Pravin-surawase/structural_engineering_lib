@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.32.1 is published and verified](../getting-started/releases.md#v0321-published-and-verified). TestPyPI downloads matched before [#1155](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1155) merged. PyPI and GitHub carry the same bytes, and a fresh PyPI install imported 0.32.1. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | Use the verified 0.32.1 quickstarts for onboarding. The floor evidence covers prepared and synthetic inputs. [Package verification](#next-package-verification) |
+| **Next** | Qualify [0.33.0](../getting-started/releases.md#v0330--prepared-candidate-unreleased-on-hold) before Session 4. Keep the G+1 inventory on HOLD. [Package verification](#next-package-verification) |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -46,21 +46,21 @@ when resuming an existing branch or starting a separate task.
 checks, four-shard Weekly Verification, public archive read-back and clean
 PyPI install. [Publication receipt](../getting-started/releases.md#v0321-published-and-verified)
 
-For the next selected candidate, freeze the wheel and source archive and
+For 0.33.0, freeze the wheel and source archive and
 rehearse recovery from a separately retained copy. Preserve the installed
 matrix, required PR Gate and four-shard Weekly Verification with its 85%
 combined branch coverage gate. Record separate authorization for staging,
 tagging and publication. Verify the selected archive hashes, rendered
 description and clean public install after publication.
 
-The generated session-log entry below records earlier work.
+The release handoff below supersedes the earlier implementation notes.
 
 ## Latest Handoff (auto)
 
 <!-- HANDOFF:START -->
-- Date: 2026-11-08
-- Focus: Reconcile the published 0.27 release/session records and qualify the lab's single-pass serializer on a fresh current base.
-- Completed: Verified prior publication receipts and refreshed current install/status, append-only release ledger, artifact record, task board and handoff.; Inspected the latest lab handoff and R01-A1/A2/A3 evidence. BBS L01 is already released; historical serializer timing was superseded by fresh current-base evidence.; Replayed R01-A3 on the published wheel and recorded the deliberately relabelled S1-only/S2 evidence contract gap as a separate compatibility/design follow-up. No normal qualified-member journey failure or scope-contract repair is claimed.
+- Date: 2026-12-18
+- Focus: Qualify all development since v0.32.1 for 0.33.0 before Session 4.
+- Completed: Integrated the three audits and Sessions 1–3. Built the retained pair at 82a5f75a and replayed nine beam and gravity controls from both recovery installs.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration
