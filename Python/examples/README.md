@@ -533,6 +533,62 @@ serviceability. The [separate support shear control](../tests/integration/test_s
 uses the independent axial-free BEAM01 specimen. No panel, beam or
 building acceptance follows from a reconciled trace.
 
+### D09 B2 column stack
+
+**Development source only.** Run both trial cages on the same six signed cases
+at the two ends of each B2 segment. From the repository root run
+
+```bash
+work="$(mktemp -d)"
+./scripts/python_runtime.sh Python/examples/g1_reference/column_stack.py > "$work/stack.json"
+./scripts/python_runtime.sh docs/verification/check_g1_d09_reference.py "$work/stack.json"
+```
+
+[`review_column_stack_trial_v1`](../structural_lib/services/column_stack.py)
+accepts the original D07 capture, its independent current basis and hash,
+and a separately pinned design trial. It rebuilds the 24 rows, preserving
+P, Mx, My, Vx, Vy and T together. Keep the lower j and upper i rows distinct
+at L1-B2. Positive Mx compresses the top and positive My the left on this
+section. Bar IDs follow coordinates. For example, the upper left corner of
+the 450 × 500 mm section is scheduled bar C6, even though the rectangular
+cage checker calls that slot C1. Both trials use eight 20 mm bars
+(2513.27 mm², 1.117%), M25 concrete and Fe500 longitudinal steel.
+
+| Trial | Longitudinal centres and Fe415 hoop | Lower peak at B0, i | Upper peak at RF, j | Trial result |
+|---|---|---:|---:|---|
+| C1 | 55 mm inset, 10 mm at 150 mm | 0.075513 | 0.085565 | FAIL for the trial cover and bend |
+| C2 | 60 mm inset, 8 mm at 100 mm | 0.076879 | 0.087221 | PASS for the assumed local checks only |
+
+The ratios are section checks. U+ and U− tie at each peak with opposite
+compression faces. U0 has zero applied moments and is governed by minimum
+eccentricity about y. The trial uses the 3200 mm node spacing as the
+reference unsupported length for that calculation. Actual clear lengths,
+bracing and end fixity have yet to be established.
+
+- **C1** uses the D03 centres with a conditional D04 closure. The trial
+  allows 35 mm to the outer hoop against this library profile’s 40 mm.
+  The longitudinal bars have 45 mm clear cover. The 15 mm inside bend also
+  clips the corner bars. Leave effective lengths unresolved and give the
+  hypothetical hoop no positive shear credit.
+- **C2** is a separate sensitivity case. It uses 40 mm outer cover, a
+  12 mm inside bend and two midpoint links. Braced pin ends in each plane
+  give trial effective lengths of 3200 mm and ratios of 6.40 and 7.11.
+  Recheck bar paths through the joint after any change to centres or links.
+
+The [independent checker](../../docs/verification/check_g1_d09_reference.py)
+compares C1 against D03 and recomputes C2 capacities with COL02. SEC03
+checks equilibrium, concrete compression and all eight steel strains
+at service with trial moduli 25000 and 200000 MPa and a 10 MPa linear
+compression limit. COL07 checks both signed shear components. Its declared
+shared-hoop screen sums the two utilizations for simultaneous demand.
+It is a trial assumption. The [controls](../tests/integration/test_column_stack.py)
+include an overload missed by checking each direction separately, reversal,
+missing evidence and the slender limit in either plane.
+
+**Both members and the building remain on HOLD.** Neither trial establishes
+actual restraints, end-zone tie coverage, confinement, splices or joint
+continuity. There is no new frame analysis or approval of a cage revision.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

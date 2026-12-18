@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Two-segment column review
+
+The [B2 column stack](Python/examples/README.md#d09-b2-column-stack) now
+binds trial reinforcement to the verified column actions. Bar stresses
+follow physical coordinates. Each segment retains both ends, tied governing
+cases, restraint evidence, biaxial demand, service equilibrium and shear.
+Missing stability or hoop evidence keeps the affected checks on hold.
+
 ### Slab loads and beam actions
 
 The [G+1 beam example](Python/examples/README.md#d08-slab-loads-and-beam-actions)

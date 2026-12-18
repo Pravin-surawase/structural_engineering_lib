@@ -50,6 +50,7 @@ from structural_lib.services.column_tied_member import (
     evaluate_tied_rectangular_cage,
 )
 from structural_lib.services.contracts.column_member import (
+    ColumnClosedTieV1,
     PositionedColumnCageV1,
     PositionedRectangularColumnInputV1,
     RectangularColumnActionsV1,
@@ -507,6 +508,13 @@ def _check_rectangular_shear(
         if plane is None:
             return None
         planes.append(plane)
+    return _shared_hoop_result(planes, path, record)
+
+
+def _shared_hoop_result(
+    planes: list[dict[str, Any]], path: str, record: _Record
+) -> dict[str, Any]:
+    """Allocate one closed hoop across the two simultaneous nonzero demands."""
     interaction = None
     if all(plane["link_spacing_pass"] for plane in planes):
         interaction = fsum(plane["utilization"] for plane in planes)
@@ -647,28 +655,60 @@ def _check_shear_plane(
     ):
         if splice.y_plane_setback_mm is not None:
             setback = max(setback, splice.y_plane_setback_mm)
-    shear = ordinary_column_shear(
-        width_mm=width,
+    return _hoop_plane(
+        direction=direction,
+        width=width,
         d_mm=depth - setback,
+        demand=demand,
         gross_area_mm2=geometry.b_mm * geometry.D_mm,
         pu_kn=action.pu_kn,
-        vu_kn=demand,
         fck_nmm2=materials.fck_nmm2,
-        hoop_diameter_mm=tie.diameter_mm,
-        hoop_fy_nmm2=request.tie_fy_nmm2,
+        tie=tie,
+        tie_fy_nmm2=request.tie_fy_nmm2,
         pitch_mm=zone.pitch_mm,
+        path=path,
+        record=record,
+        shared_hoop=shared_hoop,
+    )
+
+
+def _hoop_plane(
+    *,
+    direction: str,
+    width: float,
+    d_mm: float,
+    demand: float,
+    gross_area_mm2: float,
+    pu_kn: float,
+    fck_nmm2: float,
+    tie: ColumnClosedTieV1,
+    tie_fy_nmm2: float,
+    pitch_mm: float,
+    path: str,
+    record: _Record,
+    shared_hoop: bool,
+) -> dict[str, Any]:
+    """One plane at a declared pitch. The caller establishes actual zone coverage."""
+    shear = ordinary_column_shear(
+        width_mm=width,
+        d_mm=d_mm,
+        gross_area_mm2=gross_area_mm2,
+        pu_kn=pu_kn,
+        vu_kn=demand,
+        fck_nmm2=fck_nmm2,
+        hoop_diameter_mm=tie.diameter_mm,
+        hoop_fy_nmm2=tie_fy_nmm2,
+        pitch_mm=pitch_mm,
     )
     hoop_area = pi * tie.diameter_mm**2 / 2
     geometric_limit = min(0.75 * shear.d_mm, 300.0)
     minimum_steel_limit = (
-        _minimum_vertical_stirrup_pitch_mm(width, hoop_area, request.tie_fy_nmm2)
+        _minimum_vertical_stirrup_pitch_mm(width, hoop_area, tie_fy_nmm2)
         if demand
         else None
     )
-    geometry_ok = zone.pitch_mm <= geometric_limit
-    minimum_steel_ok = (
-        minimum_steel_limit is None or zone.pitch_mm <= minimum_steel_limit
-    )
+    geometry_ok = pitch_mm <= geometric_limit
+    minimum_steel_ok = minimum_steel_limit is None or pitch_mm <= minimum_steel_limit
     spacing_ok = geometry_ok and minimum_steel_ok
     if demand or not geometry_ok:
         record(
@@ -677,7 +717,7 @@ def _check_shear_plane(
             path,
             "Check the hoop pitch against the geometric vertical reinforcement limit in this plane.",
             "IS 456:2000 Cl. 26.5.1.5",
-            actual_mm=zone.pitch_mm,
+            actual_mm=pitch_mm,
             limit_mm=geometric_limit,
         )
     if minimum_steel_limit is not None:
@@ -685,9 +725,9 @@ def _check_shear_plane(
             MINIMUM_SHEAR_LINK_CHECK,
             _PASS if minimum_steel_ok else _FAIL,
             path,
-            f"Hoop pitch {zone.pitch_mm:g} mm against {minimum_steel_limit:.3f} mm permitted by minimum shear reinforcement.",
+            f"Hoop pitch {pitch_mm:g} mm against {minimum_steel_limit:.3f} mm permitted by minimum shear reinforcement.",
             "IS 456:2000 Cl. 26.5.1.6",
-            actual_mm=zone.pitch_mm,
+            actual_mm=pitch_mm,
             limit_mm=minimum_steel_limit,
         )
     if abs(demand) > shear.crushing_kn:
