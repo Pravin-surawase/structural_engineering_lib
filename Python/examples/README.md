@@ -720,6 +720,98 @@ overturning, partial contact, uplift, structural resistance, dowel or
 detailing approval follows. An assumed soil limit cannot establish
 site suitability.
 
+### D12 Fixed pad and connected trace
+
+**Development source only.** [Run the connected example](g1_reference/connected_pad.py)
+from the repository root. It calls the installed library with the D07–D11
+source captures. It never adds the slab, end actions or footing weight back
+into the frame analysis.
+
+```bash
+work="$(mktemp -d)"
+./scripts/python_runtime.sh Python/examples/g1_reference/connected_pad.py > "$work/trace.json"
+./scripts/python_runtime.sh docs/verification/check_g1_d12_reference.py "$work/trace.json"
+```
+
+Use the [independent check](../../docs/verification/check_g1_d12_reference.py)
+without the file argument to generate the targets alone. It integrates
+the frozen D03 corner pressures over the actual cuts using Gauss quadrature.
+For software comparisons use 1e−7 absolute plus 1e−9 times the reference
+magnitude in the stated units. The earlier printed hand examples retain
+their own rounding tolerances.
+
+#### D12A — Gravity on the original pad
+
+In D04 each call asked for the governing axis at a single depth. Both
+returned L (X), including the call with the Y depth. The new
+[directional shear function](../structural_lib/codes/is456/footing/one_way_shear.py)
+returns both full-width results and a utilization envelope. L corresponds
+to X and B to Y here. The legacy common-depth function retains its output.
+The sizing API retains its own scope.
+
+F1 provides 16 mm deformed bars at 150 mm both ways, X below Y with
+60 mm cover. The 500 mm section gives 432 and 416 mm effective depths.
+The centroid of the two equal steel areas gives 424 mm for the punching
+comparison. The 99.501 kPa net pressure excludes the uniform pad weight.
+
+| U0 direction | Moment at face (kN·m/m) | Resistance (kN·m/m) | Shear at d (kN/m) | Stress (MPa) | Table 19 utilization |
+|---|---:|---:|---:|---:|---:|
+| X | 47.294218 | 236.024568 | 54.029213 | 0.125068 | 0.319583 |
+| Y | 44.899967 | 226.695294 | 53.133701 | 0.127725 | 0.321280 |
+
+Y governs one-way shear despite the smaller force. Punching at d/2 gives
+a 3,596 mm perimeter and 0.323192 MPa direct stress against 1.25 MPa.
+These are conditional calculations for the supplied reinforcement.
+[The qualifying bar and physical applicability questions](../../docs/verification/is456-amendment-impact.md#current-isolated-footing-one-way-shear-follow-up--1-october-2026)
+remain open.
+
+#### D12B — Reversed pressure
+
+[The fixed-pad calculation](../structural_lib/codes/is456/footing/fixed_pad.py)
+uses the actual underside moments. It integrates the net pressure over each
+full-width projection from the column face for bending and from d for shear.
+Each result is divided by transverse width. U+ governs on the positive faces,
+U− on the negative faces. The peak X and Y moments are 39.933710 and
+37.427725 kN·m/m. Offset columns, torsion, loss of contact, uplift and net
+pressure reversal remain outside this check.
+
+For the interior punching sensitivity, integrate the first moment of the
+net normal reactions outside the centred d/2 rectangle. Apply the shear
+fraction to each axis and recover a linear stress field on the four sides.
+The maximum is 0.279504 MPa for U± at opposing corners. This calculation
+uses the underside pressure plane. The actual unbalanced connection moment,
+horizontal force transfer and stability are unresolved. Eccentric punching
+remains on HOLD.
+
+The basis is [IS 456:2000 §§31.3 and 31.6](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=67)
+and [§34](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=77),
+with §38.1, §40.2 and Table 19 for the supplied steel checks. See also
+[the SAFE IS 456 perimeter method, §8.5.2](https://ottegroup.com/wp-content/uploads/2021/02/SAFE-2016-RC-Design.pdf#page=217).
+The latter informs the method. No SAFE model was run.
+
+#### D12C — Transfer, anchorage and trace
+
+[The review service](../structural_lib/services/fixed_pad.py) binds the
+mesh to the signed transfer. Column bearing uses the actions at the top of
+the pad and takes no supporting-area enhancement. U0 gives 2.547234 MPa
+against 11.25 MPa. U± interface corner stresses are diagnostic only.
+The centred 16-bar layers have 915 and 890 mm available for straight
+development against 776.786 mm at full stress. Exposure, congestion,
+continuity, laps and construction approval are outstanding.
+
+D03 supplies no dowel arrangement. A separate full-stress straight trial
+matches C1 with eight 20 mm bars. The area exceeds 1,125 mm², but even
+440 mm maximum embedment falls short of 776.786 mm in compression and
+970.982 mm in tension under §26.2.1. The trial fails. No alternative
+detail is inferred. See [NPTEL Lesson 28](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m11l28.pdf#page=24).
+
+The complete input follows A1 through L1-X-2, all six ends at L1-B2,
+both B2 segments, F-B2 and PAD-B2 for six cases. Removing the upper leg
+blocks the connected result. P2 flexure, C1 enclosure, J1 clashes and
+the straight dowel trial retain their failures. C2 assumes restraints and
+J2 changes steel. **TRACED describes the source path. Foundation and
+building remain on HOLD.**
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

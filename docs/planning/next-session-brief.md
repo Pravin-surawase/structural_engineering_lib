@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [Verify PAD-B2 directional demand](#next-work) on the fixed trial geometry, starting with U0. The synthetic building stays on HOLD. |
+| **Next** | [Resolve the B2 interface](#next-work) before expanding the connected example. The synthetic building stays on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -59,11 +59,19 @@ against the [independent pressure comparison](../verification/check_g1_d11_refer
 Only S0/U0 qualify for the fixed-pad concentric handoff. S± and U± need
 biaxial contact. The trial service limit does not establish soil approval.
 
-Next, D12A must check both U0 directions at their own depths. D04 returned
-governing X twice. Preserve the fixed dimensions and verify Y independently,
-including a Y-governing control. Follow with D12B eccentric demand and
-D12C transfer, detailing and the first connected replay. Keep open cases
-visible before extending coverage to the rest of the building.
+[D12A–C](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#d12-fixed-pad-and-connected-trace)
+retain both directional checks. Y governs U0 one-way shear. The U±
+loaded sides reverse. The [independent calculation](../verification/check_g1_d12_reference.py)
+checks the original and reversed demands. The complete trace preserves
+earlier findings. Removing the upper B2 leg blocks the trace.
+
+Next, **D12D** should establish an independently checked transfer case
+before D13 expands coverage. Keep the failed full-stress straight dowel
+trial. Bind a buildable column-to-pad arrangement to the actual cage and
+both end lengths. Establish the unbalanced moments and horizontal load path
+at the punching section before claiming eccentric resistance. The pressure
+sensitivity alone cannot verify this connection. Keep site and stability
+evidence separate.
 
 For this G+1 programme, review completed evidence and the next dependency
 before and after every session. Update the roadmap and this brief when
@@ -111,8 +119,8 @@ The installed replay below follows the published release.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-18
-- Focus: Verify the fixed PAD-B2 U0 flexure, directional shear and punching demands.
-- Completed: D11 reconciled B0-B2 reactions and selected the contact method. Foundation and building stay on HOLD.
+- Focus: Resolve the PAD-B2 transfer detail and eccentric connection demand.
+- Completed: D12A–C checked both pad axes and traced six cases. The straight dowel trial fails. Foundation and building stay on HOLD.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration
