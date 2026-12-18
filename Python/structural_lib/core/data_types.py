@@ -408,6 +408,27 @@ class FlexureResult:
 
 
 @dataclass(frozen=True)
+class StirrupDesign:
+    """One vertical link checked at the selected pitch. Zero means no feasible pitch."""
+
+    area_mm2: float
+    fy_nmm2: float
+    shear_fy_nmm2: float
+    shear_rate_mm2_per_mm: float
+    minimum_rate_mm2_per_mm: float
+    torsion_rate_mm2_per_mm: float | None
+    required_rate_mm2_per_mm: float
+    shear_limit_mm: float
+    torsion_limit_mm: float | None
+    geometric_limit_mm: float
+    spacing_mm: float
+    provided_rate_mm2_per_mm: float | None
+    shear_capacity_kn: float | None
+    diameter_mm: float | None = None
+    legs: int | None = None
+
+
+@dataclass(frozen=True)
 class ShearResult:
     tau_v: float  # Nominal shear stress (N/mm^2)
     tau_c: float  # Design shear strength of concrete (N/mm^2)
@@ -418,6 +439,7 @@ class ShearResult:
     remarks: str = ""  # Deprecated: Use errors list instead
     errors: tuple[DesignError, ...] = field(default_factory=tuple)  # Structured errors
     clause_refs: dict[str, str] = field(default_factory=dict)
+    stirrups: StirrupDesign | None = None
 
     def __post_init__(self) -> None:
         if self.remarks:
@@ -531,6 +553,7 @@ class TorsionResult:
     Ast_opposite_mm2: float = 0.0
     corner_bar_centres_mm: tuple[float, float] | None = None
     fy_transverse_nmm2: float | None = None
+    stirrups: StirrupDesign | None = None
 
     @property
     def tu_knm(self) -> float:

@@ -570,7 +570,6 @@ def design_cli_project_v1(
                 d_mm=validation.value.resolved_d_mm,
                 support_condition=support_condition,
             )
-        asv_mm2 = 3.14159 * (record.stirrup_dia / 2.0) ** 2 * 2.0
         results.append(
             beam_pipeline.design_single_beam(
                 units="IS456",
@@ -592,7 +591,6 @@ def design_cli_project_v1(
                     if validation.value.effective_depth_basis is None
                     else None
                 ),
-                asv_mm2=asv_mm2,
                 include_detailing=True,
                 stirrup_dia_mm=record.stirrup_dia,
                 stirrup_spacing_start_mm=record.stirrup_spacing,

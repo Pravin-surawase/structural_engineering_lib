@@ -41,7 +41,7 @@ from structural_lib.core.result_contract import (
     StructuralIssueV1,
 )
 from structural_lib.core.validation import UnitsValidationError as UnitsValidationError
-from structural_lib.core.validation import validate_units
+from structural_lib.core.validation import require_positive_real, validate_units
 from structural_lib.services.beam_detailing_binding import (
     _verify_generated_detailing,
 )
@@ -688,10 +688,10 @@ def design_single_beam(
     vu_kn: float,
     case_id: str = "CASE-1",
     d_dash_mm: float | None = None,
-    asv_mm2: float = 100.0,
+    asv_mm2: float | None = None,
     pt_percent: float | None = None,
     include_detailing: bool = True,
-    stirrup_dia_mm: float = 8.0,
+    stirrup_dia_mm: float | None = None,
     stirrup_spacing_start_mm: float = 150.0,
     stirrup_spacing_mid_mm: float = 200.0,
     stirrup_spacing_end_mm: float = 150.0,
@@ -723,7 +723,7 @@ def design_single_beam(
         vu_kn: Factored shear (kN).
         case_id: Load case identifier.
         d_dash_mm: Compression steel depth (mm).
-        asv_mm2: Stirrup area (mm²).
+        asv_mm2: Stirrup area (mm²), a lower bound when generating detailing.
         pt_percent: Tension steel percentage (optional).
         include_detailing: Generate and check the requested detailing. When
             false, the overall result covers the requested design checks.
@@ -774,7 +774,21 @@ def design_single_beam(
     # that facade here would create a reverse, partially initialized dependency.
     from .beam_api import design_beam_is456
 
-    # Run design via the existing beam API owner.
+    area_only = (
+        not include_detailing
+        and stirrup_dia_mm is None
+        and effective_depth_basis is None
+    )
+    if stirrup_dia_mm is None:
+        stirrup_dia_mm = (
+            effective_depth_basis.stirrup_diameter_mm
+            if isinstance(effective_depth_basis, EffectiveDepthBasisV1)
+            else 8.0
+        )
+    if asv_mm2 is not None:
+        require_positive_real(asv_mm2, "asv_mm2")
+    # Design and detailing must count the same active legs.
+    legs = detailing.get_stirrup_legs(b_mm)
     case_result = design_beam_is456(
         units=validated_units,
         case_id=case_id,
@@ -787,7 +801,9 @@ def design_single_beam(
         fy_nmm2=fy_nmm2,
         mu_knm=mu_knm,
         vu_kn=vu_kn,
-        asv_mm2=asv_mm2,
+        asv_mm2=None if include_detailing else asv_mm2,
+        stirrup_dia_mm=None if area_only else stirrup_dia_mm,
+        stirrup_legs=None if area_only else legs,
         pt_percent=pt_percent,
         deflection_params=deflection_params,
         crack_width_params=crack_width_params,
@@ -890,6 +906,7 @@ def design_single_beam(
                 asc_mid=case_result.flexure.Asc_required,
                 asc_end=case_result.flexure.Asc_required,
                 stirrup_dia=stirrup_dia_mm,
+                stirrup_legs=legs,
                 preferred_tension_bar_dia=(
                     effective_depth_basis.tension_bar_diameter_mm
                     if isinstance(effective_depth_basis, EffectiveDepthBasisV1)
@@ -916,7 +933,9 @@ def design_single_beam(
                 d_mm=resolved_d_mm,
                 d_dash_mm=resolved_d_dash_mm,
                 compression_required_mm2=case_result.flexure.Asc_required,
-                assumed_asv_mm2=asv_mm2,
+                assumed_asv_mm2=max(
+                    asv_mm2 or 0.0, case_result.design_inputs["asv_mm2"]
+                ),
                 maximum_spacing_mm=case_result.shear.spacing,
                 flexural_ast_mm2=case_result.flexure.Ast_required,
                 moment_knm=mu_knm,
@@ -1081,14 +1100,22 @@ def design_multiple_beams(
                 if beam_params.get("d_dash_mm") is not None
                 else None
             ),
-            asv_mm2=float(beam_params.get("asv_mm2", 100)),
+            asv_mm2=(
+                float(beam_params["asv_mm2"])
+                if beam_params.get("asv_mm2") is not None
+                else None
+            ),
             pt_percent=(
                 float(beam_params["pt_percent"])
                 if beam_params.get("pt_percent") is not None
                 else None
             ),
             include_detailing=include_detailing,
-            stirrup_dia_mm=float(beam_params.get("stirrup_dia_mm", 8)),
+            stirrup_dia_mm=(
+                float(beam_params["stirrup_dia_mm"])
+                if beam_params.get("stirrup_dia_mm") is not None
+                else None
+            ),
             stirrup_spacing_start_mm=float(
                 beam_params.get("stirrup_spacing_start_mm", 150)
             ),

@@ -19,8 +19,8 @@ from typing import TYPE_CHECKING, Any, Literal, TypedDict, TypeVar
 from structural_lib.codes.is456 import compliance, slenderness
 from structural_lib.codes.is456.beam import detailing, flexure, serviceability
 from structural_lib.codes.is456.beam.shear import (
+    _resolve_stirrup_area_mm2,
     enhanced_shear_strength,
-    shear_reinforcement_component_kn,
 )
 from structural_lib.codes.is13920 import beam as ductile
 from structural_lib.core.data_types import (
@@ -510,6 +510,18 @@ def compute_detailing(
         stirrup_dia = cfg.get("stirrup_dia_mm")
         if stirrup_dia is None and isinstance(stirrups, list) and stirrups:
             stirrup_dia = stirrups[0].get("diameter") or stirrups[0].get("diameter_mm")
+        if basis is not None:
+            selected = beam["design_inputs"]
+            if selected.get("stirrup_legs") is not None:
+                if stirrup_legs not in (
+                    None,
+                    selected["stirrup_legs"],
+                ) or stirrup_dia not in (None, selected["stirrup_dia_mm"]):
+                    raise ValueError(
+                        "Stirrup diameter and legs must match the physical design. Rerun strength design for a different link."
+                    )
+                stirrup_legs = selected["stirrup_legs"]
+                stirrup_dia = selected["stirrup_dia_mm"]
         if stirrup_dia is None:
             stirrup_dia = 8.0
 
@@ -1594,6 +1606,7 @@ class _BeamDesignShearProjection(TypedDict):
     stirrup_spacing: float
     sv_max: float
     shear_capacity: float | None
+    stirrups: dict[str, Any] | None
 
 
 def _project_beam_design_shear(
@@ -1604,38 +1617,27 @@ def _project_beam_design_shear(
     if shear is None:
         return None
 
-    inputs = result.design_inputs
-    depth = float(inputs["d_mm"])
-    fy = float(inputs.get("fy_transverse_nmm2", inputs["fy_nmm2"]))
-    # Convert the required steel contribution in kN to Asv/s in mm²/mm.
-    asv_per_spacing = shear.Vus * 1000.0 / (0.87 * min(fy, 415.0) * depth)
-    spacing = shear.spacing
-    capacity = None
-    asv = inputs.get("asv_mm2")
-    if result.torsion is not None:
-        asv_per_spacing = result.torsion.Asv_total
-        spacing = result.torsion.stirrup_spacing
-    elif shear.is_safe and spacing > 0 and asv is not None:
-        link_capacity = shear_reinforcement_component_kn(
-            area_mm2=float(asv),
-            fy_nmm2=fy,
-            d_mm=depth,
-            angle_deg=90.0,
-            spacing_mm=spacing,
-        )
-        stress_to_force = float(inputs["b_mm"]) * depth / 1000.0
-        capacity = min(
-            shear.tau_c * stress_to_force + link_capacity,
-            shear.tau_c_max * stress_to_force,
-        )
+    links = shear.stirrups
+    # The design owner has already rechecked this exact pitch. Transport
+    # must not reselect a pitch or reconstruct a second capacity.
+    depth = float(result.design_inputs["d_mm"])
     return {
         "tau_v": shear.tau_v,
         "tau_c": shear.tau_c,
         "tau_c_max": shear.tau_c_max,
-        "asv_required": asv_per_spacing,
-        "stirrup_spacing": spacing,
-        "sv_max": min(0.75 * depth, 300.0),
-        "shear_capacity": capacity,
+        "asv_required": (
+            (
+                links.required_rate_mm2_per_mm
+                if result.torsion is not None
+                else links.shear_rate_mm2_per_mm
+            )
+            if links
+            else 0.0
+        ),
+        "stirrup_spacing": shear.spacing,
+        "sv_max": links.geometric_limit_mm if links else min(0.75 * depth, 300.0),
+        "shear_capacity": links.shear_capacity_kn if links and shear.is_safe else None,
+        "stirrups": asdict(links) if links else None,
     }
 
 
@@ -1653,14 +1655,15 @@ def _design_beam_is456_calculation(
     fy_transverse_nmm2: float | None = None,
     torsion_corner_bar_centres_mm: tuple[float, float] | None = None,
     d_dash_mm: float | None = None,
-    asv_mm2: float = 100.0,
+    asv_mm2: float | None = None,
+    stirrup_legs: int | None = None,
     pt_percent: float | None = None,
     ast_mm2_for_shear: float | None = None,
     deflection_params: DeflectionParams | None = None,
     crack_width_params: CrackWidthParams | None = None,
     tu_knm: float = 0.0,
     cover_mm: float | None = None,
-    stirrup_dia_mm: float = 8.0,
+    stirrup_dia_mm: float | None = None,
     effective_depth_basis: (
         EffectiveDepthBasisV1 | CentroidCoverDepthBasisV1 | None
     ) = None,
@@ -1692,7 +1695,11 @@ def _design_beam_is456_calculation(
         tu_knm: Factored torsional moment (kN·m). Zero preserves the
             flexure/shear-only route.
         cover_mm: Clear cover (mm), required when ``tu_knm > 0``.
-        stirrup_dia_mm: Closed-stirrup diameter (mm) used for torsion design.
+        stirrup_dia_mm: Physical diameter in mm. Defaults to the effective-depth
+            basis, or 8 mm with torsion. An area-only calculation without a
+            link specification retains the historical 100 mm² assumption.
+        stirrup_legs: Active vertical legs. Defaults to two with a diameter.
+            Torsion requires a two-legged closed link.
         effective_depth_basis: Complete cover/stirrup/tension-bar basis used to
             derive ``d_mm`` without transport-specific arithmetic.
 
@@ -1732,6 +1739,17 @@ def _design_beam_is456_calculation(
     )
     d_mm = depth_resolution.d_mm
     _require_finite_real("tu_knm", tu_knm)
+    if isinstance(effective_depth_basis, EffectiveDepthBasisV1):
+        depth_diameter = effective_depth_basis.stirrup_diameter_mm
+        if stirrup_dia_mm is not None and stirrup_dia_mm != depth_diameter:
+            raise ValueError("stirrup_dia_mm conflicts with effective_depth_basis")
+        stirrup_dia_mm = depth_diameter
+    if stirrup_dia_mm is not None or stirrup_legs is not None or tu_knm > 0:
+        stirrup_dia_mm = 8.0 if stirrup_dia_mm is None else stirrup_dia_mm
+        stirrup_legs = 2 if stirrup_legs is None else stirrup_legs
+    asv_mm2 = _resolve_stirrup_area_mm2(
+        asv_mm2, stirrup_dia_mm, stirrup_legs, tu_knm > 0
+    )
     if d_dash_mm is None:
         if tu_knm > 0:
             raise ValueError(
@@ -1763,7 +1781,7 @@ def _design_beam_is456_calculation(
                 "TORSION_SCOPE_HOLD: cover_mm is required when tu_knm > 0."
             )
         _require_finite_real("cover_mm", cover_mm)
-        _require_finite_real("stirrup_dia_mm", stirrup_dia_mm)
+        assert stirrup_dia_mm is not None
         if not 15 <= fck_nmm2 <= 40:
             raise ValueError(
                 "TORSION_SCOPE_HOLD: primary-route torsion is limited to "
@@ -1822,6 +1840,7 @@ def _design_beam_is456_calculation(
         tu_knm=tu_knm,
         cover_mm=cover_mm,
         stirrup_dia_mm=stirrup_dia_mm,
+        stirrup_legs=stirrup_legs,
     )
     result.effective_depth_resolution = depth_resolution.to_dict()
     from structural_lib.services.evidence import (
@@ -1858,6 +1877,7 @@ def _design_beam_is456_calculation(
         "tu_knm": tu_knm,
         "cover_mm": cover_mm,
         "stirrup_dia_mm": stirrup_dia_mm,
+        **({"stirrup_legs": stirrup_legs} if stirrup_legs is not None else {}),
         "include_serviceability": (
             deflection_params is not None or crack_width_params is not None
         ),
@@ -1902,14 +1922,15 @@ def design_beam_is456(
     fy_transverse_nmm2: float | None = None,
     torsion_corner_bar_centres_mm: tuple[float, float] | None = None,
     d_dash_mm: float | None = None,
-    asv_mm2: float = 100.0,
+    asv_mm2: float | None = None,
+    stirrup_legs: int | None = None,
     pt_percent: float | None = None,
     ast_mm2_for_shear: float | None = None,
     deflection_params: DeflectionParams | None = None,
     crack_width_params: CrackWidthParams | None = None,
     tu_knm: float = 0.0,
     cover_mm: float | None = None,
-    stirrup_dia_mm: float = 8.0,
+    stirrup_dia_mm: float | None = None,
     effective_depth_basis: (
         EffectiveDepthBasisV1 | CentroidCoverDepthBasisV1 | None
     ) = None,
@@ -1939,6 +1960,7 @@ def design_beam_is456(
         tu_knm=tu_knm,
         cover_mm=cover_mm,
         stirrup_dia_mm=stirrup_dia_mm,
+        stirrup_legs=stirrup_legs,
         effective_depth_basis=effective_depth_basis,
     )
 
@@ -2440,7 +2462,7 @@ def _design_and_detail_beam_is456_calculation(
     fck_nmm2: float = 25.0,
     fy_nmm2: float = 500.0,
     d_dash_mm: float = 50.0,
-    asv_mm2: float = 100.0,
+    asv_mm2: float | None = None,
     stirrup_dia_mm: float = 8.0,
     stirrup_spacing_support_mm: float = 150.0,
     stirrup_spacing_mid_mm: float = 200.0,
@@ -2477,7 +2499,7 @@ def _design_and_detail_beam_is456_calculation(
         fck_nmm2: Concrete strength (N/mm²). Default: 25.
         fy_nmm2: Steel yield strength (N/mm²). Default: 500.
         d_dash_mm: Compression steel depth (mm). Default: 50.
-        asv_mm2: Area of stirrup legs (mm²). Default: 100 (2x8mm).
+        asv_mm2: Optional minimum area of the installed stirrup legs (mm²).
         stirrup_dia_mm: Stirrup diameter (mm). Default: 8.
         stirrup_spacing_support_mm: Stirrup spacing at supports (mm). Default: 150.
         stirrup_spacing_mid_mm: Stirrup spacing at midspan (mm). Default: 200.
@@ -2541,7 +2563,8 @@ def _design_and_detail_beam_is456_calculation(
         is_seismic=is_seismic,
     )
     require_positive_real(d_dash_mm, "d_dash_mm")
-    require_positive_real(asv_mm2, "asv_mm2")
+    if asv_mm2 is not None:
+        require_positive_real(asv_mm2, "asv_mm2")
 
     # Preserve the preliminary estimate; final generated geometry is checked below.
     if d_mm is None:
@@ -2559,7 +2582,8 @@ def _design_and_detail_beam_is456_calculation(
         fck_nmm2=fck_nmm2,
         fy_nmm2=fy_nmm2,
         d_dash_mm=d_dash_mm,
-        asv_mm2=asv_mm2,
+        stirrup_dia_mm=stirrup_dia_mm,
+        stirrup_legs=detailing.get_stirrup_legs(b_mm),
     )
 
     # Step 2: Extract steel areas from design
@@ -2598,7 +2622,8 @@ def _design_and_detail_beam_is456_calculation(
         d_mm=d_mm,
         d_dash_mm=d_dash_mm,
         compression_required_mm2=asc_required,
-        assumed_asv_mm2=asv_mm2,
+        # The compatibility route accepts an additional minimum installed area.
+        assumed_asv_mm2=max(asv_mm2 or 0.0, design_result.design_inputs["asv_mm2"]),
         maximum_spacing_mm=design_result.shear.spacing,
         flexural_ast_mm2=ast_required,
         moment_knm=mu_knm,
@@ -2651,7 +2676,7 @@ def design_and_detail_beam_is456(
     fck_nmm2: float = 25.0,
     fy_nmm2: float = 500.0,
     d_dash_mm: float = 50.0,
-    asv_mm2: float = 100.0,
+    asv_mm2: float | None = None,
     stirrup_dia_mm: float = 8.0,
     stirrup_spacing_support_mm: float = 150.0,
     stirrup_spacing_mid_mm: float = 200.0,
@@ -3064,7 +3089,14 @@ def design_from_input(
     mat = beam.materials
     config = beam.detailing_config
 
-    # Get effective depth
+    if geom.stirrup_dia_mm != config.stirrup_dia_mm:
+        raise ValueError("Geometry and detailing must use the same stirrup diameter")
+    selected_area = _resolve_stirrup_area_mm2(
+        config.asv_mm2,
+        config.stirrup_dia_mm,
+        detailing.get_stirrup_legs(geom.b_mm),
+        False,
+    )
     d_mm = geom.effective_depth
 
     if beam.load_cases:
@@ -3087,7 +3119,7 @@ def design_from_input(
             fck_nmm2=mat.fck_nmm2,
             fy_nmm2=mat.fy_nmm2,
             d_dash_mm=config.d_dash_mm,
-            asv_mm2=config.asv_mm2,
+            asv_mm2=selected_area,
         )
 
         if not include_detailing:
@@ -3117,7 +3149,7 @@ def design_from_input(
             fck_nmm2=mat.fck_nmm2,
             fy_nmm2=mat.fy_nmm2,
             d_dash_mm=config.d_dash_mm,
-            asv_mm2=config.asv_mm2,
+            asv_mm2=selected_area,
             stirrup_dia_mm=config.stirrup_dia_mm,
             stirrup_spacing_support_mm=config.stirrup_spacing_start_mm,
             stirrup_spacing_mid_mm=config.stirrup_spacing_mid_mm,
@@ -3150,7 +3182,7 @@ def design_from_input(
             fck_nmm2=mat.fck_nmm2,
             fy_nmm2=mat.fy_nmm2,
             d_dash_mm=config.d_dash_mm,
-            asv_mm2=config.asv_mm2,
+            asv_mm2=selected_area,
         )
 
     return design_and_detail_compatibility(
@@ -3167,7 +3199,7 @@ def design_from_input(
         fck_nmm2=mat.fck_nmm2,
         fy_nmm2=mat.fy_nmm2,
         d_dash_mm=config.d_dash_mm,
-        asv_mm2=config.asv_mm2,
+        asv_mm2=selected_area,
         stirrup_dia_mm=config.stirrup_dia_mm,
         stirrup_spacing_support_mm=config.stirrup_spacing_start_mm,
         stirrup_spacing_mid_mm=config.stirrup_spacing_mid_mm,

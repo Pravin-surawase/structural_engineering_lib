@@ -376,6 +376,9 @@ def test_valid_beam_values_and_corrected_torsion_source_vector():
     torsion = design_torsion(**_torsion_kwargs())
     assert torsion.Ve_kn == pytest.approx(153.33333333333334)
     assert torsion.Me_knm == pytest.approx(165.68627450980392)
-    assert torsion.Asv_total == pytest.approx(0.5648)
+    # Compare the unrounded Cl 41.4.3 rate and the historical printed value.
+    demand = (10e6 / 184 + 100e3 / 2.5) / (384 * 0.87 * 500)
+    assert torsion.Asv_total == pytest.approx(demand)
+    assert round(torsion.Asv_total, 4) == 0.5648
     # Stirrup dimensions 212x412 give a 156 mm spacing ceiling => 150 mm.
     assert torsion.stirrup_spacing == pytest.approx(150.0)

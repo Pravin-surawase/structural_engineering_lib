@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from copy import deepcopy
 from threading import Event, Thread
-from types import SimpleNamespace
 
 import pytest
 
@@ -192,15 +191,12 @@ def test_active_run_can_be_cancelled_and_concurrency_stays_bounded(
     release = Event()
     result: dict[str, object] = {}
 
+    from structural_lib.services.beam_api import design_beam_is456
+
     def blocking_design(**_kwargs):
         entered.set()
         assert release.wait(timeout=2)
-        return SimpleNamespace(
-            is_ok=True,
-            governing_utilization=0.5,
-            flexure=SimpleNamespace(Ast_required=900.0),
-            remarks=("PASS",),
-        )
+        return design_beam_is456(**_kwargs)
 
     monkeypatch.setattr(
         "structural_lib.services.workflow_runner.design_beam_is456",

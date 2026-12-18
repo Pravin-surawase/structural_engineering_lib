@@ -374,6 +374,7 @@ def report_evidence_rows(projection: dict[str, Any]) -> list[tuple[str, str]]:
         "Required compression steel (mm²)": results["flexure"].get("asc_required"),
         "Provided reinforcement and detailing (mm, mm²)": provided,
         "Proposed vertical link basis": results["shear"].get("proposed_link_basis"),
+        "Stirrup demand and checked resistance": results["shear"].get("stirrups"),
         "Evaluated serviceability checks": results["serviceability"] or "NOT EVALUATED",
         "Evaluated torsion check": results.get("torsion") or "NOT EVALUATED",
         "Check outcomes and failure reasons": {

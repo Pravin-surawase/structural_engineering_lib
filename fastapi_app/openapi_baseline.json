@@ -5302,6 +5302,20 @@
             "title": "Fy",
             "type": "number"
           },
+          "fy_transverse_nmm2": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 250.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stirrup steel yield strength in N/mm\u00b2. Defaults to fy.",
+            "title": "Fy Transverse Nmm2"
+          },
           "include_serviceability": {
             "default": false,
             "description": "Include deflection and crack width checks",
@@ -5371,6 +5385,14 @@
             "minimum": 6.0,
             "title": "Stirrup Dia Mm",
             "type": "number"
+          },
+          "stirrup_legs": {
+            "default": 2,
+            "description": "Effective vertical legs. Two required with torsion.",
+            "maximum": 6.0,
+            "minimum": 2.0,
+            "title": "Stirrup Legs",
+            "type": "integer"
           },
           "support_condition": {
             "default": "SIMPLY_SUPPORTED",
@@ -18225,6 +18247,20 @@
             "title": "Fy",
             "type": "number"
           },
+          "fy_transverse_nmm2": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 250.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stirrup steel yield strength in N/mm\u00b2. Defaults to fy.",
+            "title": "Fy Transverse Nmm2"
+          },
           "governing_check": {
             "default": "combined_compliance",
             "description": "Governing check name from the source calculation",
@@ -18281,6 +18317,14 @@
             "minimum": 6.0,
             "title": "Stirrup Dia Mm",
             "type": "number"
+          },
+          "stirrup_legs": {
+            "default": 2,
+            "description": "Effective vertical legs. Two required with torsion.",
+            "maximum": 6.0,
+            "minimum": 2.0,
+            "title": "Stirrup Legs",
+            "type": "integer"
           },
           "support_condition": {
             "default": "simply_supported",
@@ -27630,7 +27674,7 @@
                 "type": "null"
               }
             ],
-            "description": "Calculated section shear resistance with the proposed vertical stirrup area and spacing (kN). Null for unsafe shear or combined torsion.",
+            "description": "Calculated section shear resistance with the proposed vertical stirrup area and spacing (kN). Compare to Ve for torsion. Null when unavailable.",
             "title": "Shear Capacity"
           },
           "stirrup_spacing": {
@@ -27638,8 +27682,30 @@
             "title": "Stirrup Spacing",
             "type": "number"
           },
+          "stirrups": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unrounded link rates, grade, area, limits and the resistance checked at the selected pitch.",
+            "title": "Stirrups"
+          },
           "sv_max": {
-            "description": "Geometric spacing limit for vertical stirrups (mm)",
+            "description": "Governing geometric spacing limit including closed-hoop geometry (mm)",
             "title": "Sv Max",
             "type": "number"
           },

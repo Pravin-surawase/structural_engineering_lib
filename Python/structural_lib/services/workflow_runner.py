@@ -436,21 +436,10 @@ class WorkflowRunner:
             fck_nmm2=inputs["fck"],
             fy_nmm2=inputs["fy"],
             d_dash_mm=d_dash_mm,
+            stirrup_dia_mm=inputs["stirrup_dia_mm"],
         )
         evidence = build_beam_evidence_envelope(
-            inputs={
-                "units": "IS456",
-                "case_id": "CASE-1",
-                "mu_knm": inputs["moment"],
-                "vu_kn": inputs["shear"],
-                "b_mm": inputs["width"],
-                "D_mm": inputs["depth"],
-                "d_mm": effective_depth,
-                "fck_nmm2": inputs["fck"],
-                "fy_nmm2": inputs["fy"],
-                "d_dash_mm": d_dash_mm,
-                "asv_mm2": 100.0,
-            },
+            inputs=design.design_inputs,
             is_ok=design.is_ok,
             governing_utilization=design.governing_utilization,
             utilizations=getattr(design, "utilizations", {}),

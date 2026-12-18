@@ -105,8 +105,11 @@ def test_http_websocket_share_actual_quantities_depth_status_and_identity(
         assert actual["shear"]["stirrup_spacing"] == 300.0
         assert actual["governing_utilization"] == 0.0
         # M25 Table 19 at p = 0.17%, width 300 mm and effective depth 457 mm.
-        # Concrete resistance and the candidate 100 mm² links at 300 mm.
-        assert actual["shear"]["shear_capacity"] == pytest.approx(96.67835)
+        # Two physical Ø8 legs at 300 mm, with the Cl 40.4 grade ceiling.
+        from math import pi
+
+        resistance = 0.304 * 300 * 457 + 0.87 * 415 * (32 * pi) * 457 / 300
+        assert actual["shear"]["shear_capacity"] == pytest.approx(resistance / 1000)
     if moment == 150 and shear == 75:
         assert actual["shear"]["asv_required"] == pytest.approx(0.012500891274277579)
     if moment == 150 and shear == 150:
@@ -294,3 +297,72 @@ def test_dashboard_preserves_unknown_and_observed_uncapped_ratios(client):
     )
     assert zero["avg_utilization"] == 0.5
     assert zero["min_utilization"] == 0
+
+
+@pytest.mark.parametrize(
+    "diameter,fy,moment,shear,tor,grade,legs,pitch,capacity",
+    [
+        (8, 500, 195, 210, 0.5, None, 2, 125, 213.604715656),
+        (6, 415, 120, 130, 0, None, 2, 150, 132.465414689),
+        (6, 415, 160, 130, 0.5, 250, 2, 75, 155.122669463),
+        (6, 500, 195, 250, 5, None, 2, 0, None),
+    ],
+)
+def test_se8a_design_and_report_use_the_same_link(
+    client, diameter, fy, moment, shear, tor, grade, legs, pitch, capacity
+):
+    payload = dict(
+        width=300,
+        depth=500,
+        fck=25,
+        main_bar_dia_mm=20,
+        clear_cover=32,
+        stirrup_dia_mm=diameter,
+        fy=fy,
+        moment=moment,
+        shear=shear,
+        torsion=tor,
+        stirrup_legs=legs,
+        fy_transverse_nmm2=grade,
+    )
+    data = unwrap(client.post("/api/v1/design/beam", json=payload))
+    links = data["shear"]["stirrups"]
+    assert data["success"] is bool(pitch)
+    assert data["shear"]["stirrup_spacing"] == links["spacing_mm"] == pitch
+    if tor:
+        assert data["torsion"]["stirrup_spacing"] == pitch
+        assert data["torsion"]["asv_total"] == links["required_rate_mm2_per_mm"]
+    if capacity is None:
+        assert data["shear"]["shear_capacity"] is None
+    else:
+        assert data["shear"]["shear_capacity"] == pytest.approx(capacity)
+    req = dict(
+        payload,
+        format="json",
+        calculation_identity=data["evidence"]["calculation_identity"],
+    )
+    report = client.post("/api/v1/export/report", json=req)
+    assert report.status_code == 200
+    assert report.json()["summary"]["stirrups"] == links
+    stale = dict(req, fy_transverse_nmm2=415 if grade != 415 else 250)
+    assert client.post("/api/v1/export/report", json=stale).status_code == 409
+
+
+def test_se8a_ws_and_http_share_four_leg_area_and_grade(client):
+    from math import pi
+
+    inputs = _design_params(
+        cover=32, moment=160, shear=210, stirrup_legs=4, fy_transverse_nmm2=250
+    )
+    http_inputs = dict(inputs)
+    http_inputs["clear_cover"] = http_inputs.pop("cover")
+    result = unwrap(client.post("/api/v1/design/beam", json=http_inputs))
+    with client.websocket_connect(_ws_path("se8a")) as ws:
+        ws.send_json({"type": "design_beam", "params": inputs})
+        response = ws.receive_json()["data"]
+    assert result["shear"] == response["shear"]
+    links = result["shear"]["stirrups"]
+    assert links["area_mm2"] == pytest.approx(64 * pi)
+    assert links["shear_fy_nmm2"] == 250 and links["spacing_mm"] == 125
+    invalid = client.post("/api/v1/design/beam", json=dict(http_inputs, torsion=0.5))
+    assert invalid.status_code == 422

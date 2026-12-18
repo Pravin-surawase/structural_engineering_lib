@@ -18,8 +18,6 @@ References:
 
 from __future__ import annotations
 
-import math
-
 from structural_lib.core.data_types import TorsionResult
 from structural_lib.core.error_messages import material_property_out_of_range
 from structural_lib.core.errors import (
@@ -27,12 +25,13 @@ from structural_lib.core.errors import (
     DesignError,
     DimensionError,
     MaterialError,
+    Severity,
 )
 
 from .. import tables
 from .._validation import require_finite_real
 from ..traceability import clause
-from . import flexure
+from . import flexure, shear
 
 __all__ = [
     "TorsionResult",
@@ -435,6 +434,7 @@ def design_torsion(
         "Me": "IS 456 Cl 41.4.2",
         "tau_ve": "IS 456 Cl 41.3.1",
         "Asv_torsion": "IS 456 Cl 41.4.3",
+        "Asv_total": "IS 456 Cl 26.5.1.6, 40.4 and 41.4.3",
         "Al_torsion": "IS 456 Cl 41.4.2",
         "sv_max": "IS 456 Cl 26.5.1.5 and 26.5.1.7",
     }
@@ -529,41 +529,34 @@ def design_torsion(
             clause_refs=clause_refs,
         )
 
-    # Step 6: Calculate stirrup reinforcement
+    # Preserve the independent Cl 41.4.3 demand before applying the shear grade ceiling.
     asv_torsion, asv_shear, asv_total = calculate_torsion_stirrup_area(
         tu_knm, vu_kn, b, d, b1, d1, fy_stirrup, tc
     )
-    # Cl. 26.5.1.6 also governs small torsion/equivalent shear.
-    asv_total = max(asv_total, 0.4 * b / (0.87 * min(fy_stirrup, 415.0)))
-
-    # Step 7: Calculate stirrup spacing
-    # Using 2-legged 8mm stirrups: Asv = 2 × π × (8/2)² = 100.5 mm²
-    asv_provided = 2 * math.pi * (stirrup_dia / 2) ** 2
-
-    if asv_total > 0:
-        # sv = Asv_provided / (Asv/sv)_required
-        sv_calc = asv_provided / asv_total
-    else:
-        sv_calc = 300  # Use max spacing
-
-    # Apply maximum spacing limits (Cl 26.5.1.5)
-    sv_max_1 = 0.75 * d
-    sv_max_2 = 300
-    # Cl. 26.5.1.7 uses stirrup dimensions x1,y1, distinct from the
-    # longitudinal corner-bar centre dimensions b1,d1 in Cl. 41.4.3.
-    x1 = b - 2 * (cover + stirrup_dia / 2)
-    y1 = D - 2 * (cover + stirrup_dia / 2)
-    sv_max_torsion = min(x1, y1, (x1 + y1) / 4, 300)
-
-    sv = min(sv_calc, sv_max_1, sv_max_2, sv_max_torsion)
-
-    # Round down to practical spacing
-    sv = min(300, 25 * math.floor(sv / 25))
-    if sv <= 0:
-        raise DimensionError(
-            "Required closed-stirrup spacing is below the supported 25 mm increment.",
-            details={"calculated_spacing": sv_calc},
-            clause_ref="Cl. 41.4.3",
+    # Longitudinal corner distances b1,d1 are distinct from the hoop
+    # centre-line dimensions used for Cl 26.5.1.7.
+    x1 = b - 2 * cover - stirrup_dia
+    y1 = D - 2 * cover - stirrup_dia
+    links = shear._select_vertical_stirrups(
+        b_mm=b,
+        d_mm=d,
+        area_mm2=shear._stirrup_area_mm2(stirrup_dia, 2),
+        fy_nmm2=fy_stirrup,
+        vu_kn=ve_kn,
+        tau_c=tc,
+        tau_c_max=tc_max,
+        closed_link=(asv_total, min(x1, y1, (x1 + y1) / 4)),
+        diameter_mm=stirrup_dia,
+    )
+    if not links.spacing_mm:
+        errors.append(
+            DesignError(
+                code="TORSION_SPACING_NOT_CONSTRUCTIBLE",
+                severity=Severity.ERROR,
+                message="No supported closed-link pitch satisfies shear and torsion. Increase the link diameter or redesign.",
+                field="stirrup_dia",
+                clause="Cl. 26.5.1.5–7, 40.4, 41.4.3",
+            )
         )
 
     # Cl. 41.4.2: design both equivalent bending moments using the existing
@@ -597,10 +590,13 @@ def design_torsion(
         tau_c_max=round(tc_max, 3),
         Asv_torsion=round(asv_torsion, 4),
         Asv_shear=round(asv_shear, 4),
-        Asv_total=round(asv_total, 4),
-        stirrup_spacing=round(sv, 0),
+        Asv_total=links.required_rate_mm2_per_mm,
+        stirrup_spacing=links.spacing_mm,
+        stirrups=links,
         Al_torsion=round(al, 0),
-        is_safe=primary.is_safe and (opposite is None or opposite.is_safe),
+        is_safe=links.spacing_mm > 0
+        and primary.is_safe
+        and (opposite is None or opposite.is_safe),
         requires_closed_stirrups=True,
         errors=errors,
         clause_refs=clause_refs,

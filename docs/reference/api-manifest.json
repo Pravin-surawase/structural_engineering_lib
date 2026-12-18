@@ -157,7 +157,7 @@
     {
       "name": "DetailingConfigInput",
       "kind": "class",
-      "signature": "(stirrup_dia_mm: 'float' = 8.0, stirrup_spacing_start_mm: 'float' = 150.0, stirrup_spacing_mid_mm: 'float' = 200.0, stirrup_spacing_end_mm: 'float | None' = None, is_seismic: 'bool' = False, preferred_bar_dias: 'tuple[float, ...]' = (12.0, 16.0, 20.0, 25.0), max_bar_layers: 'int' = 2, d_dash_mm: 'float' = 50.0, asv_mm2: 'float' = 100.0) -> None"
+      "signature": "(stirrup_dia_mm: 'float' = 8.0, stirrup_spacing_start_mm: 'float' = 150.0, stirrup_spacing_mid_mm: 'float' = 200.0, stirrup_spacing_end_mm: 'float | None' = None, is_seismic: 'bool' = False, preferred_bar_dias: 'tuple[float, ...]' = (12.0, 16.0, 20.0, 25.0), max_bar_layers: 'int' = 2, d_dash_mm: 'float' = 50.0, asv_mm2: 'float | None' = None) -> None"
     },
     {
       "name": "ETABSCatalogueAdapterRequestV1",
@@ -642,7 +642,7 @@
     {
       "name": "TorsionResult",
       "kind": "class",
-      "signature": "(Tu_knm: 'float', Vu_kn: 'float', Mu_knm: 'float', Ve_kn: 'float', Me_knm: 'float', tau_ve: 'float', tau_c: 'float', tau_c_max: 'float', Asv_torsion: 'float', Asv_shear: 'float', Asv_total: 'float', stirrup_spacing: 'float', Al_torsion: 'float', is_safe: 'bool', requires_closed_stirrups: 'bool' = True, errors: 'list[DesignError]' = <factory>, clause_refs: 'dict[str, str]' = <factory>, Me_opposite_knm: 'float' = 0.0, Ast_opposite_mm2: 'float' = 0.0, corner_bar_centres_mm: 'tuple[float, float] | None' = None, fy_transverse_nmm2: 'float | None' = None) -> None"
+      "signature": "(Tu_knm: 'float', Vu_kn: 'float', Mu_knm: 'float', Ve_kn: 'float', Me_knm: 'float', tau_ve: 'float', tau_c: 'float', tau_c_max: 'float', Asv_torsion: 'float', Asv_shear: 'float', Asv_total: 'float', stirrup_spacing: 'float', Al_torsion: 'float', is_safe: 'bool', requires_closed_stirrups: 'bool' = True, errors: 'list[DesignError]' = <factory>, clause_refs: 'dict[str, str]' = <factory>, Me_opposite_knm: 'float' = 0.0, Ast_opposite_mm2: 'float' = 0.0, corner_bar_centres_mm: 'tuple[float, float] | None' = None, fy_transverse_nmm2: 'float | None' = None, stirrups: 'StirrupDesign | None' = None) -> None"
     },
     {
       "name": "TwoWaySlabPanelWorkflowResult",
@@ -917,12 +917,12 @@
     {
       "name": "design_and_detail_beam_is456",
       "kind": "function",
-      "signature": "(*, units: 'str', beam_id: 'str', story: 'str', span_mm: 'float', mu_knm: 'float', vu_kn: 'float', b_mm: 'float', D_mm: 'float', d_mm: 'float | None' = None, cover_mm: 'float' = 40.0, fck_nmm2: 'float' = 25.0, fy_nmm2: 'float' = 500.0, d_dash_mm: 'float' = 50.0, asv_mm2: 'float' = 100.0, stirrup_dia_mm: 'float' = 8.0, stirrup_spacing_support_mm: 'float' = 150.0, stirrup_spacing_mid_mm: 'float' = 200.0, is_seismic: 'bool' = False, primary_tension_face: \"Literal['TOP', 'BOTTOM']\" = 'BOTTOM') -> 'DesignAndDetailResult'"
+      "signature": "(*, units: 'str', beam_id: 'str', story: 'str', span_mm: 'float', mu_knm: 'float', vu_kn: 'float', b_mm: 'float', D_mm: 'float', d_mm: 'float | None' = None, cover_mm: 'float' = 40.0, fck_nmm2: 'float' = 25.0, fy_nmm2: 'float' = 500.0, d_dash_mm: 'float' = 50.0, asv_mm2: 'float | None' = None, stirrup_dia_mm: 'float' = 8.0, stirrup_spacing_support_mm: 'float' = 150.0, stirrup_spacing_mid_mm: 'float' = 200.0, is_seismic: 'bool' = False, primary_tension_face: \"Literal['TOP', 'BOTTOM']\" = 'BOTTOM') -> 'DesignAndDetailResult'"
     },
     {
       "name": "design_beam_is456",
       "kind": "function",
-      "signature": "(*, units: 'str', case_id: 'str' = 'CASE-1', mu_knm: 'float', vu_kn: 'float', b_mm: 'float', D_mm: 'float', d_mm: 'float | None', fck_nmm2: 'float', fy_nmm2: 'float', fy_transverse_nmm2: 'float | None' = None, torsion_corner_bar_centres_mm: 'tuple[float, float] | None' = None, d_dash_mm: 'float | None' = None, asv_mm2: 'float' = 100.0, pt_percent: 'float | None' = None, ast_mm2_for_shear: 'float | None' = None, deflection_params: 'DeflectionParams | None' = None, crack_width_params: 'CrackWidthParams | None' = None, tu_knm: 'float' = 0.0, cover_mm: 'float | None' = None, stirrup_dia_mm: 'float' = 8.0, effective_depth_basis: 'EffectiveDepthBasisV1 | CentroidCoverDepthBasisV1 | None' = None) -> 'ComplianceCaseResult'"
+      "signature": "(*, units: 'str', case_id: 'str' = 'CASE-1', mu_knm: 'float', vu_kn: 'float', b_mm: 'float', D_mm: 'float', d_mm: 'float | None', fck_nmm2: 'float', fy_nmm2: 'float', fy_transverse_nmm2: 'float | None' = None, torsion_corner_bar_centres_mm: 'tuple[float, float] | None' = None, d_dash_mm: 'float | None' = None, asv_mm2: 'float | None' = None, stirrup_legs: 'int | None' = None, pt_percent: 'float | None' = None, ast_mm2_for_shear: 'float | None' = None, deflection_params: 'DeflectionParams | None' = None, crack_width_params: 'CrackWidthParams | None' = None, tu_knm: 'float' = 0.0, cover_mm: 'float | None' = None, stirrup_dia_mm: 'float | None' = None, effective_depth_basis: 'EffectiveDepthBasisV1 | CentroidCoverDepthBasisV1 | None' = None) -> 'ComplianceCaseResult'"
     },
     {
       "name": "design_braced_wall_is456",
