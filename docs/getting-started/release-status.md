@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-01
+last_updated: 2026-12-18
 doc_type: guide
 complexity: beginner
 tags: [release, installation, external-user]
@@ -9,35 +9,45 @@ tags: [release, installation, external-user]
 
 # Current Release
 
-The current published package is **StructLib 0.32.1**. It was published on
-1 December 2026. This patch fixes HTML and JSON report handling, labels
-standalone DXFs for review, and adds a status-only floor-review export. The
-[public install receipt](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.32.1/public-install-verification.json)
+The current published package is **StructLib 0.33.0**. It was published on
+18 December 2026. This release checks the actual reinforcement in supplied
+and generated rectangular beams. It also keeps known component failures
+visible when a gravity review is incomplete. The
+[public install receipt](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.33.0/public-install-verification.json)
 records the artifact hashes and a clean install from PyPI.
 
-- [PyPI package for 0.32.1](https://pypi.org/project/structural-lib-is456/0.32.1/)
-- [GitHub release for 0.32.1](https://github.com/Pravin-surawase/structural_engineering_lib/releases/tag/v0.32.1)
+- [PyPI package for 0.33.0](https://pypi.org/project/structural-lib-is456/0.33.0/)
+- [GitHub release for 0.33.0](https://github.com/Pravin-surawase/structural_engineering_lib/releases/tag/v0.33.0)
 - [Release ledger](releases.md)
-- [Changelog](https://github.com/Pravin-surawase/structural_engineering_lib/blob/v0.32.1/CHANGELOG.md)
+- [Changelog](https://github.com/Pravin-surawase/structural_engineering_lib/blob/v0.33.0/CHANGELOG.md)
 
 ## Install the exact release
 
-StructLib 0.32.1 requires Python 3.11 or newer.
+StructLib 0.33.0 requires Python 3.11 or newer.
 
 ```bash
-python3 -m pip install "structural-lib-is456==0.32.1"
+python3 -m pip install "structural-lib-is456==0.33.0"
 python3 -m structural_lib install-preflight
 ```
 
 The preflight should show:
 
-- `structural_lib: 0.32.1`
+- `structural_lib: 0.33.0`
 - the interpreter you intended to use
 - a package origin inside that environment's `site-packages`
 - the installed/not-installed state of optional extras.
 
 To review a prepared floor workbook, install the `xlsx` extra and follow
 the [floor quickstart](python-quickstart.md#review-one-floor-from-pypi).
+
+## Recheck saved beam results
+
+Version 0.32.1 could return `PASS` for a layout that failed the physical
+section check. Rerun [supplied checks](../cookbook/python/beam-supplied-check.md)
+and [generated layouts](../cookbook/python/beam-design.md) with the original
+actions, materials and bar layers. Refresh dependent rankings, gravity
+checks, reports and schedules. Leave quantities on hold when the paths of
+multi-leg links are unresolved. Review every failure and hold before reuse.
 
 ## Rerun affected continuous slab checks
 
@@ -79,7 +89,7 @@ span blocks import. Earlier versions could assume 5 m when the column was absent
 
 ## What “normal release” means
 
-`0.32.1` is a final PEP 440 version. An ordinary
+`0.33.0` is a final PEP 440 version. An ordinary
 `pip install structural-lib-is456` can select it on a supported Python version.
 The package retains Beta maturity: APIs may change before v1.0 and the supported
 engineering scope is case-qualified.

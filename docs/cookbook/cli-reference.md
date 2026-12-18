@@ -14,9 +14,9 @@ Complete command-line reference for `structural_lib`.
 ## Installation
 
 ```bash
-python -m pip install "structural-lib-is456==0.32.1"
+python -m pip install "structural-lib-is456==0.33.0"
 # For DXF support:
-python -m pip install "structural-lib-is456[dxf]==0.32.1"
+python -m pip install "structural-lib-is456[dxf]==0.33.0"
 ```
 
 ## Quick Start
@@ -242,12 +242,12 @@ Notes:
   from explicit `D`, cover, stirrup diameter, and tension-bar diameter.
 - Any invalid or unaccounted row/field blocks the whole file before calculation.
 
-**Examples.** Download the [tagged sample CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/examples/sample_beam_design.csv)
+**Examples.** Download the [tagged sample CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.33.0/Python/examples/sample_beam_design.csv)
 into your project directory. Commands naming other JSON, CSV or parameter files
 use your own inputs. In Windows PowerShell, use `curl.exe` to download the sample.
 
 ```bash
-curl --fail --location --output sample_beam_design.csv https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.32.1/Python/examples/sample_beam_design.csv
+curl --fail --location --output sample_beam_design.csv https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.33.0/Python/examples/sample_beam_design.csv
 
 # Design from CSV, output to file
 python -m structural_lib design sample_beam_design.csv -o results.json
@@ -492,7 +492,7 @@ render dependencies available, generate a high-contrast modelspace preview:
 
 ```bash
 # Install render dependencies
-./scripts/python_runtime.sh -m pip install "structural-lib-is456[dxf,render]==0.32.1"
+./scripts/python_runtime.sh -m pip install "structural-lib-is456[dxf,render]==0.33.0"
 
 # Render to PNG or PDF
 ./scripts/python_runtime.sh scripts/dxf_render.py drawings.dxf -o drawings.png
