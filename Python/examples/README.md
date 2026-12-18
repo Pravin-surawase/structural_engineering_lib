@@ -655,6 +655,71 @@ inflection positions prevent its use here. Joint shear and the
 column-to-beam strength hierarchy remain unverified. See the
 [negative controls](../tests/integration/test_interior_joint.py).
 
+### D11 B0-B2 foundation transfer
+
+**Development source only.** [Replay the reactions](g1_reference/pad_transfer.py)
+from the repository root. The fixed pad is a synthetic trial.
+
+```bash
+work="$(mktemp -d)"
+./scripts/python_runtime.sh Python/examples/g1_reference/pad_transfer.py > "$work/pad.json"
+./scripts/python_runtime.sh docs/verification/check_g1_d11_reference.py "$work/pad.json"
+# Optional, with the D03 solver environment above
+PYTHONPATH="$deps" ./scripts/python_runtime.sh docs/verification/check_g1_d11_reference.py "$work/pad.json" --solvers
+```
+
+[`review_pad_transfer_v1`](../structural_lib/services/pad_transfer.py)
+binds one D07 column capture and a separately pinned foundation request
+to the current analysis basis. The base node B0-B2, support F-B2 and
+foundation unit PAD-B2 have distinct identities. Each global
+`JointReactionRowV1` must match all six concurrent components at the i end
+of C-B2-B0-L1. This node carries no other load. Local axes, a changed
+step or a shared footing cannot use this route.
+
+#### Transfer and contact
+
+Use right-handed global XYZ. Reverse the frame reaction to obtain the
+column action on the pad. To express a force and moment at the underside,
+add **r × F** to the moment, with r measured from the bottom centroid to the
+load point in metres. The [contact calculation](../structural_lib/codes/is456/footing/contact.py)
+keeps the applied action separate from the ground resultant required
+for equilibrium. On this centred pad the arm is (0, 0, 0.5) m.
+
+For S+, the moments on the frame are (+6.913, −9.221) kN·m. At the
+underside the pad receives (−8.715, +11.624) kN·m from the column.
+The positive upward pressure must resist (+8.715, −11.624) kN·m.
+Horizontal resistance remains open. A nonpositive corner invalidates
+the full-contact assumption. Never clip the trial pressures to zero.
+
+| Cases | Normal pressure method | Gross vertical (kN) | Corner range (kPa) |
+|---|---|---:|---:|
+| S0 | Concentric, fixed pad | 454.085 | 78.834 |
+| S+ and S− | Eccentric, biaxial full contact | 454.085 | 70.006–87.662 |
+| U0 | Concentric, fixed pad | 681.128 | 118.251 |
+| U+ and U− | Eccentric, biaxial full contact | 544.902 | 84.008–105.195 |
+
+The 2.4 × 2.4 × 0.5 m pad weighs 72 kN. It enters at contact once,
+multiplied by the gravity factor. The frozen model excludes backfill.
+Only service cases use the assumed 150 kPa gross limit. S+ and S− tie at
+opposite corners. U0 includes 108 kN of pad weight in gross contact.
+The net structural force is 573.128 kN, giving 99.501 kPa.
+
+`pair.inputs` retains the original pad dimensions, service gross load and
+ultimate net action for the eligible S0/U0 pair. The existing concentric
+sizing API would select new dimensions. A nonzero moment, horizontal
+component or offset prevents an axial handoff, even when moments cancel
+at the underside. See the [controls](../tests/integration/test_pad_transfer.py).
+
+The [independent comparison](../../docs/verification/check_g1_d11_reference.py)
+checks the D03 targets and recovers vertical force and both moments by
+integrating the four corner pressures. The numerical limit is 1e−7
+absolute plus 1e−9 times the reference magnitude in the declared units.
+
+**Foundation and building remain on HOLD.** No settlement, sliding,
+overturning, partial contact, uplift, structural resistance, dowel or
+detailing approval follows. An assumed soil limit cannot establish
+site suitability.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

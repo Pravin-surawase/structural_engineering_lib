@@ -15,6 +15,8 @@ panels and all twelve floor beams, including 36 signed cuts on the two-span line
 keeps the failed C1 trial separate from the conditional C2 cage.
 [Session 10](planning/next-session-brief.md#next-work) verifies six-end
 equilibrium at L1-B2 and compares four straight reinforcement trials.
+[Session 11](planning/next-session-brief.md#next-work) traces the B0-B2
+reaction and separates fixed-pad contact from structural design.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).

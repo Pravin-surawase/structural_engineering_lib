@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Base reactions and footing contact
+
+The [B0-B2 example](Python/examples/README.md#d11-b0-b2-foundation-transfer)
+transfers signed support reactions to a fixed pad, checks the linear pressure
+field and keeps eccentric cases out of the concentric handoff. Service gross
+pressure and ultimate net load are separate.
+
 ### Interior joint equilibrium and continuity
 
 The [L1-B2 example](Python/examples/README.md#d10-l1-b2-interior-joint)
