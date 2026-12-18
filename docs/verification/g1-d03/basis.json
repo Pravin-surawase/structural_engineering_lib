@@ -1,0 +1,62 @@
+{
+  "id": "SYNTHETIC-G1/D03/1",
+  "parent": "SYNTHETIC-G1",
+  "revision": 1,
+  "parent_sha256": "f9c5b28bc4ce4db92d9b6588fed116c91154c3a209c89ef28753440d3c43bf5f",
+  "analysis_id": "ELASTIC-G1-R1",
+  "load_revision": "STRIPS-R1",
+  "status": "HOLD",
+  "evidence": "SYNTHETIC",
+  "independent_engineer_review": null,
+  "units": "Geometry mm unless marked m. Loads in kN, kN/m and kPa. Moments in kN.m. Section stresses in N/mm2.",
+  "idealization": "Linear elastic Euler-Bernoulli 3D frame. All bases fixed. Rigid connections at member centrelines. Gross rectangular sections. No offsets, diaphragms, shear flexibility, cracking, geometric stiffness or slab flange participation.",
+  "E_kPa": 25000000,
+  "nu": 0.2,
+  "J_m4": {"beam": 0.0032, "column": 0.007},
+  "loading": {
+    "floor_kPa": {"L1": 8, "RF": 6},
+    "slab": "Synthetic simply supported 1 m strips spanning 4 m in Y. Transfer to the two X beams only. Transverse beams frame the bay but receive no strip reaction. Each pressure includes slab weight, finishes and imposed load.",
+    "beam_kN_m": 3,
+    "column_top_kN": 18,
+    "roof_per_node_kN": [4, 3, 0],
+    "ownership": "Net beam line weight on all spans. Full storey column weight lumped once at each upper node. No automatic weight, stairs, walls, backfill or other loads. Pad weight added at contact only.",
+    "factor_order": ["all_gravity_including_pad", "roof_lateral"],
+    "selectors": {"S0": [1, 0], "S+": [1, 1], "S-": [1, -1], "U0": [1.5, 0], "U+": [1.2, 1.2], "U-": [1.2, -1.2]},
+    "scope": "Six synthetic single-step probes, S service and U strength. No assertion of code combination completeness or lateral design adequacy."
+  },
+  "sections": {
+    "fck_MPa": 25, "fy_MPa": 500,
+    "L1-P-A1": {"revision": "P1", "direction": "Y", "bottom_mm": [10, 150], "clear_cover_mm": 20, "distribution_X_mm": [8, 200]},
+    "L1-X-2": {"revision": "B1", "symmetric_rows": true, "dia_mm": 20, "x_from_left_mm": [50, 150, 250], "y_from_top_mm": [50, 500], "links": "Fe415 two-legged 10 mm at 150 mm"},
+    "B2": {"revision": "C1", "dia_mm": 20, "bar_centres_xy_mm": [[-170,-195],[0,-195],[170,-195],[-170,0],[170,0],[-170,195],[0,195],[170,195]], "ties": "Fe415 10 mm at 150 mm, confinement unverified", "scope": "Concurrent actions at both ends of both segments. Bracing, effective lengths and strength acceptance remain unresolved."},
+    "L1-B2": {"revision": "J1", "X_rows": "B1", "Y_rows": {"dia_mm": 20, "x_from_left_mm": [50, 150, 250], "y_from_top_mm": [75, 475]}, "scope": "Straight through bars. Width coordinates measured from the negative transverse edge. Joint detailing and column inflection positions unverified."}
+  },
+  "controls": {
+    "slab_inadequate": {"revision": "P2", "bottom_mm": [8, 200]},
+    "slab_changed": {"revision": "P3", "bottom_mm": [10, 125]},
+    "joint_changed": {"revision": "J2", "beam_revision": "B2", "dia_mm": 16, "x_from_left_mm": [48, 116, 184, 252], "y_from_top_mm": [50, 500], "Y_rows": {"dia_mm": 16, "x_from_left_mm": [48, 116, 184, 252], "y_from_top_mm": [90, 460]}, "scope": "Alternate through-bar layout on both lines for geometric interference and section sensitivity only."},
+    "missing": "Remove the upper column from the L1-B2 cut. Withhold the joint result.",
+    "unsupported": "Reject the concentric pad method on S+ and S-. Retain the signed reaction.",
+    "reversed": "Reverse only the roof action. Preserve gravity, change moment signs and swap the extreme contact corners.",
+    "stale": "Changing the model, selectors, bar revision or action snapshot invalidates the bound targets."
+  },
+  "published_example": {
+    "source": "IIT Kharagpur NPTEL Lesson 6, section 3.6.4.10, pp. 10-11, independent of the frame",
+    "url": "https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l6.pdf",
+    "working": "8 m simply supported, 250 by 500 mm, d=450 mm, M20 Fe415, imposed 7 kN/m, density 25 kN/m3, factor 1.5. Use the printed quadratic and limiting coefficient 2.76.",
+    "printed": {"Mu_kNm": "121.5", "Mu_lim_kNm": "139.72", "Ast_mm2": "895.84"}
+  },
+  "foundation": {
+    "id": "PAD-B2", "support": "F-B2", "revision": "F1",
+    "side_m": 2.4, "thickness_m": 0.5, "density_kN_m3": 25, "trial_gross_service_kPa": 150,
+    "contact": "Rigid full-contact plane at 0.5 m below B0. Centred pad. Reaction on the frame, positive Z upward. Reverse for the action on the pad. Translate moments to the underside before evaluating pressures.",
+    "bottom_X_mm": [16,150], "bottom_Y_mm": [16,150], "clear_cover_mm": 60,
+    "scope": "Lowest layer X. Uniform net U0 flexure at column faces. No settlement, sliding, partial contact or eccentric strength acceptance."
+  },
+  "comparison": {
+    "frame_kN_or_kNm": {"abs": 1e-7, "rel": 1e-9},
+    "derived_in_stated_units": {"abs": 1e-7, "rel": 1e-9},
+    "hand": "Check the stated working against half the last printed unit, including ties. Do not use this tolerance for software, different methods, categorical states, member IDs, signs or governing selections.",
+    "numerical": "Absolute tolerance plus relative tolerance times the magnitude of the reference. Near-zero residuals use the absolute floor. Reject missing, unbound and nonfinite values."
+  }
+}
