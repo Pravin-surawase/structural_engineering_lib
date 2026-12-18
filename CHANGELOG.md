@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Slab loads and beam actions
+
+The [G+1 beam example](Python/examples/README.md#d08-slab-loads-and-beam-actions)
+traces the two bearing edges of each panel, verifies gravity already applied
+in the frame and keeps six signed actions at each support face and span peak.
+The example retains the inadequate strip and holds both spans for axial tension.
+
 ### Column end actions
 
 The [G+1 column example](Python/examples/README.md#d07-column-end-actions)
