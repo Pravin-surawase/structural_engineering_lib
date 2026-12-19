@@ -67,6 +67,11 @@ only five bars pass the declared-depth strap check. The [signed comparison and m
 explain why the positioned comparison clears four bars. It cannot replace
 the complete strap decision. No bar count is selected for construction.
 
+The [ST2 placement check](../../docs/verification/footing-system-reference-replay.md#st2--strap-row-placement)
+adds a third result, `strap_with_rows`. Its face depths are 530 and 532 mm.
+Four Ø16 bars still fall short at 172.52 kN·m. The full-section calculation
+uses the same coordinates and credits additional rows.
+
 ## Typed workflows from the current source
 
 `physical_torsion_member.py --with-serviceability` completes the selected

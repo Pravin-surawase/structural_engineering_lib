@@ -30338,8 +30338,16 @@
             "title": "Bottom Effective Depth Is Possible",
             "type": "boolean"
           },
+          "bottom_limiting_moment_kn_m": {
+            "title": "Bottom Limiting Moment Kn M",
+            "type": "number"
+          },
           "bottom_maximum_effective_depth_mm": {
             "title": "Bottom Maximum Effective Depth Mm",
+            "type": "number"
+          },
+          "bottom_minimum_steel_mm2": {
+            "title": "Bottom Minimum Steel Mm2",
             "type": "number"
           },
           "bottom_moment_capacity_is_safe": {
@@ -30491,8 +30499,16 @@
             "title": "Top Effective Depth Is Possible",
             "type": "boolean"
           },
+          "top_limiting_moment_kn_m": {
+            "title": "Top Limiting Moment Kn M",
+            "type": "number"
+          },
           "top_maximum_effective_depth_mm": {
             "title": "Top Maximum Effective Depth Mm",
+            "type": "number"
+          },
+          "top_minimum_steel_mm2": {
+            "title": "Top Minimum Steel Mm2",
             "type": "number"
           },
           "top_moment_capacity_is_safe": {
@@ -30556,6 +30572,10 @@
           "top_moment_capacity_is_safe",
           "bottom_moment_capacity_is_safe",
           "limiting_singly_reinforced_moment_kn_m",
+          "top_limiting_moment_kn_m",
+          "bottom_limiting_moment_kn_m",
+          "top_minimum_steel_mm2",
+          "bottom_minimum_steel_mm2",
           "exact_flexural_steel_required_mm2",
           "exact_neutral_axis_depth_mm",
           "beam_minimum_steel_required_mm2",
@@ -31083,6 +31103,132 @@
         "title": "StrapFootingMomentRegionResponse",
         "type": "object"
       },
+      "StrapFootingPlacementResponse": {
+        "properties": {
+          "bottom_effective_depth_mm": {
+            "title": "Bottom Effective Depth Mm",
+            "type": "number"
+          },
+          "bottom_maximum_effective_depth_mm": {
+            "title": "Bottom Maximum Effective Depth Mm",
+            "type": "number"
+          },
+          "bottom_to_side_clear_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom To Side Clear Mm"
+          },
+          "clear_gaps_are_adequate": {
+            "title": "Clear Gaps Are Adequate",
+            "type": "boolean"
+          },
+          "declared_depth_mm": {
+            "title": "Declared Depth Mm",
+            "type": "number"
+          },
+          "fits_inside_links": {
+            "title": "Fits Inside Links",
+            "type": "boolean"
+          },
+          "inside_link_height_mm": {
+            "title": "Inside Link Height Mm",
+            "type": "number"
+          },
+          "largest_positioned_pitch_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Largest Positioned Pitch Mm"
+          },
+          "last_side_row_from_top_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Side Row From Top Mm"
+          },
+          "minimum_bottom_to_side_clear_mm": {
+            "title": "Minimum Bottom To Side Clear Mm",
+            "type": "number"
+          },
+          "minimum_top_to_side_clear_mm": {
+            "title": "Minimum Top To Side Clear Mm",
+            "type": "number"
+          },
+          "rows_supplied": {
+            "title": "Rows Supplied",
+            "type": "boolean"
+          },
+          "side_clear_horizontal_mm": {
+            "title": "Side Clear Horizontal Mm",
+            "type": "number"
+          },
+          "side_clear_vertical_mm": {
+            "title": "Side Clear Vertical Mm",
+            "type": "number"
+          },
+          "side_stack_height_mm": {
+            "title": "Side Stack Height Mm",
+            "type": "number"
+          },
+          "top_effective_depth_mm": {
+            "title": "Top Effective Depth Mm",
+            "type": "number"
+          },
+          "top_maximum_effective_depth_mm": {
+            "title": "Top Maximum Effective Depth Mm",
+            "type": "number"
+          },
+          "top_to_side_clear_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top To Side Clear Mm"
+          }
+        },
+        "required": [
+          "rows_supplied",
+          "declared_depth_mm",
+          "top_effective_depth_mm",
+          "bottom_effective_depth_mm",
+          "top_maximum_effective_depth_mm",
+          "bottom_maximum_effective_depth_mm",
+          "inside_link_height_mm",
+          "side_stack_height_mm",
+          "side_clear_vertical_mm",
+          "side_clear_horizontal_mm",
+          "last_side_row_from_top_mm",
+          "top_to_side_clear_mm",
+          "bottom_to_side_clear_mm",
+          "minimum_top_to_side_clear_mm",
+          "minimum_bottom_to_side_clear_mm",
+          "largest_positioned_pitch_mm",
+          "fits_inside_links",
+          "clear_gaps_are_adequate"
+        ],
+        "title": "StrapFootingPlacementResponse",
+        "type": "object"
+      },
       "StrapFootingReinforcementRequest": {
         "additionalProperties": false,
         "properties": {
@@ -31140,6 +31286,18 @@
             "title": "Bottom Bar Diameter Mm",
             "type": "integer"
           },
+          "bottom_row_from_top_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom Row From Top Mm"
+          },
           "detailing_basis_reference": {
             "minLength": 1,
             "title": "Detailing Basis Reference",
@@ -31159,6 +31317,18 @@
             "const": true,
             "title": "Effective Depth Basis Approved",
             "type": "boolean"
+          },
+          "first_side_row_from_top_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Side Row From Top Mm"
           },
           "maximum_aggregate_size_mm": {
             "exclusiveMinimum": 0.0,
@@ -31252,6 +31422,18 @@
             "title": "Top Bar Diameter Mm",
             "type": "integer"
           },
+          "top_row_from_top_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Row From Top Mm"
+          },
           "vertical_closed_stirrups": {
             "const": true,
             "title": "Vertical Closed Stirrups",
@@ -31298,6 +31480,14 @@
           },
           "concrete_shear_capacity_kn": {
             "title": "Concrete Shear Capacity Kn",
+            "type": "number"
+          },
+          "effective_depth_is_possible": {
+            "title": "Effective Depth Is Possible",
+            "type": "boolean"
+          },
+          "effective_depth_mm": {
+            "title": "Effective Depth Mm",
             "type": "number"
           },
           "factored_shear_demand_kn": {
@@ -31395,6 +31585,8 @@
           "shear_x_mm",
           "shear_signed_kn",
           "shear_reserve_kn",
+          "effective_depth_mm",
+          "effective_depth_is_possible",
           "factored_shear_demand_kn",
           "tension_reinforcement_area_mm2",
           "tension_reinforcement_percent",
@@ -31456,6 +31648,10 @@
             "title": "Required Total Area Mm2",
             "type": "number"
           },
+          "row_fit_is_possible": {
+            "title": "Row Fit Is Possible",
+            "type": "boolean"
+          },
           "spacing_is_safe": {
             "title": "Spacing Is Safe",
             "type": "boolean"
@@ -31468,6 +31664,7 @@
           "provided_area_each_face_mm2",
           "provided_total_area_mm2",
           "provided_vertical_spacing_mm",
+          "row_fit_is_possible",
           "maximum_vertical_spacing_mm",
           "area_is_safe",
           "spacing_is_safe",
@@ -31514,6 +31711,9 @@
             "title": "Limitations",
             "type": "array"
           },
+          "placement": {
+            "$ref": "#/components/schemas/StrapFootingPlacementResponse"
+          },
           "qualified_review_required": {
             "const": true,
             "title": "Qualified Review Required",
@@ -31550,6 +31750,7 @@
         "required": [
           "input",
           "actions",
+          "placement",
           "flexure",
           "side_face",
           "shear",

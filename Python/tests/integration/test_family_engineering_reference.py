@@ -102,7 +102,24 @@ def test_fe500_strap_cannot_pass_between_415_and_500_stirrup_capacities():
     assert bottom["factored_shear_demand_kn"] == pytest.approx(233.49416118)
     assert top["stirrup_carried_shear_required_kn"] == pytest.approx(85.07405823)
     assert bottom["stirrup_carried_shear_required_kn"] == pytest.approx(109.65434363)
-    assert original["envelope"]["engineering_status"] == "PASS"
+    # ST2. Four T12 side bars at 250 occupy 762 mm inside only 680 mm.
+    # Retain the original failure and isolate shear with a fitting schedule.
+    original_strength = original["calculation"]["strength"]
+    assert top["is_safe"] and bottom["is_safe"]
+    assert not original_strength["side_face"]["row_fit_is_possible"]
+    assert original["envelope"]["engineering_status"] == "FAIL"
+    payload["materials_reinforcement"].update(
+        top_row_from_top_mm=100,
+        bottom_row_from_top_mm=700,
+        first_side_row_from_top_mm=150,
+        side_face_vertical_spacing_mm=165,
+    )
+    repaired = strap_footing.design(strap_footing.load(payload)).to_dict()
+    assert (
+        repaired["calculation"]["strength"]["shear_checks"]
+        == original_strength["shear_checks"]
+    )
+    assert repaired["envelope"]["engineering_status"] == "PASS"
 
     # With 4T16 on both faces Table 19 now gives Vc = 123.840 kN at
     # the exterior face. Only the stirrup grade cap causes failure.

@@ -149,3 +149,105 @@ fail the assumed positioned comparison as well, including two above the
 favourable upper bound. Nine more fail the single-row workflow alone.
 These figures describe the test set. No service deflection, cracking,
 pad transfer, full bar placement or construction approval follows.
+
+## ST2 · Strap row placement
+
+The [worked example](../../Python/examples/strap_signed_regions.py) now
+compares three calculations for the same signed demands. Run it from the
+checkout root with the repository Python launcher. The public Python
+entry is `structural_lib.design.is456.strap_footing.design`. The HTTP
+operation is `POST /api/v1/design/strap-footing/property-line`.
+
+### What the caller supplies
+
+Under `materials_reinforcement` in the family request or
+`footing.reinforcement` in HTTP, supply all three row centres together.
+Use mm from the top concrete surface for **every** ordinate. For the
+synthetic 9 m case add the following fields to the existing schedule.
+
+```json
+{
+  "top_row_from_top_mm": 70,
+  "bottom_row_from_top_mm": 532,
+  "first_side_row_from_top_mm": 175
+}
+```
+
+- Supply one continuous, equally spaced row across the inside of each
+  horizontal link leg. Each side has the same count, diameter, first
+  ordinate and centre pitch. A 250 mm pitch places the second pair at 425 mm.
+  The section screen assumes straight link legs. Link bends, erection
+  tolerance, multiple layers per face and staggered layouts are outside scope.
+- Keep `strap_effective_depth_mm` as the approved common design depth.
+  With a drawing, each actual depth must meet or exceed that value and
+  fit inside the link. The calculation uses the supplied positions,
+  including where the approved depth is smaller. An incompatible depth
+  fails. Partial coordinates and inverted primary rows are rejected.
+- Without a drawing, `placement.rows_supplied` is false. The calculation
+  uses the declared depth on each face, checks necessary dimensional bounds
+  and leaves the unknown position-dependent gaps empty. A PASS in this
+  mode does not establish actual bar placement. Values for impossible
+  geometry are diagnostic only. Recalculate from the inputs whenever
+  the drawing, member, materials, loads or evidence changes.
+
+### Independent comparisons
+
+Measure each effective depth from the compression edge to the centroid
+of its primary tension row under [IS 456 §23.0](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=49).
+For top tension use D − y_top. For bottom tension use y_bottom. The
+corresponding geometric ceiling is D − cover − link diameter − half the
+row diameter. The declared value, ceiling and actual centroid have
+different roles. The section is 350 × 600 mm at M30, Fe500.
+
+| Model | Top d (mm) | Bottom d (mm) | Top capacity (kN·m) | Bottom capacity (kN·m) | Four Ø16 below |
+|---|---:|---:|---:|---:|---|
+| Approved common depth | 500 | 500 | 289.77 | 161.32 | FAIL |
+| Supplied primary rows | 530 | 532 | 310.27 | 172.52 | FAIL |
+| Equilibrated all-bar comparison | Multiple | Multiple | 340.26 | 192.66 | Clears pure bending only |
+
+The demand magnitudes are 198.16 above and 175.99 kN·m below. The drawn
+bottom row needs 821.85 mm² and has 804.25 mm². Five Ø16 bars raise
+primary-row resistance to 211.40 kN·m. The all-bar comparison assumes full
+development and cannot override either strap decision. Across the 264
+ST1 inputs, 109 clear the declared model and 124 clear the separate
+synthetic drawings. Three of the nine earlier conservative rejections
+clear with the specified primary rows. Six still require additional
+resistance in the bounded model.
+
+The independent calculator sums bar area moments, solves the rectangular
+stress block by bracketing equilibrium, and interpolates concrete shear
+resistance from the regional tension percentage. For each face compare
+the minimum steel 0.85 bd/fy, limiting moment, required steel, neutral
+axis, strain domain and actual capacity. The singular minimum and limit
+summaries follow the absolute peak. For each signed shear interval use
+the same d for stress, percentage, concrete resistance, link resistance
+and maximum pitch. The axial development length follows bar diameter,
+design stress and bond stress. It stays independent of d and must be
+available at both ends. See [IS 456 §§26.2–26.5](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=59)
+and [Table 19 and §40.4](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=86).
+
+- **875 mm overall.** With 50 mm cover, Ø10 links and Ø25 above, the
+  ceiling is 802.5 mm. Four Ø12 bars at 250 mm pitch occupy 762 mm
+  inside only 755 mm. Even after changing the side pitch to 180 mm
+  and placing the top row at 72.5 mm, 900.48 kN·m falls below 916.69 kN·m.
+- **890 mm overall.** Keep d_declared = 800 mm and y_bottom = 822 mm.
+  At y_top = 74.5 and 75.0 mm the six Ø25 bars provide 917.136584 and
+  916.495994 kN·m. The latter fails against 916.6875 kN·m. The common
+  upper bound is unchanged. This boundary test demonstrates sensitivity
+  to placement. It is unsuitable as a construction tolerance allowance.
+- **Clearance.** Check projected vertical gaps against the larger
+  adjacent diameter, 15 mm and two thirds of aggregate size. For the
+  9 m example a first side ordinate of 104 mm gives 20 mm clear above.
+  At 103.99 mm it fails. For required side steel the pitch limit is
+  the lesser of 300 mm and web thickness. As a conservative layout check
+  include the end intervals to the main rows when their centres are known.
+- **Shear.** The earlier reversal example at the actual 532 mm bottom
+  depth still fails by 0.05919 kN. The Fe500 control at D = 800 mm has
+  only 680 mm available for the 762 mm side stack. Using 165 mm side
+  pitch at y = 150, 315, 480 and 645 mm isolates the original grade
+  comparison at d = 700 mm on both faces.
+
+The numerical replay uses absolute tolerances of 10⁻⁷ mm, mm², kN and
+kN·m, and 10⁻⁹ in stress (N/mm²) and percentage points. Compare rounded
+hand values at their displayed precision. Passing the synthetic checks
+does not approve a foundation, its connections or a building.

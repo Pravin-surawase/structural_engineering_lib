@@ -883,9 +883,17 @@ Positive bending requires bottom steel and negative bending requires top
 steel. Each region carries signed peaks and global x coordinates in mm.
 The absolute peak is a summary. Check both face demands and the full
 `shear_checks` sequence. The `shear` summary retains the limiting region,
-which can differ from the largest absolute shear. The supplied common
-effective depth must fit each row. No opposite or side steel is credited
-in this bounded strap check. Recalculate older results from their inputs.
+which can differ from the largest absolute shear.
+
+For the actual single-row section, supply all three bar-centre ordinates
+in the reinforcement group. Measure `top_row_from_top_mm`,
+`bottom_row_from_top_mm` and `first_side_row_from_top_mm` down from the
+top surface. The side rows on both webs continue at the supplied pitch.
+The approved common depth must fit both rows. Inspect `strength.placement`
+and the regional shear depths. Omitting all three retains the common-depth
+calculation with dimensional bounds only. No side or opposite steel is
+credited in bending. Recompute saved inputs after any schedule change.
+See [placement checks](../../verification/footing-system-reference-replay.md#st2--strap-row-placement).
 See [signed strap regions](../../verification/footing-system-reference-replay.md#st1--both-tension-faces).
 
 """,

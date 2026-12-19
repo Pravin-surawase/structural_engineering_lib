@@ -1,4 +1,4 @@
-"""ST1. Compare a conservative strap decision and an explicitly positioned cage.
+"""ST1 and ST2. Compare declared depth, positioned rows and all-bar bending.
 
 Synthetic 9 m clear span. The service approves no footing or construction.
 The second model assumes every bar in the cut is fully developed. Its
@@ -31,8 +31,20 @@ def request(bottom_count):
     return payload
 
 
+def drawn_request(bottom_count):
+    """The synthetic drawing specifies centre distances from the top in mm."""
+    data = request(bottom_count)
+    data["identity_source"]["identity"]["case_id"] = f"ST2-9M-{bottom_count}T16"
+    data["materials_reinforcement"].update(
+        top_row_from_top_mm=70,
+        bottom_row_from_top_mm=532,
+        first_side_row_from_top_mm=175,
+    )
+    return data
+
+
 def positioned(section):
-    """The assumed first side row is 175 mm down. All other dimensions come from the schedule."""
+    """Use the same centres for the separate full-section comparison."""
     steel = section.reinforcement
     g = section.analysis.geometry
     inset = steel.nominal_cover_mm + steel.stirrup_diameter_mm
@@ -51,21 +63,20 @@ def positioned(section):
                 )
             )
 
-    layer(
-        steel.top_bar_count,
-        steel.top_bar_diameter_mm,
-        inset + steel.top_bar_diameter_mm / 2,
+    top, bottom, first = (
+        steel.top_row_from_top_mm,
+        steel.bottom_row_from_top_mm,
+        steel.first_side_row_from_top_mm,
     )
-    layer(
-        steel.bottom_bar_count,
-        steel.bottom_bar_diameter_mm,
-        g.strap_overall_depth_mm - inset - steel.bottom_bar_diameter_mm / 2,
-    )
+    if top is None or bottom is None or first is None:
+        raise ValueError("The full-section calculation needs drawing coordinates")
+    layer(steel.top_bar_count, steel.top_bar_diameter_mm, top)
+    layer(steel.bottom_bar_count, steel.bottom_bar_diameter_mm, bottom)
     for k in range(steel.side_face_bar_count_each_face):
         layer(
             2,
             steel.side_face_bar_diameter_mm,
-            175 + k * steel.side_face_vertical_spacing_mm,
+            first + k * steel.side_face_vertical_spacing_mm,
         )
     return FlexuralCapacityRequest(
         "ST1-positioned",
@@ -81,7 +92,8 @@ def positioned(section):
 
 def review(bottom_count):
     result = strap_footing.design(strap_footing.load(request(bottom_count)))
-    strength = result.calculation.strength
+    drawn = strap_footing.design(strap_footing.load(drawn_request(bottom_count)))
+    strength = drawn.calculation.strength
     span = strength.actions.factored_clear_strap
     comparison = check_flexure(
         FlexureCheckRequest(
@@ -92,6 +104,7 @@ def review(bottom_count):
     )
     return {
         "strap": result.to_dict(),
+        "strap_with_rows": drawn.to_dict(),
         "positioned_section_only": comparison.to_dict(),
         "assumptions": "Pure bending, side bar centres at 175 and 425 mm. No credit to the strap decision.",
         "construction_approval": False,

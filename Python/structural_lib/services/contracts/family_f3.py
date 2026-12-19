@@ -276,6 +276,9 @@ class StrapMaterialsReinforcementV1(StrictPublicModel):
     side_face_bar_count_each_face: StrictInt = Field(ge=2)
     side_face_bar_diameter_mm: Literal[8, 10, 12, 16, 20, 25, 32, 36]
     side_face_vertical_spacing_mm: float = Field(gt=0)
+    top_row_from_top_mm: float | None = Field(default=None, gt=0)
+    bottom_row_from_top_mm: float | None = Field(default=None, gt=0)
+    first_side_row_from_top_mm: float | None = Field(default=None, gt=0)
     stirrup_leg_count: StrictInt = Field(ge=2)
     stirrup_diameter_mm: Literal[8, 10, 12, 16, 20, 25, 32, 36]
     stirrup_spacing_mm: float = Field(gt=0)

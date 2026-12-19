@@ -25,6 +25,9 @@ from structural_lib.codes.is456.strap_footing.models import (
     StrapFootingPressureModel,
     StrapFootingReinforcementInput,
 )
+from structural_lib.codes.is456.strap_footing.placement import (
+    StrapFootingPlacementResult,
+)
 from structural_lib.codes.is456.strap_footing.strength import (
     StrapFootingDesignDisposition,
     StrapFootingFlexureResult,
@@ -51,6 +54,7 @@ __all__ = [
     "StrapFootingLoadCaseResult",
     "StrapFootingMomentRegion",
     "StrapFootingMaterialInput",
+    "StrapFootingPlacementResult",
     "StrapFootingPressureModel",
     "StrapFootingReinforcementInput",
     "StrapFootingShearResult",
