@@ -29,6 +29,7 @@ from structural_lib.codes.is456.flat_slab.punching import (
     check_regular_interior_flat_slab_punching,
 )
 from structural_lib.codes.is456.flat_slab.reinforcement import (
+    FlatSlabBarLayout,
     FlatSlabDetailingInput,
     FlatSlabDirectionDetailingInput,
     FlatSlabDirectionReinforcementResult,
@@ -39,6 +40,7 @@ from structural_lib.codes.is456.flat_slab.reinforcement import (
 
 __all__ = [
     "FlatSlabAnalysisMethod",
+    "FlatSlabBarLayout",
     "FlatSlabContractError",
     "FlatSlabDetailingInput",
     "FlatSlabDirection",

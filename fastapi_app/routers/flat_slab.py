@@ -63,6 +63,7 @@ def _serviceability_payload(result: Any) -> dict[str, object]:
 
 def _reinforcement_payload(result: Any) -> dict[str, object]:
     return {
+        "punching_effective_depth_mm": result.punching_effective_depth_mm,
         "geometry_x": vars(result.moments.geometry.x),
         "geometry_y": vars(result.moments.geometry.y),
         "moments_x": vars(result.moments.x),

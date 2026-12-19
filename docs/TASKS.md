@@ -55,7 +55,9 @@ the actual tension layer for each active moment. Recompute earlier results.
 [CF1 combined footing rows](verification/footing-system-reference-replay.md#cf1)
 checks actual counts, crossed layers, signed moments and strain. All 24 prior
 flags fail. Four other cases fail at the declared depth.
-FS1 is next for flat slab strips.
+[FS1 flat slab strips](verification/india-2-flat-family-acceptance-evidence.md#fs1)
+checks the top and bottom layers on both axes. All 15 flags persist and six
+more fail at the declared depth. F1 isolated footing dowel paths come next.
 Preserve direct calculations and use the same evaluated layout for selection.
 D13D stays paused.
 Optimiser rankings stay preliminary.

@@ -70,6 +70,16 @@ class FlatSlabDirectionDetailingRequest(_StrictRequestModel):
     support_top_extension_from_face_mm: float = Field(gt=0)
 
 
+class FlatSlabBarLayoutRequest(_StrictRequestModel):
+    top_clear_cover_mm: float = Field(gt=0)
+    bottom_clear_cover_mm: float = Field(gt=0)
+    top_outer_direction: Literal["x", "y"]
+    bottom_outer_direction: Literal["x", "y"]
+    bottom_development_and_restraint_reference: str | None = Field(
+        default=None, min_length=1
+    )
+
+
 class RegularInteriorFlatSlabRequest(_StrictRequestModel):
     """All approved-basis inputs for the sole supported flat-slab case."""
 
@@ -79,6 +89,7 @@ class RegularInteriorFlatSlabRequest(_StrictRequestModel):
     gravity_load: FlatSlabGravityLoadRequest
     x: FlatSlabDirectionDetailingRequest
     y: FlatSlabDirectionDetailingRequest
+    bar_layout: FlatSlabBarLayoutRequest | None = None
     factored_support_reaction_kn: float = Field(gt=0)
     straight_bars_only: StrictBool
     all_bottom_bars_continuous: StrictBool
@@ -122,11 +133,30 @@ class FlatSlabDirectionMomentsResponse(BaseModel):
     middle_strip_positive_moment_knm: float
 
 
+class FlatSlabSuppliedFlexureResponse(BaseModel):
+    tension_face: Literal["top", "bottom"]
+    effective_depth_mm: float
+    provided_mm2_per_m: float
+    moment_knm_per_m: float
+    neutral_axis_mm: float
+    limiting_neutral_axis_mm: float
+    tension_strain: float
+    minimum_tension_strain: float
+    steel_stress_n_per_mm2: float
+    force_residual_n_per_m: float
+    equilibrium_moment_knm_per_m: float
+    resistance_knm_per_m: float | None
+    strain_passed: bool
+    moment_passed: bool | None
+    source: str
+
+
 class FlatSlabProvidedCheckResponse(BaseModel):
+    supplied_flexure: FlatSlabSuppliedFlexureResponse
     region_id: str
-    required_for_moment_mm2_per_m: float
+    required_for_moment_mm2_per_m: float | None
     minimum_required_mm2_per_m: float
-    governing_required_mm2_per_m: float
+    governing_required_mm2_per_m: float | None
     provided_mm2_per_m: float
     maximum_diameter_mm: float
     maximum_spacing_mm: float
@@ -140,11 +170,21 @@ class FlatSlabRegionReinforcementResponse(BaseModel):
     region_id: str
     factored_moment_knm: float
     strip_width_mm: float
-    ast_required_total_mm2: float
-    ast_required_mm2_per_m: float
-    neutral_axis_depth_mm: float
+    ast_required_total_mm2: float | None
+    ast_required_mm2_per_m: float | None
+    neutral_axis_depth_mm: float | None
     limiting_neutral_axis_depth_mm: float
     limiting_moment_knm: float
+    signed_moment_knm: float
+    effective_depth_mm: float
+    opposite_basis: str
+    opposite_area_mm2_per_m: float | None
+    opposite_depth_mm: float | None
+    opposite_strain: float | None
+    opposite_steel_stress_n_per_mm2: float | None
+    displaced_concrete_stress_n_per_mm2: float | None
+    opposite_net_force_n_per_m: float | None
+    status: Literal["PASS", "FAIL", "HOLD"]
     provided_check: FlatSlabProvidedCheckResponse
     flat_slab_maximum_spacing_mm: float
     flat_slab_spacing_passed: bool
@@ -177,6 +217,7 @@ class FlatSlabServiceabilityResponse(BaseModel):
 
 
 class FlatSlabReinforcementResponse(BaseModel):
+    punching_effective_depth_mm: float
     geometry_x: FlatSlabDirectionGeometryResponse
     geometry_y: FlatSlabDirectionGeometryResponse
     moments_x: FlatSlabDirectionMomentsResponse
@@ -240,7 +281,7 @@ class RegularInteriorFlatSlabProvenanceResponse(BaseModel):
 
 class RegularInteriorFlatSlabResponse(BaseModel):
     case_id: str
-    status: Literal["PASS", "FAIL"]
+    status: Literal["PASS", "FAIL", "HOLD"]
     reinforcement: FlatSlabReinforcementResponse
     punching: FlatSlabPunchingResponse
     supported_case: str

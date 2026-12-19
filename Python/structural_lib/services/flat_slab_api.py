@@ -5,12 +5,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Any
 
 from structural_lib.codes.is456.flat_slab import (
     FlatSlabAnalysisMethod,
+    FlatSlabBarLayout,
     FlatSlabContractError,
     FlatSlabDetailingInput,
     FlatSlabDirectionDetailingInput,
@@ -81,6 +82,7 @@ class RegularInteriorFlatSlabDesignStatus(StrEnum):
 
     PASS = "PASS"  # nosec B105
     FAIL = "FAIL"
+    HOLD = "HOLD"
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,7 @@ class RegularInteriorFlatSlabDesignInput:
     serviceability_acceptance_reference: str
     support_reaction_basis_reference: str
     punching_basis_reference: str
+    bar_layout: FlatSlabBarLayout | None = None
 
 
 @dataclass(frozen=True)
@@ -220,6 +223,10 @@ def build_regular_interior_flat_slab_design_input(
         )
         x = _direction_from_mapping(values.pop("x"), "x")
         y = _direction_from_mapping(values.pop("y"), "y")
+        if values.get("bar_layout") is not None:
+            values["bar_layout"] = FlatSlabBarLayout(
+                **_mapping(values["bar_layout"], "bar_layout")
+            )
         return RegularInteriorFlatSlabDesignInput(
             **values,
             panel=panel,
@@ -255,6 +262,7 @@ def design_regular_interior_flat_slab_is456(
         FlatSlabDetailingInput(
             panel=request.panel,
             x=request.x,
+            bar_layout=request.bar_layout,
             y=request.y,
             straight_bars_only=request.straight_bars_only,
             all_bottom_bars_continuous=request.all_bottom_bars_continuous,
@@ -268,9 +276,21 @@ def design_regular_interior_flat_slab_is456(
             ),
         )
     )
+    punching_panel = request.panel
+    if (
+        reinforcement.punching_effective_depth_mm
+        < request.panel.geometry.conservative_effective_depth_mm
+    ):
+        punching_panel = replace(
+            request.panel,
+            geometry=replace(
+                request.panel.geometry,
+                conservative_effective_depth_mm=reinforcement.punching_effective_depth_mm,
+            ),
+        )
     punching = check_regular_interior_flat_slab_punching(
         FlatSlabPunchingInput(
-            panel=request.panel,
+            panel=punching_panel,
             factored_support_reaction_kn=request.factored_support_reaction_kn,
             centred_concentric_reaction=request.centred_concentric_reaction,
             full_critical_perimeter_available=(
@@ -284,13 +304,17 @@ def design_regular_interior_flat_slab_is456(
             punching_basis_reference=request.punching_basis_reference,
         )
     )
-    status = (
-        RegularInteriorFlatSlabDesignStatus.PASS
-        if reinforcement.is_reinforcement_and_detailing_adequate
-        and reinforcement.is_span_depth_satisfied
-        and punching.is_adequate_without_punching_reinforcement
-        else RegularInteriorFlatSlabDesignStatus.FAIL
-    )
+    if (
+        reinforcement.x.has_failure
+        or reinforcement.y.has_failure
+        or not reinforcement.is_span_depth_satisfied
+        or not punching.is_adequate_without_punching_reinforcement
+    ):
+        status = RegularInteriorFlatSlabDesignStatus.FAIL
+    elif not reinforcement.is_reinforcement_and_detailing_adequate:
+        status = RegularInteriorFlatSlabDesignStatus.HOLD
+    else:
+        status = RegularInteriorFlatSlabDesignStatus.PASS
     source_refs = _source_refs(
         reinforcement.source_refs,
         punching.source_refs,
@@ -333,6 +357,6 @@ def design_regular_interior_flat_slab_is456(
         reinforcement=reinforcement,
         punching=punching,
         supported_case=_SUPPORTED_CASE,
-        held_cases=_HELD_CASES,
+        held_cases=_HELD_CASES + (reinforcement.limitations[0],),
         provenance=provenance,
     )

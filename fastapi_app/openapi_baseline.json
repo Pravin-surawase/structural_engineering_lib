@@ -18911,6 +18911,57 @@
         "title": "ExportReportRequest",
         "type": "object"
       },
+      "FlatSlabBarLayoutRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "bottom_clear_cover_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Bottom Clear Cover Mm",
+            "type": "number"
+          },
+          "bottom_development_and_restraint_reference": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom Development And Restraint Reference"
+          },
+          "bottom_outer_direction": {
+            "enum": [
+              "x",
+              "y"
+            ],
+            "title": "Bottom Outer Direction",
+            "type": "string"
+          },
+          "top_clear_cover_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Top Clear Cover Mm",
+            "type": "number"
+          },
+          "top_outer_direction": {
+            "enum": [
+              "x",
+              "y"
+            ],
+            "title": "Top Outer Direction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "top_clear_cover_mm",
+          "bottom_clear_cover_mm",
+          "top_outer_direction",
+          "bottom_outer_direction"
+        ],
+        "title": "FlatSlabBarLayoutRequest",
+        "type": "object"
+      },
       "FlatSlabDirectionDetailingRequest": {
         "additionalProperties": false,
         "properties": {
@@ -19379,8 +19430,15 @@
             "type": "boolean"
           },
           "governing_required_mm2_per_m": {
-            "title": "Governing Required Mm2 Per M",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Governing Required Mm2 Per M"
           },
           "is_adequate": {
             "title": "Is Adequate",
@@ -19407,15 +19465,26 @@
             "type": "string"
           },
           "required_for_moment_mm2_per_m": {
-            "title": "Required For Moment Mm2 Per M",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required For Moment Mm2 Per M"
           },
           "spacing_passed": {
             "title": "Spacing Passed",
             "type": "boolean"
+          },
+          "supplied_flexure": {
+            "$ref": "#/components/schemas/FlatSlabSuppliedFlexureResponse"
           }
         },
         "required": [
+          "supplied_flexure",
           "region_id",
           "required_for_moment_mm2_per_m",
           "minimum_required_mm2_per_m",
@@ -19543,11 +19612,40 @@
       "FlatSlabRegionReinforcementResponse": {
         "properties": {
           "ast_required_mm2_per_m": {
-            "title": "Ast Required Mm2 Per M",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ast Required Mm2 Per M"
           },
           "ast_required_total_mm2": {
-            "title": "Ast Required Total Mm2",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ast Required Total Mm2"
+          },
+          "displaced_concrete_stress_n_per_mm2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Displaced Concrete Stress N Per Mm2"
+          },
+          "effective_depth_mm": {
+            "title": "Effective Depth Mm",
             "type": "number"
           },
           "factored_moment_knm": {
@@ -19575,14 +19673,93 @@
             "type": "number"
           },
           "neutral_axis_depth_mm": {
-            "title": "Neutral Axis Depth Mm",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Neutral Axis Depth Mm"
+          },
+          "opposite_area_mm2_per_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opposite Area Mm2 Per M"
+          },
+          "opposite_basis": {
+            "title": "Opposite Basis",
+            "type": "string"
+          },
+          "opposite_depth_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opposite Depth Mm"
+          },
+          "opposite_net_force_n_per_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opposite Net Force N Per M"
+          },
+          "opposite_steel_stress_n_per_mm2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opposite Steel Stress N Per Mm2"
+          },
+          "opposite_strain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opposite Strain"
           },
           "provided_check": {
             "$ref": "#/components/schemas/FlatSlabProvidedCheckResponse"
           },
           "region_id": {
             "title": "Region Id",
+            "type": "string"
+          },
+          "signed_moment_knm": {
+            "title": "Signed Moment Knm",
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "HOLD"
+            ],
+            "title": "Status",
             "type": "string"
           },
           "strip_width_mm": {
@@ -19599,6 +19776,16 @@
           "neutral_axis_depth_mm",
           "limiting_neutral_axis_depth_mm",
           "limiting_moment_knm",
+          "signed_moment_knm",
+          "effective_depth_mm",
+          "opposite_basis",
+          "opposite_area_mm2_per_m",
+          "opposite_depth_mm",
+          "opposite_strain",
+          "opposite_steel_stress_n_per_mm2",
+          "displaced_concrete_stress_n_per_mm2",
+          "opposite_net_force_n_per_m",
+          "status",
           "provided_check",
           "flat_slab_maximum_spacing_mm",
           "flat_slab_spacing_passed",
@@ -19644,6 +19831,10 @@
           "moments_y": {
             "$ref": "#/components/schemas/FlatSlabDirectionMomentsResponse"
           },
+          "punching_effective_depth_mm": {
+            "title": "Punching Effective Depth Mm",
+            "type": "number"
+          },
           "source_refs": {
             "items": {
               "type": "string"
@@ -19665,6 +19856,7 @@
           }
         },
         "required": [
+          "punching_effective_depth_mm",
           "geometry_x",
           "geometry_y",
           "moments_x",
@@ -19744,6 +19936,107 @@
           "is_satisfied"
         ],
         "title": "FlatSlabServiceabilityResponse",
+        "type": "object"
+      },
+      "FlatSlabSuppliedFlexureResponse": {
+        "properties": {
+          "effective_depth_mm": {
+            "title": "Effective Depth Mm",
+            "type": "number"
+          },
+          "equilibrium_moment_knm_per_m": {
+            "title": "Equilibrium Moment Knm Per M",
+            "type": "number"
+          },
+          "force_residual_n_per_m": {
+            "title": "Force Residual N Per M",
+            "type": "number"
+          },
+          "limiting_neutral_axis_mm": {
+            "title": "Limiting Neutral Axis Mm",
+            "type": "number"
+          },
+          "minimum_tension_strain": {
+            "title": "Minimum Tension Strain",
+            "type": "number"
+          },
+          "moment_knm_per_m": {
+            "title": "Moment Knm Per M",
+            "type": "number"
+          },
+          "moment_passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moment Passed"
+          },
+          "neutral_axis_mm": {
+            "title": "Neutral Axis Mm",
+            "type": "number"
+          },
+          "provided_mm2_per_m": {
+            "title": "Provided Mm2 Per M",
+            "type": "number"
+          },
+          "resistance_knm_per_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resistance Knm Per M"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "steel_stress_n_per_mm2": {
+            "title": "Steel Stress N Per Mm2",
+            "type": "number"
+          },
+          "strain_passed": {
+            "title": "Strain Passed",
+            "type": "boolean"
+          },
+          "tension_face": {
+            "enum": [
+              "top",
+              "bottom"
+            ],
+            "title": "Tension Face",
+            "type": "string"
+          },
+          "tension_strain": {
+            "title": "Tension Strain",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tension_face",
+          "effective_depth_mm",
+          "provided_mm2_per_m",
+          "moment_knm_per_m",
+          "neutral_axis_mm",
+          "limiting_neutral_axis_mm",
+          "tension_strain",
+          "minimum_tension_strain",
+          "steel_stress_n_per_mm2",
+          "force_residual_n_per_m",
+          "equilibrium_moment_knm_per_m",
+          "resistance_knm_per_m",
+          "strain_passed",
+          "moment_passed",
+          "source"
+        ],
+        "title": "FlatSlabSuppliedFlexureResponse",
         "type": "object"
       },
       "FlexureResult": {
@@ -27908,6 +28201,16 @@
             "title": "All Bottom Bars Continuous",
             "type": "boolean"
           },
+          "bar_layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlatSlabBarLayoutRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "case_id": {
             "minLength": 1,
             "title": "Case Id",
@@ -28041,7 +28344,8 @@
           "status": {
             "enum": [
               "PASS",
-              "FAIL"
+              "FAIL",
+              "HOLD"
             ],
             "title": "Status",
             "type": "string"

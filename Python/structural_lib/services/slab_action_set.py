@@ -206,8 +206,17 @@ def _bar_checks(
     diameter: float,
     spacing: float,
 ) -> None:
-    checks[f"{region}.area"] = _ratio(
-        value.governing_required_mm2_per_m, value.provided_mm2_per_m, value.area_passed
+    required = value.governing_required_mm2_per_m
+    checks[f"{region}.area"] = (
+        _ratio(required, value.provided_mm2_per_m, value.area_passed)
+        if required is not None
+        else SlabActionCheckV1(
+            None,
+            value.provided_mm2_per_m,
+            None,
+            "FAIL",
+            "No admissible sizing solution",
+        )
     )
     checks[f"{region}.diameter"] = _ratio(
         diameter, value.maximum_diameter_mm, value.diameter_passed

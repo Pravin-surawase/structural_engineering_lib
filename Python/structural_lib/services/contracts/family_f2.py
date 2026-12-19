@@ -266,12 +266,23 @@ class FlatDirectionReinforcementV1(StrictPublicModel):
     support_top_extension_from_face_mm: float = Field(gt=0)
 
 
+class FlatBarLayoutV1(StrictPublicModel):
+    top_clear_cover_mm: float = Field(gt=0)
+    bottom_clear_cover_mm: float = Field(gt=0)
+    top_outer_direction: Literal["x", "y"]
+    bottom_outer_direction: Literal["x", "y"]
+    bottom_development_and_restraint_reference: str | None = Field(
+        default=None, min_length=1
+    )
+
+
 class FlatMaterialsReinforcementV1(StrictPublicModel):
     concrete_grade_nmm2: Literal[20, 25, 30, 35, 40, 45, 50, 55, 60]
     steel_grade_nmm2: Literal[415, 500]
     uncoated_deformed_bars: Literal[True]
     x: FlatDirectionReinforcementV1
     y: FlatDirectionReinforcementV1
+    bar_layout: FlatBarLayoutV1 | None = None
 
 
 class FlatEvidenceReviewV1(StrictPublicModel):

@@ -20,6 +20,7 @@ from structural_lib.services.contracts.common import (
 )
 from structural_lib.services.contracts.family_f2 import (
     FlatActionsV1,
+    FlatBarLayoutV1,
     FlatDirectionReinforcementV1,
     FlatEvidenceReviewV1,
     FlatGeometryTopologyV1,
@@ -30,7 +31,6 @@ from structural_lib.services.contracts.family_f2 import (
 )
 from structural_lib.services.flat_slab_api import (
     RegularInteriorFlatSlabDesignResult,
-    RegularInteriorFlatSlabDesignStatus,
     build_regular_interior_flat_slab_design_input,
     design_regular_interior_flat_slab_is456,
 )
@@ -38,6 +38,7 @@ from structural_lib.services.flat_slab_api import (
 __all__ = [
     "FamilyIdentityV1",
     "FlatActionsV1",
+    "FlatBarLayoutV1",
     "FlatDirectionReinforcementV1",
     "FlatEvidenceReviewV1",
     "FlatGeometryTopologyV1",
@@ -260,6 +261,9 @@ def design(
             "load_combination_approved": a.load_combination_approved,
             "load_basis_reference": i.load_basis_reference,
         },
+        "bar_layout": (
+            m.bar_layout.model_dump(mode="python") if m.bar_layout is not None else None
+        ),
         "x": m.x.model_dump(mode="python"),
         "y": m.y.model_dump(mode="python"),
         "factored_support_reaction_kn": a.factored_support_reaction_kn,
@@ -275,11 +279,7 @@ def design(
         request,
         calculation,
         workflow_id="is456.flat-slab.regular-interior/v1",
-        engineering_status=(
-            EngineeringStatus.PASS
-            if calculation.status is RegularInteriorFlatSlabDesignStatus.PASS
-            else EngineeringStatus.FAIL
-        ),
+        engineering_status=EngineeringStatus(calculation.status.value),
         limitations=calculation.held_cases,
         assumptions=(calculation.supported_case,),
         provenance=calculation.provenance.source_refs,

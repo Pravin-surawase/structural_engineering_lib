@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-16
+last_updated: 2026-12-19
 doc_type: reference
 task: INDIA-2-FLAT-ACCEPTANCE
 ---
@@ -26,6 +26,77 @@ punching-reinforcement design, equivalent-frame or FEM analysis, direct
 deflection, crack width, automatic sizing, prestress, seismic/progressive-
 collapse design, fire, React, and release remain held. Qualified engineering
 review remains mandatory and complete engineering approval remains false.
+
+<a id="fs1"></a>
+## FS1 · Supplied reinforcement in eight regions
+
+The earlier workflow checked sizing, area and detailing. It never solved
+equilibrium for the steel supplied in each strip. Recompute saved requests.
+The following comparisons use the source implementation and synthetic inputs.
+The historical receipt below remains specific to its original version.
+
+### Frozen comparison
+
+All 63 inputs passed at `b8be8bd6`. The square panels span 5.0, 5.5 or
+5.8 m between 500 mm square columns, with 300 mm overall depth, M30,
+Fe500, 19.5 kN/m² factored gravity and 250 mm reviewed effective depth.
+Only the X column-strip support bars vary. Cross 12, 16 and 20 mm bars
+with pitches of 50, 60, 75, 80, 100, 120 and 150 mm. Other bars and
+extensions follow the [family recipe](../cookbook/python/flat-slab-regular-interior.md).
+The compared developed layouts assume 20 mm clear cover on each face,
+continuous bottom bars and a synthetic development and restraint review.
+
+| Basis for the same 63 panels | PASS | FAIL | HOLD |
+|---|---:|---:|---:|
+| Original request, declared depth and periodic tension layer | 42 | 21 | 0 |
+| X outer on each face, missing bottom review | 0 | 15 | 48 |
+| X outer on each face, reviewed bottom mat | 48 | 15 | 0 |
+| Y outer on each face, reviewed bottom mat | 45 | 18 | 0 |
+| Schedule and axes exchanged together, reviewed | 48 | 15 | 0 |
+
+The 15 original flags persist for 16/50 and 20/50, 60, 75 and 80 at
+all three spans. Even taking the opposite steel at full yield and ignoring
+concrete displacement cannot meet the strain limit. The original 250 mm
+single-layer check also rejects 16/60 and 20/100. With X outer the
+16/60 row has d = 272 mm, d′ = 25 mm and x = 120.365 mm against
+124.057 mm (rounded). With Y outer its d falls to 260 mm, d′ rises to
+35 mm and x = 120.435 mm exceeds the 118.58 mm limit. Changing the
+reviewed inputs changes the section. Never replace a failing original
+with the result for an alternative.
+
+### Independent basis and scope
+
+- IS 456 Cl. 31.1.1, 31.4 and 31.5.5 give the two half widths, the
+  applicable clear span and strip shares. Check support and span demand
+  separately. In each axis the positive total less the signed negative
+  total is the static moment. The two column half strips together are L/2
+  and the middle strip takes the remainder. Divide each signed moment by
+  its own width in metres for the periodic check. Finite bar counts,
+  edge offsets and anchorage design require additional information.
+- The external reference solved in tensile strain by safeguarded secants
+  across each full width. Production bisects neutral axis depth per metre.
+  With e positive in tension at the main steel, x = 0.0035 d/(0.0035 + e).
+  Balance concrete 0.36 fck b x plus the opposite net force with the actual
+  tension force. Use signed compatibility at d′ and subtract only displaced
+  compression concrete. Take moments about both the compression face and
+  tension row. Apply Cl. 38.1(f), Figures 21–23 and Annex G with unrounded
+  design steel stress. The separate sizing screen retains 0.87 fy.
+  [Source standard](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf).
+- The [regression matrix](../../Python/tests/integration/test_flat_slab_supplied.py)
+  retains independent depths and both equilibrium checks. The external
+  reference compared 2,520 strip evaluations across five scenarios with
+  absolute tolerances of 1e-7 mm and kN m, 1e-11 strain and 1e-5 N for
+  force closure. Those tolerances measure numerical agreement for the
+  same idealisation. They do not describe construction accuracy.
+- A positioned support uses only its same-strip bottom row with a review
+  reference. Continuity alone is insufficient. Top bars reaching midspan
+  need a separate development and overlap check. Unresolved interaction
+  holds unless an independent check fails. With no layout only the
+  declared single-layer calculation is available. A strain failure has
+  no usable resistance. Sizing beyond the singly reinforced boundary fails
+  this bounded method and has no required area. Preserve separate extension,
+  detailing, reviewed span/depth and punching results. Direct deflection,
+  cracking and full engineering acceptance remain outside this route.
 
 ## Public clause and source evidence
 

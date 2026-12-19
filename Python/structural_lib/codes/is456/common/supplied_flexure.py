@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Pravin Surawase
-"""One supplied tension layer in rectangular pure bending, IS 456 Cl. 38.1."""
+"""Supplied steel in rectangular pure bending, IS 456 Cl. 38.1."""
 
 from __future__ import annotations
 
@@ -10,13 +10,14 @@ from dataclasses import dataclass
 from structural_lib.codes.is456.section_materials import (
     ELASTIC_MODULUS_N_PER_MM2,
     ULTIMATE_CONCRETE_STRAIN,
+    section_concrete_stress,
     section_steel_stress,
 )
 
 
 @dataclass(frozen=True)
 class SuppliedLayerResistance:
-    """Resistance over the requested design width. No compression steel credit."""
+    """Resistance over the requested design width for the admitted layers."""
 
     neutral_axis_mm: float
     limiting_neutral_axis_mm: float
@@ -30,6 +31,23 @@ class SuppliedLayerResistance:
     moment_passed: bool | None
 
 
+@dataclass(frozen=True)
+class OppositeLayer:
+    """Developed opposite steel, measured from the compression face."""
+
+    area_mm2: float
+    depth_mm: float
+
+    def response(
+        self, x_mm: float, fck: float, fy: float
+    ) -> tuple[float, float, float, float]:
+        """Signed strain, steel and displaced concrete stresses, net force (N)."""
+        strain = ULTIMATE_CONCRETE_STRAIN * (1.0 - self.depth_mm / x_mm)
+        steel = section_steel_stress(strain, fy)
+        concrete = section_concrete_stress(strain, fck)
+        return strain, steel, concrete, self.area_mm2 * (steel - concrete)
+
+
 def check_supplied_layer(
     *,
     width_mm: float,
@@ -38,15 +56,26 @@ def check_supplied_layer(
     moment_kn_m: float,
     fck_n_per_mm2: float,
     fy_n_per_mm2: float,
+    opposite: OppositeLayer | None = None,
 ) -> SuppliedLayerResistance:
     """Balance forces for the actual area. The caller validates geometry and grades."""
+    if opposite is not None and not (
+        0.0 < opposite.depth_mm < d_mm and 0.0 < opposite.area_mm2 < math.inf
+    ):
+        raise ValueError("invalid opposite-layer position or area")
     compression_per_mm = 0.36 * fck_n_per_mm2 * width_mm
     low, high = 0.0, d_mm
     for _ in range(64):
         x = (low + high) / 2.0
         strain = ULTIMATE_CONCRETE_STRAIN * (d_mm - x) / x
         stress = section_steel_stress(strain, fy_n_per_mm2)
-        residual = compression_per_mm * x - area_mm2 * stress
+        # Net steel can be tensile when the neutral axis is above this row.
+        opposite_force = (
+            opposite.response(x, fck_n_per_mm2, fy_n_per_mm2)[3]
+            if opposite is not None
+            else 0.0
+        )
+        residual = compression_per_mm * x + opposite_force - area_mm2 * stress
         if abs(residual) <= 1e-12 * compression_per_mm * x:
             break
         if residual > 0.0:
@@ -61,6 +90,8 @@ def check_supplied_layer(
     x_limit = d_mm * ULTIMATE_CONCRETE_STRAIN / (ULTIMATE_CONCRETE_STRAIN + minimum)
     strain_passed = strain >= minimum or math.isclose(strain, minimum, rel_tol=3e-12)
     moment = area_mm2 * stress * (d_mm - 0.42 * x) / 1e6
+    if opposite is not None:
+        moment += opposite_force * (0.42 * x - opposite.depth_mm) / 1e6
     return SuppliedLayerResistance(
         neutral_axis_mm=x,
         limiting_neutral_axis_mm=x_limit,

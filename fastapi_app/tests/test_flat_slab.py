@@ -212,3 +212,36 @@ def test_flat_slab_is_mounted_in_main_app(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.json()["data"]["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("pitch", "reviewed", "status"),
+    [(60, False, "HOLD"), (60, True, "PASS"), (50, False, "FAIL"), (50, True, "FAIL")],
+)
+def test_flat_slab_positions_retain_failure_and_missing_evidence(
+    pitch, reviewed, status
+):
+    q = _payload()
+    q["x"]["column_strip_negative_bars"] = {"diameter_mm": 16, "spacing_mm": pitch}  # type: ignore[index]
+    layout = {
+        "top_clear_cover_mm": 20,
+        "bottom_clear_cover_mm": 20,
+        "top_outer_direction": "x",
+        "bottom_outer_direction": "x",
+    }
+    if reviewed:
+        layout["bottom_development_and_restraint_reference"] = "FS1-REVIEW"
+    q["bar_layout"] = layout
+    response = TestClient(_app()).post(
+        "/api/v1/design/flat-slab/regular-interior", json=q
+    )
+    assert response.status_code == 200
+    data = response.json()["data"]
+    r = data["reinforcement"]["x"]["column_strip_negative"]
+    assert r["status"] == data["status"] == status
+    assert r["effective_depth_mm"] == 272 and r["opposite_depth_mm"] == 25
+    assert r["signed_moment_knm"] < 0 and r["provided_check"]["area_passed"]
+    actual = r["provided_check"]["supplied_flexure"]
+    assert (actual["resistance_knm_per_m"] is not None) == (status == "PASS")
+    assert (r["opposite_net_force_n_per_m"] is not None) == reviewed
+    assert data["complete_engineering_design_approved"] is False

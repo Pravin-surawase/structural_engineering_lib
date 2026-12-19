@@ -7,7 +7,10 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from structural_lib.codes.is456.common.supplied_flexure import check_supplied_layer
+from structural_lib.codes.is456.common.supplied_flexure import (
+    OppositeLayer,
+    check_supplied_layer,
+)
 from structural_lib.codes.is456.slab.models import SlabContractError
 from structural_lib.codes.is456.traceability import clause
 
@@ -48,7 +51,7 @@ class ProvidedSlabBars:
 
 @dataclass(frozen=True)
 class SlabStripCheck:
-    """Singly reinforced flexure per metre. Only ductile sections get resistance."""
+    """Supplied flexure per metre. Only ductile sections get resistance."""
 
     tension_face: str
     effective_depth_mm: float
@@ -126,6 +129,29 @@ def check_strip(
     IS 456:2000 Cl. 38.1(f), Figs 22–23 and Annex G, using the unrounded
     design stress in the supplied layer.
     """
+    return _check_strip_layers(
+        bars=bars,
+        moment_knm_per_m=moment_knm_per_m,
+        thickness_mm=thickness_mm,
+        fck_n_per_mm2=fck_n_per_mm2,
+        fy_n_per_mm2=fy_n_per_mm2,
+        effective_depth_mm=effective_depth_mm,
+        clear_cover_mm=clear_cover_mm,
+    )
+
+
+def _check_strip_layers(
+    *,
+    bars: ProvidedSlabBars,
+    moment_knm_per_m: float,
+    thickness_mm: float,
+    fck_n_per_mm2: float,
+    fy_n_per_mm2: float,
+    effective_depth_mm: float | None,
+    clear_cover_mm: float | None = None,
+    opposite: OppositeLayer | None = None,
+) -> SlabStripCheck:
+    """The owning family establishes any opposite layer at this cut."""
     if not isinstance(bars, ProvidedSlabBars):
         raise SlabContractError("bars must be ProvidedSlabBars")
     for name, value in (
@@ -177,6 +203,7 @@ def check_strip(
             width_mm=1000.0,
             d_mm=d,
             area_mm2=area,
+            opposite=opposite,
             moment_kn_m=moment_knm_per_m,
             fck_n_per_mm2=fck_n_per_mm2,
             fy_n_per_mm2=fy_n_per_mm2,
@@ -198,6 +225,11 @@ def check_strip(
         resistance_knm_per_m=layer.resistance_kn_m,
         strain_passed=layer.strain_passed,
         moment_passed=layer.moment_passed,
+        source=(
+            "IS 456:2000 Cl. 38.1(f), Figs 21-23, Annex G-1.2"
+            if opposite is not None
+            else SlabStripCheck.source
+        ),
     )
 
 
@@ -216,9 +248,9 @@ def minimum_slab_reinforcement_mm2_per_m(
 @dataclass(frozen=True)
 class SlabReinforcementRegionResult:
     region_id: str
-    required_for_moment_mm2_per_m: float
+    required_for_moment_mm2_per_m: float | None
     minimum_required_mm2_per_m: float
-    governing_required_mm2_per_m: float
+    governing_required_mm2_per_m: float | None
     provided_mm2_per_m: float
     maximum_diameter_mm: float
     maximum_spacing_mm: float
@@ -245,7 +277,7 @@ def _maximum_slab_bar_diameter_mm(overall_depth_mm: float) -> float:
 def check_slab_reinforcement_region(
     *,
     region_id: str,
-    required_for_moment_mm2_per_m: float,
+    required_for_moment_mm2_per_m: float | None,
     bars: ProvidedSlabBars,
     overall_depth_mm: float,
     effective_depth_mm: float,
@@ -279,12 +311,20 @@ def check_slab_reinforcement_region(
         )
     if not region_id.strip():
         raise SlabContractError("region_id must be non-blank")
-    if required_for_moment_mm2_per_m < 0.0:
+    if (
+        required_for_moment_mm2_per_m is not None
+        and required_for_moment_mm2_per_m < 0.0
+    ):
         raise SlabContractError("required_for_moment_mm2_per_m cannot be negative")
     minimum = minimum_slab_reinforcement_mm2_per_m(
         overall_depth_mm=overall_depth_mm, fy_n_per_mm2=fy_n_per_mm2
     )
-    required = max(required_for_moment_mm2_per_m, minimum)
+    # No admissible sizing solution must never be reported as minimum-only.
+    required = (
+        max(required_for_moment_mm2_per_m, minimum)
+        if required_for_moment_mm2_per_m is not None
+        else None
+    )
     maximum_diameter = _maximum_slab_bar_diameter_mm(overall_depth_mm)
     maximum_spacing = min(
         5.0 * effective_depth_mm if distribution_only else 3.0 * effective_depth_mm,
@@ -300,7 +340,7 @@ def check_slab_reinforcement_region(
         provided_mm2_per_m=provided,
         maximum_diameter_mm=maximum_diameter,
         maximum_spacing_mm=maximum_spacing,
-        area_passed=provided >= required,
+        area_passed=required is not None and provided >= required,
         diameter_passed=bars.diameter_mm <= maximum_diameter,
         spacing_passed=bars.spacing_mm <= maximum_spacing,
     )

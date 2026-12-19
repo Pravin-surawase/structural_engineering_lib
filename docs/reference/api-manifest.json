@@ -552,7 +552,7 @@
     {
       "name": "RegularInteriorFlatSlabDesignInput",
       "kind": "class",
-      "signature": "(case_id: 'str', panel: 'FlatSlabPanelInput', x: 'FlatSlabDirectionDetailingInput', y: 'FlatSlabDirectionDetailingInput', factored_support_reaction_kn: 'float', straight_bars_only: 'bool', all_bottom_bars_continuous: 'bool', splices_present: 'bool', serviceability_acceptance_acknowledged: 'bool', centred_concentric_reaction: 'bool', full_critical_perimeter_available: 'bool', no_punching_reinforcement_provided: 'bool', qualified_review_required: 'bool', detailing_basis_reference: 'str', serviceability_acceptance_reference: 'str', support_reaction_basis_reference: 'str', punching_basis_reference: 'str') -> None"
+      "signature": "(case_id: 'str', panel: 'FlatSlabPanelInput', x: 'FlatSlabDirectionDetailingInput', y: 'FlatSlabDirectionDetailingInput', factored_support_reaction_kn: 'float', straight_bars_only: 'bool', all_bottom_bars_continuous: 'bool', splices_present: 'bool', serviceability_acceptance_acknowledged: 'bool', centred_concentric_reaction: 'bool', full_critical_perimeter_available: 'bool', no_punching_reinforcement_provided: 'bool', qualified_review_required: 'bool', detailing_basis_reference: 'str', serviceability_acceptance_reference: 'str', support_reaction_basis_reference: 'str', punching_basis_reference: 'str', bar_layout: 'FlatSlabBarLayout | None' = None) -> None"
     },
     {
       "name": "RegularInteriorFlatSlabDesignProvenance",
