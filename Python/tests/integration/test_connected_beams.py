@@ -131,6 +131,31 @@ def test_changed_schedule_and_missing_results_cannot_pass(report):
         REFERENCE["verify"](stale)
 
 
+def test_no_equilibrium_preserves_the_independent_anchorage_failure(monkeypatch):
+    args = DEMO["inputs"]("R2")
+    altered = json.loads(args["connection"])
+    altered["returns"][1]["tail_mm"] = 400
+    args["connection"] = DEMO["encode_packet"](altered)
+    args["connection_sha256"] = DEMO["digest"](args["connection"])
+    # Exercise both readers of an unresolved section on an otherwise valid
+    # frame. The mechanics of a singular section are tested separately.
+    for module in (
+        "structural_lib.services.column_service_section",
+        "structural_lib.codes.is456.beam.concurrent",
+    ):
+        monkeypatch.setattr(f"{module}.equilibrate_service_section", lambda **kw: None)
+    result = review_connected_beams_v1(**args)
+    assert result["member_status"] == "HOLD" and not result["eligible"]
+    assert result["failed"] == ["L1-C2"]
+    column = result["frames"]["columns"]["S0/C-B2-B0-L1/i"]
+    assert column["concrete_mpa"] is None and column["service_status"] == "HOLD"
+    assert column["service_issues"] == ["COLUMN.SERVICE_EQUILIBRIUM_HELD"]
+    beam = result["frames"]["rows"]["S0/L1-X-2-AB/i_face"]["response"]
+    assert beam["reason"] == "NO_SERVICE_EQUILIBRIUM"
+    assert beam["stress_screen"] == beam["service_interaction"] == "HOLD"
+    assert beam["deflection"] == beam["crack_width"] == "HOLD"
+
+
 def test_matching_wrong_rows_do_not_establish_continuity(report):
     args = DEMO["inputs"]("R1")
     altered = deepcopy(report["inputs"]["R1"])

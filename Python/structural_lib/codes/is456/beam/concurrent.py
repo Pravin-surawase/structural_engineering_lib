@@ -213,6 +213,11 @@ def screen_concurrent_section(
     # Lever arms towards top (+2) and left (+3) crossed with +1 compression.
     mx, my = -m3_knm, m2_knm
     if design_use == "service":
+        unresolved = {
+            "crack_width": "HOLD",
+            "deflection": "HOLD",
+            "service_interaction": "HOLD",
+        }
         response = equilibrate_service_section(
             width=b,
             depth=h,
@@ -224,7 +229,11 @@ def screen_concurrent_section(
             my_knm=my,
         )
         if response is None:
-            return {"stress_screen": "HOLD", "reason": "NO_SERVICE_EQUILIBRIUM"}
+            return {
+                **unresolved,
+                "stress_screen": "HOLD",
+                "reason": "NO_SERVICE_EQUILIBRIUM",
+            }
         steel = [r.steel_stress_nmm2 for r in response.bars]
         peak = response.max_concrete_compression_nmm2
         return {
@@ -237,9 +246,7 @@ def screen_concurrent_section(
                 and peak <= service_concrete_mpa
                 else "FAIL"
             ),
-            "crack_width": "HOLD",
-            "deflection": "HOLD",
-            "service_interaction": "HOLD",
+            **unresolved,
         }
     if design_use != "ultimate":
         raise ValueError("Unknown design use.")

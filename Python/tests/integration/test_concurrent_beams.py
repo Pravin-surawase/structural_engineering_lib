@@ -4,15 +4,112 @@ import json
 import runpy
 from copy import deepcopy
 from hashlib import sha256
+from math import pi
 from pathlib import Path
 
 import pytest
 
+from structural_lib.codes.is456.beam.concurrent import (
+    ThroughCage,
+    screen_concurrent_section,
+)
 from structural_lib.services.concurrent_beams import review_concurrent_beams_v1
 
 ROOT = Path(__file__).resolve().parents[3]
 DEMO = runpy.run_path(str(ROOT / "Python/examples/g1_reference/concurrent_beams.py"))
 CHECK = runpy.run_path(str(ROOT / "docs/verification/check_g1_d13b_reference.py"))
+
+
+def _r2_cases():
+    reference = runpy.run_path(
+        str(ROOT / "docs/verification/check_g1_d13_reference.py")
+    )
+    return reference["expected"]()["models"]["R2"]["cases"]
+
+
+def _screen(cage, actions):
+    p, v2, v3, t, m2, m3 = actions
+    return screen_concurrent_section(
+        cage,
+        design_use="service",
+        p_kn=p,
+        v2_kn=v2,
+        v3_kn=v3,
+        t_knm=t,
+        m2_knm=m2,
+        m3_knm=m3,
+        service_steel_mpa=300,
+        service_concrete_mpa=11.25,
+    )
+
+
+def _service_layout(member, study):
+    xs = tuple(46 + 208 * i / 3 for i in range(4))
+    top, sides = 48, (150, 225, 325, 400)
+    if study == "three_templates":
+        sides = (175, 375)  # X1
+        if "-Y-" in member:
+            xs, top, sides = (46, 122, 178, 254), 94, (200, 350)  # Y4
+        elif member.startswith(("L1-X-1", "L1-X-2")):
+            xs = (46, 84, 122, 178, 216, 254)  # X2
+    cage = ThroughCage(300, 550, xs, top, 12, 10, 150, sides, 8)
+    # Independent coordinates and bar areas for the D13B strip integrator.
+    bars = [
+        (0.5 - y / 550, 0.5 - x / 300, 36 * pi) for y in (top, 550 - top) for x in xs
+    ] + [(0.5 - y / 550, 0.5 - x / 300, 16 * pi) for y in sides for x in (44, 256)]
+    return cage, bars
+
+
+@pytest.mark.parametrize("study", ["balanced", "three_templates"])
+def test_r2_service_studies_close_each_signed_section(study):
+    cases = _r2_cases()
+    checked = 0
+    for case in ("S0", "S+", "S-"):
+        for member, cuts in cases[case]["beams"].items():
+            cage, bars = _service_layout(member, study)
+            for station in ("i_face", "zero_shear", "j_face"):
+                key = (study, case, member, station)
+                _, *actions = cuts[station]
+                p, _, _, _, m2, m3 = actions
+                result = _screen(cage, actions)
+                expected = CHECK["service_response"](bars, p, -m3, m2)
+                assert (
+                    result["stress_screen"] == expected["stress_screen"] == "PASS"
+                ), key
+                assert result["crack_width"] == result["deflection"] == "HOLD"
+                assert result["service_interaction"] == "HOLD"
+                steel = result["steel_mpa"]
+                assert steel == pytest.approx(expected["steel_mpa"], abs=1e-6), key
+                assert result["concrete_mpa"] == pytest.approx(
+                    expected["concrete_mpa"], abs=1e-6
+                ), key
+                # Recover the *returned* strain plane from the four corner bars.
+                # Integrate independently of both the solver and its residual.
+                n = len(cage.x_mm)
+                a = (steel[0] + steel[2 * n - 1]) / 400000
+                v = (steel[0] - steel[n]) / (400000 * bars[0][0])
+                u = (steel[0] - steel[n - 1]) / (400000 * bars[0][1])
+                actions = CHECK["integrate"](bars, a, v, u, True)
+                assert actions == pytest.approx((p, -m3, m2), rel=0, abs=1e-7), key
+                checked += 1
+    assert checked == 216
+
+
+def test_recovered_y4_tension_ray_can_still_fail_the_steel_screen():
+    member = "L1-Y-B-12"
+    cases = _r2_cases()
+    _, *row = cases["S0"]["beams"][member]["zero_shear"]
+    cage, bars = _service_layout(member, "three_templates")
+    # Scale the same six actions together. Only the steel limit is exceeded.
+    actions = [24 * value for value in row]
+    p, _, _, _, m2, m3 = actions
+    expected = CHECK["service_response"](bars, p, -m3, m2)
+    result = _screen(cage, actions)
+    assert result["steel_mpa"] == pytest.approx(expected["steel_mpa"], abs=1e-6)
+    assert max(map(abs, result["steel_mpa"])) > 300
+    assert result["concrete_mpa"] < 11.25
+    assert result["stress_screen"] == expected["stress_screen"] == "FAIL"
+    assert result["service_interaction"] == "HOLD"
 
 
 @pytest.fixture(scope="module")
@@ -160,10 +257,7 @@ def test_y_rotation_keeps_local_signs_with_an_explicit_new_trial():
         **revised({"members": members, "beam_revision": "Y-test"})
     )
     assert item["local_axes"] == ["+Y", "+Z", "+X"]
-    expected = runpy.run_path(
-        str(ROOT / "docs/verification/check_g1_d13_reference.py")
-    )["expected"]()
-    for case, data in expected["models"]["R2"]["cases"].items():
+    for case, data in _r2_cases().items():
         for member in members:
             for label, cut in data["beams"][member].items():
                 row = item["rows"][f"{case}/{member}/{label}"]

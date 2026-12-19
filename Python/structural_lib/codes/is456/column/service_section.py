@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from math import acos, atan2, cos, degrees, fsum, hypot, pi, sin, sqrt
+from math import acos, atan2, cos, degrees, fsum, hypot, isfinite, pi, sin, sqrt, ulp
 
 from .circular import _GAUSS
 from .positioned_biaxial import Point, PositionedColumnBar, _clip_depth
@@ -41,6 +41,15 @@ class ServiceSectionResponse:
 
 def _dot(left: Vector, right: Vector) -> float:
     return fsum(a * b for a, b in zip(left, right, strict=True))
+
+
+def _potential(plane: Vector, target: Vector, error: Vector) -> float:
+    """Total potential divided by Ec, with gradient equal to minus the error.
+
+    The stress at each point is linear on each side of zero strain, so the
+    internal energy is half the work of the current resultants (target - error).
+    """
+    return -0.5 * (_dot(plane, target) + _dot(plane, error))
 
 
 def _concrete_points(
@@ -133,6 +142,8 @@ class _Stiffness:
     def solve(self, rhs: Vector) -> Vector | None:
         # Eliminate centroid strain. The remaining equations are about the
         # transformed centroid, with two dimensionless rotation coordinates.
+        if self.area <= 0:
+            return None
         y, x = self.y / self.area, self.x / self.area
         yy, xx = self.yy - self.y * y, self.xx - self.x * x
         yx = self.yx - self.y * x
@@ -219,15 +230,26 @@ def equilibrate_service_section(
         )
 
     plane: Vector = (max(0.0, target[0] / (width * depth)), 0.0, 0.0)
+    tolerance = 1e-6 / ec + 1e-12 * hypot(*target)
     state = section(plane)
-    for _ in range(40):
+    remaining = 40
+    while True:
         stiffness, error, polygon, strains, concrete = state
-        error_norm = hypot(*error)
-        if error_norm <= 1e-6 / ec + 1e-12 * hypot(*target):
-            break
+        # Require a stable final plane even if a singular section happens to
+        # balance its axial force without determining both curvatures.
         step = stiffness.solve(error)
         if step is None:
             return None
+        error_norm = hypot(*error)
+        if error_norm <= tolerance:
+            break
+        # Activating or losing concrete can increase the residual norm along
+        # the entire first Newton ray. Backtrack on potential (Armijo) instead.
+        work = _dot(error, step)
+        if remaining == 0 or not isfinite(work) or work <= 0:
+            return None
+        remaining -= 1
+        energy = _potential(plane, target, error)
         scale = 1.0
         for _ in range(25):
             trial = (
@@ -236,14 +258,19 @@ def equilibrate_service_section(
                 plane[2] + scale * step[2],
             )
             trial_state = section(trial)
-            if hypot(*trial_state[1]) < error_norm:
+            trial_error = trial_state[1]
+            decrease = 0.01 * scale * work
+            # Near equilibrium the energy difference can round to zero.
+            if decrease <= ulp(energy):
+                accept = hypot(*trial_error) < error_norm
+            else:
+                accept = _potential(trial, target, trial_error) <= energy - decrease
+            if accept:
                 plane, state = trial, trial_state
                 break
             scale /= 2
         else:
             return None
-    else:
-        return None
 
     gx, gy = -plane[2] / width, -plane[1] / depth
     axis_angle = None

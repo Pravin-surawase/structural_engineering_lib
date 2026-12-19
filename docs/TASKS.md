@@ -2,7 +2,7 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated 2026-12-18.** [StructLib 0.33.0](getting-started/releases.md#v0330-published-and-verified)
+**Updated 2026-12-19.** [StructLib 0.33.0](getting-started/releases.md#v0330-published-and-verified)
 is the verified public release. [Session 5](cookbook/python/column-four-corner-member-check.md#reading-simultaneous-strength-and-restraint-results)
 preserves column strength failures alongside tie issues in development.
 [Session 6](guides/review-one-floor.md#check-a-supplied-column-separately)
@@ -41,8 +41,10 @@ slab and the 100 mm hoop schedule. SE8 verified signed B2 transfer.
 SE8A reconciles physical link area, grade and spacing in source.
 SE8B checks the proposed layout against every concurrent beam case,
 replays saved designs, and binds service evidence to the evaluated section.
-Regenerate affected results before use. Next verify cracked-section solver
-recovery independently, then resume SE9. Optimiser rankings stay preliminary.
+SE8C restores signed equilibrium for both 216-row R2 service studies.
+Regenerate affected results before use. SE9 starts with column self-weight
+and restraint, then exterior transfer and joint strength. D13D stays paused.
+Optimiser rankings stay preliminary.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).
