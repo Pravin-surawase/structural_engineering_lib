@@ -29,6 +29,7 @@ from structural_lib.core.building_gravity import (
     _canonical_hash,
     _member_length_mm,
 )
+from structural_lib.core.footing import FootingDowelPath
 
 __all__ = [
     "ComponentApplicabilityMatrixV1",
@@ -274,6 +275,7 @@ class GravityFootingDesignBasisV1(_FrozenModel):
     column_longitudinal_bar_diameter_mm: StrictFloat = Field(gt=0)
     available_dowel_development_length_into_footing_mm: StrictFloat = Field(gt=0)
     available_dowel_development_length_into_column_mm: StrictFloat = Field(gt=0)
+    dowel_path: FootingDowelPath | None = None
     dowel_bar_type: Literal["deformed", "plain"] = "deformed"
     nominal_cover_mm: StrictFloat | None = Field(default=None, gt=0)
     cover_exposure_basis: str | None = Field(default=None, min_length=1, max_length=512)

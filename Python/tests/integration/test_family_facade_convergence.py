@@ -118,7 +118,9 @@ def test_isolated_footing_typed_facade_accepts_reviewed_bend_geometry():
     )
     request = isolated_footing.load_json(json.dumps(payload))
     result = isolated_footing.design(request)
-    assert result.engineering_status.value == "PASS"
+    assert result.engineering_status.value == "HOLD"
+    assert result.calculation.dowel_path_check.holds == ("DOWEL_PATH_MISSING",)
+    assert result.calculation.detailing_status == "PASS"
     detailing = result.calculation.detailing
     assert detailing is not None
     for row in (detailing.lower, detailing.upper):

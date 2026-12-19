@@ -72,6 +72,30 @@ Raw-source accounting; order is provenance, not canonical-model identity.
 | `canonical_id` | string (length ≥ 1, length ≤ 128) or `None` | `null` |
 | `reason` | string (length ≥ 1, length ≤ 512) or `None` | `null` |
 
+## `FootingDowelPath`
+
+Same detail at every bar. The straight leg ends at the bend tangent.
+
+Two equal rows run along L, with paired column bars on the inside.
+Returns point away from the column along B. Clear cover is to the
+outside of each pair. Dimensions are in mm and stress in N/mm².
+
+| Field | Accepted values | If omitted (JSON) |
+| --- | --- | --- |
+| `footing_straight_mm` | number (> 0) | Required |
+| `column_overlap_mm` | number (> 0) | Required |
+| `column_height_mm` | number (> 0) | Required |
+| `column_cover_mm` | number (> 0) | Required |
+| `arrangement` | `'straight'`, `'bend_90'` | Required |
+| `stress_basis` | `'full_tension'`, `'compression'` | Required |
+| `review_reference` | string (length ≥ 1) or `None` | `null` |
+| `compression_stress_nmm2` | number (> 0) or `None` | `null` |
+| `inside_radius_mm` | number (> 0) or `None` | `null` |
+| `tail_mm` | number (> 0) or `None` | `null` |
+| `reviewed_min_radius_mm` | number (> 0) or `None` | `null` |
+| `reviewed_min_tail_mm` | number (> 0) or `None` | `null` |
+| `bend_reference` | string (length ≥ 1) or `None` | `null` |
+
 ## `GravityAnchorageBarV1`
 
 Actual straight extent, ending at the tangent where a bend exists.
@@ -203,6 +227,7 @@ External basis needed to advance one footing handoff beyond HOLD.
 | `column_longitudinal_bar_diameter_mm` | number (> 0) | Required |
 | `available_dowel_development_length_into_footing_mm` | number (> 0) | Required |
 | `available_dowel_development_length_into_column_mm` | number (> 0) | Required |
+| `dowel_path` | `FootingDowelPath` or `None` | `null` |
 | `dowel_bar_type` | `'deformed'`, `'plain'` | `"deformed"` |
 | `nominal_cover_mm` | number (> 0) or `None` | `null` |
 | `cover_exposure_basis` | string (length ≥ 1, length ≤ 512) or `None` | `null` |

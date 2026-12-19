@@ -877,6 +877,7 @@ def _footing_request(
             basis.available_dowel_development_length_into_column_mm
         ),
         dowel_bar_type=basis.dowel_bar_type,
+        dowel_path=basis.dowel_path,
         nominal_cover_mm=basis.nominal_cover_mm,
         cover_exposure_basis=basis.cover_exposure_basis,
         cover_exposure_basis_is_approved=basis.cover_exposure_basis_is_approved,
@@ -1349,7 +1350,10 @@ def run_gravity_workflow_v1(
                 ),
                 component_id=footing.id,
                 kind=GravityComponentKindV1.FOOTING,
-                message=footing_result.detailing_hold_reason,
+                message=footing_result.detailing_hold_reason
+                or ", ".join(
+                    footing_result.hold_reasons or footing_result.failed_checks
+                ),
             )
             components.append(
                 GravityComponentResultV1(

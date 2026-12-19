@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-15
+last_updated: 2026-12-19
 doc_type: reference
 task: INDIA-1C
 ---
@@ -9,8 +9,8 @@ task: INDIA-1C
 # INDIA-1C Composed Isolated-Footing Workflow Evidence
 
 INDIA-1C publishes the existing bounded concentric isolated-footing composition
-through `structural_lib.services.api` and the package root. No footing structural
-formula was rewritten in this packet.
+through `structural_lib.services.api` and the package root. F1 and F2 extend
+the source workflow. Recompute saved inputs before using any earlier PASS.
 
 ## Supported outcome
 
@@ -36,8 +36,83 @@ axial load, with an approved allowable soil pressure of 200 kPa. At the fixed
 - final one-way shear utilization: 0.95648558 using actual provided steel;
 - punching utilization: 0.63;
 - provided load-transfer steel: 1256.6371 mm2;
-- calculation, detailing, and aggregate statuses: `PASS`; and
+- calculation and bottom detailing PASS with aggregate HOLD for the missing dowel path, and
 - JSON serialization of the complete dataclass evidence carrier.
+
+<a id="f1"></a>
+## F1 · Physical dowel paths
+
+The scalar Cl. 34.4 receipt checks area, bar count, diameter, force and the
+two declared lengths. Its `geometry_checked` is false. The composed result
+checks the path inside each trial pad. Read `dowel_path_check` and aggregate
+`status` even if the load transfer and bottom mat both pass.
+
+All five M25 controls have 800 mm² minimum steel. At full tensile stress the
+bond is 2.24 N/mm² and the required length is 361.05φ / (4 × 2.24). The
+straight upper bound before mat clearance is 500 − 50 = 450 mm. The synthetic
+alternative uses full compression, 410 mm straight into the footing, 950 mm
+overlap in an 1100 mm column, 50 mm column cover and 13 Ø12 bars on each mat
+axis. The 410 mm leg leaves 16 mm above the bars. The Ø20 leg also needs
+20 mm clearance. The compression bond is 2.80 N/mm².
+
+| Dowels | Area mm² | Cap mm | Tensile development mm | Declaration alone | Reviewed compression |
+|---|---:|---:|---:|---|---|
+| 4 Ø20 | 1256.64 | 1000 | 805.92 | HOLD | FAIL |
+| 4 Ø20 | 1256.64 | 450 | 805.92 | FAIL | FAIL |
+| 8 Ø12 | 904.78 | 410 | 483.55 | FAIL | PASS |
+| 10 Ø10 | 785.40 | 410 | 402.96 | FAIL | FAIL |
+| 12 Ø10 | 942.48 | 410 | 402.96 | HOLD | PASS |
+
+Assume two equal rows along L. Each dowel touches its matching longitudinal
+bar on the inside. Bends return outward along B. No threading through the mat
+is assumed. Check centreline radius, outside cover, tail fit, row clearance,
+both development lengths and the smaller-bar lap separately. A reviewed
+90-degree bend can contribute 8φ in tension. In compression only its axial
+projection contributes. Count neither arc length nor horizontal tail twice.
+For example, a 325 mm leg and a 40 mm inside radius on a Ø10 bar give a
+370 mm projection and 405 mm tensile anchorage before any declared cap.
+Treat full tension as a conservative length and direct-lap check on the
+concentric case. Uplift and moment transfer are outside scope.
+
+The review reference identifies caller evidence for applicable force and
+stress, column cage, splice location, simultaneous laps, splitting,
+restraint, confinement, placement tolerances and interaction with other
+reinforcement. The bend reference supplies the applicable shape schedule,
+minimum inside radius and tail. The software cannot authenticate these
+references. Compression stress may be reduced only with a reviewed basis
+and sufficient excess-force capacity. The lap still uses the full design
+stress. Missing evidence holds the result. Established failures govern.
+See IS 456:2000 [development and bends](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=56),
+[splices](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=58)
+and [transfer](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=79).
+
+<a id="f2"></a>
+## F2 · Search before rejection
+
+For each thickness check flexure and punching, then size both layers
+using the flexural, gross minimum, spacing and shear bounds. Check actual
+steel strain and resistance at the bar centres, end anchorage, and physical
+shear in each direction. Only qualifying steel continuing beyond the physical
+cut earns increased [Table 19](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=86)
+strength. The common design depth retains its own supplied-area comparison
+and the original required-steel screen. The screening utilization alone cannot
+reject a depth. Prefer a mat that clears the dowels, then minimum total area
+with deterministic ties. Continue after a clash. A retained trial on a
+nonpassing result provides diagnostics only.
+
+The [executable regressions](../../Python/tests/test_footing_layout_search.py)
+cover 3 m square pads, a 450 mm square column and M25/Fe415. Service
+pressures are 120, 130, 140, 145, 150, 155, 160 and 165 kPa. The uniform
+factored pressure is 1.5 times service. Search 585 through 665 mm in
+5 mm steps with d = D − 80 mm and 50 mm cover. Repeat with Ø16 alone.
+All 136 original and 136 restricted trials have a feasible bottom mat.
+The declarations alone remain HOLD. Add a reviewed synthetic compression
+path with 12 Ø12, 440 mm straight and 570 mm overlap. All eight ranges
+then reach the lower bound. At 150 kPa, 11 Ø20 each way change shear
+utilization from 1.042678 screening to 0.995351 at 585 mm.
+The straight bottom bars weigh 157.34 kg versus 133.88 kg for the earlier
+615 mm option. Mass uses complete per-bar lengths at 7850 kg/m³ and excludes
+dowels, chairs and waste. A shallow solution need not have the lowest cost.
 
 ## Independent replay
 

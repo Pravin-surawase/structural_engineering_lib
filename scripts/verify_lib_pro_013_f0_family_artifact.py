@@ -557,7 +557,7 @@ def _isolated_recipe() -> Recipe:
         },
         ("evidence_review", "allowable_soil_pressure_is_externally_approved"),
         False,
-        "PASS",
+        "HOLD",
     )
 
 

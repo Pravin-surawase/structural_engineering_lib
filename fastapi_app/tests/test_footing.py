@@ -67,19 +67,17 @@ def _payload(*, detailing: bool = True) -> dict[str, object]:
     return payload
 
 
-def test_concentric_footing_completed_benchmark_is_typed_pass():
+def test_concentric_footing_benchmark_retains_path_hold():
     response = TestClient(_app()).post(
         "/api/v1/design/footing/isolated/concentric", json=_payload()
     )
 
     assert response.status_code == 200
     data = response.json()["data"]
-    assert (
-        data["status"]
-        == data["calculation_status"]
-        == data["detailing_status"]
-        == "PASS"
-    )
+    assert data["status"] == "HOLD"
+    assert data["calculation_status"] == data["detailing_status"] == "PASS"
+    assert data["dowel_path_check"]["holds"] == ["DOWEL_PATH_MISSING"]
+    assert data["load_transfer"]["geometry_checked"] is False
     assert data["one_way_shear_basis"] == "actual_provided_pt_final"
     assert data["one_way_shear"]["is_safe"] is True
     assert data["screening_pt_passed_to_one_way_shear_percent"] == {
@@ -146,7 +144,7 @@ def test_concentric_footing_transports_supported_bend_evidence():
 
     assert response.status_code == 200
     data = response.json()["data"]
-    assert data["status"] == "PASS"
+    assert data["status"] == "HOLD" and data["detailing_status"] == "PASS"
     lower = data["detailing"]["lower"]
     assert lower["end_anchorage"]["arrangement"] == "bend_90"
     assert lower["end_anchorage"]["anchorage_is_adequate"] is True
@@ -317,3 +315,35 @@ def test_main_app_mount_and_error_openapi_contract(client):
     assert operation["responses"]["422"]["content"]["application/json"]["schema"] == {
         "$ref": "#/components/schemas/ProblemResponse"
     }
+
+
+def test_dowel_path_changes_http_disposition_with_both_layers_retained():
+    client = TestClient(_app())
+    url = "/api/v1/design/footing/isolated/concentric"
+    path = {
+        "footing_straight_mm": 410,
+        "column_overlap_mm": 950,
+        "column_height_mm": 1100,
+        "column_cover_mm": 50,
+        "arrangement": "straight",
+        "stress_basis": "compression",
+        "review_reference": "Synthetic example",
+    }
+    payload = dict(
+        _payload(),
+        dowel_path=path,
+        dowel_count=12,
+        dowel_diameter_mm=10,
+        available_dowel_development_length_into_footing_mm=410,
+    )
+    data = client.post(url, json=payload).json()["data"]
+    assert data["status"] == data["dowel_path_check"]["status"] == "PASS"
+    assert data["dowel_path_check"]["mat_clearance_mm"] == 16
+    assert data["detailing"]["upper"]["supplied_flexure"]["strain_passed"]
+    assert data["detailing"]["lower"]["physical_credited_pt_percent"] == 0
+    path["footing_straight_mm"] = 425
+    failed = client.post(url, json=payload).json()["data"]
+    assert failed["status"] == "FAIL"
+    assert failed["dowel_path_check"]["failures"] == ["BOTTOM_MAT_CLEARANCE"]
+    path["tail_mm"] = 120
+    assert client.post(url, json=payload).status_code == 422

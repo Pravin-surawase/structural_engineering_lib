@@ -257,6 +257,7 @@ mappings. A full saved mapping defaults `schema_version` to
 | `geometry_topology` | Supply `footing_type` as `ISOLATED_SQUARE` or `ISOLATED_RECTANGULAR`. Supply positive `column_length_mm`, `column_width_mm`, `thickness_increment_mm`, `effective_depth_offset_length_mm` and `effective_depth_offset_width_mm`. Supply `minimum_overall_thickness_mm` and `maximum_overall_thickness_mm` at least 150 mm, with maximum at least minimum. Subtract each offset from the overall thickness to get effective depth. Unequal analysis depths are held. |
 | `actions` | Supply positive `service_axial_load_kn` and `factored_axial_load_kn` for the declared combinations, and `allowable_soil_pressure_kpa` for bearing. The service load sizes the plan and the factored load governs structural checks. The caller supplies allowable pressure consistent with its load basis. |
 | `materials_reinforcement` transfer | Supply `footing_concrete_fck_nmm2` from 15 to 40, positive `column_concrete_fck_nmm2` and `steel_fy_nmm2`, positive integer `dowel_count`, and positive `dowel_diameter_mm` and `column_longitudinal_bar_diameter_mm`. Supply the available lengths `available_dowel_development_length_into_footing_mm` and `available_dowel_development_length_into_column_mm`, and `dowel_bar_type` as `deformed` or `plain`. |
+| `materials_reinforcement.dowel_path` | Supply a reviewed two-row contact lap. Declared lengths cap the available lengths. Omitting the route retains HOLD unless a failure governs. |
 | `materials_reinforcement` bottom steel | Supply positive `nominal_cover_mm` and `nominal_max_aggregate_size_mm`, different `lower_bottom_bar_direction` and `upper_bottom_bar_direction` from `L` and `B`, a nonempty `permitted_bottom_bar_diameters_mm` list of integers, and `footing_bottom_bar_type` as `deformed` or `plain`. Supply `bottom_bar_end_arrangement` from `straight`, `bend_90`, `u_hook_180`, `bend_135` or `mechanical`. The last two retain detailing HOLD. For a supported bend or hook, supply positive `bend_internal_radius_mm` and `extension_after_bend_mm`, which default to `None`. |
 | `evidence_review` | Supply `allowable_soil_pressure_is_externally_approved=True`, positive `effective_supporting_area_mm2`, `effective_supporting_area_basis="largest_frustum_1v_2h"`, and `effective_supporting_area_origin` from `provided`, `assumed` or `verified`. Supply `effective_supporting_area_is_approved=True`, nonempty `cover_exposure_basis`, `cover_exposure_basis_is_approved=True` and `qualified_review_required=True`. For a supported bend or hook, supply `bend_geometry_source_reference` and `bend_geometry_source_is_approved=True`. Their defaults are `None` and `False`. |
 
@@ -612,7 +613,7 @@ See the [HAND-01 arithmetic and replay](../../verification/india-2-flat-family-a
 
 """
     elif workflow.journey_id == "is456.isolated-footing.concentric/v1":
-        last_updated = "2026-12-08"
+        last_updated = "2026-12-19"
         input_groups = _ISOLATED_FOOTING_INPUT_GROUPS
         engineering_failure = """## Review outcomes and bent bars
 
@@ -643,15 +644,45 @@ bent["evidence_review"].update(
     bend_geometry_source_is_approved=True,
 )
 checked = isolated_footing.design(isolated_footing.load_json(json.dumps(bent)))
-assert checked.engineering_status.value == "PASS"
+assert checked.engineering_status.value == "HOLD"
+assert checked.calculation.detailing_status == "PASS"
+assert checked.calculation.dowel_path_check.holds == ("DOWEL_PATH_MISSING",)
 lower = checked.calculation.detailing.lower
 assert lower.end_anchorage.arrangement == "bend_90"
 assert lower.total_bar_length_mm > lower.straight_bar_length_mm
 ```
 
-The radius and extension apply to the supplied example only. The owner checks
-each direction for anchorage and bounded constructability using the selected
-bars. The result retains qualified review.
+The bend above belongs to the bottom mat. To try a different dowel layout
+with the original straight mat, start again from the saved input. This
+synthetic example assumes qualified review of axial compression, contact
+laps, restraint, placement and the simultaneous splices.
+
+```python
+option = json.loads(request_json)
+option["materials_reinforcement"].update(
+    dowel_count=12, dowel_diameter_mm=10.0,
+    available_dowel_development_length_into_footing_mm=410.0,
+    dowel_path=dict(
+        arrangement="straight", stress_basis="compression",
+        footing_straight_mm=410.0, column_overlap_mm=950.0,
+        column_height_mm=1100.0, column_cover_mm=50.0,
+        review_reference="example-only:compression-contact-laps",
+    ),
+)
+trial = isolated_footing.design(isolated_footing.load(option))
+assert trial.engineering_status.value == "PASS"
+assert trial.calculation.dowel_path_check.mat_clearance_mm == 16.0
+print(trial.calculation.depth_candidates[0].bottom_steel_mass_kg)
+```
+
+For a 90-degree dowel, supply `arrangement="bend_90"`, the straight leg to
+the tangent, `inside_radius_mm`, `tail_mm`, `reviewed_min_radius_mm`,
+`reviewed_min_tail_mm` and `bend_reference`. A reduced
+`compression_stress_nmm2` needs an explicit design basis. Keep
+`stress_basis="full_tension"` for the full tensile development check.
+The [path assumptions and scope](../../verification/india-1c-isolated-footing-workflow-evidence.md#f1)
+must hold. Recompute saved inputs and check the overall status before
+using quantities. A passing example confers no project approval.
 
 """
         transport_notes = """The flat request at

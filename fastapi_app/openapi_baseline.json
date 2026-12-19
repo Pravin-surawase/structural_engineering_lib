@@ -14089,6 +14089,16 @@
             "title": "Dowel Diameter Mm",
             "type": "number"
           },
+          "dowel_path": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FootingDowelPath"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "effective_depth_offset_B_mm": {
             "exclusiveMinimum": 0.0,
             "title": "Effective Depth Offset B Mm",
@@ -14367,6 +14377,16 @@
             "title": "Detailing Status",
             "type": "string"
           },
+          "dowel_path_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DowelPathCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "exclusions": {
             "items": {
               "type": "string"
@@ -14546,6 +14566,7 @@
           "screening_pt_passed_to_one_way_shear_percent",
           "punching",
           "load_transfer",
+          "dowel_path_check",
           "detailing",
           "reinforcement_demands",
           "pt_passed_to_one_way_shear_percent",
@@ -16638,6 +16659,244 @@
           "clause"
         ],
         "title": "DevelopmentLengthResponse",
+        "type": "object"
+      },
+      "DowelPathCheck": {
+        "description": "Length comparisons in mm. A missing check never establishes fit.",
+        "properties": {
+          "bend_arc_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bend Arc Mm"
+          },
+          "bend_credit_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bend Credit Mm"
+          },
+          "bend_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bend Reference"
+          },
+          "clause_refs": {
+            "default": [
+              "IS 456:2000 Cl. 34.4",
+              "26.2.1",
+              "26.2.2.1",
+              "26.2.2.2",
+              "26.2.5.1",
+              "26.3.2"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Clause Refs",
+            "type": "array"
+          },
+          "clear_between_pairs_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Between Pairs Mm"
+          },
+          "failures": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "footing_projection_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Footing Projection Mm"
+          },
+          "footing_straight_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Footing Straight Mm"
+          },
+          "holds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Holds",
+            "type": "array"
+          },
+          "inside_radius_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inside Radius Mm"
+          },
+          "mat_clearance_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mat Clearance Mm"
+          },
+          "required_lap_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Lap Mm"
+          },
+          "required_mat_clearance_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Mat Clearance Mm"
+          },
+          "review_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Reference"
+          },
+          "status": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "HOLD"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "straight_ceiling_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Straight Ceiling Mm"
+          },
+          "stress_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stress Basis"
+          },
+          "tail_margin_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tail Margin Mm"
+          },
+          "tail_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tail Mm"
+          },
+          "usable_column_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usable Column Mm"
+          },
+          "usable_footing_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usable Footing Mm"
+          }
+        },
+        "required": [
+          "status",
+          "failures",
+          "holds",
+          "straight_ceiling_mm"
+        ],
+        "title": "DowelPathCheck",
         "type": "object"
       },
       "DualCSVImportResponse": {
@@ -20159,6 +20418,37 @@
       },
       "FootingDepthCandidateResponse": {
         "properties": {
+          "bottom_steel_mass_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom Steel Mass Kg"
+          },
+          "detailing_status": {
+            "default": "HOLD",
+            "enum": [
+              "PASS",
+              "HOLD",
+              "FAIL"
+            ],
+            "title": "Detailing Status",
+            "type": "string"
+          },
+          "dowel_path_status": {
+            "default": "HOLD",
+            "enum": [
+              "PASS",
+              "HOLD",
+              "FAIL"
+            ],
+            "title": "Dowel Path Status",
+            "type": "string"
+          },
           "effective_depth_B_mm": {
             "title": "Effective Depth B Mm",
             "type": "number"
@@ -20199,6 +20489,27 @@
             },
             "title": "Reasons",
             "type": "array"
+          },
+          "screening_one_way_shear_utilization": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screening One Way Shear Utilization"
+          },
+          "status": {
+            "default": "HOLD",
+            "enum": [
+              "PASS",
+              "HOLD",
+              "FAIL"
+            ],
+            "title": "Status",
+            "type": "string"
           },
           "structural_status": {
             "enum": [
@@ -20443,9 +20754,16 @@
             "title": "Minimum Clear Spacing Mm",
             "type": "number"
           },
+          "physical_credited_pt_percent": {
+            "title": "Physical Credited Pt Percent",
+            "type": "number"
+          },
           "physical_effective_depth_mm": {
             "title": "Physical Effective Depth Mm",
             "type": "number"
+          },
+          "physical_one_way_shear": {
+            "$ref": "#/components/schemas/FootingOneWayShearResponse"
           },
           "provided_area_mm2": {
             "title": "Provided Area Mm2",
@@ -20455,8 +20773,16 @@
             "title": "Required Area Mm2",
             "type": "number"
           },
+          "shear_area_floor_mm2": {
+            "title": "Shear Area Floor Mm2",
+            "type": "number"
+          },
           "spacing_mm": {
             "title": "Spacing Mm",
+            "type": "number"
+          },
+          "steel_mass_kg": {
+            "title": "Steel Mass Kg",
             "type": "number"
           },
           "straight_anchorage_available_each_end_mm": {
@@ -20466,6 +20792,9 @@
           "straight_bar_length_mm": {
             "title": "Straight Bar Length Mm",
             "type": "number"
+          },
+          "supplied_flexure": {
+            "$ref": "#/components/schemas/SuppliedLayerResistance"
           },
           "total_bar_length_mm": {
             "title": "Total Bar Length Mm",
@@ -20503,10 +20832,151 @@
           "straight_anchorage_available_each_end_mm",
           "straight_bar_length_mm",
           "total_bar_length_mm",
+          "supplied_flexure",
+          "shear_area_floor_mm2",
+          "physical_credited_pt_percent",
+          "physical_one_way_shear",
+          "steel_mass_kg",
           "end_anchorage",
           "zones"
         ],
         "title": "FootingDirectionDetailResponse",
+        "type": "object"
+      },
+      "FootingDowelPath": {
+        "additionalProperties": false,
+        "description": "Same detail at every bar. The straight leg ends at the bend tangent.\n\nTwo equal rows run along L, with paired column bars on the inside.\nReturns point away from the column along B. Clear cover is to the\noutside of each pair. Dimensions are in mm and stress in N/mm\u00b2.",
+        "properties": {
+          "arrangement": {
+            "enum": [
+              "straight",
+              "bend_90"
+            ],
+            "title": "Arrangement",
+            "type": "string"
+          },
+          "bend_reference": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bend Reference"
+          },
+          "column_cover_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Column Cover Mm",
+            "type": "number"
+          },
+          "column_height_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Column Height Mm",
+            "type": "number"
+          },
+          "column_overlap_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Column Overlap Mm",
+            "type": "number"
+          },
+          "compression_stress_nmm2": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compression Stress Nmm2"
+          },
+          "footing_straight_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Footing Straight Mm",
+            "type": "number"
+          },
+          "inside_radius_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inside Radius Mm"
+          },
+          "review_reference": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Reference"
+          },
+          "reviewed_min_radius_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Min Radius Mm"
+          },
+          "reviewed_min_tail_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Min Tail Mm"
+          },
+          "stress_basis": {
+            "enum": [
+              "full_tension",
+              "compression"
+            ],
+            "title": "Stress Basis",
+            "type": "string"
+          },
+          "tail_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tail Mm"
+          }
+        },
+        "required": [
+          "footing_straight_mm",
+          "column_overlap_mm",
+          "column_height_mm",
+          "column_cover_mm",
+          "arrangement",
+          "stress_basis"
+        ],
+        "title": "FootingDowelPath",
         "type": "object"
       },
       "FootingDowelScheduleLinkResponse": {
@@ -20968,6 +21438,14 @@
             "title": "Clause Refs",
             "type": "array"
           },
+          "column_longitudinal_bar_diameter_mm": {
+            "title": "Column Longitudinal Bar Diameter Mm",
+            "type": "number"
+          },
+          "compression_only": {
+            "title": "Compression Only",
+            "type": "boolean"
+          },
           "concrete_bearing_without_transfer_is_safe": {
             "title": "Concrete Bearing Without Transfer Is Safe",
             "type": "boolean"
@@ -20975,6 +21453,10 @@
           "development_lengths_are_safe": {
             "title": "Development Lengths Are Safe",
             "type": "boolean"
+          },
+          "development_stress_nmm2": {
+            "title": "Development Stress Nmm2",
+            "type": "number"
           },
           "dowel_diameter_is_safe": {
             "title": "Dowel Diameter Is Safe",
@@ -21005,6 +21487,11 @@
           },
           "footing_development_length_is_safe": {
             "title": "Footing Development Length Is Safe",
+            "type": "boolean"
+          },
+          "geometry_checked": {
+            "const": false,
+            "title": "Geometry Checked",
             "type": "boolean"
           },
           "governing_concrete_bearing_capacity_kN": {
@@ -21143,6 +21630,10 @@
             "title": "Transfer Steel Capacity Kn",
             "type": "number"
           },
+          "transfer_stress_is_safe": {
+            "title": "Transfer Stress Is Safe",
+            "type": "boolean"
+          },
           "units": {
             "additionalProperties": {
               "type": "string"
@@ -21152,6 +21643,10 @@
           }
         },
         "required": [
+          "development_stress_nmm2",
+          "compression_only",
+          "transfer_stress_is_safe",
+          "geometry_checked",
           "source_ids",
           "source_notes",
           "clause_refs",
@@ -21178,6 +21673,7 @@
           "transfer_steel_capacity_kN",
           "minimum_bar_count",
           "provided_bar_count",
+          "column_longitudinal_bar_diameter_mm",
           "maximum_dowel_diameter_mm",
           "provided_dowel_diameter_mm",
           "supporting_concrete_design_bond_stress_nmm2",
@@ -22797,6 +23293,16 @@
             "exclusiveMinimum": 0.0,
             "title": "Dowel Diameter Mm",
             "type": "number"
+          },
+          "dowel_path": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FootingDowelPath"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "effective_depth_offset_b_mm": {
             "exclusiveMinimum": 0.0,
@@ -33095,6 +33601,79 @@
           "rationale"
         ],
         "title": "SuggestionItem",
+        "type": "object"
+      },
+      "SuppliedLayerResistance": {
+        "description": "Resistance over the requested design width for the admitted layers.",
+        "properties": {
+          "equilibrium_moment_kn_m": {
+            "title": "Equilibrium Moment Kn M",
+            "type": "number"
+          },
+          "force_residual_n": {
+            "title": "Force Residual N",
+            "type": "number"
+          },
+          "limiting_neutral_axis_mm": {
+            "title": "Limiting Neutral Axis Mm",
+            "type": "number"
+          },
+          "minimum_tension_strain": {
+            "title": "Minimum Tension Strain",
+            "type": "number"
+          },
+          "moment_passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moment Passed"
+          },
+          "neutral_axis_mm": {
+            "title": "Neutral Axis Mm",
+            "type": "number"
+          },
+          "resistance_kn_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resistance Kn M"
+          },
+          "steel_stress_n_per_mm2": {
+            "title": "Steel Stress N Per Mm2",
+            "type": "number"
+          },
+          "strain_passed": {
+            "title": "Strain Passed",
+            "type": "boolean"
+          },
+          "tension_strain": {
+            "title": "Tension Strain",
+            "type": "number"
+          }
+        },
+        "required": [
+          "neutral_axis_mm",
+          "limiting_neutral_axis_mm",
+          "tension_strain",
+          "minimum_tension_strain",
+          "steel_stress_n_per_mm2",
+          "force_residual_n",
+          "equilibrium_moment_kn_m",
+          "resistance_kn_m",
+          "strain_passed",
+          "moment_passed"
+        ],
+        "title": "SuppliedLayerResistance",
         "type": "object"
       },
       "SymmetricCombinedFootingProvenanceResponse": {

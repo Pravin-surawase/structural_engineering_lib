@@ -9044,6 +9044,149 @@
             "title": "FamilyIdentityV1",
             "type": "object"
           },
+          "FootingDowelPath": {
+            "additionalProperties": false,
+            "description": "Same detail at every bar. The straight leg ends at the bend tangent.\n\nTwo equal rows run along L, with paired column bars on the inside.\nReturns point away from the column along B. Clear cover is to the\noutside of each pair. Dimensions are in mm and stress in N/mm\u00b2.",
+            "properties": {
+              "footing_straight_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Footing Straight Mm",
+                "type": "number"
+              },
+              "column_overlap_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Column Overlap Mm",
+                "type": "number"
+              },
+              "column_height_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Column Height Mm",
+                "type": "number"
+              },
+              "column_cover_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Column Cover Mm",
+                "type": "number"
+              },
+              "arrangement": {
+                "enum": [
+                  "straight",
+                  "bend_90"
+                ],
+                "title": "Arrangement",
+                "type": "string"
+              },
+              "stress_basis": {
+                "enum": [
+                  "full_tension",
+                  "compression"
+                ],
+                "title": "Stress Basis",
+                "type": "string"
+              },
+              "review_reference": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Review Reference"
+              },
+              "compression_stress_nmm2": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Compression Stress Nmm2"
+              },
+              "inside_radius_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Inside Radius Mm"
+              },
+              "tail_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tail Mm"
+              },
+              "reviewed_min_radius_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Reviewed Min Radius Mm"
+              },
+              "reviewed_min_tail_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Reviewed Min Tail Mm"
+              },
+              "bend_reference": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bend Reference"
+              }
+            },
+            "required": [
+              "footing_straight_mm",
+              "column_overlap_mm",
+              "column_height_mm",
+              "column_cover_mm",
+              "arrangement",
+              "stress_basis"
+            ],
+            "title": "FootingDowelPath",
+            "type": "object"
+          },
           "IsolatedActionsV1": {
             "additionalProperties": false,
             "properties": {
@@ -9311,6 +9454,17 @@
                 "title": "Available Dowel Development Length Into Column Mm",
                 "type": "number"
               },
+              "dowel_path": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/FootingDowelPath"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "dowel_bar_type": {
                 "enum": [
                   "deformed",
@@ -9455,7 +9609,7 @@
         "title": "IsolatedFootingInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "ae0635f0908af0384758dc2ee4d8390bf14c4b798c8fe610fa5b4f021f8c1477",
+      "request_schema_sha256": "5859a5218c9a1ffa842ed6d81aaecc0dece6da071745dbe32733f3b14c23a570",
       "request_field_contracts": [
         {
           "path": "$",
@@ -9928,6 +10082,162 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.dowel_path.arrangement",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.dowel_path.bend_reference",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.dowel_path.column_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.dowel_path.column_height_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.dowel_path.column_overlap_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.dowel_path.compression_stress_nmm2",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "N/mm2",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.dowel_path.footing_straight_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.dowel_path.inside_radius_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.dowel_path.review_reference",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.dowel_path.reviewed_min_radius_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "IDENTITY_AND_PROVENANCE",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.dowel_path.reviewed_min_tail_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "IDENTITY_AND_PROVENANCE",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.dowel_path.stress_basis",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.dowel_path.tail_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.extension_after_bend_mm",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -10046,7 +10356,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 51,
+      "request_field_count": 64,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",
@@ -10062,6 +10372,13 @@
       ],
       "not_applicable_validation_dimensions": [],
       "validator_inventory": [
+        {
+          "request_type": "structural_lib.core.footing.FootingDowelPath",
+          "field_validators": [],
+          "model_validators": [
+            "check_shape"
+          ]
+        },
         {
           "request_type": "structural_lib.services.canonical_family.FamilyIdentityV1",
           "field_validators": [],
@@ -31790,7 +32107,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(*, Pu_kN: 'float', loaded_area_A2_mm2: 'float', effective_supporting_area_A1_mm2: 'float', effective_supporting_area_basis: 'str', effective_supporting_area_is_approved: 'bool', supporting_concrete_fck_nmm2: 'float', supported_concrete_fck_nmm2: 'float', steel_fy_nmm2: 'float', dowel_count: 'int', dowel_diameter_mm: 'float', column_longitudinal_bar_diameter_mm: 'float', available_dowel_development_length_into_footing_mm: 'float', available_dowel_development_length_into_supported_member_mm: 'float', dowel_bar_type: 'str' = 'deformed') -> 'LoadTransferResult'",
+            "signature": "(*, Pu_kN: 'float', loaded_area_A2_mm2: 'float', effective_supporting_area_A1_mm2: 'float', effective_supporting_area_basis: 'str', effective_supporting_area_is_approved: 'bool', supporting_concrete_fck_nmm2: 'float', supported_concrete_fck_nmm2: 'float', steel_fy_nmm2: 'float', dowel_count: 'int', dowel_diameter_mm: 'float', column_longitudinal_bar_diameter_mm: 'float', available_dowel_development_length_into_footing_mm: 'float', available_dowel_development_length_into_supported_member_mm: 'float', dowel_bar_type: 'str' = 'deformed', dowel_path: 'FootingDowelPath | None' = None) -> 'LoadTransferResult'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -37587,7 +37904,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(*, Pu_kN: 'float', loaded_area_A2_mm2: 'float', effective_supporting_area_A1_mm2: 'float', effective_supporting_area_basis: 'str', effective_supporting_area_is_approved: 'bool', supporting_concrete_fck_nmm2: 'float', supported_concrete_fck_nmm2: 'float', steel_fy_nmm2: 'float', dowel_count: 'int', dowel_diameter_mm: 'float', column_longitudinal_bar_diameter_mm: 'float', available_dowel_development_length_into_footing_mm: 'float', available_dowel_development_length_into_supported_member_mm: 'float', dowel_bar_type: 'str' = 'deformed') -> 'LoadTransferResult'",
+            "signature": "(*, Pu_kN: 'float', loaded_area_A2_mm2: 'float', effective_supporting_area_A1_mm2: 'float', effective_supporting_area_basis: 'str', effective_supporting_area_is_approved: 'bool', supporting_concrete_fck_nmm2: 'float', supported_concrete_fck_nmm2: 'float', steel_fy_nmm2: 'float', dowel_count: 'int', dowel_diameter_mm: 'float', column_longitudinal_bar_diameter_mm: 'float', available_dowel_development_length_into_footing_mm: 'float', available_dowel_development_length_into_supported_member_mm: 'float', dowel_bar_type: 'str' = 'deformed', dowel_path: 'FootingDowelPath | None' = None) -> 'LoadTransferResult'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -42548,7 +42865,7 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "(*, Pu_kN: 'float', loaded_area_A2_mm2: 'float', effective_supporting_area_A1_mm2: 'float', effective_supporting_area_basis: 'str', effective_supporting_area_is_approved: 'bool', supporting_concrete_fck_nmm2: 'float', supported_concrete_fck_nmm2: 'float', steel_fy_nmm2: 'float', dowel_count: 'int', dowel_diameter_mm: 'float', column_longitudinal_bar_diameter_mm: 'float', available_dowel_development_length_into_footing_mm: 'float', available_dowel_development_length_into_supported_member_mm: 'float', dowel_bar_type: 'str' = 'deformed') -> 'LoadTransferResult'",
+            "signature": "(*, Pu_kN: 'float', loaded_area_A2_mm2: 'float', effective_supporting_area_A1_mm2: 'float', effective_supporting_area_basis: 'str', effective_supporting_area_is_approved: 'bool', supporting_concrete_fck_nmm2: 'float', supported_concrete_fck_nmm2: 'float', steel_fy_nmm2: 'float', dowel_count: 'int', dowel_diameter_mm: 'float', column_longitudinal_bar_diameter_mm: 'float', available_dowel_development_length_into_footing_mm: 'float', available_dowel_development_length_into_supported_member_mm: 'float', dowel_bar_type: 'str' = 'deformed', dowel_path: 'FootingDowelPath | None' = None) -> 'LoadTransferResult'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []

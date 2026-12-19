@@ -103,7 +103,7 @@
           "family": "isolated_footing",
           "scope_status": "SUPPORTED",
           "implementation_status": "IMPLEMENTED_BOUNDED",
-          "claim": "Centred, concentrically loaded square or rectangular isolated footings with a uniform trial thickness: service-load sizing from an externally approved allowable soil pressure, factored flexure, one-way shear, punching shear, approved-basis bearing/load transfer, and provided-bar detailing when every detailing input is explicit.",
+          "claim": "Centred, concentrically loaded square or rectangular isolated footings with a uniform trial thickness: service-load sizing from an externally approved allowable soil pressure, factored flexure, one-way shear, punching shear, approved-basis bearing/load transfer, provided-bar detailing and reviewed two-row straight or 90-degree dowel paths.",
           "workflows": [
             "design_concentric_isolated_footing_is456",
             "size_footing",
@@ -116,6 +116,7 @@
           "limitations": [
             "Eccentric loading, moment transfer, partial contact or soil tension, and pressure-envelope generation are excluded from the composed route.",
             "Bearing/load-transfer results require an explicitly approved effective supporting-area basis and qualified review of the complete footing design.",
+            "Declared lengths alone leave dowel geometry and the composed result on HOLD unless a failure governs.",
             "Combined, strap, raft, pile-cap, settlement, soil-structure interaction, lateral, sliding, uplift and global-overturning design are excluded.",
             "Stepped, sloped, circular, edge/corner punching and arbitrary footing geometry are excluded."
           ],

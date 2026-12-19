@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import Field, StrictInt
 
+from structural_lib.core.footing import FootingDowelPath
 from structural_lib.services.canonical_family import FamilyIdentityV1
 from structural_lib.services.contracts.common import (
     StrictPublicModel,
@@ -57,6 +58,7 @@ class IsolatedMaterialsReinforcementV1(StrictPublicModel):
     column_longitudinal_bar_diameter_mm: float = Field(gt=0)
     available_dowel_development_length_into_footing_mm: float = Field(gt=0)
     available_dowel_development_length_into_column_mm: float = Field(gt=0)
+    dowel_path: FootingDowelPath | None = None
     dowel_bar_type: Literal["deformed", "plain"]
     nominal_cover_mm: float = Field(gt=0)
     nominal_max_aggregate_size_mm: float = Field(gt=0)
