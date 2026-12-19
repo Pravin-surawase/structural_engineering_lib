@@ -22,6 +22,29 @@ from structural_lib.core.data_types import FootingOneWayShearResult
 from structural_lib.core.errors import ValidationError
 
 
+def _shear_area_floor(
+    qu: float, cant_mm: float, d_mm: float, width_mm: float, fck: float
+) -> float | None:
+    """Invert monotone Table 19. None means even the last row fails.
+
+    This is a bound for grid generation. Always check the selected integers
+    and the length of steel continuing beyond the actual cut separately.
+    """
+    demand = qu * max(0.0, cant_mm - d_mm) / d_mm
+    if demand <= _get_tc_value_for_derived_reinforcement(fck, 0.0):
+        return 0.0
+    low, high = 0.15, 3.0
+    if demand > _get_tc_value_for_derived_reinforcement(fck, high):
+        return None
+    for _ in range(48):
+        mid = (low + high) / 2
+        if _get_tc_value_for_derived_reinforcement(fck, mid) < demand:
+            low = mid
+        else:
+            high = mid
+    return high * width_mm * d_mm / 100
+
+
 def _section(
     qu: float,
     cant_mm: float,

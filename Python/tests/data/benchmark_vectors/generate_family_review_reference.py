@@ -71,7 +71,7 @@ def generate():
                 ).encode()
             ).hexdigest(),
             "expected_engineering_status": (
-                "FAIL" if index == 5 else "HOLD" if index == 7 else "PASS"
+                "FAIL" if index == 5 else "HOLD" if index in (7, 10) else "PASS"
             ),
             "source_clauses": clauses,
             "independent_method": method,
@@ -374,7 +374,7 @@ def generate():
     add = case(
         10,
         ["34.1", "34.2.3.1", "34.2.4.1", "Table19", "31.6.3.2"],
-        "Concentric footing equilibrium; face flexure; actual 13T12 pt interpolated between M25 .15/.25 anchors; critical punching perimeter.",
+        "Concentric footing equilibrium; face flexure; actual 13T12 pt interpolated between M25 .15/.25 anchors; critical punching perimeter. The declared dowel lengths have no path or lap evidence.",
     )
     pt = area(12, 13) / (2000 * 400) * 100
     tc = 0.29 + (0.36 - 0.29) * (pt - 0.15) / (0.25 - 0.15)

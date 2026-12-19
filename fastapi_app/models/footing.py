@@ -15,6 +15,11 @@ from pydantic import (
     TypeAdapter,
 )
 
+from structural_lib.services.footing_api import (
+    DowelPathCheck,
+    FootingDowelPath,
+    SuppliedLayerResistance,
+)
 from fastapi_app.models.library_core import FootingLoadTransferResponse
 
 
@@ -71,6 +76,7 @@ class ConcentricIsolatedFootingRequest(BaseModel):
     column_longitudinal_bar_diameter_mm: _FootingNumber = Field(gt=0)
     available_dowel_development_length_into_footing_mm: _FootingNumber = Field(gt=0)
     available_dowel_development_length_into_column_mm: _FootingNumber = Field(gt=0)
+    dowel_path: FootingDowelPath | None = None
     dowel_bar_type: Literal["deformed", "plain"] = "deformed"
     nominal_cover_mm: _FootingNumber | None = Field(default=None, gt=0)
     cover_exposure_basis: str | None = Field(default=None, min_length=1)
@@ -154,6 +160,11 @@ class FootingDepthCandidateResponse(BaseModel):
     one_way_shear_utilization: float | None
     punching_shear_utilization: float | None
     reasons: tuple[str, ...]
+    screening_one_way_shear_utilization: float | None = None
+    detailing_status: Literal["PASS", "HOLD", "FAIL"] = "HOLD"
+    dowel_path_status: Literal["PASS", "HOLD", "FAIL"] = "HOLD"
+    bottom_steel_mass_kg: float | None = None
+    status: Literal["PASS", "HOLD", "FAIL"] = "HOLD"
 
 
 class FootingReinforcementDemandResponse(BaseModel):
@@ -229,6 +240,11 @@ class FootingDirectionDetailResponse(BaseModel):
     straight_anchorage_available_each_end_mm: float
     straight_bar_length_mm: float
     total_bar_length_mm: float
+    supplied_flexure: SuppliedLayerResistance
+    shear_area_floor_mm2: float
+    physical_credited_pt_percent: float
+    physical_one_way_shear: FootingOneWayShearResponse
+    steel_mass_kg: float
     end_anchorage: FootingEndAnchorageDetailResponse
     zones: tuple[FootingReinforcementZoneResponse, ...]
 
@@ -319,6 +335,7 @@ class ConcentricIsolatedFootingResponse(BaseModel):
     screening_pt_passed_to_one_way_shear_percent: dict[str, float]
     punching: FootingPunchingResponse | None
     load_transfer: FootingLoadTransferResponse
+    dowel_path_check: DowelPathCheck | None
     detailing: FootingDetailingResponse | None
     reinforcement_demands: tuple[FootingReinforcementDemandResponse, ...]
     pt_passed_to_one_way_shear_percent: dict[str, float]

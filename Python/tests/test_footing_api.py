@@ -134,12 +134,11 @@ def test_gross_minimum_steel_allows_depth_selection_and_final_provided_shear():
     assert result.screening_pt_passed_to_one_way_shear_percent == pytest.approx(
         {"L": 0.18, "B": 0.18}
     )
-    assert result.depth_candidates[0].one_way_shear_utilization == pytest.approx(
-        0.31 / 0.311
-    )
-    assert (
-        result.status == result.detailing_status == result.calculation_status == "PASS"
-    )
+    assert result.depth_candidates[
+        0
+    ].screening_one_way_shear_utilization == pytest.approx(0.31 / 0.311)
+    assert result.status == "HOLD"
+    assert result.detailing_status == result.calculation_status == "PASS"
     assert result.one_way_shear_basis == "actual_provided_pt_final"
     assert result.one_way_shear is not None and result.one_way_shear.is_safe
     assert len(result.reinforcement_demands) == 2
@@ -200,7 +199,7 @@ def test_unsupported_punching_does_not_mask_other_footing_failure():
     assert result.failed_checks == ("load_transfer",)
 
 
-def test_footing_depth_search_keeps_failed_interior_and_held_edge_candidates():
+def test_footing_depth_search_keeps_unresolved_screen_and_held_edge_candidates():
     result = design_concentric_isolated_footing_is456(
         _input(
             service_axial_load_kN=162.5,
@@ -216,8 +215,8 @@ def test_footing_depth_search_keeps_failed_interior_and_held_edge_candidates():
     )
 
     shallow, deep = result.depth_candidates
-    assert shallow.structural_status == "FAIL"
-    assert shallow.reasons == ("one_way_shear",)
+    assert shallow.structural_status == "HOLD"
+    assert shallow.reasons == ("one_way_shear_screening",)
     assert shallow.punching_shear_utilization == pytest.approx(0.834125874)
     assert deep.structural_status == "HOLD"
     assert deep.punching_shear_utilization is None
@@ -226,14 +225,14 @@ def test_footing_depth_search_keeps_failed_interior_and_held_edge_candidates():
     assert result.failed_checks == ()
 
 
-def test_maintained_detailing_closes_square_benchmark_to_aggregate_pass():
+def test_maintained_detailing_does_not_prove_the_dowel_path():
     result = design_concentric_isolated_footing_is456(_detailed_benchmark_input())
-
-    assert (
-        result.calculation_status == result.detailing_status == result.status == "PASS"
-    )
-    assert result.is_ok and result.calculations_are_safe
-    assert result.detailing_hold_reason is None and result.hold_reasons == ()
+    assert result.calculation_status == result.detailing_status == "PASS"
+    assert result.status == "HOLD"
+    assert not result.is_ok and result.calculations_are_safe
+    assert result.detailing_hold_reason is None
+    assert result.hold_reasons == ("DOWEL_PATH_MISSING",)
+    assert result.dowel_path_check.straight_ceiling_mm == 450
     assert result.detailing is not None
     assert result.detailing.lower is not None and result.detailing.upper is not None
     assert result.detailing.lower.layer == "lower"
@@ -266,7 +265,7 @@ def test_supported_bend_basis_is_retained_by_public_footing_result():
         )
     )
 
-    assert result.status == "PASS"
+    assert result.status == "HOLD" and result.detailing_status == "PASS"
     assert result.detailing is not None
     assert result.detailing.lower is not None and result.detailing.upper is not None
     for detail in (result.detailing.lower, result.detailing.upper):
@@ -309,7 +308,7 @@ def test_actual_provided_pt_closes_the_detailing_to_shear_acceptance_loop():
     assert defective_pt_percent == pytest.approx(0.1555088364)
     assert reproduced_defect.utilization_ratio == pytest.approx(1.0209076)
     assert not reproduced_defect.is_safe
-    assert result.status == "PASS"
+    assert result.status == "HOLD" and result.detailing_status == "PASS"
     assert result.one_way_shear_basis == "actual_provided_pt_final"
     assert result.one_way_shear is not None and result.one_way_shear.is_safe
     assert result.one_way_shear.utilization_ratio == pytest.approx(0.95648558)
@@ -363,7 +362,7 @@ def test_unapproved_exposure_holds_aggregate_with_calculations_safe():
     assert result.detailing_status == result.status == "HOLD"
     assert result.detailing is not None
     assert result.detailing_hold_reason == result.detailing.reasons[0]
-    assert result.hold_reasons == result.detailing.reasons
+    assert result.hold_reasons == (*result.detailing.reasons, "DOWEL_PATH_MISSING")
 
 
 def test_rectangular_sizing_and_provenance_keep_load_and_soil_roles_explicit():
@@ -428,7 +427,7 @@ def test_depth_loop_selects_first_passing_uniform_depth_and_retains_history():
     )
 
     assert [item.structural_status for item in result.depth_candidates] == [
-        "FAIL",
+        "HOLD",
         "PASS",
     ]
     assert result.selected_overall_thickness_mm == 500.0
@@ -436,7 +435,7 @@ def test_depth_loop_selects_first_passing_uniform_depth_and_retains_history():
     assert result.selected_effective_depth_B_mm == 400.0
 
 
-def test_exhausted_depth_range_has_no_selected_top_level_check_evidence():
+def test_exhausted_depth_range_with_no_layout_reports_screen_only():
     result = design_concentric_isolated_footing_is456(
         _benchmark_input(
             minimum_overall_thickness_mm=450.0,
@@ -444,18 +443,12 @@ def test_exhausted_depth_range_has_no_selected_top_level_check_evidence():
         )
     )
 
-    assert result.status == result.calculation_status == "FAIL"
-    assert result.failed_checks == ("depth_selection",)
-    assert result.selected_overall_thickness_mm is None
-    assert result.selected_effective_depth_L_mm is None
-    assert result.selected_effective_depth_B_mm is None
-    assert result.flexure is None
-    assert result.one_way_shear is None
-    assert result.punching is None
-    assert result.pt_passed_to_one_way_shear_percent == {}
-    assert result.reinforcement_demands == ()
-    assert len(result.depth_candidates) == 1
-    assert result.depth_candidates[0].structural_status == "FAIL"
+    assert result.status == "HOLD"
+    assert result.calculation_status == "NOT_EVALUATED"
+    assert result.failed_checks == ()
+    assert result.one_way_shear_basis == "required_pt_screening"
+    assert result.one_way_shear_screening.utilization_ratio > 1
+    assert result.depth_candidates[0].structural_status == "HOLD"
     assert result.depth_candidates[0].one_way_shear_utilization is not None
 
 

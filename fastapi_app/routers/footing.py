@@ -30,6 +30,7 @@ async def design_concentric_isolated_footing(
     """Validate transport inputs and delegate all calculation to the service."""
     try:
         values = request.model_dump()
+        values["dowel_path"] = request.dowel_path
         values["footing_type"] = footing_api.FootingType[request.footing_type.value]
         result = footing_api.design_concentric_isolated_footing_is456(
             footing_api.ConcentricIsolatedFootingInput(**values)

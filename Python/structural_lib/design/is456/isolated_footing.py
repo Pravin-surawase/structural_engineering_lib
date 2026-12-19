@@ -264,6 +264,7 @@ def design(
         "bend_geometry_source_is_approved": e.bend_geometry_source_is_approved,
         **m.model_dump(mode="python"),
     }
+    values["dowel_path"] = m.dowel_path
     values["permitted_bottom_bar_diameters_mm"] = tuple(
         values["permitted_bottom_bar_diameters_mm"]
     )

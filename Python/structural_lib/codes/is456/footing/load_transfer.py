@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from structural_lib.codes.is456.beam.detailing import get_bond_stress
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.errors import ValidationError
+from structural_lib.core.footing import FootingDowelPath
 from structural_lib.core.source_identity import (
     AMENDMENT_6_SOURCE_ID,
     IS456_CONSOLIDATED_SOURCE_ID,
@@ -79,6 +80,7 @@ class LoadTransferResult:
     transfer_steel_capacity_kN: float
     minimum_bar_count: int
     provided_bar_count: int
+    column_longitudinal_bar_diameter_mm: float
     maximum_dowel_diameter_mm: float
     provided_dowel_diameter_mm: float
     supporting_concrete_design_bond_stress_nmm2: float
@@ -95,6 +97,10 @@ class LoadTransferResult:
     development_lengths_are_safe: bool
     is_safe: bool
     reasons: tuple[str, ...]
+    development_stress_nmm2: float
+    compression_only: bool
+    transfer_stress_is_safe: bool
+    geometry_checked: bool = False
 
 
 def _positive(name: str, value: float, clause_ref: str = "Cl. 34.4") -> None:
@@ -128,6 +134,7 @@ def check_isolated_footing_load_transfer(
     available_dowel_development_length_into_footing_mm: float,
     available_dowel_development_length_into_supported_member_mm: float,
     dowel_bar_type: str = "deformed",
+    dowel_path: FootingDowelPath | None = None,
 ) -> LoadTransferResult:
     """Check Cl. 34.4 bearing transfer and dowels for the supported case.
 
@@ -141,7 +148,9 @@ def check_isolated_footing_load_transfer(
     The supported concrete has no submitted enlargement beyond the loaded
     section, so its bearing factor is one.  The supporting concrete uses
     ``min(sqrt(A1/A2), 2)``.  The governing concrete capacity determines the
-    force that must be developed by transfer reinforcement.
+    force that must be developed by transfer reinforcement. This is a
+    conditional check of the submitted lengths. The composed workflow
+    separately checks the path against each pad and bottom mat.
     """
     _positive("Pu_kN", Pu_kN)
     _positive("loaded_area_A2_mm2", loaded_area_A2_mm2)
@@ -236,7 +245,16 @@ def check_isolated_footing_load_transfer(
 
     excess_force_n = max(0.0, pu_n - governing_capacity_n)
     steel_design_stress_nmm2 = 0.87 * steel_fy_nmm2
-    excess_transfer_steel_area_mm2 = excess_force_n / steel_design_stress_nmm2
+    if dowel_path is not None and not isinstance(dowel_path, FootingDowelPath):
+        raise ValidationError("dowel_path must be a FootingDowelPath")
+    compression = dowel_path is not None and dowel_path.stress_basis == "compression"
+    development_stress = (
+        dowel_path.compression_stress_nmm2
+        if dowel_path is not None and dowel_path.compression_stress_nmm2 is not None
+        else steel_design_stress_nmm2
+    )
+    transfer_stress = min(development_stress, steel_design_stress_nmm2)
+    excess_transfer_steel_area_mm2 = excess_force_n / transfer_stress
     minimum_transfer_steel_area_mm2 = 0.005 * loaded_area_A2_mm2
     required_transfer_steel_area_mm2 = max(
         excess_transfer_steel_area_mm2, minimum_transfer_steel_area_mm2
@@ -244,25 +262,26 @@ def check_isolated_footing_load_transfer(
     provided_transfer_steel_area_mm2 = (
         dowel_count * math.pi * dowel_diameter_mm**2 / 4.0
     )
-    transfer_steel_capacity_n = (
-        provided_transfer_steel_area_mm2 * steel_design_stress_nmm2
-    )
+    transfer_steel_capacity_n = provided_transfer_steel_area_mm2 * transfer_stress
 
+    stress_ok = (
+        development_stress <= steel_design_stress_nmm2
+        and development_stress * provided_transfer_steel_area_mm2 >= excess_force_n
+    )
     supporting_bond_stress_nmm2 = get_bond_stress(
         supporting_concrete_fck_nmm2, dowel_bar_type
     )
     supported_bond_stress_nmm2 = get_bond_stress(
         supported_concrete_fck_nmm2, dowel_bar_type
     )
+    if compression:
+        supporting_bond_stress_nmm2 *= 1.25
+        supported_bond_stress_nmm2 *= 1.25
     required_footing_development_length_mm = (
-        dowel_diameter_mm
-        * steel_design_stress_nmm2
-        / (4.0 * supporting_bond_stress_nmm2)
+        dowel_diameter_mm * development_stress / (4.0 * supporting_bond_stress_nmm2)
     )
     required_supported_development_length_mm = (
-        dowel_diameter_mm
-        * steel_design_stress_nmm2
-        / (4.0 * supported_bond_stress_nmm2)
+        dowel_diameter_mm * development_stress / (4.0 * supported_bond_stress_nmm2)
     )
     maximum_dowel_diameter_mm = column_longitudinal_bar_diameter_mm + 3.0
 
@@ -285,7 +304,8 @@ def check_isolated_footing_load_transfer(
     )
     concrete_bearing_without_transfer_is_safe = pu_n <= governing_capacity_n
     is_safe = (
-        reinforcement_area_is_safe
+        stress_ok
+        and reinforcement_area_is_safe
         and bar_count_is_safe
         and dowel_diameter_is_safe
         and development_lengths_are_safe
@@ -298,6 +318,10 @@ def check_isolated_footing_load_transfer(
         )
     else:
         reasons.append("Excess factored load requires transfer reinforcement.")
+    if not stress_ok:
+        reasons.append(
+            "Dowel stress must carry the excess force and stay within design strength."
+        )
     if not reinforcement_area_is_safe:
         reasons.append("Provided dowel area is below the required transfer-steel area.")
     if not bar_count_is_safe:
@@ -313,7 +337,9 @@ def check_isolated_footing_load_transfer(
             "Available dowel embedment into the supported member is below required development length."
         )
     if is_safe:
-        reasons.append("Provided dowels satisfy the bounded Cl. 34.4 transfer check.")
+        reasons.append(
+            "Submitted areas and lengths satisfy the scalar check. Verify the physical route separately."
+        )
 
     return LoadTransferResult(
         source_ids=(IS456_CONSOLIDATED_SOURCE_ID, AMENDMENT_6_SOURCE_ID),
@@ -362,6 +388,7 @@ def check_isolated_footing_load_transfer(
         transfer_steel_capacity_kN=transfer_steel_capacity_n / 1_000.0,
         minimum_bar_count=4,
         provided_bar_count=dowel_count,
+        column_longitudinal_bar_diameter_mm=column_longitudinal_bar_diameter_mm,
         maximum_dowel_diameter_mm=maximum_dowel_diameter_mm,
         provided_dowel_diameter_mm=dowel_diameter_mm,
         supporting_concrete_design_bond_stress_nmm2=supporting_bond_stress_nmm2,
@@ -387,5 +414,8 @@ def check_isolated_footing_load_transfer(
         ),
         development_lengths_are_safe=development_lengths_are_safe,
         is_safe=is_safe,
+        compression_only=compression,
+        development_stress_nmm2=development_stress,
+        transfer_stress_is_safe=stress_ok,
         reasons=tuple(reasons),
     )

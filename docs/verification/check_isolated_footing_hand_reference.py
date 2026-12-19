@@ -158,12 +158,14 @@ def main() -> None:
         raise ValueError(f"expected the {args.case} replay, got {replay['case']!r}")
     result = replay["result"]
     if (
-        {result["status"], result["calculation_status"], result["detailing_status"]}
-        != {"PASS"}
+        result["status"] != "HOLD"
+        or result["dowel_path_check"]["holds"] != ["DOWEL_PATH_MISSING"]
+        or result["calculation_status"] != "PASS"
+        or result["detailing_status"] != "PASS"
         or result["qualified_review_required"] is not True
         or result["one_way_shear_basis"] != "actual_provided_pt_final"
     ):
-        raise ValueError("expected completed qualified-review and actual-steel checks")
+        raise ValueError("expected verified bottom steel and an unresolved dowel path")
     for path, target in expected.items():
         actual = result
         for key in path.split("."):

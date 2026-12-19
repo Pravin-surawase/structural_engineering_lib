@@ -12,10 +12,19 @@ from dataclasses import asdict, dataclass
 from enum import Enum
 from typing import Any, Literal
 
+from structural_lib.codes.is456.common.supplied_flexure import (
+    SuppliedLayerResistance as SuppliedLayerResistance,
+)
 from structural_lib.codes.is456.footing.bearing import size_footing
 from structural_lib.codes.is456.footing.detailing import (
     FootingDetailingResult,
     detail_isolated_footing_bottom_steel,
+)
+from structural_lib.codes.is456.footing.dowel_path import (
+    DowelPathCheck as DowelPathCheck,
+)
+from structural_lib.codes.is456.footing.dowel_path import (
+    check_dowel_path,
 )
 from structural_lib.codes.is456.footing.flexure import footing_flexure
 from structural_lib.codes.is456.footing.load_transfer import (
@@ -32,6 +41,7 @@ from structural_lib.core.data_types import (
     FootingType,
 )
 from structural_lib.core.errors import StructuralLibError, ValidationError
+from structural_lib.core.footing import FootingDowelPath as FootingDowelPath
 from structural_lib.services.evidence import get_library_content_identity
 
 __all__ = [
@@ -126,6 +136,7 @@ class ConcentricIsolatedFootingInput:
     extension_after_bend_mm: float | None = None
     bend_geometry_source_reference: str | None = None
     bend_geometry_source_is_approved: bool = False
+    dowel_path: FootingDowelPath | None = None
 
 
 @dataclass(frozen=True)
@@ -139,6 +150,11 @@ class FootingDepthCandidate:
     one_way_shear_utilization: float | None
     punching_shear_utilization: float | None
     reasons: tuple[str, ...]
+    screening_one_way_shear_utilization: float | None = None
+    detailing_status: Literal["PASS", "HOLD", "FAIL"] = "HOLD"
+    dowel_path_status: Literal["PASS", "HOLD", "FAIL"] = "HOLD"
+    bottom_steel_mass_kg: float | None = None
+    status: Literal["PASS", "HOLD", "FAIL"] = "HOLD"
 
 
 @dataclass(frozen=True)
@@ -214,6 +230,7 @@ class ConcentricIsolatedFootingResult:
     screening_pt_passed_to_one_way_shear_percent: dict[str, float]
     punching: FootingPunchingResult | None
     load_transfer: LoadTransferResult
+    dowel_path_check: DowelPathCheck | None
     detailing: FootingDetailingResult | None
     reinforcement_demands: tuple[FootingDirectionalReinforcementDemand, ...]
     pt_passed_to_one_way_shear_percent: dict[str, float]
@@ -415,6 +432,13 @@ def _provenance(
         "bend_geometry_source_reference",
         "bend_geometry_source_is_approved",
     }
+    if request.dowel_path is not None:
+        path = request.dowel_path.model_dump()
+        for field in ("review_reference", "bend_reference"):
+            key = f"dowel_path.{field}"
+            request_payload[key] = path.pop(field)
+            provenance_fields.add(key)
+        request_payload["dowel_path"] = path
     arithmetic_input_hash = _identity_hash(
         {
             key: value
@@ -474,6 +498,8 @@ def _provenance(
         ),
         core_function_ids=(
             "structural_lib.codes.is456.footing.bearing.size_footing",
+            "structural_lib.codes.is456.footing.dowel_path.check_dowel_path",
+            "structural_lib.codes.is456.common.supplied_flexure.check_supplied_layer",
             "structural_lib.codes.is456.footing.flexure.footing_flexure",
             "structural_lib.codes.is456.footing.one_way_shear.footing_one_way_shear",
             "structural_lib.codes.is456.footing.punching_shear.footing_punching_shear",
@@ -496,6 +522,8 @@ def _provenance(
             ),
             "punching": "Cl. 31.6.1 and Cl. 34.2.4.1(b); factored axial action",
             "load_transfer": "Cl. 34.4/34.4.1-34.4.3 and Cl. 26.2.1",
+            "dowel_path": "Cl. 26.2.2, 26.2.5.1 and 26.3.2. Two rows of contact laps with reviewed restraint.",
+            "supplied_steel": "Cl. 38.1 and Table 19 at physical centres. Bottom steel mass uses 7850 kg/m3.",
             "detailing": (
                 "Cl. 34.3/34.3.1 and Cl. 34.5.1 through Cl. 26.5.2.1, "
                 "Cl. 26.5.2.2, Cl. 26.3.2, Cl. 26.3.3(b), Cl. 26.4 and "
@@ -629,6 +657,7 @@ def _run_detailing(
         permitted_diameters_mm=request.permitted_bottom_bar_diameters_mm,
         bar_type=request.footing_bottom_bar_type,
         load_transfer_result=load_transfer,
+        dowel_path=request.dowel_path,
         bottom_bar_end_arrangement=request.bottom_bar_end_arrangement,
         bend_internal_radius_mm=request.bend_internal_radius_mm,
         extension_after_bend_mm=request.extension_after_bend_mm,
@@ -637,13 +666,38 @@ def _run_detailing(
     )
 
 
+def _path_check(
+    request: ConcentricIsolatedFootingInput,
+    bearing: FootingBearingResult,
+    thickness: float,
+    transfer: LoadTransferResult,
+    detail: FootingDetailingResult | None,
+) -> DowelPathCheck:
+    pair = None
+    if detail is not None and detail.lower and detail.upper:
+        pair = (detail.lower.diameter_mm, detail.upper.diameter_mm)
+    return check_dowel_path(
+        path=request.dowel_path,
+        transfer=transfer,
+        pad_depth_mm=thickness,
+        pad_width_mm=bearing.B_mm,
+        column_length_mm=request.column_L_mm,
+        column_width_mm=request.column_B_mm,
+        cover_mm=request.nominal_cover_mm,
+        aggregate_mm=request.nominal_max_aggregate_size_mm,
+        fy=request.steel_fy_nmm2,
+        bottom_diameters_mm=pair,
+    )
+
+
 def design_concentric_isolated_footing_is456(
     request: ConcentricIsolatedFootingInput,
 ) -> ConcentricIsolatedFootingResult:
     """Size and check the bounded concentric isolated-footing case.
 
-    The first uniform-thickness candidate passing flexure, one-way shear and
-    punching is selected.  Differing directional depths return ``HOLD`` because
+    Check the mat and dowel path at every eligible trial. Prefer the first
+    complete PASS. A retained HOLD or FAIL thickness is diagnostic only.
+    Differing directional design depths return ``HOLD`` because
     the maintained shear/punching core accepts one effective depth; no hidden
     averaging or minimum-depth substitution is made.
     """
@@ -682,6 +736,7 @@ def design_concentric_isolated_footing_is456(
             request.available_dowel_development_length_into_column_mm
         ),
         dowel_bar_type=request.dowel_bar_type,
+        dowel_path=request.dowel_path,
     )
     provenance = _provenance(request, load_transfer)
     assumption_hold_reasons = _assumption_hold_reasons(request)
@@ -695,7 +750,11 @@ def design_concentric_isolated_footing_is456(
         rel_tol=0.0,
         abs_tol=1e-9,
     ):
+        # The deepest trial bounds any route that already exceeds the pad.
+        bound = _path_check(request, bearing, depth_values[-1][0], load_transfer, None)
         known_failures = bearing_failures + transfer_failures
+        if bound.status == "FAIL" and load_transfer.is_safe:
+            known_failures += ("dowel_path",)
         held_candidates = tuple(
             FootingDepthCandidate(
                 overall_thickness_mm=overall,
@@ -705,6 +764,8 @@ def design_concentric_isolated_footing_is456(
                 one_way_shear_utilization=None,
                 punching_shear_utilization=None,
                 reasons=("DIRECTIONAL_EFFECTIVE_DEPTH_NOT_SUPPORTED_BY_CURRENT_CORE",),
+                status="FAIL" if known_failures else "HOLD",
+                dowel_path_status=bound.status,
             )
             for overall, d_l, d_b in depth_values
         )
@@ -731,6 +792,7 @@ def design_concentric_isolated_footing_is456(
             screening_pt_passed_to_one_way_shear_percent={},
             punching=None,
             load_transfer=load_transfer,
+            dowel_path_check=bound,
             detailing=None,
             reinforcement_demands=(),
             pt_passed_to_one_way_shear_percent={},
@@ -739,7 +801,8 @@ def design_concentric_isolated_footing_is456(
                 "DIRECTIONAL_EFFECTIVE_DEPTH_NOT_SUPPORTED_BY_CURRENT_CORE",
                 _DETAILING_NOT_EVALUATED_REASON,
             )
-            + assumption_hold_reasons,
+            + assumption_hold_reasons
+            + bound.holds,
             provenance=provenance,
         )
 
@@ -751,6 +814,10 @@ def design_concentric_isolated_footing_is456(
     selected_one_way: FootingOneWayShearResult | None = None
     selected_punching: FootingPunchingResult | None = None
 
+    detailing: FootingDetailingResult | None = None
+    path_result: DowelPathCheck | None = None
+    unsupported_punching_path: DowelPathCheck | None = None
+    best_rank = 4
     for overall, d_l, d_b in depth_values:
         reasons: list[str] = []
         try:
@@ -792,6 +859,7 @@ def design_concentric_isolated_footing_is456(
                     effective_depth_L_mm=d_l,
                     effective_depth_B_mm=d_b,
                     structural_status="FAIL",
+                    status="FAIL",
                     one_way_shear_utilization=None,
                     punching_shear_utilization=None,
                     reasons=(str(exc),),
@@ -799,71 +867,122 @@ def design_concentric_isolated_footing_is456(
             )
             continue
 
+        # A required-steel screen cannot exclude a thickness. The layout
+        # determines its actual shear strength and the remaining dowel space.
+        hard_failure = not flexure.is_safe or (
+            punching.is_applicable and not punching.is_safe
+        )
         if not flexure.is_safe:
             reasons.append("flexure")
-        if not one_way.is_safe:
-            reasons.append("one_way_shear")
         if not punching.is_applicable:
             reasons.append(_PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE)
         elif not punching.is_safe:
-            reasons.append("punching")
+            reasons.append("punching_shear")
+        detail = (
+            _run_detailing(request, bearing, overall, d_l, d_b, load_transfer)
+            if not hard_failure and punching.is_applicable
+            else None
+        )
+        path = _path_check(request, bearing, overall, load_transfer, detail)
+        final = detail.final_one_way_shear if detail else None
+        checked = final or one_way
+        if not checked.is_safe:
+            reasons.append("one_way_shear" if final else "one_way_shear_screening")
+        mat_status = detail.status if detail else "HOLD"
+        if detail is not None and mat_status != "PASS":
+            reasons.extend(detail.reasons)
+        if path.status == "FAIL":
+            reasons.extend(path.failures)
+        unresolved = not punching.is_applicable or not checked.is_safe
         structural_status: Literal["PASS", "FAIL", "HOLD"]
-        if reasons == [_PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE]:
+        if hard_failure or (final is not None and not final.is_safe):
+            structural_status = "FAIL"
+        elif unresolved:
             structural_status = "HOLD"
         else:
-            structural_status = "PASS" if not reasons else "FAIL"
+            structural_status = "PASS"
+        candidate_status: Literal["PASS", "FAIL", "HOLD"]
+        if (
+            bearing_failures
+            or transfer_failures
+            or "FAIL" in (structural_status, mat_status, path.status)
+        ):
+            candidate_status = "FAIL"
+        elif assumption_hold_reasons or "HOLD" in (
+            structural_status,
+            mat_status,
+            path.status,
+        ):
+            candidate_status = "HOLD"
+        else:
+            candidate_status = "PASS"
+        mass = (
+            detail.lower.steel_mass_kg + detail.upper.steel_mass_kg
+            if detail and detail.lower and detail.upper and final
+            else None
+        )
         candidates.append(
             FootingDepthCandidate(
                 overall_thickness_mm=overall,
                 effective_depth_L_mm=d_l,
                 effective_depth_B_mm=d_b,
                 structural_status=structural_status,
-                one_way_shear_utilization=one_way.utilization_ratio,
+                one_way_shear_utilization=checked.utilization_ratio,
+                screening_one_way_shear_utilization=one_way.utilization_ratio,
                 punching_shear_utilization=(
                     punching.utilization_ratio if punching.is_applicable else None
                 ),
                 reasons=tuple(reasons),
+                detailing_status=mat_status,
+                dowel_path_status=path.status,
+                bottom_steel_mass_kg=mass,
+                status=candidate_status,
             )
         )
-        if structural_status == "PASS":
-            selected_overall = overall
-            selected_d_l = d_l
-            selected_d_b = d_b
-            selected_flexure = flexure
-            selected_one_way = one_way
-            selected_punching = punching
+        if hard_failure:
+            continue
+        if not punching.is_applicable:
+            unsupported_punching_path = path
+            continue
+        # Retain the earliest representative for diagnostics if no layout
+        # closes. A missing declaration cannot be repaired by extra depth.
+        rank = (
+            0
+            if candidate_status == "PASS"
+            else (
+                1
+                if candidate_status == "HOLD" and structural_status == "PASS"
+                else 2 if candidate_status == "HOLD" else 3
+            )
+        )
+        if rank < best_rank:
+            best_rank = rank
+            selected_overall, selected_d_l, selected_d_b = overall, d_l, d_b
+            selected_flexure, selected_one_way, selected_punching = (
+                flexure,
+                one_way,
+                punching,
+            )
+            detailing, path_result = detail, path
+        if rank == 0 or (
+            rank == 1
+            and (detail is None or (mat_status == "PASS" and path.status != "FAIL"))
+        ):
             break
 
-    held_for_punching = selected_overall is None and any(
-        candidate.structural_status == "HOLD"
-        and _PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE in candidate.reasons
-        for candidate in candidates
-    )
+    held_for_punching = best_rank > 2 and unsupported_punching_path is not None
+    if held_for_punching:
+        selected_overall = selected_d_l = selected_d_b = None
+        selected_flexure = selected_one_way = selected_punching = None
+        detailing = None
+        path_result = unsupported_punching_path
+
     failed_checks = list(bearing_failures)
     if selected_overall is None and not held_for_punching:
         failed_checks.append("depth_selection")
     failed_checks.extend(transfer_failures)
-    calculation_status: Literal["PASS", "FAIL", "NOT_EVALUATED"]
-    if failed_checks:
-        calculation_status = "FAIL"
-    elif selected_overall is None:
-        calculation_status = "NOT_EVALUATED"
-    else:
-        calculation_status = "PASS"
-    detailing: FootingDetailingResult | None = None
-    detailing_status: Literal["PASS", "FAIL", "HOLD"] = "HOLD"
-    detailing_hold_reason: str | None = _DETAILING_NOT_EVALUATED_REASON
-    hold_reasons: tuple[str, ...] = ()
-    status: Literal["PASS", "FAIL", "HOLD"] = (
-        "HOLD" if calculation_status == "NOT_EVALUATED" else "FAIL"
-    )
-    if held_for_punching:
-        hold_reasons = (_PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE,)
     screening_pt_percent = (
-        {
-            "L": selected_flexure.pt_L_percent,
-            "B": selected_flexure.pt_B_percent,
-        }
+        {"L": selected_flexure.pt_L_percent, "B": selected_flexure.pt_B_percent}
         if selected_flexure is not None
         else {}
     )
@@ -872,52 +991,62 @@ def design_concentric_isolated_footing_is456(
     one_way_shear_basis: Literal[
         "not_evaluated", "required_pt_screening", "actual_provided_pt_final"
     ] = ("required_pt_screening" if selected_one_way is not None else "not_evaluated")
-
-    if calculation_status == "PASS":
-        assert selected_overall is not None
-        assert selected_d_l is not None
-        assert selected_d_b is not None
-        detailing = _run_detailing(
-            request,
-            bearing,
-            selected_overall,
-            selected_d_l,
-            selected_d_b,
-            load_transfer,
-        )
-        if detailing is None:
-            status = "HOLD"
-            detailing_hold_reason = _DETAILING_INPUT_HOLD_REASON
-            hold_reasons = (_DETAILING_INPUT_HOLD_REASON,)
+    detailing_status: Literal["PASS", "FAIL", "HOLD"] = (
+        detailing.status if detailing else "HOLD"
+    )
+    detailing_hold_reason: str | None = None
+    hold_reasons: tuple[str, ...] = ()
+    if detailing is None:
+        if selected_overall is None:
+            detailing_hold_reason = _DETAILING_NOT_EVALUATED_REASON
+            if held_for_punching:
+                hold_reasons = (_PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE,)
         else:
-            detailing_status = detailing.status
-            if detailing.status == "PASS":
-                if (
-                    detailing.final_one_way_shear is None
-                    or not detailing.final_one_way_shear.is_safe
-                    or set(detailing.actual_provided_pt_percent) != {"L", "B"}
-                ):
-                    status = "FAIL"
-                    detailing_status = "FAIL"
-                    detailing_hold_reason = None
-                    failed_checks.append("detailing")
-                else:
-                    status = "PASS"
-                    detailing_hold_reason = None
-                    authoritative_one_way = detailing.final_one_way_shear
-                    authoritative_pt_percent = dict(
-                        detailing.actual_provided_pt_percent
-                    )
-                    one_way_shear_basis = "actual_provided_pt_final"
-            elif detailing.status == "HOLD":
-                status = "HOLD"
-                detailing_hold_reason = detailing.reasons[0]
-                hold_reasons = detailing.reasons
-            else:
-                status = "FAIL"
-                detailing_hold_reason = None
-                failed_checks.append("detailing")
-
+            detailing_hold_reason = _DETAILING_INPUT_HOLD_REASON
+            hold_reasons = (detailing_hold_reason,)
+    else:
+        if detailing.final_one_way_shear is not None and set(
+            detailing.actual_provided_pt_percent
+        ) == {"L", "B"}:
+            authoritative_one_way = detailing.final_one_way_shear
+            authoritative_pt_percent = dict(detailing.actual_provided_pt_percent)
+            one_way_shear_basis = "actual_provided_pt_final"
+        if detailing_status == "HOLD":
+            detailing_hold_reason = detailing.reasons[0]
+            hold_reasons = detailing.reasons
+        elif detailing_status == "PASS" and (
+            one_way_shear_basis != "actual_provided_pt_final"
+            or authoritative_one_way is None
+            or not authoritative_one_way.is_safe
+        ):
+            detailing_status = "FAIL"
+    calculation_status: Literal["PASS", "FAIL", "NOT_EVALUATED"]
+    if failed_checks:
+        calculation_status = "FAIL"
+    elif authoritative_one_way is None or not authoritative_one_way.is_safe:
+        calculation_status = "NOT_EVALUATED"
+    else:
+        calculation_status = "PASS"
+    if detailing_status == "FAIL" and (
+        load_transfer.is_safe or one_way_shear_basis != "actual_provided_pt_final"
+    ):
+        failed_checks.append("detailing")
+    if path_result:
+        if path_result.status == "FAIL" and load_transfer.is_safe:
+            failed_checks.append("dowel_path")
+        hold_reasons += path_result.holds
+    status: Literal["PASS", "HOLD", "FAIL"]
+    if failed_checks:
+        status = "FAIL"
+    elif (
+        hold_reasons
+        or calculation_status != "PASS"
+        or detailing_status != "PASS"
+        or path_result is None
+    ):
+        status = "HOLD"
+    else:
+        status = "PASS"
     reinforcement_demands = _reinforcement_demands(
         selected_flexure,
         selected_d_l,
@@ -954,6 +1083,7 @@ def design_concentric_isolated_footing_is456(
         screening_pt_passed_to_one_way_shear_percent=screening_pt_percent,
         punching=selected_punching,
         load_transfer=load_transfer,
+        dowel_path_check=path_result,
         detailing=detailing,
         reinforcement_demands=reinforcement_demands,
         pt_passed_to_one_way_shear_percent=authoritative_pt_percent,

@@ -57,7 +57,11 @@ checks actual counts, crossed layers, signed moments and strain. All 24 prior
 flags fail. Four other cases fail at the declared depth.
 [FS1 flat slab strips](verification/india-2-flat-family-acceptance-evidence.md#fs1)
 checks the top and bottom layers on both axes. All 15 flags persist and six
-more fail at the declared depth. F1 isolated footing dowel paths come next.
+more fail at the declared depth.
+[F1 and F2](verification/india-1c-isolated-footing-workflow-evidence.md#f1)
+retain two dowel holds and three failures on the five declarations.
+All 136 original trial mats can be detailed. The reviewed synthetic path is
+separate. Next, simplify the developer entry points and scope reporting.
 Preserve direct calculations and use the same evaluated layout for selection.
 D13D stays paused.
 Optimiser rankings stay preliminary.

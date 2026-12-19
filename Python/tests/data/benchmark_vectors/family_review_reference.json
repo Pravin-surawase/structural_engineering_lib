@@ -716,7 +716,7 @@
     {
       "journey_id": "is456.isolated-footing.concentric/v1",
       "request_sha256": "5ab5fe75231b272973792f9ff63abb1aa1334f3ca14a2c52183bed306ddf3866",
-      "expected_engineering_status": "PASS",
+      "expected_engineering_status": "HOLD",
       "source_clauses": [
         "34.1",
         "34.2.3.1",
@@ -724,7 +724,7 @@
         "Table19",
         "31.6.3.2"
       ],
-      "independent_method": "Concentric footing equilibrium; face flexure; actual 13T12 pt interpolated between M25 .15/.25 anchors; critical punching perimeter.",
+      "independent_method": "Concentric footing equilibrium; face flexure; actual 13T12 pt interpolated between M25 .15/.25 anchors; critical punching perimeter. The declared dowel lengths have no path or lap evidence.",
       "metrics": [
         {
           "path": "calculation.bearing.q_max_kPa",

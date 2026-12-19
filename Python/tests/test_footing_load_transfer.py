@@ -13,6 +13,7 @@ from structural_lib.codes.is456.footing.load_transfer import (
     check_isolated_footing_load_transfer,
 )
 from structural_lib.core.errors import ValidationError
+from structural_lib.core.footing import FootingDowelPath
 
 
 def _benchmark_kwargs(**overrides: object) -> dict[str, object]:
@@ -162,3 +163,28 @@ def test_four_dowels_are_preserved_as_a_valid_integral_count():
 
     assert result.provided_bar_count == 4
     assert result.bar_count_is_safe is True
+
+
+def test_reviewed_stress_must_transfer_excess_on_both_bond_grades():
+    path = FootingDowelPath(
+        footing_straight_mm=700,
+        column_height_mm=1100,
+        column_overlap_mm=950,
+        column_cover_mm=50,
+        arrangement="straight",
+        stress_basis="compression",
+        compression_stress_nmm2=200,
+        review_reference="Synthetic partial force",
+    )
+    a = check_isolated_footing_load_transfer(**_benchmark_kwargs(dowel_path=path))
+    assert a.excess_force_kN == 1200
+    assert a.required_transfer_steel_area_mm2 == 6000
+    assert not a.transfer_stress_is_safe and not a.is_safe
+    assert a.required_dowel_development_length_into_footing_mm == pytest.approx(
+        25 * 200 / (4 * 2.4)
+    )
+    assert (
+        a.required_dowel_development_length_into_supported_member_mm
+        == pytest.approx(25 * 200 / (4 * 2.8))
+    )
+    assert not a.geometry_checked

@@ -386,11 +386,12 @@ _CAPABILITIES = (
             "footings with a uniform trial thickness: service-load sizing from "
             "an externally approved allowable soil pressure, factored flexure, "
             "one-way shear, punching shear, approved-basis bearing/load transfer, "
-            "and provided-bar detailing when every detailing input is explicit."
+            "provided-bar detailing and reviewed two-row straight or 90-degree dowel paths."
         ),
         held_cases=(
             "Eccentric loading, moment transfer, partial contact or soil tension, and pressure-envelope generation are excluded from the composed route.",
             "Bearing/load-transfer results require an explicitly approved effective supporting-area basis and qualified review of the complete footing design.",
+            "Declared lengths alone leave dowel geometry and the composed result on HOLD unless a failure governs.",
             "Combined, strap, raft, pile-cap, settlement, soil-structure interaction, lateral, sliding, uplift and global-overturning design are excluded.",
             "Stepped, sloped, circular, edge/corner punching and arbitrary footing geometry are excluded.",
         ),
@@ -940,10 +941,10 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
                 ),
                 _field(
                     "selected_overall_thickness_mm",
-                    "first passing uniform trial thickness",
+                    "first passing thickness or retained diagnostic trial",
                     "mm",
                     True,
-                    "positive or null when no candidate passes",
+                    "use only with aggregate PASS, null when no trial was retained",
                 ),
                 _field(
                     "detailing_status",
@@ -1783,7 +1784,7 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
                 ),
                 _field(
                     "is_safe",
-                    "bounded load-transfer outcome",
+                    "conditional force, area and declared-length check without geometry",
                     "boolean",
                     True,
                     _BOOLEAN,

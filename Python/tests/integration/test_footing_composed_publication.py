@@ -80,9 +80,9 @@ def test_public_composition_matches_accepted_square_benchmark() -> None:
         _benchmark_request()
     )
 
-    assert (
-        result.status == result.calculation_status == result.detailing_status == "PASS"
-    )
+    assert result.calculation_status == result.detailing_status == "PASS"
+    assert result.status == "HOLD"
+    assert result.dowel_path_check.holds == ("DOWEL_PATH_MISSING",)
     assert result.bearing.L_mm == result.bearing.B_mm == 2_000.0
     assert result.selected_overall_thickness_mm == 500.0
     assert result.flexure is not None

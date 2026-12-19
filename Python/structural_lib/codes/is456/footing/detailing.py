@@ -17,16 +17,28 @@ from structural_lib.codes.is456.beam.detailing import (
     calculate_development_length,
     evaluate_tension_bar_anchorage_v1,
 )
+from structural_lib.codes.is456.beam.flexure import calculate_ast_required
+from structural_lib.codes.is456.common.supplied_flexure import (
+    SuppliedLayerResistance,
+    check_supplied_layer,
+)
+from structural_lib.codes.is456.footing._common import net_upward_pressure_nmm2
+from structural_lib.codes.is456.footing.dowel_path import check_dowel_path
 from structural_lib.codes.is456.footing.flexure import footing_flexure
 from structural_lib.codes.is456.footing.load_transfer import (
     AMENDMENT_6_SOURCE_ID,
     IS456_CONSOLIDATED_SOURCE_ID,
     LoadTransferResult,
 )
-from structural_lib.codes.is456.footing.one_way_shear import footing_one_way_shear
+from structural_lib.codes.is456.footing.one_way_shear import (
+    _section,
+    _shear_area_floor,
+    footing_one_way_shear,
+)
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import FootingOneWayShearResult
 from structural_lib.core.errors import StructuralLibError
+from structural_lib.core.footing import FootingDowelPath
 
 __all__ = [
     "FootingDetailingResult",
@@ -151,6 +163,11 @@ class FootingDirectionDetail:
     straight_anchorage_available_each_end_mm: float
     straight_bar_length_mm: float
     total_bar_length_mm: float
+    supplied_flexure: SuppliedLayerResistance
+    shear_area_floor_mm2: float
+    physical_credited_pt_percent: float
+    physical_one_way_shear: FootingOneWayShearResult
+    steel_mass_kg: float
     end_anchorage: FootingEndAnchorageDetailV1
     zones: tuple[FootingReinforcementZone, ...]
 
@@ -532,6 +549,7 @@ def detail_isolated_footing_bottom_steel(
     permitted_diameters_mm: tuple[int, ...],
     bar_type: Literal["plain", "deformed"],
     load_transfer_result: LoadTransferResult,
+    dowel_path: FootingDowelPath | None = None,
     bottom_bar_end_arrangement: (
         Literal["straight", "bend_90", "u_hook_180", "bend_135", "mechanical"] | None
     ) = None,
@@ -561,14 +579,6 @@ def detail_isolated_footing_bottom_steel(
         return _result(
             "HOLD",
             "Load-transfer receipt is stale or inconsistent with the detailing request.",
-            load_transfer_result,
-            lower_direction,
-            upper_direction,
-        )
-    if not load_transfer_result.is_safe:
-        return _result(
-            "FAIL",
-            "Accepted load-transfer result is unsafe; its dowels are retained and not redesigned.",
             load_transfer_result,
             lower_direction,
             upper_direction,
@@ -750,6 +760,8 @@ def detail_isolated_footing_bottom_steel(
             dict[str, float],
         ]
     ] = []
+    pressure = net_upward_pressure_nmm2(Pu_kN, L_mm, B_mm)
+    supplied_flexure_failure = False
     implicit_arrangement_choice_required = False
     numeric_failure_found = False
     provided_pt_shear_failure_found = False
@@ -833,7 +845,30 @@ def detail_isolated_footing_bottom_steel(
                     (0.0015 if fy == 250 else 0.0012) * distribution_width_mm * D_mm
                 )
                 analysis_screening_area_mm2 = analysis_demands[typed_direction]
+                cant = (run_mm - column_parallel_mm) / 2
+                # Required pt is a screen, never proof that a diameter fails.
+                # Include the first count that can resist shear at both depths.
+                floor = _shear_area_floor(
+                    pressure, cant, analysis_d_L_mm, distribution_width_mm, fck
+                )
+                physical_floor = _shear_area_floor(
+                    pressure, cant, d_mm, distribution_width_mm, fck
+                )
+                if floor is None or physical_floor is None:
+                    provided_pt_shear_failure_found = True
+                    pair_numeric_failure = True
+                    break
+                shear_floor = max(floor, physical_floor)
+                # Convert only the raw sizing force to fy/1.15. The gross
+                # minimum and Table 19 bounds have no stress conversion.
+                strength_floor = (
+                    calculate_ast_required(distribution_width_mm, d_mm, Mu_kNm, fck, fy)
+                    * 0.87
+                    * 1.15
+                )
                 required_area_mm2 = max(
+                    shear_floor,
+                    strength_floor,
                     flexure_area_mm2,
                     analysis_screening_area_mm2,
                     minimum_area_mm2,
@@ -903,7 +938,45 @@ def detail_isolated_footing_bottom_steel(
                     * (2 if zone.zone == "outer_band_each" else 1)
                     for zone in zones
                 )
+                supplied = check_supplied_layer(
+                    width_mm=distribution_width_mm,
+                    d_mm=d_mm,
+                    area_mm2=provided_area_mm2,
+                    moment_kn_m=Mu_kNm,
+                    fck_n_per_mm2=fck,
+                    fy_n_per_mm2=fy,
+                )
+                if not supplied.moment_passed:
+                    supplied_flexure_failure = True
+                    pair_numeric_failure = True
+                    break
+                # Table 19 note. Only continuing longitudinal steel earns
+                # increased shear strength at the physical section.
+                continues = end_anchorage.available_straight_length_mm >= 2 * d_mm
+                physical_pt = (
+                    100 * provided_area_mm2 / (distribution_width_mm * d_mm)
+                    if continues
+                    else 0.0
+                )
+                physical_shear = _section(
+                    pressure,
+                    cant,
+                    d_mm,
+                    distribution_width_mm,
+                    fck,
+                    physical_pt,
+                    direction,
+                )
+                if not physical_shear.is_safe:
+                    provided_pt_shear_failure_found = True
+                    pair_numeric_failure = True
+                    break
                 details[typed_direction] = FootingDirectionDetail(
+                    supplied_flexure=supplied,
+                    shear_area_floor_mm2=shear_floor,
+                    physical_credited_pt_percent=physical_pt,
+                    physical_one_way_shear=physical_shear,
+                    steel_mass_kg=provided_area_mm2 * total_bar_length_mm * 7.85e-6,
                     direction=typed_direction,
                     layer=("lower" if typed_direction == lower_direction else "upper"),
                     layout=layout,
@@ -1046,6 +1119,8 @@ def detail_isolated_footing_bottom_steel(
                 "No permitted buildable schedule passes one-way shear using its "
                 "actual provided directional reinforcement percentages."
             )
+        elif supplied_flexure_failure:
+            failure_reason = "No permitted layout passes supplied steel strain and flexural resistance."
         elif numeric_failure_found:
             failure_reason = (
                 "No permitted straight-bar arrangement satisfies physical depth, "
@@ -1069,10 +1144,36 @@ def detail_isolated_footing_bottom_steel(
         b_detail,
         final_one_way_shear,
         actual_provided_pt_percent,
-    ) = min(candidates, key=lambda candidate: candidate[0])
+    ) = min(
+        candidates,
+        key=lambda candidate: (
+            dowel_path is not None
+            and "BOTTOM_MAT_CLEARANCE"
+            in check_dowel_path(
+                path=dowel_path,
+                transfer=load_transfer_result,
+                pad_depth_mm=D_mm,
+                pad_width_mm=B_mm,
+                column_length_mm=column_L_mm,
+                column_width_mm=column_B_mm,
+                cover_mm=nominal_cover_mm,
+                aggregate_mm=aggregate_size_mm,
+                fy=fy,
+                bottom_diameters_mm=(
+                    candidate[1].diameter_mm,
+                    candidate[2].diameter_mm,
+                ),
+            ).failures,
+            candidate[0],
+        ),
+    )
     return _result(
-        "PASS",
-        "All maintained bounded detailing checks pass; qualified structural-engineering review remains required.",
+        "PASS" if load_transfer_result.is_safe else "FAIL",
+        (
+            "Bottom mat checks passed. Verify the dowel path separately."
+            if load_transfer_result.is_safe
+            else "Bottom mat checks passed but scalar dowel transfer failed."
+        ),
         load_transfer_result,
         lower_direction,
         upper_direction,

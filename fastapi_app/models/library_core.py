@@ -229,6 +229,11 @@ class BuiltinTwoWaySlabPanelDesignRequest(SlabServiceabilityCarrierRequest):
 class FootingLoadTransferResponse(BaseModel):
     """Bounded isolated-footing bearing and dowel-transfer result."""
 
+    development_stress_nmm2: float
+    compression_only: bool
+    transfer_stress_is_safe: bool
+    geometry_checked: Literal[False]
+
     source_ids: tuple[str, str]
     source_notes: tuple[str, str]
     clause_refs: tuple[str, str, str, str, str]
@@ -255,6 +260,7 @@ class FootingLoadTransferResponse(BaseModel):
     transfer_steel_capacity_kN: float
     minimum_bar_count: int
     provided_bar_count: int
+    column_longitudinal_bar_diameter_mm: float
     maximum_dowel_diameter_mm: float
     provided_dowel_diameter_mm: float
     supporting_concrete_design_bond_stress_nmm2: float
