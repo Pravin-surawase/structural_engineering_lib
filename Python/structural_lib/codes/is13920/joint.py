@@ -16,6 +16,8 @@ __all__ = [
     "JointTopology",
     "PrincipalPlane",
     "SCWBResult",
+    "SCWBBasis",
+    "SCWBApplicability",
     "ShakingDirection",
     "check_scwb",
 ]
@@ -62,6 +64,66 @@ class ColumnCapacityBasis(StrEnum):
     FACTORED_AXIAL_LOAD = "FACTORED_AXIAL_LOAD"
 
 
+class SCWBApplicability(StrEnum):
+    """Applicability under the declared 2016 design basis, never a strength result."""
+
+    REQUIRED = "REQUIRED"
+    HOLD = "HOLD"
+    ROOF_WAIVER = "ROOF_WAIVER"
+    OUTSIDE_SCOPE = "OUTSIDE_SCOPE"
+
+
+@dataclass(frozen=True)
+class SCWBBasis:
+    """Engineer-declared IS 13920:2016 scope. A low axial probe cannot establish this."""
+
+    building_storeys: int | None
+    moment_frame: bool | None
+    section_7_applies: bool | None
+    factored_cases_complete: bool
+
+    def applicability(
+        self, *, is_roof_joint: bool, is_flat_slab_system: bool
+    ) -> SCWBApplicability:
+        """Separate Cl. 7.2.1.3 from frame participation and Amendment 1 coverage."""
+        _require_bool(is_roof_joint, "is_roof_joint")
+        _require_bool(is_flat_slab_system, "is_flat_slab_system")
+        _require_bool(self.factored_cases_complete, "factored_cases_complete")
+        for name in ("moment_frame", "section_7_applies"):
+            if getattr(self, name) is not None:
+                _require_bool(getattr(self, name), name)
+        count = self.building_storeys
+        if count is not None and (type(count) is not int or count < 1):
+            raise ValueError("building_storeys must be a positive integer")
+        if (
+            is_flat_slab_system
+            or self.moment_frame is False
+            or self.section_7_applies is False
+        ):
+            return SCWBApplicability.OUTSIDE_SCOPE
+        if self.moment_frame is None or self.section_7_applies is None:
+            return SCWBApplicability.HOLD
+        if is_roof_joint:
+            if count is None:
+                return SCWBApplicability.HOLD
+            if count > 4:
+                return SCWBApplicability.ROOF_WAIVER
+        if not self.factored_cases_complete:
+            return SCWBApplicability.HOLD
+        return SCWBApplicability.REQUIRED
+
+
+def _scwb_comparison(
+    columns: tuple[float, ...], beams: tuple[float, ...]
+) -> tuple[float, float, float, float]:
+    """One strength comparison, independent of the decision to apply the clause."""
+    mc, mb = math.fsum(columns), math.fsum(beams)
+    required = _SCWB_FACTOR_IS13920 * mb
+    _require_positive_finite(mc, "column sum")
+    _require_positive_finite(required, "required column capacity")
+    return mc, mb, required, mc / required
+
+
 @dataclass(frozen=True)
 class SCWBResult:
     """Result for one applicable principal-plane and shaking-direction case.
@@ -76,7 +138,7 @@ class SCWBResult:
     beam_capacity_direction: ShakingDirection
     column_capacity_direction: ShakingDirection
     column_capacity_basis: ColumnCapacityBasis
-    column_top_factored_axial_load_kn: float
+    column_top_factored_axial_load_kn: float | None
     column_bottom_factored_axial_load_kn: float
     sum_column_capacity_knm: float
     sum_beam_capacity_knm: float
@@ -195,7 +257,7 @@ def _validate_topology(
 @clause("7.2.1", standard="IS 13920")
 def check_scwb(
     *,
-    column_top_capacity_knm: float,
+    column_top_capacity_knm: float | None,
     column_bottom_capacity_knm: float,
     beam_left_capacity_knm: float | None,
     beam_right_capacity_knm: float | None,
@@ -203,11 +265,12 @@ def check_scwb(
     principal_plane: PrincipalPlane,
     shaking_direction: ShakingDirection,
     column_capacity_direction: ShakingDirection,
-    column_top_factored_axial_load_kn: float,
+    column_top_factored_axial_load_kn: float | None,
     column_bottom_factored_axial_load_kn: float,
     column_capacity_basis: ColumnCapacityBasis,
     is_roof_joint: bool,
     is_flat_slab_system: bool,
+    basis: SCWBBasis | None = None,
 ) -> SCWBResult:
     """Check one bounded IS 13920 SCWB directional case.
 
@@ -215,9 +278,9 @@ def check_scwb(
     act in the opposite direction and be evaluated at the provided factored
     axial loads. The fixed IS 13920 requirement is ``ΣMc >= 1.4ΣMb``.
 
-    Roof joints and flat-slab systems do not produce a passing or failing SCWB
-    result from this function. Both shaking directions must be checked in every
-    applicable principal plane before making a whole-joint assessment.
+    A roof needs an explicit design basis and no upper column. Existing
+    non-roof callers without a basis declare an applicable directional case.
+    Check both senses in each applicable plane before assessing the joint.
     """
     _require_enum(topology, JointTopology, "topology")
     _require_enum(principal_plane, PrincipalPlane, "principal_plane")
@@ -237,8 +300,18 @@ def check_scwb(
 
     if is_flat_slab_system:
         raise ValueError("SCWB check is not supported for flat-slab systems")
-    if is_roof_joint:
-        raise ValueError("SCWB requirement is waived at roof joints")
+    if is_roof_joint and basis is None:
+        raise ValueError(
+            "Roof joint needs a declared SCWB basis including building_storeys"
+        )
+    if basis is not None:
+        if not isinstance(basis, SCWBBasis):
+            raise TypeError("basis must be an SCWBBasis")
+        decision = basis.applicability(
+            is_roof_joint=is_roof_joint, is_flat_slab_system=is_flat_slab_system
+        )
+        if decision is not SCWBApplicability.REQUIRED:
+            raise ValueError(f"SCWB case cannot be assessed ({decision.value})")
     if column_capacity_basis is not ColumnCapacityBasis.FACTORED_AXIAL_LOAD:
         raise ValueError("column capacities must use the factored axial-load basis")
 
@@ -248,14 +321,26 @@ def check_scwb(
             "column_capacity_direction must oppose the declared shaking_direction"
         )
 
-    _require_positive_finite(column_top_capacity_knm, "column_top_capacity_knm")
+    columns: tuple[float, ...] = (column_bottom_capacity_knm,)
+    if is_roof_joint:
+        if (
+            column_top_capacity_knm is not None
+            or column_top_factored_axial_load_kn is not None
+        ):
+            raise ValueError(
+                "A terminating roof requires both upper column inputs to be None"
+            )
+    else:
+        if column_top_capacity_knm is None or column_top_factored_axial_load_kn is None:
+            raise ValueError("A non-roof joint requires both column legs")
+        _require_positive_finite(column_top_capacity_knm, "column_top_capacity_knm")
+        _require_finite(
+            column_top_factored_axial_load_kn, "column_top_factored_axial_load_kn"
+        )
+        columns = (*columns, column_top_capacity_knm)
     _require_positive_finite(
         column_bottom_capacity_knm,
         "column_bottom_capacity_knm",
-    )
-    _require_finite(
-        column_top_factored_axial_load_kn,
-        "column_top_factored_axial_load_kn",
     )
     _require_finite(
         column_bottom_factored_axial_load_kn,
@@ -267,11 +352,10 @@ def check_scwb(
         beam_right_capacity_knm,
     )
 
-    sum_column_capacity = column_top_capacity_knm + column_bottom_capacity_knm
-    sum_beam_capacity = sum(beam_capacities)
-    required_column_capacity = _SCWB_FACTOR_IS13920 * sum_beam_capacity
-    ratio = sum_column_capacity / required_column_capacity
-    is_satisfied = sum_column_capacity >= required_column_capacity - 1e-9
+    sum_column_capacity, sum_beam_capacity, required_column_capacity, ratio = (
+        _scwb_comparison(columns, beam_capacities)
+    )
+    is_satisfied = sum_column_capacity >= required_column_capacity
     errors = () if is_satisfied else (E_SCWB_002,)
 
     return SCWBResult(
@@ -291,7 +375,11 @@ def check_scwb(
         is_satisfied=is_satisfied,
         standard="IS 13920:2016",
         source_reference=_SCWB_REFERENCE,
-        applicability=_SCWB_APPLICABILITY,
+        applicability=(
+            "APPLICABLE_TERMINATING_ROOF_JOINT"
+            if is_roof_joint
+            else _SCWB_APPLICABILITY
+        ),
         assessment_scope=_SCWB_CASE_SCOPE,
         errors=errors,
     )

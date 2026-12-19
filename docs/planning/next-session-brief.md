@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [SE9A connected roof and cage verification](#next-work). D13D is paused by the owner. The synthetic building stays on HOLD. |
+| **Next** | [SE9B joint bar routes and terminations](#next-work). D13D is paused by the owner. The synthetic building stays on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -37,16 +37,21 @@ Keep the original inputs, outputs and failing controls for comparison.
    separates nodal and uniform weight, physical length and effective
    length, and opposed-face steel from the actual perimeter. Regular
    joints require both cuts, both beam planes and direct loads.
-   **SE9A next.** Establish seismic applicability, combinations and roof
-   topology before retrying connected reinforcement. Preserve the 36 of
-   54 conditional roof flags, unsupported column torque, failed hooks,
-   service and tolerance findings. Keep both connected options on HOLD.
-5. After SE9A, verify both faces of strap footings and the flight and
+5. **SE9A implemented in source.** [Connected roof screens](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/README.md#se9a--connected-roof-joint-screens)
+   recover 36 flags from 12 roof planes. The fixed-size Ø12 trial clears
+   the R2 comparison. A negative slab strip restores three flagged
+   planes. R2 reverses one vector. The seismic basis remains on HOLD.
+   **SE9B next.** Generate compatible beam returns, web routes, column
+   terminations and hoops. Verify anchors, clearances, tolerances and
+   slab continuity, then recheck both levels for each physical change.
+   Keep failed straight lengths, unresolved column torsion and service
+   checks visible. No ranking until a full arrangement is admissible.
+6. After SE9B, verify both faces of strap footings and the flight and
    landing separately. Check actual steel layers in strips and slabs,
    then dowel paths and depth limits. Before expanding optimisation,
    recheck each finalist and price the same physical reinforcement.
    Repeat the three 100-candidate searches and reconcile stress blocks.
-6. Keep R1 F2 as a zero-torque reference. Reconcile the contact and
+7. Keep R1 F2 as a zero-torque reference. Reconcile the contact and
    restraint assumptions with the accepted frame before any R2 extension.
    Resume D13D only on an explicit owner restart.
 
@@ -226,7 +231,7 @@ The installed replay below follows the published release.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-19
-- D13D is paused. SE9 reconciles column weight and transfer. SE9A starts with the roof and connected cage evidence.
+- D13D is paused. SE9 reconciles column weight and transfer. SE9A screens connected schedules. SE9B starts with physical bar paths.
 - The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both connected options and the building remain on HOLD.
 <!-- HANDOFF:END -->
 

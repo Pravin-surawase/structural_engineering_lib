@@ -45,7 +45,9 @@ SE8C restores signed equilibrium for both 216-row R2 service studies.
 SE9 reconciles two column-weight models, checks physical lengths and signed
 end pairs, and requires independent column cuts for regular joint strength.
 Recompute older results with the matching model and physical cage.
-SE9A reviews roof topology, combinations and connected reinforcement.
+SE9A checks connected roof and L1 schedules. The six probes leave
+seismic coverage on HOLD. SE9B needs joint routes, column terminations
+and connected rechecks before reinforcement can be selected.
 D13D stays paused.
 Optimiser rankings stay preliminary.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).

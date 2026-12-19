@@ -20,7 +20,9 @@ class _Capture(FrameCapture):
     member_loading: Literal["nodal_only"]
 
 
-def _pair(data: _Capture, digest: str, case: str, member: str) -> list[dict[str, Any]]:
+def _pair(
+    data: FrameCapture, digest: str, case: str, member: str
+) -> list[dict[str, Any]]:
     segment = data.members[member]
     length_mm = segment.j_mm[2] - segment.i_mm[2]
     raw = data.rows[case][member]

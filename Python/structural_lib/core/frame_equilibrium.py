@@ -15,6 +15,8 @@ def beam_stations(
     axis: Literal["X", "Y"],
     faces_mm: list[float],
     patches: list[Patch],
+    *,
+    include_load_breaks: bool = False,
 ) -> dict[str, list[float]]:
     """Recover [x_mm, P, V2, V3, T, M2, M3] in kN and kN.m from end i.
 
@@ -49,6 +51,9 @@ def beam_stations(
     breaks = sorted(
         {near, far} | {x for a, b, _ in patches for x in (a, b) if near < x < far}
     )
+    if include_load_breaks:
+        for index, station in enumerate(breaks[1:-1], 1):
+            result[f"load_break_{index}"] = cut(station)
     for a, b in zip(breaks[:-1], breaks[1:], strict=True):
         left, right = cut(a)[2], cut(b)[2]
         if left > 0 >= right:
