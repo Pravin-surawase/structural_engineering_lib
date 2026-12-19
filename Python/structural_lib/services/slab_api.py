@@ -37,6 +37,7 @@ from structural_lib.codes.is456.slab.one_way_continuous import (
     ContinuousOneWaySlabInput,
     ContinuousOneWaySlabResult,
     ContinuousSlabCapacityExceededError,
+    _PlacedContinuousInput,
     design_continuous_one_way_slab_flexure,
 )
 from structural_lib.codes.is456.slab.one_way_detailing import (
@@ -371,7 +372,7 @@ def _check_continuous_one_way_slab_strength(
         required_for_moment_mm2_per_m=(flexure.negative_support.ast_required_mm2_per_m),
         bars=negative_bars,
         overall_depth_mm=thickness_mm,
-        effective_depth_mm=d_mm,
+        effective_depth_mm=request.support_depth_mm,
         fy_n_per_mm2=fy_n_per_mm2,
     )
     distribution = check_slab_reinforcement_region(
@@ -380,7 +381,11 @@ def _check_continuous_one_way_slab_strength(
         bars=distribution_bars,
         distribution_only=True,
         overall_depth_mm=thickness_mm,
-        effective_depth_mm=d_mm,
+        effective_depth_mm=(
+            request.d_distribution_mm
+            if isinstance(request, _PlacedContinuousInput)
+            else d_mm
+        ),
         fy_n_per_mm2=fy_n_per_mm2,
     )
     # Force and supplied steel are both totals for a one-metre strip.
@@ -388,7 +393,7 @@ def _check_continuous_one_way_slab_strength(
         SlabShearInput(
             factored_shear_kn=flexure.factored_shear_kn_per_m,
             strip_width_mm=1000.0,
-            effective_depth_mm=d_mm,
+            effective_depth_mm=min(d_mm, request.support_depth_mm),
             overall_depth_mm=thickness_mm,
             fck_n_per_mm2=fck_n_per_mm2,
             tension_reinforcement_mm2=min(

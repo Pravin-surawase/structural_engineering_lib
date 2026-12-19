@@ -74,6 +74,67 @@ class SlabStripCheck:
         return self.strain_passed and self.moment_passed is True
 
 
+def _placed_depth_mm(
+    thickness_mm: float, cover_mm: float, diameter_mm: float, crossing_mm: float
+) -> float:
+    """Centroid from the compression face for touching straight rows."""
+    return thickness_mm - cover_mm - diameter_mm / 2 - crossing_mm
+
+
+def _crossed_depths_mm(
+    *,
+    thickness_mm: float,
+    cover_mm: float,
+    first: ProvidedSlabBars,
+    second: ProvidedSlabBars,
+    first_outer: bool,
+) -> tuple[float, float]:
+    """Depths in caller order, independent of which row is against cover."""
+    if any(b.spacing_mm < b.diameter_mm for b in (first, second)):
+        raise SlabContractError("Bars in a row cannot overlap")
+    a, b = first.diameter_mm, second.diameter_mm
+    if cover_mm + a + b >= thickness_mm:
+        raise SlabContractError("Crossed bars must fit inside the slab")
+    return (
+        _placed_depth_mm(thickness_mm, cover_mm, a, 0 if first_outer else b),
+        _placed_depth_mm(thickness_mm, cover_mm, b, a if first_outer else 0),
+    )
+
+
+def _mat_depths_mm(
+    *,
+    thickness_mm: float,
+    bottom: tuple[ProvidedSlabBars, ProvidedSlabBars],
+    top: tuple[ProvidedSlabBars, ProvidedSlabBars],
+    bottom_cover_mm: float,
+    top_cover_mm: float,
+    bottom_first_outer: bool,
+    top_first_outer: bool,
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Verify the stack once, keeping both directions of each face together."""
+    occupied = (
+        bottom_cover_mm + top_cover_mm + sum(bar.diameter_mm for bar in (*bottom, *top))
+    )
+    if occupied >= thickness_mm:
+        raise SlabContractError("Opposing bar mats must fit with a clear gap")
+    return (
+        _crossed_depths_mm(
+            thickness_mm=thickness_mm,
+            cover_mm=bottom_cover_mm,
+            first=bottom[0],
+            second=bottom[1],
+            first_outer=bottom_first_outer,
+        ),
+        _crossed_depths_mm(
+            thickness_mm=thickness_mm,
+            cover_mm=top_cover_mm,
+            first=top[0],
+            second=top[1],
+            first_outer=top_first_outer,
+        ),
+    )
+
+
 @clause("38.1", "G-1.1")
 def check_strip(
     *,
@@ -84,6 +145,7 @@ def check_strip(
     fy_n_per_mm2: float,
     effective_depth_mm: float | None = None,
     clear_cover_mm: float | None = None,
+    crossing_diameter_mm: float | None = None,
 ) -> SlabStripCheck:
     """Check a periodic tension layer at one signed ULS cut in pure flexure.
 
@@ -99,8 +161,11 @@ def check_strip(
         Concrete strength 20–80 and steel grade 250, 415 or 500 in N/mm².
     effective_depth_mm, clear_cover_mm : float, optional
         Supply depth from the compression face to the centroid or clear
-        distance from the tension face to this layer, including intervening
-        bars. If both are supplied they must agree.
+        distance from the tension face to this layer. If both are supplied
+        they must agree with the placed centroid.
+    crossing_diameter_mm : float, optional
+        For an inner row, give clear cover to the outside row and its
+        diameter here. Count the crossing once. Rows touch at the crossing.
 
     Returns
     -------
@@ -137,6 +202,7 @@ def check_strip(
         fy_n_per_mm2=fy_n_per_mm2,
         effective_depth_mm=effective_depth_mm,
         clear_cover_mm=clear_cover_mm,
+        crossing_diameter_mm=crossing_diameter_mm,
     )
 
 
@@ -149,6 +215,7 @@ def _check_strip_layers(
     fy_n_per_mm2: float,
     effective_depth_mm: float | None,
     clear_cover_mm: float | None = None,
+    crossing_diameter_mm: float | None = None,
     opposite: OppositeLayer | None = None,
 ) -> SlabStripCheck:
     """The owning family establishes any opposite layer at this cut."""
@@ -180,8 +247,22 @@ def _check_strip_layers(
         )
     radius = bars.diameter_mm / 2
     d = effective_depth_mm
+    if crossing_diameter_mm is not None and (
+        clear_cover_mm is None
+        or isinstance(crossing_diameter_mm, bool)
+        or not isinstance(crossing_diameter_mm, (int, float))
+        or not math.isfinite(crossing_diameter_mm)
+        or crossing_diameter_mm <= 0
+    ):
+        raise SlabContractError(
+            "An intervening bar requires positive diameter and clear cover"
+        )
     if clear_cover_mm is not None:
-        placed = thickness_mm - clear_cover_mm - radius
+        if clear_cover_mm <= 0:
+            raise SlabContractError("clear_cover_mm must be positive")
+        placed = _placed_depth_mm(
+            thickness_mm, clear_cover_mm, bars.diameter_mm, crossing_diameter_mm or 0.0
+        )
         if d is not None and not math.isclose(d, placed, rel_tol=0, abs_tol=1e-8):
             raise SlabContractError(
                 "effective depth conflicts with supplied layer position"

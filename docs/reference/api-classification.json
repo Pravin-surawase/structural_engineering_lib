@@ -2592,21 +2592,39 @@
                 "type": "number"
               },
               "effective_depth_mm": {
-                "exclusiveMinimum": 0,
-                "title": "Effective Depth Mm",
-                "type": "number"
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Effective Depth Mm"
               },
               "strip_width_mm": {
                 "exclusiveMinimum": 0,
                 "title": "Strip Width Mm",
                 "type": "number"
+              },
+              "bar_layout": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/_OneWayLayout"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               }
             },
             "required": [
               "short_effective_span_mm",
               "long_effective_span_mm",
               "thickness_mm",
-              "effective_depth_mm",
               "strip_width_mm"
             ],
             "title": "OneWaySlabGeometryV1",
@@ -2715,6 +2733,30 @@
             ],
             "title": "SlabServiceabilityEvidenceV1",
             "type": "object"
+          },
+          "_OneWayLayout": {
+            "additionalProperties": false,
+            "properties": {
+              "bottom_clear_cover_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Bottom Clear Cover Mm",
+                "type": "number"
+              },
+              "bottom_outer_direction": {
+                "enum": [
+                  "main",
+                  "distribution"
+                ],
+                "title": "Bottom Outer Direction",
+                "type": "string"
+              }
+            },
+            "required": [
+              "bottom_clear_cover_mm",
+              "bottom_outer_direction"
+            ],
+            "title": "_OneWayLayout",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -2755,7 +2797,7 @@
         "title": "OneWaySlabInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "230f08e5dd24fa358bb23b834f33ddff90a9a90c9633a8effe5f4f8d7c4e722c",
+      "request_schema_sha256": "3c8700afb4bd8966e947ea55bbf561fb9797106493c381158c04eea0b4cfd964",
       "request_field_contracts": [
         {
           "path": "$",
@@ -2777,6 +2819,30 @@
           ],
           "unit": "kN/m2",
           "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "geometry.bar_layout.bottom_clear_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "geometry.bar_layout.bottom_outer_direction",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
           "compatibility_aliases": []
         },
         {
@@ -3034,7 +3100,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 24,
+      "request_field_count": 26,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",
@@ -3069,7 +3135,8 @@
           "request_type": "structural_lib.services.contracts.family_f1.OneWaySlabGeometryV1",
           "field_validators": [],
           "model_validators": [
-            "reject_literal_boolean_coercion"
+            "reject_literal_boolean_coercion",
+            "validate_depth_basis"
           ]
         },
         {
@@ -3095,6 +3162,13 @@
         },
         {
           "request_type": "structural_lib.services.contracts.family_f1.SlabServiceabilityEvidenceV1",
+          "field_validators": [],
+          "model_validators": [
+            "reject_literal_boolean_coercion"
+          ]
+        },
+        {
+          "request_type": "structural_lib.services.contracts.family_f1._OneWayLayout",
           "field_validators": [],
           "model_validators": [
             "reject_literal_boolean_coercion"
@@ -3200,14 +3274,33 @@
                 "type": "number"
               },
               "effective_depth_mm": {
-                "exclusiveMinimum": 0,
-                "title": "Effective Depth Mm",
-                "type": "number"
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Effective Depth Mm"
               },
               "strip_width_mm": {
                 "exclusiveMinimum": 0,
                 "title": "Strip Width Mm",
                 "type": "number"
+              },
+              "bar_layout": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/_ContinuousLayout"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
               "number_of_spans": {
                 "minimum": 3,
@@ -3230,7 +3323,6 @@
               "short_effective_span_mm",
               "long_effective_span_mm",
               "thickness_mm",
-              "effective_depth_mm",
               "strip_width_mm",
               "number_of_spans",
               "maximum_span_variation_percent",
@@ -3420,6 +3512,45 @@
             ],
             "title": "SlabServiceabilityEvidenceV1",
             "type": "object"
+          },
+          "_ContinuousLayout": {
+            "additionalProperties": false,
+            "properties": {
+              "bottom_clear_cover_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Bottom Clear Cover Mm",
+                "type": "number"
+              },
+              "bottom_outer_direction": {
+                "enum": [
+                  "main",
+                  "distribution"
+                ],
+                "title": "Bottom Outer Direction",
+                "type": "string"
+              },
+              "top_clear_cover_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Top Clear Cover Mm",
+                "type": "number"
+              },
+              "top_outer_direction": {
+                "enum": [
+                  "main",
+                  "distribution"
+                ],
+                "title": "Top Outer Direction",
+                "type": "string"
+              }
+            },
+            "required": [
+              "bottom_clear_cover_mm",
+              "bottom_outer_direction",
+              "top_clear_cover_mm",
+              "top_outer_direction"
+            ],
+            "title": "_ContinuousLayout",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -3460,7 +3591,7 @@
         "title": "ContinuousOneWaySlabInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "1c92a1c65481924231d351e3c992dfc9dc986e95e880981134c161420752ebd0",
+      "request_schema_sha256": "dfdb756945fb7f5fa3548e21f24ea4d4f086673a9678fd2760b7515dd9250b23",
       "request_field_contracts": [
         {
           "path": "$",
@@ -3543,6 +3674,54 @@
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
             "ENUM_AND_TOPOLOGY"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "geometry.bar_layout.bottom_clear_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "geometry.bar_layout.bottom_outer_direction",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "geometry.bar_layout.top_clear_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "geometry.bar_layout.top_outer_direction",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
           ],
           "unit": null,
           "zero_allowed": null,
@@ -3859,7 +4038,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 35,
+      "request_field_count": 39,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",
@@ -3894,7 +4073,8 @@
           "request_type": "structural_lib.services.contracts.family_f1.ContinuousOneWaySlabGeometryV1",
           "field_validators": [],
           "model_validators": [
-            "reject_literal_boolean_coercion"
+            "reject_literal_boolean_coercion",
+            "validate_depth_basis"
           ]
         },
         {
@@ -3920,6 +4100,13 @@
         },
         {
           "request_type": "structural_lib.services.contracts.family_f1.SlabServiceabilityEvidenceV1",
+          "field_validators": [],
+          "model_validators": [
+            "reject_literal_boolean_coercion"
+          ]
+        },
+        {
+          "request_type": "structural_lib.services.contracts.family_f1._ContinuousLayout",
           "field_validators": [],
           "model_validators": [
             "reject_literal_boolean_coercion"
@@ -4115,14 +4302,41 @@
                 "type": "number"
               },
               "d_x_mm": {
-                "exclusiveMinimum": 0,
-                "title": "D X Mm",
-                "type": "number"
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "D X Mm"
               },
               "d_y_mm": {
-                "exclusiveMinimum": 0,
-                "title": "D Y Mm",
-                "type": "number"
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "D Y Mm"
+              },
+              "bar_layout": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/_PanelLayout"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
               "x_min_edge": {
                 "enum": [
@@ -4169,8 +4383,6 @@
               "x_effective_span_mm",
               "y_effective_span_mm",
               "thickness_mm",
-              "d_x_mm",
-              "d_y_mm",
               "x_min_edge",
               "x_max_edge",
               "y_min_edge",
@@ -4260,6 +4472,45 @@
             ],
             "title": "TwoWaySlabReinforcementV1",
             "type": "object"
+          },
+          "_PanelLayout": {
+            "additionalProperties": false,
+            "properties": {
+              "bottom_clear_cover_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Bottom Clear Cover Mm",
+                "type": "number"
+              },
+              "bottom_outer_direction": {
+                "enum": [
+                  "x",
+                  "y"
+                ],
+                "title": "Bottom Outer Direction",
+                "type": "string"
+              },
+              "top_clear_cover_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Top Clear Cover Mm",
+                "type": "number"
+              },
+              "top_outer_direction": {
+                "enum": [
+                  "x",
+                  "y"
+                ],
+                "title": "Top Outer Direction",
+                "type": "string"
+              }
+            },
+            "required": [
+              "bottom_clear_cover_mm",
+              "bottom_outer_direction",
+              "top_clear_cover_mm",
+              "top_outer_direction"
+            ],
+            "title": "_PanelLayout",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -4300,7 +4551,7 @@
         "title": "TwoWaySlabInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "356fd792eb3220b1b960b5560b43548d534bfe34b9fc3556bd7e828adbf32291",
+      "request_schema_sha256": "7bfce07d02dc92648a972a91744b06fac386550fd225e04120a6d52628171546",
       "request_field_contracts": [
         {
           "path": "$",
@@ -4322,6 +4573,54 @@
           ],
           "unit": "kN/m2",
           "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "geometry.bar_layout.bottom_clear_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "geometry.bar_layout.bottom_outer_direction",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "geometry.bar_layout.top_clear_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "geometry.bar_layout.top_outer_direction",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
           "compatibility_aliases": []
         },
         {
@@ -4730,7 +5029,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 37,
+      "request_field_count": 41,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",
@@ -4779,7 +5078,8 @@
           "request_type": "structural_lib.services.contracts.family_f1.TwoWaySlabGeometryV1",
           "field_validators": [],
           "model_validators": [
-            "reject_literal_boolean_coercion"
+            "reject_literal_boolean_coercion",
+            "validate_depth_basis"
           ]
         },
         {
@@ -4791,6 +5091,13 @@
         },
         {
           "request_type": "structural_lib.services.contracts.family_f1.TwoWaySlabReinforcementV1",
+          "field_validators": [],
+          "model_validators": [
+            "reject_literal_boolean_coercion"
+          ]
+        },
+        {
+          "request_type": "structural_lib.services.contracts.family_f1._PanelLayout",
           "field_validators": [],
           "model_validators": [
             "reject_literal_boolean_coercion"
@@ -20539,7 +20846,7 @@
               "GENERATED_REFERENCE",
               "REGISTERED_EXECUTABLE_EXAMPLE"
             ],
-            "signature": "(*, bars: 'ProvidedSlabBars', moment_knm_per_m: 'float', thickness_mm: 'float', fck_n_per_mm2: 'float', fy_n_per_mm2: 'float', effective_depth_mm: 'float | None' = None, clear_cover_mm: 'float | None' = None) -> 'SlabStripCheck'",
+            "signature": "(*, bars: 'ProvidedSlabBars', moment_knm_per_m: 'float', thickness_mm: 'float', fck_n_per_mm2: 'float', fy_n_per_mm2: 'float', effective_depth_mm: 'float | None' = None, clear_cover_mm: 'float | None' = None, crossing_diameter_mm: 'float | None' = None) -> 'SlabStripCheck'",
             "docstring_sections": [
               "examples",
               "limitations",

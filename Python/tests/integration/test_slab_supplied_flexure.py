@@ -17,6 +17,7 @@ from structural_lib.codes.is456.slab import SlabContractError
 from structural_lib.codes.is456.slab.one_way_detailing import (
     check_simply_supported_one_way_slab_detailing,
 )
+from structural_lib.design import summarize
 from structural_lib.design.is456 import slab
 from structural_lib.services.slab_api import design_one_way_slab_is456
 
@@ -213,3 +214,242 @@ def test_g1_y_strips_singly_reinforced_uls_only(count, resistance):
     )
     assert result.resistance_knm_per_m == pytest.approx(resistance, abs=1e-7)
     assert result.is_adequate
+
+
+def _placed(kind):
+    q = deepcopy(INPUTS["is456.slab." + kind.replace("_", "-") + "/v1"])
+    q["materials"].update(fck_nmm2=20, fy_nmm2=500)
+    g, r = q["geometry"], q["reinforcement"]
+    if kind == "two_way":
+        del g["d_x_mm"], g["d_y_mm"]
+        g.update(
+            x_effective_span_mm=3500,
+            y_effective_span_mm=3500,
+            x_min_edge="continuous",
+            y_min_edge="continuous",
+            bar_layout={
+                "bottom_clear_cover_mm": 20,
+                "bottom_outer_direction": "x",
+                "top_clear_cover_mm": 25,
+                "top_outer_direction": "y",
+            },
+        )
+        q["actions"]["factored_area_load_kn_per_m2"] = 10
+        r.update(
+            x_positive_bar_diameter_mm=12,
+            x_positive_bar_spacing_mm=125,
+            y_positive_bar_diameter_mm=12,
+            x_negative_bar_diameter_mm=12,
+            x_negative_bar_spacing_mm=125,
+        )
+    else:
+        del g["effective_depth_mm"]
+        g["bar_layout"] = {
+            "bottom_clear_cover_mm": 20,
+            "bottom_outer_direction": "main",
+        }
+        if kind == "one_way":
+            g.update(short_effective_span_mm=2800, strip_width_mm=1250)
+            r.update(main_bar_diameter_mm=12, main_bar_spacing_mm=125)
+        else:
+            g["bar_layout"].update(top_clear_cover_mm=25, top_outer_direction="main")
+            r.update(
+                positive_bar_diameter_mm=12,
+                positive_bar_spacing_mm=125,
+                negative_bar_diameter_mm=12,
+                negative_bar_spacing_mm=125,
+                distribution_bar_diameter_mm=12,
+            )
+    return q
+
+
+def _actions(payload):
+    q = deepcopy(payload)
+    actions = q.pop("actions")
+    basis = {"kind": "builtin"}
+    if "number_of_spans" in q["geometry"]:
+        kind = "continuous_one_way"
+        for key in (
+            "substantially_uniform_load_acknowledged",
+            "redistribution_applied",
+        ):
+            q[key] = actions.pop(key)
+        actions.pop("factored_dead_and_fixed_imposed_load_kn_per_m2")
+        basis.update(actions)
+    else:
+        kind = "two_way_panel"
+    return slab.load_action_set(
+        dict(
+            q,
+            kind=kind,
+            geometry_revision="G1",
+            reinforcement_revision="R1",
+            required_row_ids=["U"],
+            rows=[
+                {
+                    "row_id": "U",
+                    "factored_area_load_kn_per_m2": 10,
+                    "coefficient_basis": basis,
+                }
+            ],
+        )
+    )
+
+
+def test_crossing_and_pitch_at_constant_cover_and_nonunit_strip_width():
+    q = _placed("one_way")
+    previous = slab.design_one_way(slab.load_one_way(q))
+    assert previous.is_ok
+    q["geometry"]["bar_layout"]["bottom_outer_direction"] = "distribution"
+    request = slab.load_one_way(q)
+    assert summarize(previous, current_request=request).status == "STALE"
+    result = slab.design_one_way(request)
+    c = result.calculation
+    cut = c.reinforcement.detailing.supplied_flexure
+    assert cut == _strip(
+        125, crossing_diameter_mm=8, moment_knm_per_m=cut.moment_knm_per_m
+    )
+    assert cut.moment_knm_per_m == pytest.approx(9.8)
+    assert cut.effective_depth_mm == 116
+    assert cut.neutral_axis_mm == pytest.approx(54.3689773725, abs=1e-7)
+    assert cut.resistance_knm_per_m is None
+    assert c.serviceability.actual_span_depth_ratio == pytest.approx(2800 / 116)
+    assert not c.serviceability.is_satisfied
+    assert summarize(result).checks[0].width_mm == 1250
+    q["reinforcement"]["main_bar_spacing_mm"] = 200
+    changed = slab.design_one_way(slab.load_one_way(q)).calculation
+    assert changed.reinforcement.detailing.supplied_flexure.strain_passed
+    assert not changed.serviceability.is_satisfied
+    q["reinforcement"]["main_bar_diameter_mm"] = 10
+    assert (
+        slab.design_one_way(
+            slab.load_one_way(q)
+        ).calculation.reinforcement.detailing.supplied_flexure.effective_depth_mm
+        == 117
+    )
+
+
+def test_continuous_top_only_reversal_propagates_to_strength_and_rows():
+    q = _placed("continuous_one_way")
+    first = slab.design_continuous_one_way(slab.load_continuous_one_way(q))
+    initial = slab.check_action_set(_actions(q))
+    assert first.is_ok and initial.is_ok
+    q["geometry"]["bar_layout"]["top_outer_direction"] = "distribution"
+    request = slab.load_continuous_one_way_json(json.dumps(q))
+    result = slab.design_continuous_one_way(request)
+    rows = _actions(q)
+    action = slab.check_action_set(rows)
+    assert summarize(initial, current_request=rows).status == "STALE"
+    assert summarize(first, current_request=request).status == "STALE"
+    assert (
+        slab.design_continuous_one_way(
+            slab.load_continuous_one_way_json(request.model_dump_json())
+        ).to_dict()
+        == result.to_dict()
+    )
+    c = result.calculation
+    assert c == action.calculation.rows["U"].owner_result
+    assert c.positive_reinforcement == first.calculation.positive_reinforcement
+    assert (
+        c.flexure.negative_support.ast_required_mm2_per_m
+        > first.calculation.flexure.negative_support.ast_required_mm2_per_m
+    )
+    assert c.shear.tau_v_n_per_mm2 == pytest.approx(12.375 / 117)
+    assert c.serviceability.actual_span_depth_ratio == pytest.approx(3000 / 134)
+    top = c.negative_reinforcement.supplied_flexure
+    assert top.tension_face == "top" and top.moment_knm_per_m == pytest.approx(-9.25)
+    assert top.effective_depth_mm == 117
+    assert top.neutral_axis_mm == pytest.approx(54.4396993335, abs=1e-7)
+    assert top.steel_stress_n_per_mm2 == pytest.approx(433.2173624682, abs=1e-7)
+    assert top.tension_strain == pytest.approx(0.004022084159417, abs=1e-11)
+    assert top.resistance_knm_per_m is None
+    assert result.engineering_status == action.engineering_status == "FAIL"
+    checks = {v.check: v for v in summarize(action).checks}
+    strain = checks["U.negative_support.supplied_strain"]
+    assert (strain.status, strain.face, strain.width_mm, strain.effective_depth_mm) == (
+        "FAIL",
+        "top",
+        1000,
+        117,
+    )
+    assert (
+        strain.value == top.tension_strain
+        and strain.limit == top.minimum_tension_strain
+    )
+    assert checks["U.negative_support.supplied_resistance"].status == "HOLD"
+    q["reinforcement"]["distribution_bar_diameter_mm"] = 8
+    repaired = slab.design_continuous_one_way(slab.load_continuous_one_way(q))
+    assert (
+        repaired.calculation.negative_reinforcement.supplied_flexure.effective_depth_mm
+        == 121
+    )
+    assert repaired.is_ok
+
+
+def test_independent_orders_both_panel_faces_and_signed_action_limits():
+    q = _placed("two_way")
+    for bottom, top, depths in (
+        ("x", "y", (134, 121, 122, 131)),
+        ("y", "x", (122, 129, 134, 119)),
+    ):
+        q["geometry"]["bar_layout"].update(
+            bottom_outer_direction=bottom, top_outer_direction=top
+        )
+        single = slab.design_two_way(slab.load_two_way(q))
+        result = slab.check_action_set(_actions(q))
+        row = result.calculation.rows["U"]
+        assert row.owner_result == single.calculation
+        panel = single.calculation.panel
+        for key, d in zip(
+            ("x_positive", "x_negative", "y_positive", "y_negative"),
+            depths,
+            strict=True,
+        ):
+            region = getattr(panel, key)
+            cut = region.reinforcement.supplied_flexure
+            assert cut.effective_depth_mm == d
+            assert cut.moment_knm_per_m == pytest.approx(
+                -3.92 if "negative" in key else 2.94
+            )
+            assert row.signed_moments_knm_per_m[key] == cut.moment_knm_per_m
+            assert cut.neutral_axis_mm == pytest.approx(
+                cut.provided_mm2_per_m * 500 / 1.15 / 7200, abs=1e-7
+            )
+            assert cut.tension_strain == pytest.approx(
+                0.0035 * (d / cut.neutral_axis_mm - 1)
+            )
+            assert row.checks[key + ".section_flexure"].limit == pytest.approx(
+                0.36 * 20 * 0.46 * d * (d - 0.42 * 0.46 * d) / 1000
+            )
+        assert panel.shear.tau_v_n_per_mm2 == pytest.approx(17.5 / min(depths))
+        assert (
+            single.calculation.serviceability.actual_span_depth_ratio
+            == pytest.approx(3500 / 122)
+        )
+    del q["reinforcement"]["y_negative_bar_spacing_mm"]
+    with pytest.raises(slab.InputContractError):
+        _actions(q)
+
+
+def test_placed_requests_do_not_guess_or_override_missing_or_conflicting_data():
+    q = _placed("continuous_one_way")
+    g = q["geometry"]
+    for edit in ({"effective_depth_mm": 130}, {"thickness_mm": 90}):
+        with pytest.raises(slab.InputContractError):
+            slab.design_continuous_one_way(
+                slab.load_continuous_one_way({**q, "geometry": {**g, **edit}})
+            )
+    for choice in ("x", None):
+        g["bar_layout"]["top_outer_direction"] = choice
+        with pytest.raises(slab.InputContractError):
+            _actions(q)
+    del g["bar_layout"]["top_outer_direction"]
+    with pytest.raises(slab.InputContractError):
+        slab.load_continuous_one_way(q)
+    for edit in (
+        {"effective_depth_mm": 124},
+        {"clear_cover_mm": None},
+        {"crossing_diameter_mm": -8},
+    ):
+        with pytest.raises(SlabContractError):
+            _strip(125, **{"crossing_diameter_mm": 8, **edit})

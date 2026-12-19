@@ -185,12 +185,40 @@ class SlabServiceabilityEvidenceV1(StrictPublicModel):
     qualified_serviceability_acceptance_acknowledged: Literal[True]
 
 
+class _OneWayLayout(StrictPublicModel):
+    bottom_clear_cover_mm: float = Field(gt=0)
+    bottom_outer_direction: Literal["main", "distribution"]
+
+
+class _ContinuousLayout(_OneWayLayout):
+    top_clear_cover_mm: float = Field(gt=0)
+    top_outer_direction: Literal["main", "distribution"]
+
+
+class _PanelLayout(StrictPublicModel):
+    bottom_clear_cover_mm: float = Field(gt=0)
+    bottom_outer_direction: Literal["x", "y"]
+    top_clear_cover_mm: float = Field(gt=0)
+    top_outer_direction: Literal["x", "y"]
+
+
 class OneWaySlabGeometryV1(StrictPublicModel):
     short_effective_span_mm: float = Field(gt=0)
     long_effective_span_mm: float = Field(gt=0)
     thickness_mm: float = Field(gt=0)
-    effective_depth_mm: float = Field(gt=0)
+    effective_depth_mm: float | None = Field(
+        default=None, gt=0, exclude_if=lambda v: v is None
+    )
     strip_width_mm: float = Field(gt=0)
+    bar_layout: _OneWayLayout | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+
+    @model_validator(mode="after")
+    def validate_depth_basis(self) -> Self:
+        if (self.effective_depth_mm is None) == (self.bar_layout is None):
+            raise ValueError("Supply either effective_depth_mm or bar_layout")
+        return self
 
 
 class OneWaySlabActionsV1(StrictPublicModel):
@@ -215,6 +243,9 @@ class OneWaySlabInputV1(StrictPublicModel):
 
 
 class ContinuousOneWaySlabGeometryV1(OneWaySlabGeometryV1):
+    bar_layout: _ContinuousLayout | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     number_of_spans: StrictInt = Field(ge=3)
     maximum_span_variation_percent: float = Field(ge=0, le=15)
     uniform_cross_section_acknowledged: Literal[True]
@@ -262,13 +293,24 @@ class TwoWaySlabGeometryV1(StrictPublicModel):
     x_effective_span_mm: float = Field(gt=0)
     y_effective_span_mm: float = Field(gt=0)
     thickness_mm: float = Field(gt=0)
-    d_x_mm: float = Field(gt=0)
-    d_y_mm: float = Field(gt=0)
+    d_x_mm: float | None = Field(default=None, gt=0, exclude_if=lambda v: v is None)
+    d_y_mm: float | None = Field(default=None, gt=0, exclude_if=lambda v: v is None)
+    bar_layout: _PanelLayout | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     x_min_edge: Literal["continuous", "discontinuous"]
     x_max_edge: Literal["continuous", "discontinuous"]
     y_min_edge: Literal["continuous", "discontinuous"]
     y_max_edge: Literal["continuous", "discontinuous"]
     corner_lift_condition: Literal["restrained", "free_to_lift"]
+
+    @model_validator(mode="after")
+    def validate_depth_basis(self) -> Self:
+        if (self.d_x_mm is None) != (self.d_y_mm is None) or (self.d_x_mm is None) == (
+            self.bar_layout is None
+        ):
+            raise ValueError("Supply both d_x_mm and d_y_mm or a single bar_layout")
+        return self
 
 
 class TwoWaySlabActionsV1(StrictPublicModel):

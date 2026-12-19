@@ -112,6 +112,22 @@ class ContinuousOneWaySlabInput:
         except Exception as exc:
             raise SlabContractError("fy_n_per_mm2 must be 250, 415, or 500") from exc
 
+    @property
+    def support_depth_mm(self) -> float:
+        return self.d_mm
+
+
+@dataclass(frozen=True)
+class _PlacedContinuousInput(ContinuousOneWaySlabInput):
+    """Preserve the distinct support centroid when replaying a placed strip."""
+
+    d_negative_mm: float
+    d_distribution_mm: float
+
+    @property
+    def support_depth_mm(self) -> float:
+        return self.d_negative_mm
+
 
 @dataclass(frozen=True)
 class ContinuousOneWaySlabActionResult:
@@ -230,7 +246,7 @@ def design_continuous_one_way_slab_flexure(
         factored_area_load_kn_per_m2=area_load,
         span_m=span_m,
         strip_width_m=strip_width_m,
-        d_mm=design_input.d_mm,
+        d_mm=design_input.support_depth_mm,
         fck=design_input.fck_n_per_mm2,
         fy=design_input.fy_n_per_mm2,
         source_refs=source_refs,
