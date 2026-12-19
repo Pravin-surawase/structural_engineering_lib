@@ -10,6 +10,7 @@ import pytest
 
 from structural_lib.core.data_types import FootingType
 from structural_lib.core.footing import FootingDowelPath
+from structural_lib.design import summarize
 from structural_lib.design.is456 import isolated_footing
 from structural_lib.services.footing_api import (
     ConcentricIsolatedFootingInput,
@@ -298,3 +299,27 @@ def test_candidate_clearance_changes_pair_then_depth_and_preserves_failure():
     impossible = design(replace(trial, permitted_bottom_bar_diameters_mm=(32,)))
     assert impossible.status == "FAIL"
     assert not impossible.is_ok
+
+
+def test_summary_requires_the_original_footing_path_and_review_basis():
+    q = _trial(150, 585)
+    result = design(q)
+    assert summarize(result, current_request=q).eligible
+    for change, expected in [
+        (replace(q, dowel_path=None), "HOLD"),
+        (replace(q, dowel_count=4), "FAIL"),
+        (
+            replace(
+                q,
+                dowel_path=q.dowel_path.model_copy(
+                    update={"review_reference": "Revised basis"}
+                ),
+            ),
+            "PASS",
+        ),
+    ]:
+        old = summarize(result, current_request=change)
+        assert old.status == "STALE" and not old.eligible
+        fresh = summarize(design(change), current_request=change)
+        assert fresh.status == expected and fresh.eligible == (expected == "PASS")
+        assert not any(key.startswith("bottom.") for key in fresh.failed_checks)

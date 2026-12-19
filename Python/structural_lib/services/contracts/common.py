@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from collections.abc import Mapping, Sequence
@@ -70,6 +71,14 @@ class FieldContractV1(BaseModel):
     unit: str | None = None
     zero_allowed: bool | None = None
     compatibility_aliases: tuple[str, ...] = ()
+
+
+def _input_hash(request: StrictPublicModel) -> str:
+    """Stable identity for strict requests whose sequence order is significant."""
+    payload = json.dumps(
+        request.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 class StrictPublicModel(BaseModel):

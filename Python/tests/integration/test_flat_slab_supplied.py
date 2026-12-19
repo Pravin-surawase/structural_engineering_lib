@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from structural_lib.design import summarize
 from structural_lib.design.is456 import flat_slab as fs
 
 SOURCE = next(
@@ -182,6 +183,12 @@ def test_missing_evidence_preserves_proven_failures():
     r = fs.design(fs.load(q))
     assert r.engineering_status.value == "HOLD"
     x = r.calculation.reinforcement.x.column_strip_negative
+    held = summarize(r)
+    assert not held.eligible and not held.failed_checks
+    assert "x.column_strip_negative" in held.open_checks
+    rows = [item for item in held.checks if item.unit == "kN·m/m"]
+    assert len(rows) == 8 and {item.direction for item in rows} == {"X", "Y"}
+    assert {item.face for item in rows} == {"top", "bottom"}
     assert x.opposite_net_force_n_per_m is None
     assert x.provided_check.supplied_flexure.resistance_knm_per_m is None
     m["x"]["column_strip_negative_bars"]["spacing_mm"] = 50

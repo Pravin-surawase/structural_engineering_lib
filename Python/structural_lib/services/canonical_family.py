@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from dataclasses import asdict, dataclass, field, is_dataclass
+from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from enum import Enum
 from typing import Any, Generic, NoReturn, TypeVar
 
@@ -25,14 +25,16 @@ from structural_lib.core.errors import (
 from structural_lib.core.result_contract import (
     CalculationStatus,
     EngineeringStatus,
+    FreshnessStatus,
     IntakeStatus,
+    OverallStatus,
     ResultIdentityV1,
     ReviewStatus,
     StructuralIssueV1,
     StructuralResultEnvelopeV2,
 )
 from structural_lib.core.version import get_runtime_version
-from structural_lib.services.contracts.common import StrictPublicModel
+from structural_lib.services.contracts.common import StrictPublicModel, _input_hash
 from structural_lib.services.serialization import _column_transport_projection
 
 __all__ = [
@@ -85,13 +87,6 @@ def _jsonable(value: Any) -> Any:
     )
 
 
-def _input_hash(request: StrictPublicModel) -> str:
-    payload = json.dumps(
-        request.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
 _CalculationT = TypeVar("_CalculationT")
 
 
@@ -139,9 +134,29 @@ class CanonicalFamilyResultV1(Generic[_CalculationT]):
     def issues(self) -> tuple[StructuralIssueV1, ...]:
         return self.envelope.issues
 
+    def _matches_source(self) -> bool:
+        identity = self.envelope.result_identity
+        return (
+            identity is not None
+            and identity.library_version == get_runtime_version()
+            and identity.calculation_identity == self.workflow_id
+            and identity.input_hash == _input_hash(self.request)
+            and (
+                self._artifact_basis is None
+                or self._artifact_basis
+                == _artifact_basis(
+                    identity.input_hash, self.workflow_id, self.calculation
+                )
+            )
+        )
+
     @property
     def is_ok(self) -> bool:
-        return self.engineering_status is EngineeringStatus.PASS
+        return (
+            self.envelope.overall_status is OverallStatus.PASS
+            and self.envelope.review_status is not ReviewStatus.REVIEWED_REJECTED
+            and self._matches_source()
+        )
 
     @property
     def is_safe(self) -> bool:
@@ -154,7 +169,11 @@ class CanonicalFamilyResultV1(Generic[_CalculationT]):
                 "workflow_id": self.workflow_id,
                 "identity": self.identity,
                 "request": self.request,
-                "envelope": self.envelope.to_dict(),
+                "envelope": (
+                    self.envelope
+                    if self._matches_source()
+                    else replace(self.envelope, freshness_status=FreshnessStatus.STALE)
+                ).to_dict(),
                 "calculation": self.calculation,
                 "limitations": self.limitations,
                 "assumptions": self.assumptions,
@@ -221,13 +240,11 @@ def _artifact_basis(input_hash: str, workflow_id: str, calculation: object) -> s
 def _require_bound_family_artifact(result: CanonicalFamilyResultV1[Any]) -> str:
     """Require the request and calculation originally bound by the producer."""
     identity = result.envelope.result_identity
-    input_hash = _input_hash(result.request)
     if (
         identity is None
-        or identity.input_hash != input_hash
-        or identity.calculation_identity != result.workflow_id
-        or result._artifact_basis
-        != _artifact_basis(input_hash, result.workflow_id, result.calculation)
+        or identity.input_hash is None
+        or result._artifact_basis is None
+        or not result._matches_source()
     ):
         raise InputContractError(
             (
@@ -238,7 +255,7 @@ def _require_bound_family_artifact(result: CanonicalFamilyResultV1[Any]) -> str:
                 ),
             )
         )
-    return input_hash
+    return identity.input_hash
 
 
 def _artifact_status_label(result: CanonicalFamilyResultV1[Any]) -> str:

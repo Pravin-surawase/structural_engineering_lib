@@ -16,8 +16,8 @@ _SPEC.loader.exec_module(audit)
 def test_contract_matrix_has_no_unowned_or_unresolved_components():
     matrix = audit.build_matrix()
     assert matrix["counts"] == {
-        "surfaces": 16,
-        "projections": 1470,
+        "surfaces": 17,
+        "projections": 1478,
         "operations": 92,
         "paths": 91,
         "components": 509,

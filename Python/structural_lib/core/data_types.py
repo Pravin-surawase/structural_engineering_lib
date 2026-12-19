@@ -368,6 +368,11 @@ class FlexureResult:
             )
 
     @property
+    def area_mm2(self) -> float | None:
+        """Required tension area in mm², unavailable when the design failed."""
+        return self.Ast_required if self.is_safe else None
+
+    @property
     def mu_lim(self) -> float:
         """Deprecated: Use Mu_lim instead."""
         import warnings

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from structural_lib.design import summarize
 from structural_lib.design.is456 import combined_footing as cf
 
 SOURCE = next(
@@ -235,6 +236,19 @@ def test_one_possible_order_holds_without_erasing_known_failure():
     out = cf.design(cf.load(q))
     assert out.engineering_status.value == "FAIL"
     assert any("pressure" in r for r in out.calculation.strength.reasons)
+    view = summarize(out)
+    assert (
+        view.failed_checks
+        and "crossing_order" in view.open_checks
+        and not view.eligible
+    )
+    regions = [r for r in view.checks if r.unit in ("kN·m", "kN·m/m")]
+    assert [(r.face, r.direction, r.unit) for r in regions] == [
+        ("top", "longitudinal", "kN·m"),
+        ("bottom", "longitudinal", "kN·m"),
+        ("bottom", "transverse", "kN·m/m"),
+    ]
+    assert regions[0].value < 0 < regions[1].value
     assert any("order" in r for r in out.calculation.strength.reasons)
 
 

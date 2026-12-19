@@ -311,3 +311,20 @@ def test_documentation_contract_detects_missing_canonical_sections() -> None:
     assert set(record["missing_docstring_sections"]) == set(
         classification._CANONICAL_DOCSTRING_SECTIONS
     )
+
+
+def test_developer_entry_points_are_classified_as_preview_operations():
+    symbols = {
+        row["qualified_name"]: row
+        for surface in classification.build_registry()["surfaces"]
+        for row in surface["symbols"]
+    }
+    for name in (
+        "summarize",
+        "is456.beam.required_steel",
+        "is456.beam.rectangular_section",
+    ):
+        entry = symbols[f"structural_lib.design.{name}"]
+        assert entry["declared_export"] and entry["classification"] == "preview"
+        assert entry["claim_disposition"] == "canonical"
+        assert not entry["documentation"]["missing_docstring_sections"]

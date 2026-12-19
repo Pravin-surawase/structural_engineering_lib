@@ -10,6 +10,7 @@ from math import pi
 import pytest
 
 from structural_lib.core.errors import InputContractError
+from structural_lib.design import summarize
 from structural_lib.design.is456 import beam
 
 
@@ -253,6 +254,12 @@ def test_support_hold_keeps_computed_physical_failure() -> None:
     assert result.result_envelope.engineering_status.value == "FAIL"
     assert result.longitudinal.checks["physical_flexure"]["status"] == "FAIL"
     assert result.longitudinal.checks["start_anchorage"] is None
+    view = summarize(result, current_request=result.request)
+    assert view.status == "HOLD" and not view.eligible
+    assert (
+        view.engineering_status == "FAIL" and "physical_flexure" in view.failed_checks
+    )
+    assert view.open_checks and view.issues == result.result_envelope.issues
     assert {issue.code for issue in result.result_envelope.issues} == {
         "BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED",
         "FLEXURE.OVER_REINFORCED",

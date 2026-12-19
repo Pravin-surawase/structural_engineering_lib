@@ -6,11 +6,14 @@ import importlib.util
 import json
 import sys
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from structural_lib.core.errors import InputContractError
+from structural_lib.core.result_contract import FreshnessStatus, IntakeStatus
+from structural_lib.design import summarize
 from structural_lib.services.capabilities import get_supported_is456_capabilities
 from structural_lib.services.family_facade_registry import FAMILY_FACADE_WORKFLOWS
 
@@ -210,6 +213,33 @@ def test_schema_and_result_status_are_finite_and_orthogonal() -> None:
         result = getattr(module, recipe.operation)(request)
         payload = result.to_dict()
 
+        view = summarize(result, current_request=request)
+        assert view.scope == result.envelope.result_identity.calculation_identity
+        assert view.case_id == request.identity.case_id and view.checks
+        assert (
+            view.status == view.engineering_status == recipe.expected_engineering_status
+        )
+        assert view.eligible == result.is_ok == (view.status == "PASS")
+        assert view.review_required and result.to_dict() == payload
+        assert view.status != "FAIL" or view.failed_checks
+        assert view.status != "HOLD" or view.open_checks
+        original_identity = result.envelope.result_identity
+        expired = replace(
+            result,
+            envelope=replace(
+                result.envelope,
+                result_identity=replace(original_identity, input_hash="a" * 64),
+            ),
+        )
+        assert not expired.is_ok and summarize(expired).status == "STALE"
+        assert expired.to_dict()["envelope"]["overall_status"] == "STALE"
+        for edit, expected in (
+            ({"freshness_status": FreshnessStatus.STALE}, "STALE"),
+            ({"intake_status": IntakeStatus.PARTIAL}, "HOLD"),
+        ):
+            changed = replace(result, envelope=replace(result.envelope, **edit))
+            assert not changed.is_ok and not summarize(changed).eligible
+            assert summarize(changed).status == expected
         json.dumps(payload, allow_nan=False)
         assert payload["envelope"]["intake_status"] == "VALID"
         assert payload["envelope"]["calculation_status"] == "COMPLETED"
