@@ -7601,6 +7601,58 @@
             "title": "FlatActionsV1",
             "type": "object"
           },
+          "FlatBarLayoutV1": {
+            "additionalProperties": false,
+            "properties": {
+              "top_clear_cover_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Top Clear Cover Mm",
+                "type": "number"
+              },
+              "bottom_clear_cover_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Bottom Clear Cover Mm",
+                "type": "number"
+              },
+              "top_outer_direction": {
+                "enum": [
+                  "x",
+                  "y"
+                ],
+                "title": "Top Outer Direction",
+                "type": "string"
+              },
+              "bottom_outer_direction": {
+                "enum": [
+                  "x",
+                  "y"
+                ],
+                "title": "Bottom Outer Direction",
+                "type": "string"
+              },
+              "bottom_development_and_restraint_reference": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bottom Development And Restraint Reference"
+              }
+            },
+            "required": [
+              "top_clear_cover_mm",
+              "bottom_clear_cover_mm",
+              "top_outer_direction",
+              "bottom_outer_direction"
+            ],
+            "title": "FlatBarLayoutV1",
+            "type": "object"
+          },
           "FlatDirectionReinforcementV1": {
             "additionalProperties": false,
             "properties": {
@@ -7897,6 +7949,17 @@
               },
               "y": {
                 "$ref": "#/$defs/FlatDirectionReinforcementV1"
+              },
+              "bar_layout": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/FlatBarLayoutV1"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               }
             },
             "required": [
@@ -7965,7 +8028,7 @@
         "title": "FlatSlabInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "23320e1815a33144d64d27f7612ddbaac0e0e5e6558685f08f9cde2b36d5e505",
+      "request_schema_sha256": "7e894d8aeb851e979f82c389b7f76e360a70e3ab3a2a741117f4bee6c8283215",
       "request_field_contracts": [
         {
           "path": "$",
@@ -8483,6 +8546,66 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.bar_layout.bottom_clear_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.bar_layout.bottom_development_and_restraint_reference",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.bar_layout.bottom_outer_direction",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.bar_layout.top_clear_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.bar_layout.top_outer_direction",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.concrete_grade_nmm2",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -8749,7 +8872,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 69,
+      "request_field_count": 74,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",
@@ -8775,6 +8898,13 @@
         },
         {
           "request_type": "structural_lib.services.contracts.family_f2.FlatActionsV1",
+          "field_validators": [],
+          "model_validators": [
+            "reject_literal_boolean_coercion"
+          ]
+        },
+        {
+          "request_type": "structural_lib.services.contracts.family_f2.FlatBarLayoutV1",
           "field_validators": [],
           "model_validators": [
             "reject_literal_boolean_coercion"
@@ -22064,7 +22194,7 @@
     {
       "module": "structural_lib.design.is456.flat_slab",
       "export_classification": "preview",
-      "declared_export_count": 17,
+      "declared_export_count": 18,
       "classified_symbol_count": 28,
       "symbols": [
         {
@@ -22125,6 +22255,25 @@
         {
           "name": "FlatActionsV1",
           "qualified_name": "structural_lib.design.is456.flat_slab.FlatActionsV1",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.services.contracts.family_f2",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "FlatBarLayoutV1",
+          "qualified_name": "structural_lib.design.is456.flat_slab.FlatBarLayoutV1",
           "kind": "class",
           "classification": "preview",
           "declared_export": true,
@@ -22359,23 +22508,6 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "",
-            "docstring_sections": [],
-            "missing_docstring_sections": [],
-            "example_ids": []
-          }
-        },
-        {
-          "name": "RegularInteriorFlatSlabDesignStatus",
-          "qualified_name": "structural_lib.design.is456.flat_slab.RegularInteriorFlatSlabDesignStatus",
-          "kind": "class",
-          "classification": "internal",
-          "declared_export": false,
-          "defined_in": "structural_lib.services.flat_slab_api",
-          "claim_disposition": "internal",
-          "documentation": {
-            "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
-            "obligations": [],
             "signature": "",
             "docstring_sections": [],
             "missing_docstring_sections": [],

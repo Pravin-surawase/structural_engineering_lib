@@ -1270,10 +1270,17 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
                 ),
                 _field(
                     "status",
-                    "aggregate flexure, detailing, reviewed span/depth, and punching disposition",
+                    "aggregate strip flexure, detailing, reviewed span/depth, and punching disposition",
                     "enumeration",
                     True,
-                    "PASS or FAIL",
+                    "PASS, FAIL or HOLD",
+                ),
+                _field(
+                    "request.bar_layout",
+                    "crossed top and bottom rows and support development evidence",
+                    "FlatSlabBarLayout",
+                    False,
+                    "cover in mm and outer axes, otherwise the declared single-layer depth",
                 ),
                 _field(
                     "request.panel.geometry",
@@ -1370,7 +1377,7 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
             statuses=(
                 IS456StatusContract(
                     "status",
-                    "PASS only when both-direction reinforcement/detailing, the reviewed span/depth comparison, and the concrete-only centred punching check pass.",
+                    "PASS requires all eight supplied strip checks, detailing, reviewed span/depth and concrete-only punching. Missing layout evidence retains HOLD unless a check fails.",
                     (
                         "PASS is bounded software evidence, not professional design approval.",
                         "Direct deflection, crack width, punching reinforcement, moment transfer, alternate topologies, and load-envelope generation are not represented.",

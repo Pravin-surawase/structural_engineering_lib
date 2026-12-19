@@ -5,11 +5,16 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from numbers import Real
+from typing import Literal
 
 from structural_lib.codes.is456 import materials
-from structural_lib.codes.is456.flat_slab.geometry import FlatSlabDirection
+from structural_lib.codes.is456.common.supplied_flexure import OppositeLayer
+from structural_lib.codes.is456.flat_slab.geometry import (
+    FlatSlabDirection,
+    FlatSlabDirectionGeometry,
+)
 from structural_lib.codes.is456.flat_slab.models import (
     FlatSlabContractError,
     FlatSlabPanelInput,
@@ -25,6 +30,7 @@ from structural_lib.codes.is456.slab._flexure import (
 from structural_lib.codes.is456.slab.detailing import (
     ProvidedSlabBars,
     SlabReinforcementRegionResult,
+    _check_strip_layers,
     check_slab_reinforcement_region,
 )
 from structural_lib.codes.is456.slab.models import SlabContractError
@@ -36,6 +42,7 @@ from structural_lib.codes.is456.slab.serviceability import (
 from structural_lib.codes.is456.traceability import clause
 
 __all__ = [
+    "FlatSlabBarLayout",
     "FlatSlabDetailingInput",
     "FlatSlabDirectionDetailingInput",
     "FlatSlabDirectionReinforcementResult",
@@ -71,6 +78,37 @@ def _non_blank(value: object, field_name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise FlatSlabContractError(f"{field_name} must be a non-blank string")
     return value.strip()
+
+
+@dataclass(frozen=True)
+class FlatSlabBarLayout:
+    """Two straight crossing rows per face, outermost row against clear cover.
+
+    The inner row clears the largest perpendicular bar on that face. No
+    additional gap, offsets or local changes of order are assumed.
+    """
+
+    top_clear_cover_mm: float
+    bottom_clear_cover_mm: float
+    top_outer_direction: Literal["x", "y"]
+    bottom_outer_direction: Literal["x", "y"]
+    bottom_development_and_restraint_reference: str | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("top_clear_cover_mm", "bottom_clear_cover_mm"):
+            object.__setattr__(
+                self, name, _positive_finite(getattr(self, name), name, "mm")
+            )
+        for name in ("top_outer_direction", "bottom_outer_direction"):
+            if getattr(self, name) not in ("x", "y"):
+                raise FlatSlabContractError(f"{name} must be x or y")
+        if self.bottom_development_and_restraint_reference is not None:
+            name = "bottom_development_and_restraint_reference"
+            object.__setattr__(
+                self,
+                name,
+                _non_blank(self.bottom_development_and_restraint_reference, name),
+            )
 
 
 @dataclass(frozen=True)
@@ -116,6 +154,7 @@ class FlatSlabDetailingInput:
     detailing_basis_reference: str
     serviceability_acceptance_reference: str
     serviceability_acceptance_acknowledged: bool
+    bar_layout: FlatSlabBarLayout | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.panel, FlatSlabPanelInput):
@@ -124,6 +163,23 @@ class FlatSlabDetailingInput:
             if not isinstance(getattr(self, name), FlatSlabDirectionDetailingInput):
                 raise FlatSlabContractError(
                     f"{name} must be a FlatSlabDirectionDetailingInput"
+                )
+        if self.bar_layout is not None:
+            layout = self.bar_layout
+            if not isinstance(layout, FlatSlabBarLayout):
+                raise FlatSlabContractError("bar_layout must be a FlatSlabBarLayout")
+            occupied = (
+                layout.top_clear_cover_mm
+                + layout.bottom_clear_cover_mm
+                + sum(
+                    _largest_bar_mm(row, face)
+                    for row in (self.x, self.y)
+                    for face in ("negative", "positive")
+                )
+            )
+            if occupied >= self.panel.geometry.overall_depth_mm:
+                raise FlatSlabContractError(
+                    "opposing bar mats must fit inside the slab with a clear gap"
                 )
         if self.straight_bars_only is not True:
             raise FlatSlabContractError("straight_bars_only must be explicitly True")
@@ -154,23 +210,33 @@ class FlatSlabDetailingInput:
 
 @dataclass(frozen=True)
 class FlatSlabRegionReinforcementResult:
-    """Flexure and provided-bar result for one design region."""
+    """Sizing values are separate from provided_check.supplied_flexure."""
 
     region_id: str
     factored_moment_knm: float
     strip_width_mm: float
-    ast_required_total_mm2: float
-    ast_required_mm2_per_m: float
-    neutral_axis_depth_mm: float
+    ast_required_total_mm2: float | None
+    ast_required_mm2_per_m: float | None
+    neutral_axis_depth_mm: float | None
     limiting_neutral_axis_depth_mm: float
     limiting_moment_knm: float
     provided_check: SlabReinforcementRegionResult
     flat_slab_maximum_spacing_mm: float
     flat_slab_spacing_passed: bool
+    signed_moment_knm: float
+    effective_depth_mm: float
+    opposite_basis: str
+    opposite_area_mm2_per_m: float | None
+    opposite_depth_mm: float | None
+    opposite_strain: float | None
+    opposite_steel_stress_n_per_mm2: float | None
+    displaced_concrete_stress_n_per_mm2: float | None
+    opposite_net_force_n_per_m: float | None
+    status: Literal["PASS", "FAIL", "HOLD"]
 
     @property
     def is_adequate(self) -> bool:
-        return self.provided_check.is_adequate and self.flat_slab_spacing_passed
+        return self.status == "PASS"
 
 
 @dataclass(frozen=True)
@@ -187,15 +253,24 @@ class FlatSlabDirectionReinforcementResult:
     support_top_extension_passed: bool
 
     @property
+    def regions(self) -> tuple[FlatSlabRegionReinforcementResult, ...]:
+        return (
+            self.column_strip_negative,
+            self.column_strip_positive,
+            self.middle_strip_negative,
+            self.middle_strip_positive,
+        )
+
+    @property
     def is_adequate(self) -> bool:
         return self.support_top_extension_passed and all(
-            region.is_adequate
-            for region in (
-                self.column_strip_negative,
-                self.column_strip_positive,
-                self.middle_strip_negative,
-                self.middle_strip_positive,
-            )
+            region.is_adequate for region in self.regions
+        )
+
+    @property
+    def has_failure(self) -> bool:
+        return not self.support_top_extension_passed or any(
+            r.status == "FAIL" for r in self.regions
         )
 
 
@@ -209,6 +284,7 @@ class FlatSlabReinforcementResult:
     y: FlatSlabDirectionReinforcementResult
     x_serviceability: SlabServiceabilityResult
     y_serviceability: SlabServiceabilityResult
+    punching_effective_depth_mm: float
     direct_deflection_status: str
     crack_width_status: str
     source_refs: tuple[str, ...]
@@ -223,47 +299,59 @@ class FlatSlabReinforcementResult:
         return self.x_serviceability.is_satisfied and self.y_serviceability.is_satisfied
 
 
+def _largest_bar_mm(row: FlatSlabDirectionDetailingInput, face: str) -> float:
+    if face == "negative":
+        return max(
+            row.column_strip_negative_bars.diameter_mm,
+            row.middle_strip_negative_bars.diameter_mm,
+        )
+    return max(
+        row.column_strip_positive_bars.diameter_mm,
+        row.middle_strip_positive_bars.diameter_mm,
+    )
+
+
 def _design_region(
     *,
     region_id: str,
-    factored_moment_knm: float,
+    signed_moment_knm: float,
     strip_width_mm: float,
     bars: ProvidedSlabBars,
     overall_depth_mm: float,
     effective_depth_mm: float,
     fck_n_per_mm2: float,
     fy_n_per_mm2: float,
+    opposite_basis: str,
+    bottom: OppositeLayer | None,
 ) -> FlatSlabRegionReinforcementResult:
-    xu_max_over_d = materials.get_xu_max_d(fy_n_per_mm2)
-    limiting_neutral_axis_depth_mm = xu_max_over_d * effective_depth_mm
+    factored_moment_knm = abs(signed_moment_knm)
+    limiting_neutral_axis_depth_mm = (
+        materials.get_xu_max_d(fy_n_per_mm2) * effective_depth_mm
+    )
     limiting_moment_knm = (
         0.36
-        * xu_max_over_d
-        * (1.0 - 0.42 * xu_max_over_d)
         * fck_n_per_mm2
         * strip_width_mm
-        * effective_depth_mm**2
-        / 1_000_000.0
+        * limiting_neutral_axis_depth_mm
+        * (effective_depth_mm - 0.42 * limiting_neutral_axis_depth_mm)
+        / 1e6
     )
-    if factored_moment_knm > limiting_moment_knm:
-        raise FlatSlabContractError(
-            f"{region_id} moment exceeds the singly reinforced rectangular capacity"
-        )
+    # Sizing stays singly reinforced. Retain all other results on overload.
+    ast_required_total_mm2 = neutral_axis_depth_mm = ast_required_mm2_per_m = None
+    width_m = strip_width_mm / 1000.0
+    credited = bottom if opposite_basis == "developed_bottom" else None
     try:
-        ast_required_total_mm2, neutral_axis_depth_mm = (
-            calculate_ast_from_rectangular_stress_block(
-                b_mm=strip_width_mm,
-                d_mm=effective_depth_mm,
-                factored_moment_knm=factored_moment_knm,
-                fck_n_per_mm2=fck_n_per_mm2,
-                fy_n_per_mm2=fy_n_per_mm2,
+        if factored_moment_knm <= limiting_moment_knm:
+            ast_required_total_mm2, neutral_axis_depth_mm = (
+                calculate_ast_from_rectangular_stress_block(
+                    b_mm=strip_width_mm,
+                    d_mm=effective_depth_mm,
+                    factored_moment_knm=factored_moment_knm,
+                    fck_n_per_mm2=fck_n_per_mm2,
+                    fy_n_per_mm2=fy_n_per_mm2,
+                )
             )
-        )
-        if neutral_axis_depth_mm > limiting_neutral_axis_depth_mm:
-            raise FlatSlabContractError(
-                f"{region_id} stress-block root exceeds the limiting depth"
-            )
-        ast_required_mm2_per_m = ast_required_total_mm2 / (strip_width_mm / 1000.0)
+            ast_required_mm2_per_m = ast_required_total_mm2 / width_m
         provided_check = check_slab_reinforcement_region(
             region_id=region_id,
             required_for_moment_mm2_per_m=ast_required_mm2_per_m,
@@ -272,76 +360,154 @@ def _design_region(
             effective_depth_mm=effective_depth_mm,
             fy_n_per_mm2=fy_n_per_mm2,
         )
+        supplied = _check_strip_layers(
+            bars=bars,
+            moment_knm_per_m=signed_moment_knm / width_m,
+            thickness_mm=overall_depth_mm,
+            effective_depth_mm=effective_depth_mm,
+            fck_n_per_mm2=fck_n_per_mm2,
+            fy_n_per_mm2=fy_n_per_mm2,
+            opposite=credited,
+        )
     except SlabContractError as exc:
         raise FlatSlabContractError(str(exc)) from exc
 
     flat_slab_maximum_spacing_mm = 2.0 * overall_depth_mm
+    spacing_passed = bars.spacing_mm <= flat_slab_maximum_spacing_mm
+    held = opposite_basis in ("bottom_evidence_held", "top_extent_held")
+    failed = not provided_check.is_adequate or not spacing_passed
+    if held:
+        # A wholly yielded compression row with zero concrete displacement
+        # bounds all possible beneficial contributions of this bottom area.
+        if bottom is not None:
+            upper = (
+                0.36
+                * fck_n_per_mm2
+                * 1000
+                * supplied.limiting_neutral_axis_mm
+                / (fy_n_per_mm2 / 1.15)
+                + bottom.area_mm2
+            )
+            failed |= supplied.provided_mm2_per_m > upper * (1.0 + 3e-12)
+        supplied = replace(supplied, resistance_knm_per_m=None, moment_passed=None)
+    else:
+        failed |= not supplied.is_adequate
+    strain = steel = concrete = force = None
+    if credited is not None:
+        strain, steel, concrete, force = credited.response(
+            supplied.neutral_axis_mm, fck_n_per_mm2, fy_n_per_mm2
+        )
     return FlatSlabRegionReinforcementResult(
         region_id=region_id,
         factored_moment_knm=factored_moment_knm,
+        signed_moment_knm=signed_moment_knm,
         strip_width_mm=strip_width_mm,
+        effective_depth_mm=effective_depth_mm,
         ast_required_total_mm2=ast_required_total_mm2,
         ast_required_mm2_per_m=ast_required_mm2_per_m,
         neutral_axis_depth_mm=neutral_axis_depth_mm,
         limiting_neutral_axis_depth_mm=limiting_neutral_axis_depth_mm,
         limiting_moment_knm=limiting_moment_knm,
-        provided_check=provided_check,
+        provided_check=replace(provided_check, supplied_flexure=supplied),
         flat_slab_maximum_spacing_mm=flat_slab_maximum_spacing_mm,
-        flat_slab_spacing_passed=bars.spacing_mm <= flat_slab_maximum_spacing_mm,
+        flat_slab_spacing_passed=spacing_passed,
+        opposite_basis=opposite_basis,
+        opposite_area_mm2_per_m=bottom.area_mm2 if bottom is not None else None,
+        opposite_depth_mm=bottom.depth_mm if bottom is not None else None,
+        opposite_strain=strain,
+        opposite_steel_stress_n_per_mm2=steel,
+        displaced_concrete_stress_n_per_mm2=concrete,
+        opposite_net_force_n_per_m=force,
+        status="FAIL" if failed else "HOLD" if held else "PASS",
     )
 
 
 def _design_direction(
     *,
     moments: FlatSlabDirectionMoments,
+    geometry: FlatSlabDirectionGeometry,
     detailing: FlatSlabDirectionDetailingInput,
-    column_strip_width_mm: float,
-    middle_strip_width_mm: float,
-    overall_depth_mm: float,
-    effective_depth_mm: float,
-    fck_n_per_mm2: float,
-    fy_n_per_mm2: float,
+    crossing: FlatSlabDirectionDetailingInput,
+    design: FlatSlabDetailingInput,
 ) -> FlatSlabDirectionReinforcementResult:
-    prefix = moments.direction.value
-    column_negative = _design_region(
-        region_id=f"{prefix}.column_strip_negative",
-        factored_moment_knm=moments.column_strip_negative_moment_knm,
-        strip_width_mm=column_strip_width_mm,
-        bars=detailing.column_strip_negative_bars,
-        overall_depth_mm=overall_depth_mm,
-        effective_depth_mm=effective_depth_mm,
-        fck_n_per_mm2=fck_n_per_mm2,
-        fy_n_per_mm2=fy_n_per_mm2,
+    panel = design.panel
+    layout = design.bar_layout
+    thickness = panel.geometry.overall_depth_mm
+    axis = moments.direction.value
+
+    def strip(
+        name: str,
+        width: float,
+        top: ProvidedSlabBars,
+        bottom: ProvidedSlabBars,
+        negative: float,
+        positive: float,
+    ) -> tuple[FlatSlabRegionReinforcementResult, FlatSlabRegionReinforcementResult]:
+        top_d = bottom_d = panel.geometry.conservative_effective_depth_mm
+        support_basis = span_basis = "declared_single_layer"
+        other = None
+        if layout is not None:
+            top_d = thickness - layout.top_clear_cover_mm - top.diameter_mm / 2
+            bottom_d = thickness - layout.bottom_clear_cover_mm - bottom.diameter_mm / 2
+            if layout.top_outer_direction != axis:
+                top_d -= _largest_bar_mm(crossing, "negative")
+            if layout.bottom_outer_direction != axis:
+                bottom_d -= _largest_bar_mm(crossing, "positive")
+            # Only the continuous bottom row of this same strip crosses the support.
+            other = OppositeLayer(bottom.area_mm2_per_m, thickness - bottom_d)
+            support_basis = (
+                "developed_bottom"
+                if layout.bottom_development_and_restraint_reference
+                else "bottom_evidence_held"
+            )
+            span_basis = (
+                "top_extent_held"
+                if 2 * detailing.support_top_extension_from_face_mm
+                >= geometry.face_to_face_clear_span_mm
+                else "top_terminated"
+            )
+        common = {
+            "strip_width_mm": width,
+            "overall_depth_mm": thickness,
+            "fck_n_per_mm2": panel.material.concrete_grade_nmm2,
+            "fy_n_per_mm2": panel.material.steel_grade_nmm2,
+        }
+        return (
+            _design_region(
+                region_id=f"{axis}.{name}_negative",
+                signed_moment_knm=-negative,
+                bars=top,
+                effective_depth_mm=top_d,
+                opposite_basis=support_basis,
+                bottom=other,
+                **common,
+            ),
+            _design_region(
+                region_id=f"{axis}.{name}_positive",
+                signed_moment_knm=positive,
+                bars=bottom,
+                effective_depth_mm=bottom_d,
+                opposite_basis=span_basis,
+                bottom=None,
+                **common,
+            ),
+        )
+
+    column_negative, column_positive = strip(
+        "column_strip",
+        geometry.column_strip_total_width_mm,
+        detailing.column_strip_negative_bars,
+        detailing.column_strip_positive_bars,
+        moments.column_strip_negative_moment_knm,
+        moments.column_strip_positive_moment_knm,
     )
-    column_positive = _design_region(
-        region_id=f"{prefix}.column_strip_positive",
-        factored_moment_knm=moments.column_strip_positive_moment_knm,
-        strip_width_mm=column_strip_width_mm,
-        bars=detailing.column_strip_positive_bars,
-        overall_depth_mm=overall_depth_mm,
-        effective_depth_mm=effective_depth_mm,
-        fck_n_per_mm2=fck_n_per_mm2,
-        fy_n_per_mm2=fy_n_per_mm2,
-    )
-    middle_negative = _design_region(
-        region_id=f"{prefix}.middle_strip_negative",
-        factored_moment_knm=moments.middle_strip_negative_moment_knm,
-        strip_width_mm=middle_strip_width_mm,
-        bars=detailing.middle_strip_negative_bars,
-        overall_depth_mm=overall_depth_mm,
-        effective_depth_mm=effective_depth_mm,
-        fck_n_per_mm2=fck_n_per_mm2,
-        fy_n_per_mm2=fy_n_per_mm2,
-    )
-    middle_positive = _design_region(
-        region_id=f"{prefix}.middle_strip_positive",
-        factored_moment_knm=moments.middle_strip_positive_moment_knm,
-        strip_width_mm=middle_strip_width_mm,
-        bars=detailing.middle_strip_positive_bars,
-        overall_depth_mm=overall_depth_mm,
-        effective_depth_mm=effective_depth_mm,
-        fck_n_per_mm2=fck_n_per_mm2,
-        fy_n_per_mm2=fy_n_per_mm2,
+    middle_negative, middle_positive = strip(
+        "middle_strip",
+        geometry.middle_strip_width_mm,
+        detailing.middle_strip_negative_bars,
+        detailing.middle_strip_positive_bars,
+        moments.middle_strip_negative_moment_knm,
+        moments.middle_strip_positive_moment_knm,
     )
     required_extension = (
         _SUPPORT_TOP_EXTENSION_FACTOR * moments.governing_clear_span_m * 1000.0
@@ -408,35 +574,32 @@ def design_regular_interior_flat_slab_reinforcement(
     moments = calculate_regular_interior_flat_slab_moments(design_input.panel)
     geometry = moments.geometry
     panel_geometry = design_input.panel.geometry
-    material = design_input.panel.material
-    common = {
-        "overall_depth_mm": panel_geometry.overall_depth_mm,
-        "effective_depth_mm": panel_geometry.conservative_effective_depth_mm,
-        "fck_n_per_mm2": material.concrete_grade_nmm2,
-        "fy_n_per_mm2": material.steel_grade_nmm2,
-    }
     x = _design_direction(
         moments=moments.x,
+        geometry=geometry.x,
         detailing=design_input.x,
-        column_strip_width_mm=geometry.x.column_strip_total_width_mm,
-        middle_strip_width_mm=geometry.x.middle_strip_width_mm,
-        **common,
+        crossing=design_input.y,
+        design=design_input,
     )
     y = _design_direction(
         moments=moments.y,
+        geometry=geometry.y,
         detailing=design_input.y,
-        column_strip_width_mm=geometry.y.column_strip_total_width_mm,
-        middle_strip_width_mm=geometry.y.middle_strip_width_mm,
-        **common,
+        crossing=design_input.x,
+        design=design_input,
     )
+    # Never increase a reviewed global depth. A shallower physical row governs.
+    declared = panel_geometry.conservative_effective_depth_mm
+    layout = design_input.bar_layout
+    evidence = layout.bottom_development_and_restraint_reference if layout else None
     x_serviceability = _serviceability(
         effective_span_mm=geometry.x.centre_to_centre_span_mm,
-        effective_depth_mm=panel_geometry.conservative_effective_depth_mm,
+        effective_depth_mm=min(declared, *(r.effective_depth_mm for r in x.regions)),
         acceptance_reference=design_input.serviceability_acceptance_reference,
     )
     y_serviceability = _serviceability(
         effective_span_mm=geometry.y.centre_to_centre_span_mm,
-        effective_depth_mm=panel_geometry.conservative_effective_depth_mm,
+        effective_depth_mm=min(declared, *(r.effective_depth_mm for r in y.regions)),
         acceptance_reference=design_input.serviceability_acceptance_reference,
     )
     return FlatSlabReinforcementResult(
@@ -446,14 +609,26 @@ def design_regular_interior_flat_slab_reinforcement(
         y=y,
         x_serviceability=x_serviceability,
         y_serviceability=y_serviceability,
+        punching_effective_depth_mm=min(
+            declared,
+            x.column_strip_negative.effective_depth_mm,
+            y.column_strip_negative.effective_depth_mm,
+        ),
         direct_deflection_status=x_serviceability.direct_deflection_status,
         crack_width_status=x_serviceability.crack_width_status,
         source_refs=_SOURCE_REFS
+        + ("IS 456:2000 Cl. 38.1(f), Figs 21-23, Annex G",)
+        + ((evidence,) if evidence else ())
         + (
             design_input.detailing_basis_reference,
             design_input.serviceability_acceptance_reference,
         ),
         limitations=(
+            (
+                "Periodic areas at the declared depth exclude opposite steel and physical placement."
+                if layout is None
+                else "Straight crossed rows use the stated covers. Support interaction requires reviewed bottom development and restraint. Top steel reaching midspan requires separate review."
+            ),
             "Direct deflection and crack-width calculations remain held.",
             "Bar selection, bends, splices, anchorage, and congestion design remain held.",
             "Only the no-drop equal-span square interior-panel Figure 16 boundary is admitted.",
