@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import math
 from dataclasses import asdict, dataclass, is_dataclass, replace
 from enum import Enum
@@ -48,6 +46,7 @@ from structural_lib.services.contracts.beam import (
 from structural_lib.services.contracts.beam_serviceability import (
     BeamServiceabilityChecksV1,
 )
+from structural_lib.services.contracts.common import _input_hash
 from structural_lib.services.project_beam import (
     EffectiveDepthBasisV1,
     resolve_effective_depth_v1,
@@ -122,13 +121,6 @@ def _jsonable_dict(value: Any) -> dict[str, Any]:
             details={"type": type(result).__name__},
         )
     return result
-
-
-def _input_hash(request: BeamDesignInputV1) -> str:
-    payload = json.dumps(
-        request.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def _envelope(
@@ -220,9 +212,22 @@ class BeamDesignResultV1:
     def issues(self) -> tuple[StructuralIssueV1, ...]:
         return self.envelope.issues
 
+    def _matches_source(self) -> bool:
+        identity = self.envelope.result_identity
+        return (
+            identity is not None
+            and identity.library_version == get_runtime_version()
+            and identity.input_hash == _input_hash(self.request)
+        )
+
     @property
     def is_ok(self) -> bool:
-        return self.calculation.is_ok
+        return (
+            self.envelope.overall_status is OverallStatus.PASS
+            and self.envelope.review_status is not ReviewStatus.REVIEWED_REJECTED
+            and self._matches_source()
+            and self.calculation.is_ok
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return _jsonable_dict(
@@ -230,7 +235,11 @@ class BeamDesignResultV1:
                 "schema_version": self.schema_version,
                 "identity": self.request.identity,
                 "request": self.request,
-                "envelope": self.envelope.to_dict(),
+                "envelope": (
+                    self.envelope
+                    if self._matches_source()
+                    else replace(self.envelope, freshness_status=FreshnessStatus.STALE)
+                ).to_dict(),
                 "calculation": self.calculation,
                 "limitations": self.limitations,
                 "assumptions": self.assumptions,

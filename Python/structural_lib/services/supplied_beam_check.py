@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -37,6 +35,7 @@ from structural_lib.services.contracts.beam_supplied_check import (
     BEAM_SUPPLIED_CHECK_SCHEMA_VERSION,
     BeamSuppliedCheckRequestV2,
 )
+from structural_lib.services.contracts.common import _input_hash
 
 __all__ = [
     "BEAM_SUPPLIED_CHECK_RESULT_SCHEMA_VERSION",
@@ -126,15 +125,6 @@ def _bound_flexure_status(
     if physical.get("status") == "FAIL":
         return "FAIL"
     return "PASS" if physical.get("status") == "PASS" else "HOLD"
-
-
-def _input_hash(request: BeamSuppliedCheckRequestV2) -> str:
-    payload = json.dumps(
-        request.model_dump(mode="json"),
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)

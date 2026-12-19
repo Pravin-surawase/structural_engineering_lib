@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from structural_lib.design import summarize
 from structural_lib.design.is456 import slab
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -295,6 +296,13 @@ def test_missing_required_row_retains_available_evaluation(
     result = envelope.calculation
 
     _assert_normalized_rows(specimen_name, route_name, result)
+    view = summarize(envelope)
+    assert view.status == "HOLD" and not view.eligible
+    assert "rows.B" in view.open_checks
+    assert view.governing == {k: v for k, v in result.governing_ids.items() if v}
+    assert bool(view.failed_checks) == (
+        result.uls == "FAIL" or result.reviewed_service == "FAIL"
+    )
     assert set(result.rows) == {"A"}
     assert _value(result.coverage) == control["coverage"]
     assert result.missing_required_row_ids == tuple(control["missing_required_row_ids"])

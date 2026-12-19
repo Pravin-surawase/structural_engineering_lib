@@ -288,6 +288,14 @@ def test_current_input_audit_uses_registry_and_reports_every_unproven() -> None:
     assert report["summary"]["unproven_count"] == len(report["unresolved_parameters"])
     assert all(item["status"] == "UNPROVEN" for item in report["unresolved_parameters"])
     assert any(item.inventory_basis == "classified public owner" for item in functions)
+    summary = next(
+        item for item in functions if "structural_lib.design.summarize" in item.routes
+    )
+    assert summary.module == "design/__init__.py"
+    assert summary.name == "summarize"
+    assert {"required_steel", "rectangular_section"} <= {
+        item.name for item in functions if item.module == "design/is456/beam.py"
+    }
     continuous_detailing = next(
         item for item in functions if item.name == "load_continuous_detailing"
     )

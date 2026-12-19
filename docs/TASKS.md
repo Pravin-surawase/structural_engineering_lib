@@ -61,8 +61,11 @@ more fail at the declared depth.
 [F1 and F2](verification/india-1c-isolated-footing-workflow-evidence.md#f1)
 retain two dowel holds and three failures on the five declarations.
 All 136 original trial mats can be detailed. The reviewed synthetic path is
-separate. Next, simplify the developer entry points and scope reporting.
-Preserve direct calculations and use the same evaluated layout for selection.
+separate. The [developer guide](getting-started/python-quickstart.md#check-supplied-bars-in-the-development-source)
+covers direct sizing, checking supplied steel and reading scoped outcomes.
+Next connect one checked layout to measured schedules, quantities and selection
+in the 24 beams and three 100-option studies. Exclude stale and incomplete
+candidates. Retain the engineering evidence behind every cost comparison.
 D13D stays paused.
 Optimiser rankings stay preliminary.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).

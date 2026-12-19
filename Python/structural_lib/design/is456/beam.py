@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import importlib
-from collections.abc import Mapping
+import math
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Literal, TypeAlias
 
+from structural_lib.codes.is456.beam.flexure import design_singly_reinforced
+from structural_lib.core.data_types import FlexureResult
 from structural_lib.core.errors import InputContractError, InputIssueV1
 from structural_lib.services.beam_catalogue import (
     BeamSectionCatalogueInputV1,
@@ -234,6 +237,8 @@ __all__ = [
     "check_cantilever",
     "check_continuous",
     "check_section",
+    "rectangular_section",
+    "required_steel",
     "check_supplied",
     "design",
     "design_and_detail",
@@ -1011,6 +1016,234 @@ def render_cantilever_html(result: BeamCantileverCheckResultV1) -> str:
     if not isinstance(result, BeamCantileverCheckResultV1):
         raise TypeError("result must be BeamCantileverCheckResultV1")
     return render_station_beam_html(result)
+
+
+def _invalid(path: str, reason: str) -> InputContractError:
+    return InputContractError(
+        (InputIssueV1(code="INPUT_VALUE_INVALID", path=path, message=reason),)
+    )
+
+
+def _dimension(name: str, value: float) -> None:
+    if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        raise _invalid(name, "Supply a finite positive number.")
+
+
+def required_steel(
+    *,
+    width_mm: float,
+    depth_mm: float,
+    effective_depth_mm: float,
+    fck_nmm2: float,
+    fy_nmm2: float,
+    moment_magnitude_knm: float,
+) -> FlexureResult:
+    """Size tension steel for singly reinforced rectangular flexure.
+
+    Parameters
+    ----------
+    width_mm, depth_mm, effective_depth_mm : float
+        Width, overall depth and trial tension depth in mm.
+    fck_nmm2, fy_nmm2 : float
+        Concrete and steel strengths in N/mm².
+    moment_magnitude_knm : float
+        Non-negative factored moment magnitude in kN·m. Choose the face first.
+
+    Returns
+    -------
+    FlexureResult
+        Read area_mm2 for the required area in mm², or None on failure.
+
+    Raises
+    ------
+    InputContractError
+        Invalid dimensions, material inputs or magnitude.
+
+    Limitations
+    -----------
+    A sizing calculation only. Check the actual layout and signed actions separately.
+
+    Examples
+    --------
+    >>> required_steel(width_mm=300, depth_mm=550, effective_depth_mm=502,
+    ...     fck_nmm2=25, fy_nmm2=500, moment_magnitude_knm=91.2091777363).area_mm2
+    444.28922572498703
+
+    Provenance
+    ----------
+    Delegates to the IS 456 singly reinforced beam flexure calculation.
+    """
+    for name, value in (
+        ("width_mm", width_mm),
+        ("depth_mm", depth_mm),
+        ("effective_depth_mm", effective_depth_mm),
+        ("fck_nmm2", fck_nmm2),
+        ("fy_nmm2", fy_nmm2),
+    ):
+        _dimension(name, value)
+    if effective_depth_mm >= depth_mm:
+        raise _invalid(
+            "effective_depth_mm", "Effective depth must be less than overall depth."
+        )
+    if (
+        type(moment_magnitude_knm) not in (int, float)
+        or not math.isfinite(moment_magnitude_knm)
+        or moment_magnitude_knm < 0
+    ):
+        raise _invalid(
+            "moment_magnitude_knm", "Supply a finite non-negative magnitude in kN·m."
+        )
+    return design_singly_reinforced(
+        b=width_mm,
+        d=effective_depth_mm,
+        d_total=depth_mm,
+        mu_knm=moment_magnitude_knm,
+        fck=fck_nmm2,
+        fy=fy_nmm2,
+    )
+
+
+def rectangular_section(
+    *,
+    member_id: str,
+    analysis_revision: str,
+    current_analysis_revision: str,
+    reinforcement_revision: str,
+    source_reference: str,
+    width_mm: float,
+    depth_mm: float,
+    fck_nmm2: float,
+    fy_nmm2: int,
+    clear_cover_mm: float,
+    aggregate_size_mm: float,
+    top: tuple[int, float],
+    bottom: tuple[int, float],
+    link_diameter_mm: float,
+    link_spacing_mm: float,
+    link_fy_nmm2: int,
+    link_legs: Literal[2],
+    station_id: str,
+    station_x_mm: float,
+    required_uls: Sequence[str],
+    actions: Sequence[Mapping[str, object]],
+) -> BeamSectionCheckRequestV1:
+    """Build one supplied rectangular section with a single row per face.
+
+    Parameters
+    ----------
+    member_id, analysis_revision, current_analysis_revision, reinforcement_revision, source_reference : str
+        Member and source identities. Declare the current revision independently.
+    width_mm, depth_mm, clear_cover_mm, aggregate_size_mm : float
+        Dimensions in mm. Clear cover is measured to the outside of the link.
+    fck_nmm2, fy_nmm2, link_fy_nmm2 : float
+        Concrete, main steel and link strengths in N/mm².
+    top, bottom : tuple
+        Each pair gives (count, diameter in mm), equally spaced inside the link.
+    link_legs, link_diameter_mm, link_spacing_mm : int or float
+        Two vertical legs, actual link diameter and pitch in mm.
+    station_id, station_x_mm : str and float
+        One continuous cut and its position in mm.
+    required_uls, actions : sequences
+        Declare required ULS combination IDs separately from concurrent rows.
+        Each row supplies row_id, combination_id and signed mu_knm, vu_kn, tu_knm.
+
+    Returns
+    -------
+    BeamSectionCheckRequestV1
+        Validated input to check_section, including every generated coordinate.
+
+    Raises
+    ------
+    InputContractError
+        Invalid section, row or inventory.
+
+    Limitations
+    -----------
+    Use load_section for explicit coordinates, flanges or multiple layers.
+    No selection, redistribution, detailing or serviceability is performed.
+
+    Examples
+    --------
+    See the supplied section in the family facade cookbook.
+
+    Provenance
+    ----------
+    Uses the same geometry and coverage contract as load_section.
+    """
+    for name, value in (
+        ("width_mm", width_mm),
+        ("depth_mm", depth_mm),
+        ("clear_cover_mm", clear_cover_mm),
+        ("link_diameter_mm", link_diameter_mm),
+    ):
+        _dimension(name, value)
+    if type(link_legs) is not int or link_legs != 2:
+        raise _invalid("link_legs", "Only two-legged links are supported here.")
+    bars = []
+    for face, pair in (("top", top), ("bottom", bottom)):
+        if (
+            not isinstance(pair, (tuple, list))
+            or len(pair) != 2
+            or type(pair[0]) is not int
+            or not 2 <= pair[0] <= 38
+        ):
+            raise _invalid(face, "Supply (bar count of at least two, diameter in mm).")
+        count, diameter = pair
+        _dimension(face, diameter)
+        offset = clear_cover_mm + link_diameter_mm + diameter / 2
+        for i in range(count):
+            bars.append(
+                {
+                    "bar_id": f"{face[0].upper()}{i+1}",
+                    "face": face,
+                    "diameter_mm": diameter,
+                    "x_from_left_mm": offset
+                    + i * (width_mm - 2 * offset) / (count - 1),
+                    "y_from_top_mm": offset if face == "top" else depth_mm - offset,
+                }
+            )
+    if not isinstance(required_uls, (tuple, list)):
+        raise _invalid("required_uls", "Supply a sequence of combination IDs.")
+    if not isinstance(actions, (tuple, list)):
+        raise _invalid("actions", "Supply a sequence of signed action rows.")
+    rows = []
+    for i, row in enumerate(actions):
+        if not isinstance(row, Mapping) or "tu_knm" not in row:
+            raise _invalid(
+                f"actions.{i}", "Provide each concurrent row with explicit tu_knm."
+            )
+        rows.append({"station_id": station_id, **row})
+    return load_section(
+        {
+            "member_id": member_id,
+            "analysis_revision": analysis_revision,
+            "current_analysis_revision": current_analysis_revision,
+            "reinforcement_revision": reinforcement_revision,
+            "source_reference": source_reference,
+            "width_mm": width_mm,
+            "depth_mm": depth_mm,
+            "fck_nmm2": fck_nmm2,
+            "fy_nmm2": fy_nmm2,
+            "clear_cover_mm": clear_cover_mm,
+            "aggregate_size_mm": aggregate_size_mm,
+            "link_diameter_mm": link_diameter_mm,
+            "link_spacing_mm": link_spacing_mm,
+            "link_fy_nmm2": link_fy_nmm2,
+            "bars": bars,
+            "stations": [
+                {"station_id": station_id, "x_mm": station_x_mm, "side": "CONTINUOUS"}
+            ],
+            "combinations": [
+                {
+                    "combination_id": c,
+                    "kind": "ULS",
+                    "required_station_ids": [station_id],
+                }
+                for c in required_uls
+            ],
+            "actions": rows,
+        }
+    )
 
 
 def load_section(

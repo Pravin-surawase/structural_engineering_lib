@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-10-29
+last_updated: 2026-12-19
 doc_type: guide
 complexity: intermediate
 tags: []
@@ -15,13 +15,15 @@ tags: []
 **Importance:** High
 **Version:** 0.33.0
 **Created:** 2025-12-15
-**Last Updated:** 2026-10-29
+**Last Updated:** 2026-12-19
 
 ---
 
 This guide shows how to install, run, and verify the Python library with simple, copy/paste steps. No prior packaging experience required.
 
 > **📚 New to this?** See [beginners-guide.md](beginners-guide.md) for comprehensive step-by-step instructions with explanations.
+
+For development source, see [calculation, supplied bars and replay](#check-supplied-bars-in-the-development-source).
 
 ## Fast install (no repo clone)
 
@@ -196,6 +198,102 @@ print(f"BBS weight: {bbs.summary.total_weight_kg:.1f} kg")
 cover, 8 mm links and a single layer of 16 mm tension bars. The strength depth
 must agree with the generated bar centroid. See the [compatibility policy](../reference/api-stability.md)
 for retained aliases and supported entrypoints.
+
+## Check supplied bars in the development source
+
+The following examples target this checkout. The published 0.33.0 wheel predates
+these shortcuts. From the repository root run
+`./scripts/python_runtime.sh Python/examples/design_summary.py`.
+The [complete example](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/design_summary.py) uses synthetic
+data, keeps both signed action rows and tries two link sizes.
+
+### Calculate one value
+
+```python
+from structural_lib.design import summarize
+from structural_lib.design.is456 import beam, slab
+
+steel = beam.required_steel(
+    width_mm=300, depth_mm=550, effective_depth_mm=502,
+    fck_nmm2=25, fy_nmm2=500, moment_magnitude_knm=91.2091777363,
+)
+print(steel.area_mm2, summarize(steel).status)  # 444.289... CALCULATED
+```
+
+This sizes singly reinforced rectangular flexure at an explicit trial depth.
+Choose the tension face before supplying the magnitude. A failed sizing
+calculation gives `area_mm2 is None` and retains the original errors.
+Expert callers can continue using `design_singly_reinforced`.
+
+### Check the steel you have
+
+```python
+for pitch in (100, 125):
+    strip = slab.check_strip(
+        bars=slab.ProvidedSlabBars(diameter_mm=12, spacing_mm=pitch),
+        thickness_mm=150, clear_cover_mm=20,
+        fck_n_per_mm2=20, fy_n_per_mm2=500, moment_knm_per_m=9.8,
+    )
+    view = summarize(strip)
+    print(view.scope, pitch, view.status, view.failed_checks)
+```
+
+At 100 mm the strain check fails and no usable resistance is reported.
+At 125 mm the strip passes local flexure. The call leaves the supplied steel
+unchanged. A negative moment tests the top face. The panel, serviceability,
+anchorage and supports need their own checks.
+
+| Question | Entry point | Read from the summary |
+|---|---|---|
+| Does one rectangular beam cut work? | `beam.check_section(beam.rectangular_section(...))` | Governing row per check, signed moment and shear, actual depth, face and row status |
+| Explicit beam coordinates or multiple layers | `beam.check_section(beam.load_section(data))` | Same result as the simple builder for the same bars and rows |
+| Supplied beam with support evidence | `beam.check_supplied(beam.load_supplied_check(data))` | Physical flexure, shear, outstanding support evidence |
+| Several stations or slab cases | `beam.check_continuous`, `beam.check_cantilever`, `slab.check_action_set` | Original row IDs, governing IDs, coverage and failed checks |
+| Combined footing or flat slab | `combined_footing.design(combined_footing.load(data))` or `flat_slab.design(flat_slab.load(data))` | Supplied bars checked in place. Read face, direction, effective depth, width, strain and resistance for each region |
+| Other canonical families | Use the corresponding [family recipe](../cookbook/python/family-facades.md) and pass its result to `summarize` | Original scope, case, engineering outcome, missing evidence and limitations |
+
+The beam builder takes one equally spaced row per face, each specified as
+`(count, diameter_mm)`, with two-legged links. Cover runs to the outside of
+the link. Declare the required ULS combination IDs **separately** from the rows
+you received. Supply each signed moment in kN·m, shear in kN and torsion in
+kN·m, including an explicit zero when applicable. Unsupported torsion stays
+on HOLD. For the example, changing only link diameter from 8 to 16 mm moves
+the bottom steel from 502 to 494 mm effective depth and changes PASS to FAIL.
+
+### Read a result or replay a request
+
+`summarize(result)` describes the original computation. Read `status` alongside
+`engineering_status`. An incomplete case set may have overall HOLD and an
+observed engineering FAIL. Inspect `failed_checks`, `open_checks`, `issues`,
+`governing` and `limitations`. Each entry in `checks` identifies its quantity
+and unit when available. A beam row status covers the concurrent section.
+A signed demand and a positive resistance keep their separate meanings.
+Combined footing longitudinal values cover the full width, transverse and
+flat slab strip moments use kN·m/m. Strain limits are minima. The original
+result retains the complete per-check evidence.
+
+For a live bound result, pass the **current typed input** with
+`summarize(result, current_request=request)`. Changed reinforcement, action
+inventory, revision or review basis invalidates the old comparison. Rerun
+unbound calculations such as `check_strip` directly. To reuse a saved family
+example, load its request and recalculate using the same operation.
+
+```python
+# Continue from a combined-footing recipe with its original result.
+import json
+from structural_lib.design import summarize
+from structural_lib.design.is456 import combined_footing
+
+saved = result.to_dict()
+request = combined_footing.load_json(json.dumps(saved["request"]))
+rechecked = combined_footing.design(request)
+print(summarize(rechecked, current_request=request).status)
+```
+
+A saved output dictionary cannot enter a shortlist. If an older request
+lacks evidence, obtain the missing inputs before rerunning. Compare only
+eligible alternatives with the same scope, coverage and objective. An empty
+shortlist has no winner. Project approval always remains separate.
 
 ## 3) Use the library in a script (optional)
 

@@ -1,0 +1,811 @@
+"""Small read-only projections of checked Python results. No design decisions here."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+from structural_lib.codes.is456.slab.detailing import SlabStripCheck
+from structural_lib.codes.is456.slab.models import SlabCapacityFailureResult
+from structural_lib.core.data_types import FlexureResult, TorsionResult
+from structural_lib.core.result_contract import (
+    FreshnessStatus,
+    ReviewStatus,
+    StructuralIssueV1,
+)
+from structural_lib.core.version import get_runtime_version
+from structural_lib.services import beam_continuous, footing_api
+from structural_lib.services.canonical_beam import (
+    BeamDesignAndDetailResultV1,
+    BeamDesignResultV1,
+    BeamDetailingResultV1,
+)
+from structural_lib.services.canonical_family import CanonicalFamilyResultV1
+from structural_lib.services.combined_footing_api import (
+    SymmetricCombinedFootingDesignResult,
+)
+from structural_lib.services.contracts.common import _input_hash
+from structural_lib.services.deep_beam_api import SimplySupportedDeepBeamDesignResult
+from structural_lib.services.flat_slab_api import RegularInteriorFlatSlabDesignResult
+from structural_lib.services.slab_action_set import SlabActionSetResultV1
+from structural_lib.services.slab_api import (
+    CompleteOneWaySlabDesignResult,
+    ContinuousOneWaySlabDesignResult,
+    TwoWaySlabPanelWorkflowResult,
+)
+from structural_lib.services.staircase_api import StraightFlightStaircaseResult
+from structural_lib.services.strap_footing_api import (
+    PropertyLineStrapFootingDesignResult,
+)
+from structural_lib.services.supplied_beam_check import BeamSuppliedCheckResultV2
+from structural_lib.services.wall_api import BracedWallDesignResult
+
+
+@dataclass(frozen=True)
+class CheckSummary:
+    """One native outcome. Signed demands retain their sign. Limits are magnitudes."""
+
+    check: str
+    status: str
+    value: float | None = None
+    unit: str | None = None
+    limit: float | None = None
+    face: str | None = None
+    direction: str | None = None
+    effective_depth_mm: float | None = None
+    width_mm: float | None = None
+    row_id: str | None = None
+    combination_id: str | None = None
+    reason: str | None = None
+    shear_kn: float | None = None
+    torsion_knm: float | None = None
+    shear_utilization: float | None = None
+    flexure_utilization: float | None = None
+
+
+@dataclass(frozen=True)
+class DesignSummary:
+    """Projection for one calculation scope. Retain the native result for evidence."""
+
+    scope: str
+    case_id: str | None
+    status: str
+    engineering_status: str
+    checks: tuple[CheckSummary, ...] = field(repr=False)
+    governing: dict[str, str] = field(default_factory=dict)
+    limitations: tuple[str, ...] = field(default=(), repr=False)
+    review_required: bool = field(default=True, init=False)
+    issues: tuple[StructuralIssueV1, ...] = field(default=(), repr=False)
+
+    @property
+    def failed_checks(self) -> tuple[str, ...]:
+        """Known failures, including those on partial or stale results."""
+        return tuple(c.check for c in self.checks if c.status == "FAIL")
+
+    @property
+    def open_checks(self) -> tuple[str, ...]:
+        """Missing or unresolved evidence in this scope."""
+        return tuple(
+            c.check
+            for c in self.checks
+            if c.status not in {"PASS", "FAIL", "CALCULATED"}
+        )
+
+    @property
+    def eligible(self) -> bool:
+        """Only for comparison within this exact scope. Never grants approval."""
+        return self.status == self.engineering_status == "PASS" and not (
+            self.failed_checks or self.open_checks
+        )
+
+
+def _outcome(passed: bool) -> str:
+    return "PASS" if passed else "FAIL"
+
+
+def _strip(
+    name: str,
+    strip: SlabStripCheck,
+    *,
+    direction: str | None = None,
+    width_mm: float | None = None,
+) -> list[CheckSummary]:
+    moment = CheckSummary(
+        name,
+        _outcome(strip.is_adequate),
+        strip.moment_knm_per_m,
+        "kN·m/m",
+        strip.resistance_knm_per_m,
+        strip.tension_face,
+        direction,
+        strip.effective_depth_mm,
+        width_mm,
+    )
+    return [
+        moment,
+        replace(
+            moment,
+            check=name + ".strain",
+            status=_outcome(strip.strain_passed),
+            value=strip.tension_strain,
+            unit="strain",
+            limit=strip.minimum_tension_strain,
+        ),
+    ]
+
+
+def _slab_checks(
+    c: (
+        CompleteOneWaySlabDesignResult
+        | ContinuousOneWaySlabDesignResult
+        | TwoWaySlabPanelWorkflowResult
+        | SlabCapacityFailureResult
+    ),
+) -> list[CheckSummary]:
+    checks: list[CheckSummary] = []
+    if isinstance(c, SlabCapacityFailureResult):
+        return [
+            CheckSummary(
+                c.governing_region,
+                "FAIL",
+                c.factored_moment_knm,
+                "kN·m",
+                c.limiting_moment_knm,
+                reason=c.component,
+            )
+        ]
+    if isinstance(c, CompleteOneWaySlabDesignResult):
+        main = c.reinforcement
+        if isinstance(main.flexure, SlabCapacityFailureResult):
+            return _slab_checks(main.flexure)
+        if main.detailing:
+            if main.detailing.supplied_flexure:
+                checks.extend(_strip("main", main.detailing.supplied_flexure))
+            checks.extend(
+                CheckSummary(item.check_id, "FAIL", item.actual, item.unit, item.limit)
+                for item in main.detailing.governing_checks
+                if not item.passed
+            )
+        shear = c.shear
+    elif isinstance(c, ContinuousOneWaySlabDesignResult):
+        for region in (
+            c.positive_reinforcement,
+            c.negative_reinforcement,
+            c.distribution_reinforcement,
+        ):
+            if region.supplied_flexure:
+                checks.extend(_strip(region.region_id, region.supplied_flexure))
+            if not region.is_adequate:
+                checks.append(CheckSummary(region.region_id + ".reinforcement", "FAIL"))
+        shear = c.shear
+    else:
+        panel = c.panel
+        if isinstance(panel, SlabCapacityFailureResult):
+            return _slab_checks(panel)
+        for direction, zones in (
+            ("X", (panel.x_positive, panel.x_negative)),
+            ("Y", (panel.y_positive, panel.y_negative)),
+        ):
+            for zone in zones:
+                steel = zone.reinforcement
+                if steel.supplied_flexure:
+                    checks.extend(
+                        _strip(
+                            zone.region_id, steel.supplied_flexure, direction=direction
+                        )
+                    )
+                if not steel.is_adequate:
+                    checks.append(
+                        CheckSummary(zone.region_id + ".reinforcement", "FAIL")
+                    )
+        if not panel.nominal_reinforcement_is_adequate:
+            checks.append(CheckSummary("panel.reinforcement", "FAIL"))
+        if any(
+            corner.physical_coverage_status == "HOLD" for corner in panel.corner_torsion
+        ):
+            checks.append(CheckSummary("corner_torsion.coverage", "HOLD"))
+        shear = panel.shear
+    if shear:
+        checks.append(
+            CheckSummary(
+                "shear",
+                _outcome(shear.is_safe_without_shear_reinforcement),
+                shear.tau_v_n_per_mm2,
+                "N/mm²",
+                min(shear.design_tau_c_n_per_mm2, shear.tau_c_max_n_per_mm2),
+            )
+        )
+    service = c.serviceability
+    if service:
+        checks.append(
+            CheckSummary(
+                "reviewed_span_depth",
+                _outcome(service.is_satisfied),
+                service.actual_span_depth_ratio,
+                "ratio",
+                service.reviewed_modified_span_depth_limit,
+            )
+        )
+    return checks
+
+
+def _action_checks(
+    c: SlabActionSetResultV1, governing: dict[str, str]
+) -> list[CheckSummary]:
+    checks: list[CheckSummary] = []
+    governing.update({k: v for k, v in c.governing_ids.items() if v is not None})
+    for row_id, row in c.rows.items():
+        for name, item in row.checks.items():
+            if governing.get(name) == row_id or item.status != "PASS":
+                key = name.partition(".")[0]
+                moment = row.signed_moments_knm_per_m.get(key)
+                if moment is not None and name.endswith(".supplied_resistance"):
+                    checks.append(
+                        CheckSummary(
+                            f"{row_id}.{name}",
+                            item.status,
+                            moment,
+                            "kN·m/m",
+                            item.limit,
+                            "top" if moment < 0 else "bottom",
+                            (key[0].upper() if key.startswith(("x_", "y_")) else None),
+                            row_id=row_id,
+                            reason=item.reason,
+                        )
+                    )
+                else:
+                    checks.append(
+                        CheckSummary(
+                            f"{row_id}.{name}",
+                            item.status,
+                            item.utilization,
+                            "ratio",
+                            row_id=row_id,
+                            reason=item.reason,
+                        )
+                    )
+    checks.extend(
+        CheckSummary(f"rows.{missing}", "HOLD")
+        for missing in c.missing_required_row_ids
+    )
+    return checks
+
+
+def _flat_slab_checks(c: RegularInteriorFlatSlabDesignResult) -> list[CheckSummary]:
+    checks: list[CheckSummary] = []
+    for direction, group in (("X", c.reinforcement.x), ("Y", c.reinforcement.y)):
+        for zone in group.regions:
+            strip = zone.provided_check.supplied_flexure
+            # The region owns the decision when opposite steel is unverified.
+            held = zone.opposite_basis in (
+                "bottom_evidence_held",
+                "top_extent_held",
+            )
+            if strip is None:
+                checks.append(
+                    CheckSummary(
+                        zone.region_id,
+                        zone.status,
+                        zone.signed_moment_knm,
+                        "kN·m",
+                        direction=direction,
+                        effective_depth_mm=zone.effective_depth_mm,
+                        width_mm=zone.strip_width_mm,
+                        reason=zone.opposite_basis,
+                    )
+                )
+                continue
+            demand, strain = _strip(
+                zone.region_id,
+                strip,
+                direction=direction,
+                width_mm=zone.strip_width_mm,
+            )
+            checks.append(
+                replace(demand, status=zone.status, reason=zone.opposite_basis)
+            )
+            if not held:
+                checks.append(strain)
+            elif zone.status == "FAIL":
+                checks.append(
+                    CheckSummary(
+                        zone.region_id + ".opposite",
+                        "HOLD",
+                        reason=zone.opposite_basis,
+                    )
+                )
+    checks.append(
+        CheckSummary(
+            "punching",
+            _outcome(c.punching.is_adequate_without_punching_reinforcement),
+        )
+    )
+    checks.append(
+        CheckSummary("span_depth", _outcome(c.reinforcement.is_span_depth_satisfied))
+    )
+    return checks
+
+
+def _combined_checks(c: SymmetricCombinedFootingDesignResult) -> list[CheckSummary]:
+    checks: list[CheckSummary] = []
+    strength = c.strength
+    for section, face, direction, unit in (
+        (strength.top_longitudinal_flexure, "top", "longitudinal", "kN·m"),
+        (strength.bottom_longitudinal_flexure, "bottom", "longitudinal", "kN·m"),
+        (strength.transverse_flexure, "bottom", "transverse", "kN·m/m"),
+    ):
+        layer = section.supplied_flexure
+        check = CheckSummary(
+            section.region,
+            _outcome(section.is_safe),
+            section.signed_moment_kn_m,
+            unit,
+            layer.resistance_kn_m if layer else None,
+            face,
+            direction,
+            section.effective_depth_mm,
+            section.design_width_mm,
+        )
+        checks.append(check)
+        if layer:
+            checks.append(
+                replace(
+                    check,
+                    check=section.region + ".strain",
+                    status=_outcome(layer.strain_passed),
+                    value=layer.tension_strain,
+                    limit=layer.minimum_tension_strain,
+                    unit="strain",
+                )
+            )
+    if strength.placement.order_required:
+        checks.append(
+            CheckSummary(
+                "crossing_order",
+                "HOLD",
+                reason="Supply all three counts and depths.",
+            )
+        )
+    if c.status == "FAIL":
+        reasons = (
+            strength.reasons[:-1]
+            if strength.placement.order_required
+            else strength.reasons
+        )
+        checks.extend(CheckSummary(reason, "FAIL") for reason in reasons)
+    return checks
+
+
+def _pad_checks(c: footing_api.ConcentricIsolatedFootingResult) -> list[CheckSummary]:
+    checks: list[CheckSummary] = []
+    checks.extend(CheckSummary(item, "FAIL") for item in c.failed_checks)
+    checks.extend(CheckSummary(item, "HOLD") for item in c.hold_reasons)
+    if c.detailing:
+        for mat in (c.detailing.lower, c.detailing.upper):
+            if mat:
+                layer = mat.supplied_flexure
+                checks.append(
+                    CheckSummary(
+                        "bottom." + mat.direction,
+                        _outcome(layer.strain_passed and layer.moment_passed is True),
+                        mat.Mu_kNm,
+                        "kN·m",
+                        layer.resistance_kn_m,
+                        "bottom",
+                        mat.direction,
+                        mat.physical_effective_depth_mm,
+                    )
+                )
+    if c.dowel_path_check and c.dowel_path_check.status != "HOLD":
+        checks.append(
+            CheckSummary(
+                "dowel_path",
+                c.dowel_path_check.status,
+                reason=", ".join(c.dowel_path_check.failures) or None,
+            )
+        )
+    return checks
+
+
+def _strap_checks(
+    c: PropertyLineStrapFootingDesignResult, governing: dict[str, str]
+) -> list[CheckSummary]:
+    checks: list[CheckSummary] = []
+    f = c.strength.flexure
+    governing["flexure"] = f.governing_tension_face
+    checks.extend(
+        [
+            CheckSummary(
+                "top.moment",
+                _outcome(f.top_moment_capacity_is_safe),
+                f.top_moment_demand_kn_m,
+                "kN·m",
+                f.top_moment_capacity_kn_m,
+                "top",
+            ),
+            CheckSummary(
+                "bottom.moment",
+                _outcome(f.bottom_moment_capacity_is_safe),
+                f.bottom_moment_demand_kn_m,
+                "kN·m",
+                f.bottom_moment_capacity_kn_m,
+                "bottom",
+            ),
+        ]
+    )
+    if c.status != "PASS":
+        checks.extend(CheckSummary(reason, c.status) for reason in c.strength.reasons)
+    return checks
+
+
+def _family_checks(c: object, governing: dict[str, str]) -> list[CheckSummary]:
+    checks: list[CheckSummary] = []
+    if isinstance(
+        c,
+        (
+            CompleteOneWaySlabDesignResult,
+            ContinuousOneWaySlabDesignResult,
+            TwoWaySlabPanelWorkflowResult,
+            SlabCapacityFailureResult,
+        ),
+    ):
+        return _slab_checks(c)
+    if isinstance(c, TorsionResult):
+        checks.append(
+            CheckSummary(
+                "torsion",
+                _outcome(c.is_safe),
+                c.Mu_knm,
+                "kN·m",
+                shear_kn=c.Vu_kn,
+                torsion_knm=c.Tu_knm,
+            )
+        )
+    elif isinstance(c, SlabActionSetResultV1):
+        return _action_checks(c, governing)
+    elif isinstance(c, RegularInteriorFlatSlabDesignResult):
+        return _flat_slab_checks(c)
+    elif isinstance(c, SymmetricCombinedFootingDesignResult):
+        return _combined_checks(c)
+    elif isinstance(c, footing_api.ConcentricIsolatedFootingResult):
+        return _pad_checks(c)
+    elif isinstance(c, PropertyLineStrapFootingDesignResult):
+        return _strap_checks(c, governing)
+    elif isinstance(c, StraightFlightStaircaseResult):
+        checks.extend(CheckSummary(item, "HOLD") for item in c.design.review_reasons)
+        for segment in (c.design, c.design.lower_landing, c.design.upper_landing):
+            if segment:
+                checks.append(
+                    CheckSummary(
+                        segment.segment,
+                        segment.section_status,
+                        segment.factored_moment_knm_per_m,
+                        "kN·m/m",
+                        segment.provided_capacity_knm_per_m,
+                        effective_depth_mm=segment.effective_depth_mm,
+                    )
+                )
+    elif isinstance(c, BracedWallDesignResult):
+        checks.append(
+            CheckSummary(
+                "axial",
+                c.axial.status,
+                c.axial.axial_demand_kn_per_m,
+                "kN/m",
+                c.axial.axial_capacity_kn_per_m,
+            )
+        )
+    elif isinstance(c, SimplySupportedDeepBeamDesignResult):
+        tie = c.reinforcement.positive_tie
+        checks.append(
+            CheckSummary(
+                "positive_tie",
+                tie.status,
+                tie.provided_area_mm2,
+                "mm²",
+                tie.required_area_mm2,
+            )
+        )
+    elif isinstance(c, dict) and "governing_check" in c:
+        if c["governing_check"]:
+            governing["column"] = c["governing_check"]
+        biaxial = c.get("checks", {}).get("biaxial")
+        if biaxial is not None and hasattr(biaxial, "interaction_ratio"):
+            checks.append(
+                CheckSummary(
+                    "biaxial",
+                    _outcome(biaxial.is_safe),
+                    biaxial.interaction_ratio,
+                    "ratio",
+                    1.0,
+                )
+            )
+    return checks
+
+
+def _station_checks(
+    result: beam_continuous._BeamStationCheckResult[Any],
+) -> list[CheckSummary]:
+    checks = []
+    for row in result.rows:
+        if row.kind != "ULS":
+            continue
+        action = row.action
+        section = (
+            result.flexural_sections.get(row.tension_face) if row.tension_face else None
+        )
+        outputs = section.outputs if section else {}
+        # Status belongs to the entire concurrent section row, including shear.
+        checks.append(
+            CheckSummary(
+                f"actions.{action.row_id}",
+                row.section_status or "NOT_EVALUATED",
+                action.mu_knm,
+                "kN·m",
+                outputs.get("capacity_knm"),
+                row.tension_face.value if row.tension_face else None,
+                effective_depth_mm=outputs.get("effective_depth_mm"),
+                row_id=action.row_id,
+                combination_id=action.combination_id,
+                shear_kn=action.vu_kn,
+                torsion_knm=action.tu_knm,
+                shear_utilization=row.shear_utilization,
+                flexure_utilization=row.flexure_utilization,
+            )
+        )
+    return checks
+
+
+def _beam_design(
+    result: BeamDesignResultV1, governing: dict[str, str]
+) -> list[CheckSummary]:
+    calc = result.calculation
+    checks = [CheckSummary(check, "FAIL") for check in calc.failed_checks]
+    for name, ratio in calc.utilizations.items():
+        if ratio is not None and ratio == calc.governing_utilization:
+            governing[name] = calc.case_id
+    checks.append(
+        CheckSummary(
+            "required_steel",
+            "CALCULATED" if calc.flexure.is_safe else "FAIL",
+            calc.flexure.area_mm2,
+            "mm²",
+        )
+    )
+    return checks
+
+
+def _local(
+    result: (
+        FlexureResult | SlabStripCheck | footing_api.ConcentricIsolatedFootingResult
+    ),
+    current_request: object | None,
+) -> DesignSummary:
+    if isinstance(result, footing_api.ConcentricIsolatedFootingResult):
+        checks = _pad_checks(result)
+        if current_request is not None and (
+            not isinstance(current_request, footing_api.ConcentricIsolatedFootingInput)
+            or footing_api._provenance(current_request, result.load_transfer)
+            != result.provenance
+        ):
+            checks.append(
+                CheckSummary(
+                    "input", "STALE", reason="Recalculate the changed footing request."
+                )
+            )
+            return DesignSummary(
+                "isolated_footing.concentric",
+                result.case_id,
+                "STALE",
+                result.status,
+                tuple(checks),
+                limitations=result.exclusions,
+            )
+        return DesignSummary(
+            "isolated_footing.concentric",
+            result.case_id,
+            result.status,
+            result.status,
+            tuple(checks),
+            limitations=result.exclusions,
+        )
+    if current_request is not None:
+        raise TypeError(
+            "This local calculation has no bound request. Recalculate with the current inputs."
+        )
+    if isinstance(result, SlabStripCheck):
+        status = _outcome(result.is_adequate)
+        return DesignSummary(
+            "slab.strip.flexure", None, status, status, tuple(_strip("strip", result))
+        )
+    status = "CALCULATED" if result.is_safe else "FAIL"
+    checks = [CheckSummary("required_steel", status, result.area_mm2, "mm²")]
+    if not result.is_safe:
+        checks.extend(
+            CheckSummary(error.code, "FAIL", reason=error.message)
+            for error in result.errors
+        )
+    return DesignSummary(
+        "beam.flexure.sizing",
+        None,
+        status,
+        "NOT_EVALUATED" if result.is_safe else "FAIL",
+        tuple(checks),
+    )
+
+
+def summarize(
+    result: object, *, current_request: object | None = None
+) -> DesignSummary:
+    """Read a live native result without re-running calculations or selecting bars."""
+    if isinstance(
+        result,
+        (FlexureResult, SlabStripCheck, footing_api.ConcentricIsolatedFootingResult),
+    ):
+        return _local(result, current_request)
+
+    request: Any
+    governing: dict[str, str] = {}
+    limits: tuple[str, ...] = ()
+    if isinstance(
+        result,
+        (
+            CanonicalFamilyResultV1,
+            BeamDesignResultV1,
+            BeamDesignAndDetailResultV1,
+            BeamDetailingResultV1,
+        ),
+    ):
+        request = result.request
+        envelope = result.envelope
+        limits = getattr(result, "limitations", ())
+        if isinstance(result, CanonicalFamilyResultV1):
+            matched = result._matches_source()
+            checks = _family_checks(result.calculation, governing)
+        elif isinstance(result, BeamDesignResultV1):
+            matched = result._matches_source()
+            checks = _beam_design(result, governing)
+        else:
+            detail = (
+                result.detailing
+                if isinstance(result, BeamDesignAndDetailResultV1)
+                else result
+            )
+            envelope = detail._current_envelope(envelope)
+            matched = (
+                envelope.result_identity is not None
+                and envelope.result_identity.input_hash == _input_hash(request)
+            )
+            checks = (
+                _beam_design(result.design, governing)
+                if isinstance(result, BeamDesignAndDetailResultV1)
+                else []
+            )
+            checks.append(
+                CheckSummary(
+                    "detailing",
+                    detail._current_envelope(detail.envelope).overall_status.value,
+                )
+            )
+            if envelope.overall_status == "PASS" and not result.is_ok:
+                matched = False
+    elif isinstance(result, beam_continuous._BeamStationCheckResult):
+        request = result.request
+        envelope = result.result_envelope
+        expected = beam_continuous._input_hash(request)
+        matched = (
+            envelope.result_identity is not None
+            and envelope.result_identity.input_hash == expected
+        )
+        if isinstance(current_request, type(request)):
+            matched = matched and expected == beam_continuous._input_hash(
+                current_request
+            )
+            current_request = None
+        governing.update(result.governing_rows)
+        checks = _station_checks(result)
+        limits = (
+            "Supplied ULS only. Serviceability " + result.serviceability_status + ".",
+        )
+    elif isinstance(result, BeamSuppliedCheckResultV2):
+        request = result.request
+        envelope = result.result_envelope
+        matched = (
+            envelope.result_identity is not None
+            and envelope.result_identity.input_hash == _input_hash(request)
+        )
+        limits = result.limitations
+        checks = [
+            CheckSummary("longitudinal", result.longitudinal.status),
+            CheckSummary(
+                "shear",
+                result.shear.status,
+                request.actions.vu_kn,
+                "kN",
+                result.shear.total_capacity_kn,
+            ),
+        ]
+        physical = result.longitudinal.checks.get("physical_flexure")
+        if isinstance(physical, dict):
+            checks.append(
+                CheckSummary(
+                    "physical_flexure",
+                    physical["status"],
+                    physical.get("signed_moment_knm"),
+                    "kN·m",
+                    physical.get("capacity_knm"),
+                    physical.get("tension_face"),
+                    effective_depth_mm=physical.get("effective_depth_mm"),
+                )
+            )
+    else:
+        raise TypeError(
+            "Expected a live design result. Load the saved request and rerun the original check."
+        )
+
+    identity = envelope.result_identity
+    if (
+        not matched
+        or identity is None
+        or identity.library_version != get_runtime_version()
+        or (current_request is not None and current_request != request)
+    ):
+        envelope = replace(envelope, freshness_status=FreshnessStatus.STALE)
+    if envelope.freshness_status is FreshnessStatus.STALE:
+        checks.append(
+            CheckSummary(
+                "input", "STALE", reason="Recheck the current request before comparing."
+            )
+        )
+    if envelope.review_status is ReviewStatus.REVIEWED_REJECTED:
+        checks.append(CheckSummary("review", "HOLD", reason="Review rejected."))
+    for issue in envelope.issues:
+        if issue.code in {
+            "BEAM_ACTION_MISSING",
+            "BEAM_MEMBER_COVERAGE_MISSING",
+            "BEAM_STATION_SIDE_MISSING",
+            "BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED",
+            "SLAB_REVIEWED_SERVICE_HELD",
+        } or issue.code.endswith("_HELD"):
+            checks.append(CheckSummary(issue.path, "HOLD", reason=issue.message))
+        elif issue.code == "BEAM_ANCHORAGE_FAIL":
+            checks.append(CheckSummary(issue.path, "FAIL", reason=issue.message))
+    if envelope.engineering_status == "FAIL" and not any(
+        c.status == "FAIL" for c in checks
+    ):
+        checks.append(
+            CheckSummary(
+                "engineering",
+                "FAIL",
+                reason=envelope.issues[0].message if envelope.issues else None,
+            )
+        )
+    if envelope.overall_status not in ("PASS", "FAIL") and not any(
+        c.status not in ("PASS", "FAIL", "CALCULATED") for c in checks
+    ):
+        checks.append(
+            CheckSummary(
+                "result",
+                envelope.overall_status.value,
+                reason=envelope.issues[0].message if envelope.issues else None,
+            )
+        )
+    subject = getattr(request, "identity", None)
+    case_id = getattr(subject, "case_id", None) or getattr(request, "member_id", None)
+    scope = (identity.calculation_identity if identity else None) or type(
+        result
+    ).__name__
+    if isinstance(result, BeamDetailingResultV1):
+        scope = result.schema_version
+    if isinstance(result, BeamDesignAndDetailResultV1):
+        scope = result.schema_version
+    return DesignSummary(
+        scope,
+        case_id,
+        envelope.overall_status.value,
+        envelope.engineering_status.value,
+        tuple(checks),
+        governing,
+        limits,
+        issues=envelope.issues,
+    )

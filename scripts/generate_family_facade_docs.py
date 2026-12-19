@@ -951,8 +951,12 @@ result consumption.
 |---|---|---|
 {rows}
 
-The two non-PASS recipes are intentional valid-input evidence. An engineering
-`FAIL` or review `HOLD` is not invalid intake.
+The non-PASS recipes intentionally exercise engineering and review outcomes.
+Intake errors raise `InputContractError`.
+
+In the development source, use [one summary for all 13 recipes](../../getting-started/python-quickstart.md#check-supplied-bars-in-the-development-source).
+The source example also shows how to size one section, check existing bars,
+keep governing rows and rerun a saved request.
 
 For IS 13920, use the [ductile joint and frame-cut guide](ductile-interior-joint.md).
 

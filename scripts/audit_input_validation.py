@@ -391,14 +391,18 @@ def audit_directory(directory: Path, verbose: bool = False) -> list[FunctionInfo
     owners = _classification_owners(directory)
     functions: list[FunctionInfo] = []
     for (defined_in, name), routes in sorted(owners.items()):
-        if not defined_in.startswith("structural_lib."):
+        package, *parts = defined_in.split(".")
+        if package != "structural_lib" or not all(
+            part.isidentifier() for part in parts
+        ):
             raise RuntimeError(
                 f"classified owner is outside structural_lib: {defined_in}.{name}"
             )
-        relative_module = (
-            defined_in.removeprefix("structural_lib.").replace(".", "/") + ".py"
-        )
-        filepath = library_root / relative_module
+        # Match Python's package precedence without importing the audited code.
+        module = library_root.joinpath(*parts)
+        initializer = module / "__init__.py"
+        filepath = initializer if initializer.is_file() else module.with_suffix(".py")
+        relative_module = filepath.relative_to(library_root).as_posix()
         node = _find_top_level_function(filepath, name)
         functions.append(
             _analyze_function(
