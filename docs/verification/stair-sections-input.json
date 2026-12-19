@@ -1,0 +1,66 @@
+{
+  "actions": {
+    "concrete_unit_weight_kn_per_m3": 25.0,
+    "flight_superimposed_service_load_kn_per_m2": 6.0,
+    "lower_landing_load_share": 0.5,
+    "lower_landing_superimposed_service_load_kn_per_m2": 6.0,
+    "ultimate_load_factor": 1.5,
+    "upper_landing_load_share": 1.0,
+    "upper_landing_superimposed_service_load_kn_per_m2": 6.0
+  },
+  "evidence_review": {
+    "qualified_review_required": true
+  },
+  "geometry_topology": {
+    "flight_width_mm": 1500.0,
+    "going_mm": 2160,
+    "has_stringer_beams": false,
+    "is_cast_in_situ_solid": true,
+    "landing_thickness_mm": 150,
+    "landings_collinear": true,
+    "lower_landing_effective_length_mm": 750,
+    "riser_mm": 160.0,
+    "span_direction": "longitudinal",
+    "support_case": "landings_span_with_flight",
+    "tread_mm": 270.0,
+    "upper_landing_effective_length_mm": 1500,
+    "waist_thickness_mm": 250
+  },
+  "identity_source": {
+    "identity": {
+      "case_id": "STAIR-F0",
+      "family_id": "stair",
+      "member_id": "STAIR-F0",
+      "source_reference": "LIB-PRO-013-F0",
+      "story": "F0"
+    },
+    "load_basis_reference": "SYNTHETIC-STEP"
+  },
+  "materials_reinforcement": {
+    "distribution_bar_diameter_mm": 8.0,
+    "distribution_bar_spacing_mm": 160.0,
+    "effective_depth_mm": 224.0,
+    "fck_nmm2": 20.0,
+    "fy_nmm2": 415.0,
+    "main_bar_diameter_mm": 12,
+    "main_bar_spacing_mm": 150,
+    "lower_landing": {
+      "effective_depth_mm": 124,
+      "main_bar_spacing_mm": 150,
+      "main_bar_diameter_mm": 12,
+      "distribution_bar_diameter_mm": 8,
+      "distribution_bar_spacing_mm": 160,
+      "continuous_with_flight": true,
+      "available_development_length_mm": 650
+    },
+    "upper_landing": {
+      "effective_depth_mm": 124,
+      "main_bar_spacing_mm": 150,
+      "main_bar_diameter_mm": 12,
+      "distribution_bar_diameter_mm": 8,
+      "distribution_bar_spacing_mm": 160,
+      "continuous_with_flight": true,
+      "available_development_length_mm": 650
+    }
+  }
+}

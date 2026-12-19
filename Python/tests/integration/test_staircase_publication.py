@@ -80,9 +80,26 @@ def test_public_composition_matches_nptel_example_and_retains_review() -> None:
     json.dumps(dataclasses.asdict(result))
 
 
+def _landing() -> dict[str, object]:
+    return {
+        "effective_depth_mm": 224,
+        "main_bar_diameter_mm": 12,
+        "main_bar_spacing_mm": 120,
+        "distribution_bar_diameter_mm": 8,
+        "distribution_bar_spacing_mm": 160,
+        "continuous_with_flight": True,
+        "available_development_length_mm": 650,
+    }
+
+
 def test_short_public_case_passes_and_insufficient_steel_fails() -> None:
     passing = structural_lib.design_straight_flight_staircase_is456(
-        _benchmark_request(upper_landing_effective_length_mm=550.0)
+        _benchmark_request(
+            upper_landing_effective_length_mm=550.0,
+            landing_thickness_mm=250,
+            lower_landing=_landing(),
+            upper_landing=_landing(),
+        )
     )
     failing = structural_lib.design_straight_flight_staircase_is456(
         _benchmark_request(main_bar_spacing_mm=300.0)
@@ -149,6 +166,8 @@ def _canonical_request(
                     "main_bar_spacing_mm",
                     "distribution_bar_diameter_mm",
                     "distribution_bar_spacing_mm",
+                    "lower_landing",
+                    "upper_landing",
                 )
             },
         },
@@ -167,6 +186,9 @@ def test_amended_spacing_disposition_reaches_public_and_serialized_facade(
         case_id="AMD3-STAIR-ALTERED-4000MM-FIXTURE",
         load_basis_reference="AMD3-STAIR-ALTERED-4000MM-FIXTURE",
         upper_landing_effective_length_mm=550.0,
+        landing_thickness_mm=250,
+        lower_landing=_landing(),
+        upper_landing=_landing(),
         distribution_bar_diameter_mm=14.0,
         distribution_bar_spacing_mm=spacing_mm,
     )

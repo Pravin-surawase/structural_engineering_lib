@@ -3,6 +3,7 @@
 """Bounded IS 456 straight-flight staircase geometry and actions."""
 
 from structural_lib.codes.is456.staircase.actions import (
+    StairSegmentActions,
     StraightFlightActionResult,
     analyze_straight_flight_actions,
 )
@@ -10,6 +11,8 @@ from structural_lib.codes.is456.staircase.design import (
     StaircaseDesignCheck,
     StaircaseDesignStatus,
     StaircaseServiceabilityStatus,
+    StairLandingReinforcement,
+    StairSectionResult,
     StraightFlightDesignInput,
     StraightFlightDesignResult,
     design_straight_flight_staircase,
@@ -31,10 +34,13 @@ __all__ = [
     "StairSpanDirection",
     "StairSupportCase",
     "StaircaseContractError",
+    "StairLandingReinforcement",
     "StaircaseDesignCheck",
+    "StairSectionResult",
     "StaircaseDesignStatus",
     "StaircaseServiceabilityStatus",
     "StraightFlightActionInput",
+    "StairSegmentActions",
     "StraightFlightActionResult",
     "StraightFlightDesignInput",
     "StraightFlightDesignResult",

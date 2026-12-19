@@ -110,12 +110,12 @@ except InputContractError as error:
 
 ## Compare serviceability HOLD, a shorter span and inadequate steel
 
-The published load example passes the represented strength checks and has a
-basic span-to-depth ratio above 20. For a separate illustrative geometry,
-reduce the upper effective landing segment to 550 mm while preserving the
-other inputs. The represented checks pass at that shorter span. On the
-original geometry, changing main bar spacing to 250 mm fails the steel
-check while the span-to-depth comparison still requires review.
+The flight meets the represented strength checks. Missing landing schedules
+and a basic span-to-depth ratio above 20 leave the member on HOLD. Shortening
+one landing alone still leaves the schedules unknown. For a synthetic passing
+control, specify 250 mm landings and continuous bars with a declared 650 mm
+minimum usable anchorage at each end. Weak flight steel still fails on the
+original geometry even when landing information is missing.
 
 ```python
 from math import isclose
@@ -125,6 +125,15 @@ assert result.calculation.status.value == "REVIEW_REQUIRED"
 assert isclose(result.calculation.actions.maximum_factored_moment_knm_per_m, 68.049, abs_tol=1e-5)
 shorter = json.loads(request_json)
 shorter["geometry_topology"]["upper_landing_effective_length_mm"] = 550.0
+assert staircase.design(staircase.load(shorter)).engineering_status.value == "HOLD"
+shorter["geometry_topology"]["landing_thickness_mm"] = 250.0
+for end in ("lower_landing", "upper_landing"):
+    shorter["materials_reinforcement"][end] = {
+        "effective_depth_mm": 224.0,
+        "main_bar_diameter_mm": 12.0, "main_bar_spacing_mm": 120.0,
+        "distribution_bar_diameter_mm": 8.0, "distribution_bar_spacing_mm": 160.0,
+        "continuous_with_flight": True, "available_development_length_mm": 650.0,
+    }
 checked = staircase.design(staircase.load(shorter))
 assert checked.engineering_status.value == "PASS"
 assert checked.calculation.qualified_review_required
@@ -201,6 +210,20 @@ The calculation owner also checks compatibility among those fields.
 | `materials_reinforcement.main_bar_spacing_mm` | number (> 0), mm | Required |
 | `materials_reinforcement.distribution_bar_diameter_mm` | number (> 0), mm | Required |
 | `materials_reinforcement.distribution_bar_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.lower_landing.effective_depth_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.lower_landing.main_bar_diameter_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.lower_landing.main_bar_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.lower_landing.distribution_bar_diameter_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.lower_landing.distribution_bar_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.lower_landing.continuous_with_flight` | boolean or `None` | `None` |
+| `materials_reinforcement.lower_landing.available_development_length_mm` | number (≥ 0), mm or `None` | `None` |
+| `materials_reinforcement.upper_landing.effective_depth_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.upper_landing.main_bar_diameter_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.upper_landing.main_bar_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.upper_landing.distribution_bar_diameter_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.upper_landing.distribution_bar_spacing_mm` | number (> 0), mm | Required |
+| `materials_reinforcement.upper_landing.continuous_with_flight` | boolean or `None` | `None` |
+| `materials_reinforcement.upper_landing.available_development_length_mm` | number (≥ 0), mm or `None` | `None` |
 | `evidence_review.qualified_review_required` | `True` | Required |
 
 Run this block after the copy-paste recipe to rebuild the same request.
@@ -232,7 +255,16 @@ thickness normal to the soffit, actual effective depth and one common load
 factor. The calculation adds concrete self-weight to each caller-supplied
 superimposed service load. Each landing share multiplies that landing's full
 service load before factoring. Actions include full-width reactions in kN
-and design moments and shear per metre. Development-length layout, direct
+and design moments and shear per metre. Inspect `actions.segments` for the
+signed cuts. Scalar design quantities describe the flight. Inspect
+`design.lower_landing` and `design.upper_landing` for each landing and
+`design.status` for the entire span. Send the two landing objects directly on
+the HTTP request. The grouped Python request puts them in
+`materials_reinforcement`. A supplied length is the least net development
+available across the required cuts at that end. Confirm matching continuous
+bars explicitly. Changed bars require separate transfer review.
+
+Development-length layout, direct
 deflection, crack width and alternate supports require separate checks.
 
 The HTTP route accepts finite JSON numbers and exact booleans. It returns

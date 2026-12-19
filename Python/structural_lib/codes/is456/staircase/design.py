@@ -5,12 +5,19 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from structural_lib.codes.is456 import materials
+from structural_lib.codes.is456.beam.detailing import (
+    calculate_development_length_unrounded,
+)
 from structural_lib.codes.is456.slab._flexure import (
     calculate_ast_from_rectangular_stress_block,
+)
+from structural_lib.codes.is456.slab.detailing import (
+    ProvidedSlabBars,
+    minimum_slab_reinforcement_mm2_per_m,
 )
 from structural_lib.codes.is456.slab.shear import (
     SlabShearInput,
@@ -18,6 +25,7 @@ from structural_lib.codes.is456.slab.shear import (
     check_solid_slab_one_way_shear,
 )
 from structural_lib.codes.is456.staircase.actions import (
+    StairSegmentActions,
     StraightFlightActionResult,
     analyze_straight_flight_actions,
 )
@@ -28,6 +36,8 @@ from structural_lib.codes.is456.staircase.models import (
 from structural_lib.codes.is456.traceability import clause
 
 __all__ = [
+    "StairLandingReinforcement",
+    "StairSectionResult",
     "StaircaseDesignCheck",
     "StaircaseDesignStatus",
     "StaircaseServiceabilityStatus",
@@ -39,13 +49,15 @@ __all__ = [
 
 _SUPPORTED_FY_N_PER_MM2 = (250.0, 415.0, 500.0)
 _SOURCE_REFS = (
-    "IS 456:2000 Cl. 23.2.1, 26.3.3, 26.5.2.1, 38.1, 40.1 and 40.2",
+    "IS 456:2000 Cl. 23.2.1, 26.2.1, 26.3.3, 26.5.2.1, 26.5.2.2, 38.1, 40.1 and 40.2",
     "IS 456:2000 Cl. 26.3.3(b)(2), Amendment 3 (August 2007)",
     "IS 456:2000 Table 19 and Table 20",
     "NPTEL-M9L20-EX9.1",
 )
 _LIMITATIONS = (
     "HOLD: distribution spacing uses a conservative scalar ceiling; physical horizontal/soffit spacing datum and drawings require qualified review.",
+    "Full tensile development uses caller-supplied net anchorage lengths, plain Fe250 or deformed Fe415/500. Cover, bends, joint forces and bar paths require drawing review.",
+    "Vertical actions on the horizontal projection screen one-way shear. Inclined axial interaction and local junction stresses remain outside scope.",
     "HOLD: modification factors and direct deflection are not calculated.",
     "HOLD: crack width, development-length layout, landing torsion, and automatic bar selection are not implemented.",
     "HOLD: load generation, combinations, patterns, continuity, moment redistribution, and seismic behavior are not inferred.",
@@ -81,6 +93,51 @@ class StaircaseDesignCheck:
 
 
 @dataclass(frozen=True)
+class StairLandingReinforcement:
+    """One landing schedule. Length is the least usable main-bar development
+    from the required cuts through this junction and at the outer support.
+    A declared continuous run must match the flight diameter and pitch.
+    """
+
+    effective_depth_mm: float
+    main_bar_diameter_mm: float
+    main_bar_spacing_mm: float
+    distribution_bar_diameter_mm: float
+    distribution_bar_spacing_mm: float
+    continuous_with_flight: bool | None = None
+    available_development_length_mm: float | None = None
+
+    def __post_init__(self) -> None:
+        for name in (
+            "effective_depth_mm",
+            "main_bar_diameter_mm",
+            "main_bar_spacing_mm",
+            "distribution_bar_diameter_mm",
+            "distribution_bar_spacing_mm",
+        ):
+            object.__setattr__(
+                self, name, positive_finite(getattr(self, name), name, "mm")
+            )
+        if self.continuous_with_flight is not None and not isinstance(
+            self.continuous_with_flight, bool
+        ):
+            raise StaircaseContractError(
+                "continuous_with_flight must be boolean when supplied"
+            )
+        length = self.available_development_length_mm
+        if length is not None:
+            if (
+                isinstance(length, bool)
+                or not isinstance(length, (int, float))
+                or not math.isfinite(length)
+                or length < 0
+            ):
+                raise StaircaseContractError(
+                    "available_development_length_mm must be finite and non-negative"
+                )
+
+
+@dataclass(frozen=True)
 class StraightFlightDesignInput:
     """Accepted actions, material properties, depth, and supplied bars."""
 
@@ -92,6 +149,8 @@ class StraightFlightDesignInput:
     main_bar_spacing_mm: float
     distribution_bar_diameter_mm: float
     distribution_bar_spacing_mm: float
+    lower_landing: StairLandingReinforcement | None = None
+    upper_landing: StairLandingReinforcement | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.actions, StraightFlightActionResult):
@@ -110,6 +169,19 @@ class StraightFlightDesignInput:
                 name,
                 positive_finite(getattr(self, name), name, unit),
             )
+        for bars in (self.lower_landing, self.upper_landing):
+            if bars is not None:
+                if not isinstance(bars, StairLandingReinforcement):
+                    raise StaircaseContractError(
+                        "expected a StairLandingReinforcement for each supplied landing"
+                    )
+                if (
+                    bars.effective_depth_mm
+                    >= self.actions.input.geometry.landing_thickness_mm
+                ):
+                    raise StaircaseContractError(
+                        "landing effective_depth_mm must be less than landing_thickness_mm"
+                    )
         waist_thickness = self.actions.input.geometry.waist_thickness_mm
         if self.effective_depth_mm >= waist_thickness:
             raise StaircaseContractError(
@@ -128,10 +200,21 @@ class StraightFlightDesignInput:
 
 
 @dataclass(frozen=True)
-class StraightFlightDesignResult:
-    """Strength, supplied-bar, shear, and basic serviceability evidence."""
+class StairSectionResult:
+    """One per-metre section. Required and provided neutral axes are distinct."""
 
-    input: StraightFlightDesignInput
+    segment: str
+    overall_depth_mm: float
+    effective_depth_mm: float
+    provided_neutral_axis_mm: float
+    limiting_neutral_axis_mm: float
+    provided_capacity_knm_per_m: float | None
+    required_development_length_mm: float
+    available_development_length_mm: float | None
+    continuous_with_flight: bool | None
+    section_checks: tuple[StaircaseDesignCheck, ...]
+    section_status: StaircaseDesignStatus
+    section_review_reasons: tuple[str, ...]
     design_strip_width_mm: float
     factored_moment_knm_per_m: float
     factored_shear_kn_per_m: float
@@ -147,6 +230,16 @@ class StraightFlightDesignResult:
     maximum_main_bar_spacing_mm: float
     maximum_distribution_bar_spacing_mm: float
     shear: SlabShearResult
+
+
+@dataclass(frozen=True)
+class StraightFlightDesignResult(StairSectionResult):
+    """The existing scalar design fields describe the flight. Status covers all three sections."""
+
+    input: StraightFlightDesignInput
+    lower_landing: StairSectionResult | None
+    upper_landing: StairSectionResult | None
+    review_reasons: tuple[str, ...]
     actual_span_to_depth_ratio: float
     basic_span_to_depth_limit: float
     serviceability_status: StaircaseServiceabilityStatus
@@ -159,64 +252,30 @@ class StraightFlightDesignResult:
     @property
     def is_strength_and_detailing_satisfied(self) -> bool:
         """Return whether every non-serviceability comparison passed."""
-        return all(
-            check.passed
-            for check in self.governing_checks
-            if check.check_id != "INDIA-2C-LD-01"
-        )
+        return self.status != StaircaseDesignStatus.FAIL and not self.review_reasons
 
 
-def _bar_area_mm2(diameter_mm: float) -> float:
-    return math.pi * diameter_mm * diameter_mm / 4.0
-
-
-def _minimum_reinforcement_ratio(fy_n_per_mm2: float) -> float:
-    if abs(fy_n_per_mm2 - 250.0) < 0.5:
-        return 0.0015
-    return 0.0012
-
-
-def _validate_action_integrity(actions: StraightFlightActionResult) -> None:
-    """Reject a forged or internally inconsistent action carrier."""
-    recomputed = analyze_straight_flight_actions(actions.input)
-    for field_name in (
-        "total_factored_load_kn",
-        "lower_support_reaction_kn",
-        "upper_support_reaction_kn",
-        "maximum_factored_shear_kn_per_m",
-        "maximum_factored_moment_knm_per_m",
-    ):
-        actual = getattr(actions, field_name)
-        expected = getattr(recomputed, field_name)
-        if not math.isclose(actual, expected, rel_tol=1e-12, abs_tol=1e-12):
-            raise StaircaseContractError(
-                f"actions.{field_name} is inconsistent with retained inputs"
-            )
-
-
-@clause("23.2.1", "26.3.3", "26.5.2.1", "38.1", "40.1", "40.2")
-def design_straight_flight_staircase(
+def _section(
     design_input: StraightFlightDesignInput,
-) -> StraightFlightDesignResult:
-    """Check one metre of the accepted straight-flight waist-slab member."""
-    if not isinstance(design_input, StraightFlightDesignInput):
-        raise StaircaseContractError("design_input must be a StraightFlightDesignInput")
-    _validate_action_integrity(design_input.actions)
-
+    segment: StairSegmentActions,
+    bars: StraightFlightDesignInput | StairLandingReinforcement,
+    thickness: float,
+) -> StairSectionResult:
+    """Compare a closed interval of the action diagram with its own bars."""
     strip_width_mm = 1000.0
-    actions = design_input.actions
-    geometry = actions.input.geometry
-    moment_knm_per_m = actions.maximum_factored_moment_knm_per_m
-    shear_kn_per_m = actions.maximum_factored_shear_kn_per_m
-    xu_max_over_d = materials.get_xu_max_d(design_input.fy_n_per_mm2)
+    moment_knm_per_m = segment.maximum_factored_moment_knm_per_m
+    shear_kn_per_m = abs(segment.governing_shear_signed_kn_per_m)
+    fy = design_input.fy_n_per_mm2
+    # Enforce the unrounded tensile strain condition as well as the grade ratio.
+    xu_max_over_d = min(materials.get_xu_max_d(fy), 0.0035 / (0.0055 + fy / 230000.0))
     limiting_moment_knm = (
         0.36
         * xu_max_over_d
         * (1.0 - 0.42 * xu_max_over_d)
         * design_input.fck_n_per_mm2
         * strip_width_mm
-        * design_input.effective_depth_mm
-        * design_input.effective_depth_mm
+        * bars.effective_depth_mm
+        * bars.effective_depth_mm
         / 1_000_000.0
     )
     flexure_capacity_satisfied = moment_knm_per_m <= limiting_moment_knm
@@ -225,60 +284,74 @@ def design_straight_flight_staircase(
     if flexure_capacity_satisfied:
         ast_required, neutral_axis_depth = calculate_ast_from_rectangular_stress_block(
             b_mm=strip_width_mm,
-            d_mm=design_input.effective_depth_mm,
+            d_mm=bars.effective_depth_mm,
             factored_moment_knm=moment_knm_per_m,
             fck_n_per_mm2=design_input.fck_n_per_mm2,
             fy_n_per_mm2=design_input.fy_n_per_mm2,
         )
 
-    minimum_reinforcement = (
-        _minimum_reinforcement_ratio(design_input.fy_n_per_mm2)
-        * strip_width_mm
-        * geometry.waist_thickness_mm
+    minimum_reinforcement = minimum_slab_reinforcement_mm2_per_m(
+        overall_depth_mm=thickness, fy_n_per_mm2=fy
     )
     main_required = (
         max(ast_required, minimum_reinforcement) if ast_required is not None else None
     )
-    main_provided = (
-        _bar_area_mm2(design_input.main_bar_diameter_mm)
-        * strip_width_mm
-        / design_input.main_bar_spacing_mm
+    main_provided = ProvidedSlabBars(
+        bars.main_bar_diameter_mm, bars.main_bar_spacing_mm
+    ).area_mm2_per_m
+    distribution_provided = ProvidedSlabBars(
+        bars.distribution_bar_diameter_mm, bars.distribution_bar_spacing_mm
+    ).area_mm2_per_m
+    tension_n = 0.87 * fy * main_provided
+    xu = tension_n / (0.36 * design_input.fck_n_per_mm2 * strip_width_mm)
+    xu_limit = xu_max_over_d * bars.effective_depth_mm
+    capacity = (
+        tension_n * (bars.effective_depth_mm - 0.42 * xu) / 1e6
+        if xu <= xu_limit
+        else None
     )
-    distribution_provided = (
-        _bar_area_mm2(design_input.distribution_bar_diameter_mm)
-        * strip_width_mm
-        / design_input.distribution_bar_spacing_mm
-    )
-    maximum_bar_diameter = geometry.waist_thickness_mm / 8.0
-    maximum_main_spacing = min(3.0 * design_input.effective_depth_mm, 300.0)
+    maximum_bar_diameter = thickness / 8.0
+    maximum_main_spacing = min(3.0 * bars.effective_depth_mm, 300.0)
     # Apply the amended horizontal-distance maximum conservatively to the
     # supplied scalar; this calculation does not qualify its physical datum.
-    maximum_distribution_spacing = min(5.0 * design_input.effective_depth_mm, 300.0)
+    maximum_distribution_spacing = min(5.0 * bars.effective_depth_mm, 300.0)
     shear_result = check_solid_slab_one_way_shear(
         SlabShearInput(
             factored_shear_kn=shear_kn_per_m,
             strip_width_mm=strip_width_mm,
-            effective_depth_mm=design_input.effective_depth_mm,
-            overall_depth_mm=geometry.waist_thickness_mm,
+            effective_depth_mm=bars.effective_depth_mm,
+            overall_depth_mm=thickness,
             fck_n_per_mm2=design_input.fck_n_per_mm2,
             tension_reinforcement_mm2=main_provided,
             uniformly_distributed_load_only=True,
             beam_or_wall_supported=True,
         )
     )
-    actual_span_to_depth = (
-        actions.geometry.effective_span_mm / design_input.effective_depth_mm
+    ld = calculate_development_length_unrounded(
+        bars.main_bar_diameter_mm,
+        design_input.fck_n_per_mm2,
+        fy,
+        bar_type="plain" if abs(fy - 250) < 0.5 else "deformed",
     )
-    basic_span_to_depth_limit = 20.0
-    serviceability_satisfied = actual_span_to_depth <= basic_span_to_depth_limit
-    serviceability_status = (
-        StaircaseServiceabilityStatus.BASIC_RATIO_SATISFIED
-        if serviceability_satisfied
-        else StaircaseServiceabilityStatus.REVIEW_REQUIRED
-    )
-
+    available = None
+    continuous = None
+    pending: list[str] = []
+    if isinstance(bars, StairLandingReinforcement):
+        available = bars.available_development_length_mm
+        continuous = bars.continuous_with_flight
+        if continuous is not True:
+            pending.append(f"{segment.segment} continuous main run unconfirmed")
+        if (
+            bars.main_bar_diameter_mm != design_input.main_bar_diameter_mm
+            or bars.main_bar_spacing_mm != design_input.main_bar_spacing_mm
+        ):
+            pending.append(
+                f"{segment.segment} changed main bars require a separate transfer check"
+            )
+        if available is None:
+            pending.append(f"{segment.segment} usable development length missing")
     main_steel_satisfied = main_required is not None and main_provided >= main_required
-    checks = (
+    checks: tuple[StaircaseDesignCheck, ...] = (
         StaircaseDesignCheck(
             "INDIA-2C-MU-01",
             moment_knm_per_m,
@@ -305,35 +378,35 @@ def design_straight_flight_staircase(
         ),
         StaircaseDesignCheck(
             "INDIA-2C-MAIN-DIA-01",
-            design_input.main_bar_diameter_mm,
+            bars.main_bar_diameter_mm,
             maximum_bar_diameter,
             "mm",
             "<=",
-            design_input.main_bar_diameter_mm <= maximum_bar_diameter,
+            bars.main_bar_diameter_mm <= maximum_bar_diameter,
         ),
         StaircaseDesignCheck(
             "INDIA-2C-DIST-DIA-01",
-            design_input.distribution_bar_diameter_mm,
+            bars.distribution_bar_diameter_mm,
             maximum_bar_diameter,
             "mm",
             "<=",
-            design_input.distribution_bar_diameter_mm <= maximum_bar_diameter,
+            bars.distribution_bar_diameter_mm <= maximum_bar_diameter,
         ),
         StaircaseDesignCheck(
             "INDIA-2C-MAIN-SPACING-01",
-            design_input.main_bar_spacing_mm,
+            bars.main_bar_spacing_mm,
             maximum_main_spacing,
             "mm",
             "<=",
-            design_input.main_bar_spacing_mm <= maximum_main_spacing,
+            bars.main_bar_spacing_mm <= maximum_main_spacing,
         ),
         StaircaseDesignCheck(
             "INDIA-2C-DIST-SPACING-01",
-            design_input.distribution_bar_spacing_mm,
+            bars.distribution_bar_spacing_mm,
             maximum_distribution_spacing,
             "mm",
             "<=",
-            design_input.distribution_bar_spacing_mm <= maximum_distribution_spacing,
+            bars.distribution_bar_spacing_mm <= maximum_distribution_spacing,
         ),
         StaircaseDesignCheck(
             "INDIA-2C-SHEAR-01",
@@ -343,27 +416,79 @@ def design_straight_flight_staircase(
             "<=",
             shear_result.is_safe_without_shear_reinforcement,
         ),
+        StaircaseDesignCheck("INDIA-2C-XU", xu, xu_limit, "mm", "<=", xu <= xu_limit),
         StaircaseDesignCheck(
-            "INDIA-2C-LD-01",
-            actual_span_to_depth,
-            basic_span_to_depth_limit,
-            "ratio",
+            "INDIA-2C-CAPACITY",
+            moment_knm_per_m,
+            capacity,
+            "kNm/m",
             "<=",
-            serviceability_satisfied,
+            capacity is not None and moment_knm_per_m <= capacity,
+        ),
+        StaircaseDesignCheck(
+            "INDIA-2C-DEPTH",
+            bars.effective_depth_mm,
+            thickness - bars.main_bar_diameter_mm / 2,
+            "mm",
+            "<",
+            bars.effective_depth_mm < thickness - bars.main_bar_diameter_mm / 2,
+        ),
+        StaircaseDesignCheck(
+            "INDIA-2C-LAYERS",
+            bars.main_bar_diameter_mm / 2 + bars.distribution_bar_diameter_mm,
+            bars.effective_depth_mm,
+            "mm",
+            "<",
+            bars.main_bar_diameter_mm / 2 + bars.distribution_bar_diameter_mm
+            < bars.effective_depth_mm,
+        ),
+        StaircaseDesignCheck(
+            "INDIA-2C-MAIN-FIT",
+            bars.main_bar_diameter_mm,
+            bars.main_bar_spacing_mm,
+            "mm",
+            "<",
+            bars.main_bar_diameter_mm < bars.main_bar_spacing_mm,
+        ),
+        StaircaseDesignCheck(
+            "INDIA-2C-DIST-FIT",
+            bars.distribution_bar_diameter_mm,
+            bars.distribution_bar_spacing_mm,
+            "mm",
+            "<",
+            bars.distribution_bar_diameter_mm < bars.distribution_bar_spacing_mm,
         ),
     )
-    strength_and_detailing_satisfied = all(
-        check.passed for check in checks if check.check_id != "INDIA-2C-LD-01"
+    if available is not None:
+        checks += (
+            StaircaseDesignCheck(
+                "INDIA-2C-DEVELOPMENT",
+                available,
+                ld,
+                "mm",
+                ">=",
+                available >= ld
+                or math.isclose(available, ld, rel_tol=0, abs_tol=1e-10),
+            ),
+        )
+    status = (
+        StaircaseDesignStatus.REVIEW_REQUIRED if pending else StaircaseDesignStatus.PASS
     )
-    if not strength_and_detailing_satisfied:
+    if any(not check.passed for check in checks):
         status = StaircaseDesignStatus.FAIL
-    elif not serviceability_satisfied:
-        status = StaircaseDesignStatus.REVIEW_REQUIRED
-    else:
-        status = StaircaseDesignStatus.PASS
-
-    return StraightFlightDesignResult(
-        input=design_input,
+    return StairSectionResult(
+        segment=segment.segment,
+        overall_depth_mm=thickness,
+        effective_depth_mm=bars.effective_depth_mm,
+        provided_neutral_axis_mm=xu,
+        limiting_neutral_axis_mm=xu_limit,
+        provided_capacity_knm_per_m=capacity,
+        required_development_length_mm=ld,
+        available_development_length_mm=available,
+        continuous_with_flight=continuous,
+        section_checks=checks,
+        section_status=status,
+        section_review_reasons=tuple(pending),
         design_strip_width_mm=strip_width_mm,
         factored_moment_knm_per_m=moment_knm_per_m,
         factored_shear_kn_per_m=shear_kn_per_m,
@@ -379,10 +504,72 @@ def design_straight_flight_staircase(
         maximum_main_bar_spacing_mm=maximum_main_spacing,
         maximum_distribution_bar_spacing_mm=maximum_distribution_spacing,
         shear=shear_result,
-        actual_span_to_depth_ratio=actual_span_to_depth,
-        basic_span_to_depth_limit=basic_span_to_depth_limit,
-        serviceability_status=serviceability_status,
-        governing_checks=checks,
+    )
+
+
+@clause("23.2.1", "26.2.1", "26.3.3", "26.5.2.1", "26.5.2.2", "38.1", "40.1", "40.2")
+def design_straight_flight_staircase(
+    design_input: StraightFlightDesignInput,
+) -> StraightFlightDesignResult:
+    """Check both sides of every section change on one supported span."""
+    if not isinstance(design_input, StraightFlightDesignInput):
+        raise StaircaseContractError("design_input must be a StraightFlightDesignInput")
+    actions = design_input.actions
+    if actions != analyze_straight_flight_actions(actions.input):
+        raise StaircaseContractError("actions are inconsistent with retained inputs")
+    geometry = actions.input.geometry
+    lower, waist, upper = actions.segments
+    flight = _section(design_input, waist, design_input, geometry.waist_thickness_mm)
+    reasons: list[str] = []
+    checks = list(flight.section_checks)
+    depths = [flight.effective_depth_mm]
+
+    def landing(
+        segment: StairSegmentActions, bars: StairLandingReinforcement | None
+    ) -> StairSectionResult | None:
+        name = segment.segment
+        if bars is None:
+            reasons.append(f"{name} reinforcement and depth missing")
+            return None
+        row = _section(design_input, segment, bars, geometry.landing_thickness_mm)
+        depths.append(row.effective_depth_mm)
+        reasons.extend(row.section_review_reasons)
+        checks.extend(
+            replace(check, check_id=f"{name}.{check.check_id}")
+            for check in row.section_checks
+        )
+        return row
+
+    bottom = landing(lower, design_input.lower_landing)
+    top = landing(upper, design_input.upper_landing)
+    # One span, no fictitious supports at the changes of slope. Use the
+    # shallowest known d as a conservative screen. Unknown sections stay held.
+    ratio = actions.geometry.effective_span_mm / min(depths)
+    service_ok = ratio <= 20 and bottom is not None and top is not None
+    service = (
+        StaircaseServiceabilityStatus.BASIC_RATIO_SATISFIED
+        if service_ok
+        else StaircaseServiceabilityStatus.REVIEW_REQUIRED
+    )
+    failed = any(not c.passed for c in checks)
+    checks.append(
+        StaircaseDesignCheck("INDIA-2C-LD-01", ratio, 20.0, "ratio", "<=", ratio <= 20)
+    )
+    status = StaircaseDesignStatus.PASS
+    if failed:
+        status = StaircaseDesignStatus.FAIL
+    elif reasons or not service_ok:
+        status = StaircaseDesignStatus.REVIEW_REQUIRED
+    return StraightFlightDesignResult(
+        **vars(flight),
+        input=design_input,
+        lower_landing=bottom,
+        upper_landing=top,
+        actual_span_to_depth_ratio=ratio,
+        basic_span_to_depth_limit=20.0,
+        serviceability_status=service,
+        governing_checks=tuple(checks),
+        review_reasons=tuple(reasons),
         status=status,
         source_refs=_SOURCE_REFS,
         limitations=_LIMITATIONS,

@@ -16,7 +16,11 @@ from structural_lib.codes.is456.staircase.models import (
 )
 from structural_lib.codes.is456.traceability import clause
 
-__all__ = ["StraightFlightActionResult", "analyze_straight_flight_actions"]
+__all__ = [
+    "StairSegmentActions",
+    "StraightFlightActionResult",
+    "analyze_straight_flight_actions",
+]
 
 
 _SOURCE_REFS = (
@@ -24,6 +28,23 @@ _SOURCE_REFS = (
     "NPTEL-M9L20-EX9.1",
     "ACTIONS: caller-supplied superimposed loads and load factor; no IS 875 generation",
 )
+
+
+@dataclass(frozen=True)
+class StairSegmentActions:
+    """Signed vertical shear and sagging moment per metre, x from lower support."""
+
+    segment: str
+    start_mm: float
+    end_mm: float
+    start_shear_kn_per_m: float
+    end_shear_kn_per_m: float
+    start_moment_knm_per_m: float
+    end_moment_knm_per_m: float
+    maximum_moment_location_mm: float
+    maximum_factored_moment_knm_per_m: float
+    governing_shear_location_mm: float
+    governing_shear_signed_kn_per_m: float
 
 
 @dataclass(frozen=True)
@@ -47,6 +68,7 @@ class StraightFlightActionResult:
     maximum_moment_location_mm: float
     maximum_factored_moment_knm: float
     maximum_factored_moment_knm_per_m: float
+    segments: tuple[StairSegmentActions, ...]
     segment_boundary_moments_knm: tuple[float, float]
     equilibrium_residual_kn: float
     source_refs: tuple[str, ...]
@@ -144,49 +166,54 @@ def analyze_straight_flight_actions(
     upper_reaction = moment_about_lower_knm / total_span_m
     lower_reaction = total_factored_load - upper_reaction
 
-    cumulative_load_kn = 0.0
-    segment_start_m = 0.0
-    maximum_moment_location_m: float | None = None
-    for length_m, line_load_kn_per_m, resultant_kn in zip(
+    # Each piece includes both ends. At a change of depth the same cut must
+    # be checked on *both* physical sections, even when V never crosses zero.
+    segments = []
+    start = 0.0
+    shear = lower_reaction
+    moment = 0.0
+    for name, length, load in zip(
+        ("lower_landing", "flight", "upper_landing"),
         segment_lengths_m,
         segment_line_loads,
-        segment_resultants,
         strict=True,
     ):
-        if cumulative_load_kn + resultant_kn >= lower_reaction:
-            maximum_moment_location_m = (
-                segment_start_m
-                + (lower_reaction - cumulative_load_kn) / line_load_kn_per_m
+        end = start + length
+        end_shear = shear - load * length
+        end_moment = (
+            0.0
+            if name == "upper_landing"
+            else _moment_at_m(
+                end, lower_reaction, segment_lengths_m, segment_line_loads
             )
-            break
-        cumulative_load_kn += resultant_kn
-        segment_start_m += length_m
-    if maximum_moment_location_m is None:
-        raise StaircaseContractError(
-            "factored segment loads did not produce an internal zero-shear point"
         )
-
-    maximum_moment = _moment_at_m(
-        maximum_moment_location_m,
-        lower_reaction,
-        segment_lengths_m,
-        segment_line_loads,
-    )
-    first_boundary_m = segment_lengths_m[0]
-    second_boundary_m = segment_lengths_m[0] + segment_lengths_m[1]
+        peak = start + min(length, max(0.0, shear / load))
+        peak_moment = _moment_at_m(
+            peak, lower_reaction, segment_lengths_m, segment_line_loads
+        )
+        shear_x, signed_shear = max(
+            ((start, shear), (end, end_shear)), key=lambda pair: abs(pair[1])
+        )
+        segments.append(
+            StairSegmentActions(
+                segment=name,
+                start_mm=start * 1000,
+                end_mm=end * 1000,
+                start_shear_kn_per_m=shear / width_m,
+                end_shear_kn_per_m=end_shear / width_m,
+                start_moment_knm_per_m=moment / width_m,
+                end_moment_knm_per_m=end_moment / width_m,
+                maximum_moment_location_mm=peak * 1000,
+                maximum_factored_moment_knm_per_m=peak_moment / width_m,
+                governing_shear_location_mm=shear_x * 1000,
+                governing_shear_signed_kn_per_m=signed_shear / width_m,
+            )
+        )
+        start, shear, moment = end, end_shear, end_moment
+    governing = max(segments, key=lambda row: row.maximum_factored_moment_knm_per_m)
     boundary_moments = (
-        _moment_at_m(
-            first_boundary_m,
-            lower_reaction,
-            segment_lengths_m,
-            segment_line_loads,
-        ),
-        _moment_at_m(
-            second_boundary_m,
-            lower_reaction,
-            segment_lengths_m,
-            segment_line_loads,
-        ),
+        segments[0].end_moment_knm_per_m * width_m,
+        segments[1].end_moment_knm_per_m * width_m,
     )
     maximum_shear = max(lower_reaction, upper_reaction)
     equilibrium_residual = lower_reaction + upper_reaction - total_factored_load
@@ -206,9 +233,11 @@ def analyze_straight_flight_actions(
         upper_support_reaction_kn=upper_reaction,
         maximum_factored_shear_kn=maximum_shear,
         maximum_factored_shear_kn_per_m=maximum_shear / width_m,
-        maximum_moment_location_mm=maximum_moment_location_m * 1000.0,
-        maximum_factored_moment_knm=maximum_moment,
-        maximum_factored_moment_knm_per_m=maximum_moment / width_m,
+        maximum_moment_location_mm=governing.maximum_moment_location_mm,
+        maximum_factored_moment_knm=governing.maximum_factored_moment_knm_per_m
+        * width_m,
+        maximum_factored_moment_knm_per_m=governing.maximum_factored_moment_knm_per_m,
+        segments=tuple(segments),
         segment_boundary_moments_knm=boundary_moments,
         equilibrium_residual_kn=equilibrium_residual,
         source_refs=_SOURCE_REFS + (loads.load_basis_reference,),

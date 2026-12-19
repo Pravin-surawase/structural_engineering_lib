@@ -4,12 +4,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
 from structural_lib.codes.is456.staircase import (
     StaircaseContractError,
     StaircaseDesignStatus,
+    StairLandingReinforcement,
     StairSpanDirection,
     StairSupportCase,
     StraightFlightActionInput,
@@ -79,6 +81,23 @@ class StraightFlightStaircaseInput:
     landings_collinear: Literal[True] = True
     has_stringer_beams: Literal[False] = False
     is_cast_in_situ_solid: Literal[True] = True
+    lower_landing: StairLandingReinforcement | Mapping[str, object] | None = None
+    upper_landing: StairLandingReinforcement | Mapping[str, object] | None = None
+
+
+def _landing(
+    value: StairLandingReinforcement | Mapping[str, object] | None,
+) -> StairLandingReinforcement | None:
+    if value is None or isinstance(value, StairLandingReinforcement):
+        return value
+    if not isinstance(value, Mapping):
+        raise StaircaseContractError("landing schedule must be a mapping")
+    try:
+        return StairLandingReinforcement(**dict(value))  # type: ignore[arg-type]
+    except TypeError as error:
+        raise StaircaseContractError(
+            "Invalid or incomplete landing schedule"
+        ) from error
 
 
 @dataclass(frozen=True)
@@ -169,6 +188,8 @@ def design_straight_flight_staircase_is456(
     design = design_straight_flight_staircase(
         StraightFlightDesignInput(
             actions=actions,
+            lower_landing=_landing(request.lower_landing),
+            upper_landing=_landing(request.upper_landing),
             effective_depth_mm=request.effective_depth_mm,
             fck_n_per_mm2=request.fck_n_per_mm2,
             fy_n_per_mm2=request.fy_n_per_mm2,
@@ -189,7 +210,9 @@ def design_straight_flight_staircase_is456(
         benchmark_id="NPTEL-M9L20-EX9.1",
         clause_refs=(
             "23.2.1",
+            "26.2.1",
             "26.3.3",
+            "26.5.2.2",
             "26.5.2.1",
             "33.1-33.3",
             "38.1",
@@ -204,6 +227,6 @@ def design_straight_flight_staircase_is456(
         actions=actions,
         design=design,
         supported_case=_SUPPORTED_CASE,
-        held_cases=_HELD_CASES,
+        held_cases=_HELD_CASES + design.review_reasons,
         provenance=provenance,
     )

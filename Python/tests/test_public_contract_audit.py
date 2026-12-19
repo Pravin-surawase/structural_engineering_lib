@@ -20,8 +20,8 @@ def test_contract_matrix_has_no_unowned_or_unresolved_components():
         "projections": 1468,
         "operations": 92,
         "paths": 91,
-        "components": 499,
-        "family_fields": 571,
+        "components": 502,
+        "family_fields": 585,
     }
     assert {"StrapFootingMomentRegionResponse", "StrapFootingPlacementResponse"} <= {
         item["name"] for item in matrix["components"]

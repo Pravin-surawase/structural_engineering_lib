@@ -151,6 +151,10 @@ def staircase_reference(request):
         - flight_udl * width * flight_remaining**2 / 2
     ) / width
     shear = max(lower_reaction, upper_reaction) / width
+    flight_shear = (
+        max(abs(lower_reaction - lower_force), abs(upper_reaction - upper_force))
+        / width
+    )
     depth = bars["effective_depth_mm"]
     fck, fy = bars["fck_nmm2"], bars["fy_nmm2"]
     demand_term = moment * 1e6 / (0.36 * fck * 1000)
@@ -193,7 +197,7 @@ def staircase_reference(request):
             ),
             "actual_span_to_depth_ratio": span * 1000 / depth,
             "basic_span_to_depth_limit": 20.0,
-            "shear": {"tau_v_n_per_mm2": shear / depth},
+            "shear": {"tau_v_n_per_mm2": flight_shear / depth},
         },
         "provenance": {
             "load_basis_reference": request["identity_source"]["load_basis_reference"],

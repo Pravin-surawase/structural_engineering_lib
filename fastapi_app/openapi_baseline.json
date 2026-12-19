@@ -29020,6 +29020,310 @@
         "title": "SourceDispositionV1",
         "type": "string"
       },
+      "StairLandingReinforcementV1": {
+        "additionalProperties": false,
+        "description": "Local schedule and the least usable bar development across this end.",
+        "properties": {
+          "available_development_length_mm": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Development Length Mm"
+          },
+          "continuous_with_flight": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Continuous With Flight"
+          },
+          "distribution_bar_diameter_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Distribution Bar Diameter Mm",
+            "type": "number"
+          },
+          "distribution_bar_spacing_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Distribution Bar Spacing Mm",
+            "type": "number"
+          },
+          "effective_depth_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Effective Depth Mm",
+            "type": "number"
+          },
+          "main_bar_diameter_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Main Bar Diameter Mm",
+            "type": "number"
+          },
+          "main_bar_spacing_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Main Bar Spacing Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "effective_depth_mm",
+          "main_bar_diameter_mm",
+          "main_bar_spacing_mm",
+          "distribution_bar_diameter_mm",
+          "distribution_bar_spacing_mm"
+        ],
+        "title": "StairLandingReinforcementV1",
+        "type": "object"
+      },
+      "StairSectionResponse": {
+        "properties": {
+          "ast_required_mm2_per_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ast Required Mm2 Per M"
+          },
+          "available_development_length_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Development Length Mm"
+          },
+          "continuous_with_flight": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Continuous With Flight"
+          },
+          "distribution_reinforcement_provided_mm2_per_m": {
+            "title": "Distribution Reinforcement Provided Mm2 Per M",
+            "type": "number"
+          },
+          "distribution_reinforcement_required_mm2_per_m": {
+            "title": "Distribution Reinforcement Required Mm2 Per M",
+            "type": "number"
+          },
+          "effective_depth_mm": {
+            "title": "Effective Depth Mm",
+            "type": "number"
+          },
+          "factored_moment_knm_per_m": {
+            "title": "Factored Moment Knm Per M",
+            "type": "number"
+          },
+          "factored_shear_kn_per_m": {
+            "title": "Factored Shear Kn Per M",
+            "type": "number"
+          },
+          "limiting_moment_knm_per_m": {
+            "title": "Limiting Moment Knm Per M",
+            "type": "number"
+          },
+          "limiting_neutral_axis_mm": {
+            "title": "Limiting Neutral Axis Mm",
+            "type": "number"
+          },
+          "main_reinforcement_provided_mm2_per_m": {
+            "title": "Main Reinforcement Provided Mm2 Per M",
+            "type": "number"
+          },
+          "main_reinforcement_required_mm2_per_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Reinforcement Required Mm2 Per M"
+          },
+          "maximum_bar_diameter_mm": {
+            "title": "Maximum Bar Diameter Mm",
+            "type": "number"
+          },
+          "maximum_distribution_bar_spacing_mm": {
+            "title": "Maximum Distribution Bar Spacing Mm",
+            "type": "number"
+          },
+          "maximum_main_bar_spacing_mm": {
+            "title": "Maximum Main Bar Spacing Mm",
+            "type": "number"
+          },
+          "minimum_reinforcement_mm2_per_m": {
+            "title": "Minimum Reinforcement Mm2 Per M",
+            "type": "number"
+          },
+          "overall_depth_mm": {
+            "title": "Overall Depth Mm",
+            "type": "number"
+          },
+          "provided_capacity_knm_per_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provided Capacity Knm Per M"
+          },
+          "provided_neutral_axis_mm": {
+            "title": "Provided Neutral Axis Mm",
+            "type": "number"
+          },
+          "required_development_length_mm": {
+            "title": "Required Development Length Mm",
+            "type": "number"
+          },
+          "section_checks": {
+            "items": {
+              "$ref": "#/components/schemas/StaircaseDesignCheckResponse"
+            },
+            "title": "Section Checks",
+            "type": "array"
+          },
+          "section_review_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Section Review Reasons",
+            "type": "array"
+          },
+          "section_status": {
+            "enum": [
+              "PASS",
+              "REVIEW_REQUIRED",
+              "FAIL"
+            ],
+            "title": "Section Status",
+            "type": "string"
+          },
+          "segment": {
+            "title": "Segment",
+            "type": "string"
+          },
+          "shear": {
+            "$ref": "#/components/schemas/StaircaseShearResponse"
+          }
+        },
+        "required": [
+          "segment",
+          "overall_depth_mm",
+          "effective_depth_mm",
+          "provided_neutral_axis_mm",
+          "limiting_neutral_axis_mm",
+          "provided_capacity_knm_per_m",
+          "required_development_length_mm",
+          "available_development_length_mm",
+          "continuous_with_flight",
+          "section_checks",
+          "section_review_reasons",
+          "section_status",
+          "maximum_bar_diameter_mm",
+          "maximum_main_bar_spacing_mm",
+          "maximum_distribution_bar_spacing_mm",
+          "factored_moment_knm_per_m",
+          "factored_shear_kn_per_m",
+          "limiting_moment_knm_per_m",
+          "ast_required_mm2_per_m",
+          "minimum_reinforcement_mm2_per_m",
+          "main_reinforcement_required_mm2_per_m",
+          "main_reinforcement_provided_mm2_per_m",
+          "distribution_reinforcement_required_mm2_per_m",
+          "distribution_reinforcement_provided_mm2_per_m",
+          "shear"
+        ],
+        "title": "StairSectionResponse",
+        "type": "object"
+      },
+      "StairSegmentActionResponse": {
+        "properties": {
+          "end_mm": {
+            "title": "End Mm",
+            "type": "number"
+          },
+          "end_moment_knm_per_m": {
+            "title": "End Moment Knm Per M",
+            "type": "number"
+          },
+          "end_shear_kn_per_m": {
+            "title": "End Shear Kn Per M",
+            "type": "number"
+          },
+          "governing_shear_location_mm": {
+            "title": "Governing Shear Location Mm",
+            "type": "number"
+          },
+          "governing_shear_signed_kn_per_m": {
+            "title": "Governing Shear Signed Kn Per M",
+            "type": "number"
+          },
+          "maximum_factored_moment_knm_per_m": {
+            "title": "Maximum Factored Moment Knm Per M",
+            "type": "number"
+          },
+          "maximum_moment_location_mm": {
+            "title": "Maximum Moment Location Mm",
+            "type": "number"
+          },
+          "segment": {
+            "title": "Segment",
+            "type": "string"
+          },
+          "start_mm": {
+            "title": "Start Mm",
+            "type": "number"
+          },
+          "start_moment_knm_per_m": {
+            "title": "Start Moment Knm Per M",
+            "type": "number"
+          },
+          "start_shear_kn_per_m": {
+            "title": "Start Shear Kn Per M",
+            "type": "number"
+          }
+        },
+        "required": [
+          "segment",
+          "start_mm",
+          "end_mm",
+          "start_shear_kn_per_m",
+          "end_shear_kn_per_m",
+          "start_moment_knm_per_m",
+          "end_moment_knm_per_m",
+          "maximum_moment_location_mm",
+          "maximum_factored_moment_knm_per_m",
+          "governing_shear_location_mm",
+          "governing_shear_signed_kn_per_m"
+        ],
+        "title": "StairSegmentActionResponse",
+        "type": "object"
+      },
       "StaircaseDesignCheckResponse": {
         "properties": {
           "actual": {
@@ -29308,6 +29612,27 @@
             "title": "Maximum Moment Location Mm",
             "type": "number"
           },
+          "segment_boundary_moments_knm": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Segment Boundary Moments Knm",
+            "type": "array"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/StairSegmentActionResponse"
+            },
+            "title": "Segments",
+            "type": "array"
+          },
           "source_refs": {
             "items": {
               "type": "string"
@@ -29337,6 +29662,8 @@
           }
         },
         "required": [
+          "segments",
+          "segment_boundary_moments_knm",
           "waist_self_weight_kn_per_m2",
           "step_self_weight_kn_per_m2",
           "landing_self_weight_kn_per_m2",
@@ -29374,6 +29701,17 @@
             ],
             "title": "Ast Required Mm2 Per M"
           },
+          "available_development_length_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Development Length Mm"
+          },
           "basic_span_to_depth_limit": {
             "title": "Basic Span To Depth Limit",
             "type": "number"
@@ -29383,12 +29721,27 @@
             "title": "Complete Engineering Design Approved",
             "type": "boolean"
           },
+          "continuous_with_flight": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Continuous With Flight"
+          },
           "distribution_reinforcement_provided_mm2_per_m": {
             "title": "Distribution Reinforcement Provided Mm2 Per M",
             "type": "number"
           },
           "distribution_reinforcement_required_mm2_per_m": {
             "title": "Distribution Reinforcement Required Mm2 Per M",
+            "type": "number"
+          },
+          "effective_depth_mm": {
+            "title": "Effective Depth Mm",
             "type": "number"
           },
           "factored_moment_knm_per_m": {
@@ -29417,6 +29770,20 @@
             "title": "Limiting Moment Knm Per M",
             "type": "number"
           },
+          "limiting_neutral_axis_mm": {
+            "title": "Limiting Neutral Axis Mm",
+            "type": "number"
+          },
+          "lower_landing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StairSectionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "main_reinforcement_provided_mm2_per_m": {
             "title": "Main Reinforcement Provided Mm2 Per M",
             "type": "number"
@@ -29432,9 +29799,78 @@
             ],
             "title": "Main Reinforcement Required Mm2 Per M"
           },
+          "maximum_bar_diameter_mm": {
+            "title": "Maximum Bar Diameter Mm",
+            "type": "number"
+          },
+          "maximum_distribution_bar_spacing_mm": {
+            "title": "Maximum Distribution Bar Spacing Mm",
+            "type": "number"
+          },
+          "maximum_main_bar_spacing_mm": {
+            "title": "Maximum Main Bar Spacing Mm",
+            "type": "number"
+          },
           "minimum_reinforcement_mm2_per_m": {
             "title": "Minimum Reinforcement Mm2 Per M",
             "type": "number"
+          },
+          "overall_depth_mm": {
+            "title": "Overall Depth Mm",
+            "type": "number"
+          },
+          "provided_capacity_knm_per_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provided Capacity Knm Per M"
+          },
+          "provided_neutral_axis_mm": {
+            "title": "Provided Neutral Axis Mm",
+            "type": "number"
+          },
+          "required_development_length_mm": {
+            "title": "Required Development Length Mm",
+            "type": "number"
+          },
+          "review_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Reasons",
+            "type": "array"
+          },
+          "section_checks": {
+            "items": {
+              "$ref": "#/components/schemas/StaircaseDesignCheckResponse"
+            },
+            "title": "Section Checks",
+            "type": "array"
+          },
+          "section_review_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Section Review Reasons",
+            "type": "array"
+          },
+          "section_status": {
+            "enum": [
+              "PASS",
+              "REVIEW_REQUIRED",
+              "FAIL"
+            ],
+            "title": "Section Status",
+            "type": "string"
+          },
+          "segment": {
+            "title": "Segment",
+            "type": "string"
           },
           "serviceability_status": {
             "title": "Serviceability Status",
@@ -29458,9 +29894,34 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "upper_landing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StairSectionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
+          "segment",
+          "overall_depth_mm",
+          "effective_depth_mm",
+          "provided_neutral_axis_mm",
+          "limiting_neutral_axis_mm",
+          "provided_capacity_knm_per_m",
+          "required_development_length_mm",
+          "available_development_length_mm",
+          "continuous_with_flight",
+          "section_checks",
+          "section_review_reasons",
+          "section_status",
+          "maximum_bar_diameter_mm",
+          "maximum_main_bar_spacing_mm",
+          "maximum_distribution_bar_spacing_mm",
           "factored_moment_knm_per_m",
           "factored_shear_kn_per_m",
           "limiting_moment_knm_per_m",
@@ -29471,6 +29932,9 @@
           "distribution_reinforcement_required_mm2_per_m",
           "distribution_reinforcement_provided_mm2_per_m",
           "shear",
+          "lower_landing",
+          "upper_landing",
+          "review_reasons",
           "actual_span_to_depth_ratio",
           "basic_span_to_depth_limit",
           "serviceability_status",
@@ -29670,6 +30134,16 @@
             "title": "Load Basis Reference",
             "type": "string"
           },
+          "lower_landing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StairLandingReinforcementV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lower_landing_effective_length_mm": {
             "exclusiveMinimum": 0.0,
             "title": "Lower Landing Effective Length Mm",
@@ -29722,6 +30196,16 @@
             "exclusiveMinimum": 0.0,
             "title": "Ultimate Load Factor",
             "type": "number"
+          },
+          "upper_landing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StairLandingReinforcementV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "upper_landing_effective_length_mm": {
             "exclusiveMinimum": 0.0,

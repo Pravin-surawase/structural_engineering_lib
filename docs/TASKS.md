@@ -49,8 +49,8 @@ SE9A checks connected roof and L1 schedules. The six probes leave
 seismic coverage on HOLD. SE9B rejects the tested routes at both levels
 and carries the B2 hook failures through D13C. ST1 checks both signed strap
 regions and their reinforcement. ST2 reconciles supplied row positions,
-depths, fit and dependent resistance. SC1 next checks staircase flights
-and landings separately.
+depths, fit and dependent resistance. SC1 checks each flight and landing section.
+S1 is next for supplied positive slab reinforcement and strain.
 D13D stays paused.
 Optimiser rankings stay preliminary.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).

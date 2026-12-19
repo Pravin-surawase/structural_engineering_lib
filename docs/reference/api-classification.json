@@ -5745,6 +5745,71 @@
             "title": "StairIdentitySourceV1",
             "type": "object"
           },
+          "StairLandingReinforcementV1": {
+            "additionalProperties": false,
+            "description": "Local schedule and the least usable bar development across this end.",
+            "properties": {
+              "effective_depth_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Effective Depth Mm",
+                "type": "number"
+              },
+              "main_bar_diameter_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Main Bar Diameter Mm",
+                "type": "number"
+              },
+              "main_bar_spacing_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Main Bar Spacing Mm",
+                "type": "number"
+              },
+              "distribution_bar_diameter_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Distribution Bar Diameter Mm",
+                "type": "number"
+              },
+              "distribution_bar_spacing_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Distribution Bar Spacing Mm",
+                "type": "number"
+              },
+              "continuous_with_flight": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Continuous With Flight"
+              },
+              "available_development_length_mm": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Available Development Length Mm"
+              }
+            },
+            "required": [
+              "effective_depth_mm",
+              "main_bar_diameter_mm",
+              "main_bar_spacing_mm",
+              "distribution_bar_diameter_mm",
+              "distribution_bar_spacing_mm"
+            ],
+            "title": "StairLandingReinforcementV1",
+            "type": "object"
+          },
           "StairMaterialsReinforcementV1": {
             "additionalProperties": false,
             "properties": {
@@ -5787,6 +5852,28 @@
                 "exclusiveMinimum": 0,
                 "title": "Distribution Bar Spacing Mm",
                 "type": "number"
+              },
+              "lower_landing": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/StairLandingReinforcementV1"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "upper_landing": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/StairLandingReinforcementV1"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               }
             },
             "required": [
@@ -5836,7 +5923,7 @@
         "title": "StaircaseInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "5a619d7bae6f8b518ff8420e20e9501123710cb5967c59c9e0f363ba7b67d46b",
+      "request_schema_sha256": "11ee45f6848dec90fce10afd055dd35c4c8fd691ae8fecbd8343ce54ee70dcc7",
       "request_field_contracts": [
         {
           "path": "$",
@@ -6208,6 +6295,89 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.lower_landing.available_development_length_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": true,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.lower_landing.continuous_with_flight",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.lower_landing.distribution_bar_diameter_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.lower_landing.distribution_bar_spacing_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.lower_landing.effective_depth_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.lower_landing.main_bar_diameter_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.lower_landing.main_bar_spacing_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.main_bar_diameter_mm",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -6232,6 +6402,89 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.upper_landing.available_development_length_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": true,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.upper_landing.continuous_with_flight",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.upper_landing.distribution_bar_diameter_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.upper_landing.distribution_bar_spacing_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.upper_landing.effective_depth_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.upper_landing.main_bar_diameter_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.upper_landing.main_bar_spacing_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
           "path": "schema_version",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -6243,7 +6496,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 35,
+      "request_field_count": 49,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",
@@ -6290,6 +6543,13 @@
         },
         {
           "request_type": "structural_lib.services.contracts.family_f2.StairIdentitySourceV1",
+          "field_validators": [],
+          "model_validators": [
+            "reject_literal_boolean_coercion"
+          ]
+        },
+        {
+          "request_type": "structural_lib.services.contracts.family_f2.StairLandingReinforcementV1",
           "field_validators": [],
           "model_validators": [
             "reject_literal_boolean_coercion"
