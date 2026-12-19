@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [SC1 staircase flights and landings](#next-work). D13D is paused by the owner. The synthetic building stays on HOLD. |
+| **Next** | [S1 slab positive flexure and supplied steel](#next-work). D13D is paused by the owner. The synthetic building stays on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -54,9 +54,11 @@ Keep the original inputs, outputs and failing controls for comparison.
    [Supplied row centres](../verification/footing-system-reference-replay.md#st2--strap-row-placement)
    determine bending and regional shear depths. With no positions,
    preserve the declared-depth calculation and reject impossible geometry.
-   **SC1 next.** Verify flight and landing separately for their own
-   section, steel, supports and load transfer. Check actual steel layers in strips and slabs,
-   then dowel paths and depth limits. Before expanding optimisation,
+   [SC1](../verification/wall-staircase-reference-replay.md#sc1--landing-sections)
+   checks the flight and both landing sections. Missing end evidence holds.
+   **S1 next.** Check actual positive slab reinforcement for depth, strain
+   and resistance, then CF1 and FS1 for physical layers and F1/F2 for
+   dowel paths and depth limits. Before expanding optimisation,
    recheck each finalist and price the same physical reinforcement.
    Repeat the three 100-candidate searches and reconcile stress blocks.
 7. Keep R1 F2 as a zero-torque reference. Reconcile the contact and
@@ -239,7 +241,7 @@ The installed replay below follows the published release.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-19
-- D13D is paused. SE9 reconciles column weight and transfer. SE9A screens connected schedules. SE9B rejects the tested bar paths. ST1 and ST2 check signed strap regions and placement. SC1 is next.
+- D13D is paused. SE9 reconciles column weight and transfer. SE9A screens connected schedules. SE9B rejects the tested bar paths. ST1 and ST2 check signed strap regions and placement. SC1 checks each stair section. S1 is next.
 - The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both connected options and the building remain on HOLD.
 <!-- HANDOFF:END -->
 

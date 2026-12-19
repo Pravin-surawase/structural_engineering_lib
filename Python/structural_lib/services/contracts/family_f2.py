@@ -105,6 +105,18 @@ class StairActionsV1(StrictPublicModel):
     ultimate_load_factor: float = Field(gt=0)
 
 
+class StairLandingReinforcementV1(StrictPublicModel):
+    """Local schedule and the least usable bar development across this end."""
+
+    effective_depth_mm: float = Field(gt=0)
+    main_bar_diameter_mm: float = Field(gt=0)
+    main_bar_spacing_mm: float = Field(gt=0)
+    distribution_bar_diameter_mm: float = Field(gt=0)
+    distribution_bar_spacing_mm: float = Field(gt=0)
+    continuous_with_flight: StrictBool | None = None
+    available_development_length_mm: float | None = Field(default=None, ge=0)
+
+
 class StairMaterialsReinforcementV1(StrictPublicModel):
     effective_depth_mm: float = Field(gt=0)
     fck_nmm2: float = Field(ge=20, le=40)
@@ -113,6 +125,8 @@ class StairMaterialsReinforcementV1(StrictPublicModel):
     main_bar_spacing_mm: float = Field(gt=0)
     distribution_bar_diameter_mm: float = Field(gt=0)
     distribution_bar_spacing_mm: float = Field(gt=0)
+    lower_landing: StairLandingReinforcementV1 | None = None
+    upper_landing: StairLandingReinforcementV1 | None = None
 
 
 class StairEvidenceReviewV1(StrictPublicModel):

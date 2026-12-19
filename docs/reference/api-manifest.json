@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-18",
+  "generated": "2026-12-19",
   "module": "structural_lib.api",
   "python": "3.11.15",
   "count": 250,
@@ -597,7 +597,7 @@
     {
       "name": "StraightFlightStaircaseInput",
       "kind": "class",
-      "signature": "(case_id: 'str', lower_landing_effective_length_mm: 'float', going_mm: 'float', upper_landing_effective_length_mm: 'float', flight_width_mm: 'float', riser_mm: 'float', tread_mm: 'float', waist_thickness_mm: 'float', landing_thickness_mm: 'float', lower_landing_superimposed_service_load_kn_per_m2: 'float', flight_superimposed_service_load_kn_per_m2: 'float', upper_landing_superimposed_service_load_kn_per_m2: 'float', lower_landing_load_share: 'float', upper_landing_load_share: 'float', concrete_unit_weight_kn_per_m3: 'float', ultimate_load_factor: 'float', load_basis_reference: 'str', effective_depth_mm: 'float', fck_n_per_mm2: 'float', fy_n_per_mm2: 'float', main_bar_diameter_mm: 'float', main_bar_spacing_mm: 'float', distribution_bar_diameter_mm: 'float', distribution_bar_spacing_mm: 'float', support_case: \"Literal['landings_span_with_flight']\" = 'landings_span_with_flight', span_direction: \"Literal['longitudinal']\" = 'longitudinal', landings_collinear: 'Literal[True]' = True, has_stringer_beams: 'Literal[False]' = False, is_cast_in_situ_solid: 'Literal[True]' = True) -> None"
+      "signature": "(case_id: 'str', lower_landing_effective_length_mm: 'float', going_mm: 'float', upper_landing_effective_length_mm: 'float', flight_width_mm: 'float', riser_mm: 'float', tread_mm: 'float', waist_thickness_mm: 'float', landing_thickness_mm: 'float', lower_landing_superimposed_service_load_kn_per_m2: 'float', flight_superimposed_service_load_kn_per_m2: 'float', upper_landing_superimposed_service_load_kn_per_m2: 'float', lower_landing_load_share: 'float', upper_landing_load_share: 'float', concrete_unit_weight_kn_per_m3: 'float', ultimate_load_factor: 'float', load_basis_reference: 'str', effective_depth_mm: 'float', fck_n_per_mm2: 'float', fy_n_per_mm2: 'float', main_bar_diameter_mm: 'float', main_bar_spacing_mm: 'float', distribution_bar_diameter_mm: 'float', distribution_bar_spacing_mm: 'float', support_case: \"Literal['landings_span_with_flight']\" = 'landings_span_with_flight', span_direction: \"Literal['longitudinal']\" = 'longitudinal', landings_collinear: 'Literal[True]' = True, has_stringer_beams: 'Literal[False]' = False, is_cast_in_situ_solid: 'Literal[True]' = True, lower_landing: 'StairLandingReinforcement | Mapping[str, object] | None' = None, upper_landing: 'StairLandingReinforcement | Mapping[str, object] | None' = None) -> None"
     },
     {
       "name": "StraightFlightStaircaseProvenance",

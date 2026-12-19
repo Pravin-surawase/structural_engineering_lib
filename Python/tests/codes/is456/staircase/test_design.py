@@ -21,6 +21,7 @@ from structural_lib.codes.is456.staircase import (
     StaircaseContractError,
     StaircaseDesignStatus,
     StaircaseServiceabilityStatus,
+    StairLandingReinforcement,
     StraightFlightActionInput,
     StraightFlightDesignInput,
     StraightFlightLoads,
@@ -86,7 +87,7 @@ def test_nptel_example_9_1_flexure_shear_and_reinforcement_benchmark() -> None:
     assert result.distribution_reinforcement_provided_mm2_per_m == pytest.approx(
         314.16, abs=0.1
     )
-    assert result.shear.tau_v_n_per_mm2 == pytest.approx(0.217, abs=0.002)
+    assert result.shear.tau_v_n_per_mm2 == pytest.approx(0.179981, abs=1e-6)
     assert result.shear.is_safe_without_shear_reinforcement
 
 
@@ -96,16 +97,18 @@ def test_nptel_example_requires_serviceability_review_without_invented_factor() 
     assert result.actual_span_to_depth_ratio == pytest.approx(5100.0 / 224.0)
     assert result.serviceability_status is StaircaseServiceabilityStatus.REVIEW_REQUIRED
     assert result.status is StaircaseDesignStatus.REVIEW_REQUIRED
-    assert result.is_strength_and_detailing_satisfied
+    assert not result.is_strength_and_detailing_satisfied
+    assert result.section_status is StaircaseDesignStatus.PASS
     assert not result.complete_engineering_design_approved
 
 
-def test_shorter_supported_member_can_pass_basic_span_depth_boundary() -> None:
+def test_shorter_span_does_not_remove_missing_landing_hold() -> None:
     actions = _actions(upper_landing_effective_length_mm=550.0)
     result = design_straight_flight_staircase(_design_input(actions=actions))
 
     assert result.actual_span_to_depth_ratio < 20.0
-    assert result.status is StaircaseDesignStatus.PASS
+    assert result.status is StaircaseDesignStatus.REVIEW_REQUIRED
+    assert result.lower_landing is result.upper_landing is None
 
 
 @pytest.mark.parametrize(
@@ -119,6 +122,7 @@ def test_amended_distribution_ceiling_governs_adequately_reinforced_case(
     actions = analyze_straight_flight_actions(
         replace(
             original.input,
+            geometry=replace(original.input.geometry, landing_thickness_mm=250),
             loads=replace(
                 original.input.loads,
                 load_basis_reference="AMD3-STAIR-ALTERED-4000MM-FIXTURE",
@@ -128,6 +132,8 @@ def test_amended_distribution_ceiling_governs_adequately_reinforced_case(
     result = design_straight_flight_staircase(
         _design_input(
             actions=actions,
+            lower_landing=StairLandingReinforcement(224, 12, 120, 8, 160, True, 650),
+            upper_landing=StairLandingReinforcement(224, 12, 120, 8, 160, True, 650),
             distribution_bar_diameter_mm=14.0,
             distribution_bar_spacing_mm=spacing_mm,
         )
@@ -182,14 +188,28 @@ def test_distribution_depth_bound_remains_inclusive(
             ),
         )
     )
+    # The old 8@100 control itself exceeds the strain limit at d=50.
+    original_input = _design_input(
+        actions=actions,
+        effective_depth_mm=50,
+        main_bar_diameter_mm=8,
+        main_bar_spacing_mm=100,
+        distribution_bar_diameter_mm=8,
+        distribution_bar_spacing_mm=spacing_mm,
+    )
+    overloaded = design_straight_flight_staircase(original_input)
+    assert overloaded.status is StaircaseDesignStatus.FAIL
+    assert overloaded.provided_neutral_axis_mm == pytest.approx(25.206045)
+    assert overloaded.limiting_neutral_axis_mm == pytest.approx(23.958333)
+    assert overloaded.provided_capacity_knm_per_m is None
+    # Isolate the distribution spacing boundary on a strain-eligible run.
+    landing = StairLandingReinforcement(50, 8, 120, 8, 200, True, 650)
     result = design_straight_flight_staircase(
-        _design_input(
-            actions=actions,
-            effective_depth_mm=50.0,
-            main_bar_diameter_mm=8.0,
-            main_bar_spacing_mm=100.0,
-            distribution_bar_diameter_mm=8.0,
-            distribution_bar_spacing_mm=spacing_mm,
+        replace(
+            original_input,
+            lower_landing=landing,
+            upper_landing=landing,
+            main_bar_spacing_mm=120,
         )
     )
     spacing = next(
@@ -254,3 +274,18 @@ def test_forged_action_result_fails_integrity_check() -> None:
     )
     with pytest.raises(StaircaseContractError, match="inconsistent"):
         design_straight_flight_staircase(_design_input(actions=forged))
+
+
+def test_stale_junction_or_swapped_segment_cannot_survive_a_saved_action() -> None:
+    request = _design_input()
+    actions = request.actions
+    lower, flight, upper = actions.segments
+    for wrong in (
+        replace(actions, segments=(upper, flight, lower)),
+        replace(
+            actions, segments=(lower, flight, replace(upper, start_shear_kn_per_m=0))
+        ),
+        replace(actions, segment_boundary_moments_knm=(0.0, 0.0)),
+    ):
+        with pytest.raises(StaircaseContractError, match="inconsistent"):
+            design_straight_flight_staircase(replace(request, actions=wrong))

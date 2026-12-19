@@ -142,6 +142,18 @@ def test_staircase_capacity_failure_remains_json_safe_fail() -> None:
     assert main_check["limit"] is None
 
 
+def _landing() -> dict[str, object]:
+    return dict(
+        effective_depth_mm=224,
+        main_bar_diameter_mm=12,
+        main_bar_spacing_mm=120,
+        distribution_bar_diameter_mm=8,
+        distribution_bar_spacing_mm=160,
+        continuous_with_flight=True,
+        available_development_length_mm=650,
+    )
+
+
 @pytest.mark.parametrize(("spacing_mm", "status"), [(300.0, "PASS"), (400.0, "FAIL")])
 def test_amended_spacing_boundary_reaches_http_result(
     spacing_mm: float, status: str
@@ -151,6 +163,9 @@ def test_amended_spacing_boundary_reaches_http_result(
         case_id="AMD3-STAIR-ALTERED-4000MM-FIXTURE",
         load_basis_reference="AMD3-STAIR-ALTERED-4000MM-FIXTURE",
         upper_landing_effective_length_mm=550.0,
+        landing_thickness_mm=250,
+        lower_landing=_landing(),
+        upper_landing=_landing(),
         distribution_bar_diameter_mm=14.0,
         distribution_bar_spacing_mm=spacing_mm,
     )
@@ -196,3 +211,39 @@ def test_staircase_is_mounted_in_main_app(client: TestClient) -> None:
     )
     assert invalid_response.status_code == 422
     assert invalid_response.json()["error"]["code"] == "REQUEST_VALIDATION_ERROR"
+
+
+def test_landing_evidence_is_preserved_over_http() -> None:
+    client = TestClient(_app())
+    path = "/api/v1/design/staircase/straight-flight"
+    upper = dict(_landing(), effective_depth_mm=124, main_bar_spacing_mm=150)
+    q = dict(
+        _payload(),
+        upper_landing_effective_length_mm=1500,
+        going_mm=2160,
+        landing_thickness_mm=150,
+        main_bar_spacing_mm=150,
+        upper_landing=upper,
+    )
+    data = client.post(path, json=q).json()["data"]
+    d = data["design"]
+    assert data["status"] == d["upper_landing"]["section_status"] == "FAIL"
+    assert d["section_status"] == "PASS"
+    assert d["lower_landing"] is None and d["review_reasons"]
+    assert d["upper_landing"]["provided_capacity_knm_per_m"] == pytest.approx(
+        29.43305015
+    )
+    assert data["actions"]["segments"][2]["start_moment_knm_per_m"] == pytest.approx(
+        42.34177453
+    )
+    for override in (
+        {"effective_depth_mm": 150},
+        {"continuous_with_flight": 1},
+        {"typo": 1},
+    ):
+        assert (
+            client.post(
+                path, json=dict(q, upper_landing={**upper, **override})
+            ).status_code
+            == 422
+        )

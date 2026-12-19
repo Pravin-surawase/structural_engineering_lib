@@ -13,6 +13,8 @@ from pydantic import (
     TypeAdapter,
 )
 
+from structural_lib.services.contracts.family_f2 import StairLandingReinforcementV1
+
 _StrictBoolean = BeforeValidator(TypeAdapter(StrictBool).validate_python)
 _Required = Annotated[Literal[True], _StrictBoolean]
 _Excluded = Annotated[Literal[False], _StrictBoolean]
@@ -52,6 +54,8 @@ class StraightFlightStaircaseRequest(BaseModel):
     main_bar_spacing_mm: float = Field(gt=0)
     distribution_bar_diameter_mm: float = Field(gt=0)
     distribution_bar_spacing_mm: float = Field(gt=0)
+    lower_landing: StairLandingReinforcementV1 | None = None
+    upper_landing: StairLandingReinforcementV1 | None = None
     support_case: Literal["landings_span_with_flight"] = "landings_span_with_flight"
     span_direction: Literal["longitudinal"] = "longitudinal"
     landings_collinear: _Required = True
@@ -68,7 +72,23 @@ class StraightFlightGeometryResponse(BaseModel):
     source_refs: tuple[str, ...]
 
 
+class StairSegmentActionResponse(BaseModel):
+    segment: str
+    start_mm: float
+    end_mm: float
+    start_shear_kn_per_m: float
+    end_shear_kn_per_m: float
+    start_moment_knm_per_m: float
+    end_moment_knm_per_m: float
+    maximum_moment_location_mm: float
+    maximum_factored_moment_knm_per_m: float
+    governing_shear_location_mm: float
+    governing_shear_signed_kn_per_m: float
+
+
 class StraightFlightActionResponse(BaseModel):
+    segments: tuple[StairSegmentActionResponse, ...]
+    segment_boundary_moments_knm: tuple[float, float]
     waist_self_weight_kn_per_m2: float
     step_self_weight_kn_per_m2: float
     landing_self_weight_kn_per_m2: float
@@ -102,7 +122,22 @@ class StaircaseDesignCheckResponse(BaseModel):
     passed: bool
 
 
-class StraightFlightDesignResponse(BaseModel):
+class StairSectionResponse(BaseModel):
+    segment: str
+    overall_depth_mm: float
+    effective_depth_mm: float
+    provided_neutral_axis_mm: float
+    limiting_neutral_axis_mm: float
+    provided_capacity_knm_per_m: float | None
+    required_development_length_mm: float
+    available_development_length_mm: float | None
+    continuous_with_flight: bool | None
+    section_checks: tuple[StaircaseDesignCheckResponse, ...]
+    section_review_reasons: tuple[str, ...]
+    section_status: Literal["PASS", "REVIEW_REQUIRED", "FAIL"]
+    maximum_bar_diameter_mm: float
+    maximum_main_bar_spacing_mm: float
+    maximum_distribution_bar_spacing_mm: float
     factored_moment_knm_per_m: float
     factored_shear_kn_per_m: float
     limiting_moment_knm_per_m: float
@@ -113,6 +148,12 @@ class StraightFlightDesignResponse(BaseModel):
     distribution_reinforcement_required_mm2_per_m: float
     distribution_reinforcement_provided_mm2_per_m: float
     shear: StaircaseShearResponse
+
+
+class StraightFlightDesignResponse(StairSectionResponse):
+    lower_landing: StairSectionResponse | None
+    upper_landing: StairSectionResponse | None
+    review_reasons: tuple[str, ...]
     actual_span_to_depth_ratio: float
     basic_span_to_depth_limit: float
     serviceability_status: str
