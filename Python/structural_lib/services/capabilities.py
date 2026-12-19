@@ -1399,7 +1399,7 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
                     "aggregate bearing, strength, detailing, and transfer disposition",
                     "enumeration",
                     True,
-                    "PASS or FAIL",
+                    "PASS, FAIL or HOLD",
                 ),
                 _field(
                     "request.footing.analysis.geometry",
@@ -1427,7 +1427,7 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
                     "caller-provided longitudinal and transverse bars and anchorage",
                     "CombinedFootingReinforcementInput",
                     True,
-                    "supported diameters and finite positive mm quantities",
+                    "periodic pitch or all three row counts and effective depths in mm",
                 ),
                 _field(
                     "request.footing.transfer",
@@ -1444,11 +1444,32 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
                     "typed kN, kN m, kN/m2, mm, and residual results",
                 ),
                 _field(
+                    "strength.placement",
+                    "depth basis, bottom crossing order and fit",
+                    "CombinedFootingPlacement",
+                    True,
+                    "approved common depth or complete finite rows, all lengths in mm",
+                ),
+                _field(
+                    "strength.transverse_flexure",
+                    "bottom tension per metre with supplied strain and resistance",
+                    "CombinedFootingFlexureResult",
+                    True,
+                    "area in mm2/m over a 1000 mm design strip, resistance in kN m/m",
+                ),
+                _field(
+                    "strength.bottom_longitudinal_flexure",
+                    "positive bending across the full footing width",
+                    "CombinedFootingFlexureResult",
+                    True,
+                    "area in mm2 and resistance in kN m across the full width",
+                ),
+                _field(
                     "strength.top_longitudinal_flexure",
                     "governing inter-column top-steel disposition",
                     "CombinedFootingFlexureResult",
                     True,
-                    "typed required/provided mm2, spacing, cover, and anchorage checks",
+                    "area in mm2, strain and resistance in kN m across the full width",
                 ),
                 _field(
                     "strength.longitudinal_one_way_shear",
@@ -1489,9 +1510,10 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
             statuses=(
                 IS456StatusContract(
                     "status",
-                    "PASS only when service bearing and every represented flexure, detailing, concrete-only shear and punching, bearing, dowel, and anchorage comparison pass.",
+                    "PASS only when service bearing and every represented flexure, detailing, concrete-only shear and punching, bearing, dowel, and anchorage comparison pass. A single feasible crossing order needs placement evidence (HOLD). A known failure takes priority.",
                     (
                         "PASS is bounded software evidence, not professional design approval.",
+                        "A periodic PASS cannot establish finite counts, installed depths or layer order.",
                         "Soil capacity, settlement, pressure generation beyond the approved uniform model, shear or punching reinforcement design, and alternate foundation systems are not represented.",
                     ),
                 ),

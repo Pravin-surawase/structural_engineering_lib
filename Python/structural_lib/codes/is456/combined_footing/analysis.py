@@ -71,6 +71,7 @@ class CombinedFootingGeometryResult:
     inter_column_clear_gap_mm: float
     equal_end_projection_mm: float
     transverse_column_face_cantilever_mm: float
+    punching_effective_depth_mm: float
     punching_critical_side_mm: float
     punching_area_each_m2: float
     punching_perimeter_each_mm: float
@@ -136,6 +137,7 @@ class CombinedFootingActionResult:
     upward_line_load_kn_per_m: float
     service_resultant_alignment_residual_mm: float
     factored_resultant_alignment_residual_mm: float
+    inner_shear_straddles_reversal: bool
     left_free_edge: CombinedFootingSectionAction
     left_outer_one_way_shear: CombinedFootingSectionAction
     left_outer_column_face: CombinedFootingSectionAction
@@ -202,7 +204,22 @@ def resolve_symmetric_combined_footing_geometry(
         raise CombinedFootingContractError(
             "geometry must be a CombinedFootingGeometryInput"
         )
-    critical_side = geometry.column_side_mm + geometry.effective_depth_mm
+    return _geometry_at_depth(geometry, geometry.effective_depth_mm)
+
+
+def _geometry_at_depth(
+    geometry: CombinedFootingGeometryInput, punching_depth_mm: float
+) -> CombinedFootingGeometryResult:
+    critical_side = geometry.column_side_mm + punching_depth_mm
+    if critical_side >= min(
+        geometry.footing_width_mm,
+        2 * geometry.left_column_center_x_mm,
+        2 * (geometry.footing_length_mm - geometry.right_column_center_x_mm),
+        geometry.right_column_center_x_mm - geometry.left_column_center_x_mm,
+    ):
+        raise CombinedFootingContractError(
+            "placed punching perimeters must be complete and separate"
+        )
     return CombinedFootingGeometryResult(
         input=geometry,
         plan_area_m2=(
@@ -224,6 +241,7 @@ def resolve_symmetric_combined_footing_geometry(
             geometry.footing_width_mm - geometry.column_side_mm
         )
         / 2.0,
+        punching_effective_depth_mm=punching_depth_mm,
         punching_critical_side_mm=critical_side,
         punching_area_each_m2=critical_side**2 / 1_000_000.0,
         punching_perimeter_each_mm=4.0 * critical_side,
@@ -253,9 +271,25 @@ def analyze_symmetric_combined_footing(
         raise CombinedFootingContractError(
             "footing_input must be a CombinedFootingInput"
         )
+    d = footing_input.geometry.effective_depth_mm
+    return _analyze_at_depths(
+        footing_input, top_depth_mm=d, bottom_depth_mm=d, transverse_depth_mm=d
+    )
+
+
+def _analyze_at_depths(
+    footing_input: CombinedFootingInput,
+    *,
+    top_depth_mm: float,
+    bottom_depth_mm: float,
+    transverse_depth_mm: float,
+) -> CombinedFootingActionResult:
+    """Rebuild pressure and cuts from one set of resolved layer depths."""
     geometry_input = footing_input.geometry
     actions = footing_input.actions
-    geometry = resolve_symmetric_combined_footing_geometry(geometry_input)
+    geometry = _geometry_at_depth(
+        geometry_input, min(bottom_depth_mm, transverse_depth_mm)
+    )
     area_m2 = geometry.plan_area_m2
     centroid_x_mm = geometry.footing_centroid_x_mm
 
@@ -288,7 +322,6 @@ def analyze_symmetric_combined_footing(
     )
 
     half_column = geometry_input.column_side_mm / 2.0
-    d_mm = geometry_input.effective_depth_mm
     left_outer_face_x = geometry_input.left_column_center_x_mm - half_column
     left_inner_face_x = geometry_input.left_column_center_x_mm + half_column
     right_inner_face_x = geometry_input.right_column_center_x_mm - half_column
@@ -309,10 +342,26 @@ def analyze_symmetric_combined_footing(
             right_column_x_mm=geometry_input.right_column_center_x_mm,
         )
 
+    # Both inner cuts lie between the faces and the symmetry plane.
+    # If the two candidate planes straddle a reversal, retain the shallower
+    # cut and use the lesser steel area in the shear check.
+    half_gap = geometry.inter_column_clear_gap_mm / 2
+    inner_d = min(top_depth_mm, half_gap)
+    alternate = min(bottom_depth_mm, half_gap)
+    inner_kind = CombinedFootingSectionKind.LEFT_INNER_ONE_WAY_SHEAR
+    upper = section(inner_kind, left_inner_face_x + inner_d)
+    lower = section(inner_kind, left_inner_face_x + alternate)
+    changes_face = upper.tension_face != lower.tension_face
+    if changes_face:
+        inner_d = min(inner_d, alternate)
+    elif lower.tension_face == CombinedFootingTensionFace.BOTTOM:
+        inner_d = alternate
+    outer_d = min(geometry.equal_end_projection_mm, bottom_depth_mm)
+
     left_free_edge = section(CombinedFootingSectionKind.LEFT_FREE_EDGE, 0.0)
     left_outer_shear = section(
         CombinedFootingSectionKind.LEFT_OUTER_ONE_WAY_SHEAR,
-        left_outer_face_x - d_mm,
+        left_outer_face_x - outer_d,
     )
     left_outer_face = section(
         CombinedFootingSectionKind.LEFT_OUTER_COLUMN_FACE,
@@ -324,7 +373,7 @@ def analyze_symmetric_combined_footing(
     )
     left_inner_shear = section(
         CombinedFootingSectionKind.LEFT_INNER_ONE_WAY_SHEAR,
-        left_inner_face_x + d_mm,
+        left_inner_face_x + inner_d,
     )
     midpoint = section(
         CombinedFootingSectionKind.INTER_COLUMN_MIDPOINT,
@@ -332,7 +381,7 @@ def analyze_symmetric_combined_footing(
     )
     right_inner_shear = section(
         CombinedFootingSectionKind.RIGHT_INNER_ONE_WAY_SHEAR,
-        right_inner_face_x - d_mm,
+        right_inner_face_x - inner_d,
     )
     right_inner_face = section(
         CombinedFootingSectionKind.RIGHT_INNER_COLUMN_FACE,
@@ -344,7 +393,7 @@ def analyze_symmetric_combined_footing(
     )
     right_outer_shear = section(
         CombinedFootingSectionKind.RIGHT_OUTER_ONE_WAY_SHEAR,
-        right_outer_face_x + d_mm,
+        right_outer_face_x + outer_d,
     )
     right_free_edge = section(
         CombinedFootingSectionKind.RIGHT_FREE_EDGE,
@@ -353,13 +402,15 @@ def analyze_symmetric_combined_footing(
 
     transverse_cantilever_m = geometry.transverse_column_face_cantilever_mm / 1000.0
     transverse_shear_length_m = max(
-        transverse_cantilever_m - d_mm / 1000.0,
+        transverse_cantilever_m - transverse_depth_mm / 1000.0,
         0.0,
     )
     transverse = CombinedFootingTransverseAction(
         column_face_cantilever_mm=geometry.transverse_column_face_cantilever_mm,
         moment_kn_m_per_m=(net_factored_pressure * transverse_cantilever_m**2 / 2.0),
-        one_way_shear_section_from_column_face_mm=d_mm,
+        one_way_shear_section_from_column_face_mm=min(
+            transverse_depth_mm, geometry.transverse_column_face_cantilever_mm
+        ),
         one_way_shear_demand_kn_per_m=(
             net_factored_pressure * transverse_shear_length_m
         ),
@@ -389,6 +440,7 @@ def analyze_symmetric_combined_footing(
         factored_resultant_alignment_residual_mm=(
             factored_column_resultant_x - centroid_x_mm
         ),
+        inner_shear_straddles_reversal=changes_face,
         left_free_edge=left_free_edge,
         left_outer_one_way_shear=left_outer_shear,
         left_outer_column_face=left_outer_face,

@@ -48,6 +48,99 @@ six 20 mm dowels supply about 1,885 mm².
 [Typed API and all request fields](../cookbook/python/combined-footing-symmetric.md) ·
 [Detailed arithmetic and original scope evidence](india-2-foundation-combined-family-acceptance-evidence.md)
 
+<a id="cf1"></a>
+## CF1 · Supplied combined footing reinforcement
+
+**Source correction, 19 December 2026.** Recompute old requests.
+[Run the finite-row example](../cookbook/python/combined-footing-symmetric.md#check-supplied-rows-in-source).
+The original supported geometry, load symmetry and uniform net pressure
+still apply. This calculation does not resolve horizontal forces, torsion,
+soil response or the paused D13D connection.
+
+### Which layout is being checked?
+
+- With the original approved pitch and common effective depth, the result
+  checks periodic steel only. Each depth must fit under the cover and bar
+  stack. If neither crossing order can attain it the result fails. If
+  just one can, require the schedule and return HOLD unless another
+  check already fails. A periodic PASS cannot establish installed positions.
+- Supply all three actual counts and effective depths for finite uniform
+  rows. Partial input is outside the contract. Use the top and bottom
+  longitudinal counts over footing width B. Distribute transverse bars
+  over length L. End-bar centres are a cover plus one radius from each
+  edge. Actual pitch is (distribution width − 2 cover − diameter) / (n − 1).
+  Check the actual clear gap, diameter, pitch limit and submitted maximum.
+  Use n × bar area across B for longitudinal bending and n × bar area ×
+  1000 / L for the transverse metre. No rounding up of a supplied count.
+- Measure d from the opposite compression face. In a top-down coordinate
+  system the top longitudinal centre is at D − d(top), the bottom
+  longitudinal centre at d(X), and the transverse centre at d(Y).
+  Check opposite-face separation, cover, the common lower bound and
+  the gap between the two crossing bar surfaces. The finite schedule
+  may place bars deeper than the common value. Keep forces, service
+  pressure, supports and reinforcement evidence on the same revision.
+- Use the signed midpoint and column-face actions for the corresponding
+  longitudinal face. Positive means bottom tension. The transverse
+  cantilever uses bottom steel. Each active section balances its supplied
+  tension force against concrete compression, without credit for opposite
+  steel. Inactive top steel retains its detailing checks. Both slabs and
+  footings use the [same rectangular equilibrium](is456-slab-evidence.md#supplied-strip).
+  The sizing limit remains distinct from actual resistance.
+- Recompute the one-way cuts and Table 19 percentages with the local
+  depth and supplied tension steel. Use the nearer cut and lesser area
+  if the candidate inner cuts straddle a reversal. A cut outside an
+  unloaded projection stops at its free edge. The bounded punching
+  model uses the shallower bottom depth for both the square perimeter
+  and stress denominator. This is a conservative modelling choice.
+  Keep the two punching checks, carrier cancellation, bearing and
+  transfer calculations independent.
+
+The method follows the [IS 456 footing provisions](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=78)
+and [flexural strain assumptions](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=82).
+Only the represented straight, uniform layers are checked. Site placement,
+anchorage paths, dowel clashes, restraint, durability, settlement and
+professional approval require separate evidence.
+
+### Independent controls
+
+The [executable matrix](../../Python/tests/integration/test_combined_footing_supplied.py)
+covers two 500 mm square columns at 1.1 and 4.9 m on a 6 × 2.6 m footing,
+D = 550 mm, approved d = 450 mm, 50 mm cover and Fe500. Vary the load per
+column over 600, 675, 750 and 825 kN, concrete over M25 and M30, transverse
+diameter over 12, 16 and 20 mm, pitch over 50, 55, 60, 65, 75, 100 and
+125 mm. These 168 synthetic layouts all passed before CF1.
+
+| Model | Pass | Fail |
+|---|---:|---:|
+| Original periodic area, declared d | 140 | 28 |
+| Finite rows with transverse d held at 450 mm | 140 | 28 |
+| Finite rows with longitudinal steel outermost | 144 | 24 |
+| Finite rows with transverse steel outermost | 144 | 24 |
+
+Use a right-hand free body for the eleven stations. For P per column
+and x in metres the moment is P[(6 − x)²/6 − max(1.1 − x, 0) − max(4.9 − x, 0)].
+The net pressure is 2P/15.6 kPa. The matching carrier cancels for strength
+but remains in gross bearing. The transverse moment per metre is net
+pressure × 1.05² / 2. The independent calculation solves the piecewise
+steel law in strain space. Check equilibrium before rounding. All 2,016
+sections met residual bounds of 0.00001 N and 0.0000001 kN·m over the
+represented width. Those bounds apply to numerical replay.
+
+For P = 675 kN, M30, Ø20 at a maximum pitch of 60 mm and 99 transverse
+bars, the transverse action is 47.704 kN·m/m. The limiting tensile strain
+is 0.00417391.
+
+| Transverse d, mm | Tensile strain | Usable resistance, kN·m/m |
+|---:|---:|---:|
+| 450 | 0.00406666 | Withheld |
+| 474 | 0.00444995 | 870.746 |
+| 490 | 0.00471830 | 906.806 |
+
+The 24 previously flagged cases fail on all four models. The four
+M30/Ø20/60 cases change only with a different layer position. A passing
+alternative cannot replace the original request. The 672 results are
+sensitivity trials, with no inference about defect prevalence in buildings.
+
 ## Property-line strap footing
 
 Taking moments about the exterior pad centroid and summing vertical forces

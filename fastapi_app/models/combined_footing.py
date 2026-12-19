@@ -88,6 +88,12 @@ class CombinedFootingReinforcementRequest(_StrictRequestModel):
     bottom_longitudinal_spacing_mm: float = Field(gt=0)
     transverse_diameter_mm: Literal[8, 10, 12, 16, 20, 25, 32, 36]
     transverse_spacing_mm: float = Field(gt=0)
+    top_longitudinal_bar_count: int | None = Field(default=None, strict=True, ge=2)
+    bottom_longitudinal_bar_count: int | None = Field(default=None, strict=True, ge=2)
+    transverse_bar_count: int | None = Field(default=None, strict=True, ge=2)
+    top_longitudinal_effective_depth_mm: float | None = Field(default=None, gt=0)
+    bottom_longitudinal_effective_depth_mm: float | None = Field(default=None, gt=0)
+    transverse_effective_depth_mm: float | None = Field(default=None, gt=0)
     nominal_cover_mm: float = Field(gt=0)
     aggregate_size_mm: float = Field(gt=0)
     available_top_longitudinal_anchorage_each_end_mm: float = Field(gt=0)
@@ -134,6 +140,7 @@ class CombinedFootingGeometryResponse(BaseModel):
     inter_column_clear_gap_mm: float
     equal_end_projection_mm: float
     transverse_column_face_cantilever_mm: float
+    punching_effective_depth_mm: float
     punching_critical_side_mm: float
     punching_area_each_m2: float
     punching_perimeter_each_mm: float
@@ -173,6 +180,7 @@ class CombinedFootingActionResponse(BaseModel):
     upward_line_load_kn_per_m: float
     service_resultant_alignment_residual_mm: float
     factored_resultant_alignment_residual_mm: float
+    inner_shear_straddles_reversal: bool
     left_outer_one_way_shear: CombinedFootingSectionActionResponse
     left_outer_column_face: CombinedFootingSectionActionResponse
     left_inner_column_face: CombinedFootingSectionActionResponse
@@ -188,12 +196,45 @@ class CombinedFootingActionResponse(BaseModel):
     source_refs: tuple[str, ...]
 
 
+class CombinedFootingSuppliedLayerResponse(BaseModel):
+    neutral_axis_mm: float
+    limiting_neutral_axis_mm: float
+    tension_strain: float
+    minimum_tension_strain: float
+    steel_stress_n_per_mm2: float
+    force_residual_n: float
+    equilibrium_moment_kn_m: float
+    resistance_kn_m: float | None
+    strain_passed: bool
+    moment_passed: bool | None
+
+
+class CombinedFootingPlacementResponse(BaseModel):
+    basis: Literal["approved_common_depth_periodic", "finite_uniform_rows"]
+    declared_depth_mm: float
+    top_longitudinal_depth_mm: float
+    bottom_longitudinal_depth_mm: float
+    transverse_depth_mm: float
+    punching_depth_mm: float
+    bottom_outer_layer: Literal["longitudinal", "transverse"] | None
+    crossing_clear_gap_mm: float | None
+    longitudinal_outer_possible: bool
+    transverse_outer_possible: bool
+    depths_fit: bool
+    order_required: bool
+
+
 class CombinedFootingFlexureResponse(BaseModel):
     region: str
     design_width_mm: float
     effective_depth_mm: float
     overall_depth_mm: float
     factored_moment_kn_m: float
+    signed_moment_kn_m: float
+    layout_width_mm: float
+    provided_bar_count: int | None
+    scheduled_spacing_mm: float
+    supplied_flexure: CombinedFootingSuppliedLayerResponse | None
     flexural_steel_required_mm2: float | None
     minimum_steel_ratio: float
     minimum_steel_required_mm2: float
@@ -288,6 +329,7 @@ class CombinedFootingLoadTransferResponse(BaseModel):
 
 class CombinedFootingStrengthResponse(BaseModel):
     actions: CombinedFootingActionResponse
+    placement: CombinedFootingPlacementResponse
     top_longitudinal_flexure: CombinedFootingFlexureResponse
     bottom_longitudinal_flexure: CombinedFootingFlexureResponse
     transverse_flexure: CombinedFootingFlexureResponse
@@ -295,7 +337,7 @@ class CombinedFootingStrengthResponse(BaseModel):
     transverse_one_way_shear: CombinedFootingOneWayShearResponse
     punching: tuple[CombinedFootingPunchingResponse, ...]
     load_transfer: tuple[CombinedFootingLoadTransferResponse, ...]
-    disposition: Literal["PASS", "FAIL"]
+    disposition: Literal["PASS", "FAIL", "HOLD"]
     reasons: tuple[str, ...]
     clause_refs: tuple[str, ...]
     source_refs: tuple[str, ...]
@@ -328,7 +370,7 @@ class SymmetricCombinedFootingResponse(BaseModel):
     """Typed transport projection of the composed combined-footing result."""
 
     case_id: str
-    status: Literal["PASS", "FAIL"]
+    status: Literal["PASS", "FAIL", "HOLD"]
     strength: CombinedFootingStrengthResponse
     supported_case: str
     held_cases: tuple[str, ...]

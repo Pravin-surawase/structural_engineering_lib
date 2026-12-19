@@ -10369,6 +10369,84 @@
                 "title": "Transverse Spacing Mm",
                 "type": "number"
               },
+              "top_longitudinal_bar_count": {
+                "anyOf": [
+                  {
+                    "minimum": 2,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Top Longitudinal Bar Count"
+              },
+              "bottom_longitudinal_bar_count": {
+                "anyOf": [
+                  {
+                    "minimum": 2,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bottom Longitudinal Bar Count"
+              },
+              "transverse_bar_count": {
+                "anyOf": [
+                  {
+                    "minimum": 2,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Transverse Bar Count"
+              },
+              "top_longitudinal_effective_depth_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Top Longitudinal Effective Depth Mm"
+              },
+              "bottom_longitudinal_effective_depth_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bottom Longitudinal Effective Depth Mm"
+              },
+              "transverse_effective_depth_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Transverse Effective Depth Mm"
+              },
               "nominal_cover_mm": {
                 "exclusiveMinimum": 0,
                 "title": "Nominal Cover Mm",
@@ -10606,7 +10684,7 @@
         "title": "CombinedFootingInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "e1d4a20637acad84ff942f52a38bfff3716e37b1d2030d4a1f30fd728869fe31",
+      "request_schema_sha256": "da7c80f8ad8be3abaca9cb3cf4629ff7575d8ba847b87fa8716bf3fb326993a6",
       "request_field_contracts": [
         {
           "path": "$",
@@ -11157,6 +11235,18 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.bottom_longitudinal_bar_count",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "dimensionless",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.bottom_longitudinal_diameter_mm",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -11167,6 +11257,18 @@
           ],
           "unit": "mm",
           "zero_allowed": true,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.bottom_longitudinal_effective_depth_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
           "compatibility_aliases": []
         },
         {
@@ -11340,6 +11442,18 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.top_longitudinal_bar_count",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "dimensionless",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.top_longitudinal_diameter_mm",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -11350,6 +11464,18 @@
           ],
           "unit": "mm",
           "zero_allowed": true,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.top_longitudinal_effective_depth_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
           "compatibility_aliases": []
         },
         {
@@ -11365,6 +11491,18 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.transverse_bar_count",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "dimensionless",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.transverse_diameter_mm",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -11375,6 +11513,18 @@
           ],
           "unit": "mm",
           "zero_allowed": true,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.transverse_effective_depth_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
           "compatibility_aliases": []
         },
         {
@@ -11423,7 +11573,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 72,
+      "request_field_count": 78,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",
@@ -22993,7 +23143,7 @@
       "module": "structural_lib.design.is456.combined_footing",
       "export_classification": "preview",
       "declared_export_count": 15,
-      "classified_symbol_count": 26,
+      "classified_symbol_count": 25,
       "symbols": [
         {
           "name": "CanonicalFamilyResultV1",
@@ -23249,23 +23399,6 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "",
-            "docstring_sections": [],
-            "missing_docstring_sections": [],
-            "example_ids": []
-          }
-        },
-        {
-          "name": "SymmetricCombinedFootingDesignStatus",
-          "qualified_name": "structural_lib.design.is456.combined_footing.SymmetricCombinedFootingDesignStatus",
-          "kind": "class",
-          "classification": "internal",
-          "declared_export": false,
-          "defined_in": "structural_lib.services.combined_footing_api",
-          "claim_disposition": "internal",
-          "documentation": {
-            "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
-            "obligations": [],
             "signature": "",
             "docstring_sections": [],
             "missing_docstring_sections": [],
