@@ -878,6 +878,16 @@ strap. Supply independent verification of both footing slabs, column and
 strap transfers, footing reinforcement and anchorage, supporting areas and
 construction clearances.
 
+Inspect `actions.factored_clear_strap.regions` within the strength result.
+Positive bending requires bottom steel and negative bending requires top
+steel. Each region carries signed peaks and global x coordinates in mm.
+The absolute peak is a summary. Check both face demands and the full
+`shear_checks` sequence. The `shear` summary retains the limiting region,
+which can differ from the largest absolute shear. The supplied common
+effective depth must fit each row. No opposite or side steel is credited
+in this bounded strap check. Recalculate older results from their inputs.
+See [signed strap regions](../../verification/footing-system-reference-replay.md#st1--both-tension-faces).
+
 """,
 }
 

@@ -10,11 +10,12 @@ from enum import StrEnum
 
 from structural_lib.codes.is456 import materials
 from structural_lib.codes.is456.beam.detailing import get_bond_stress
-from structural_lib.codes.is456.slab._flexure import (
+from structural_lib.codes.is456.common.stress_blocks import (
     calculate_ast_from_rectangular_stress_block,
 )
 from structural_lib.codes.is456.strap_footing.analysis import (
     StrapFootingAnalysisResult,
+    StrapFootingMomentRegion,
     StrapFootingTensionFace,
     analyze_property_line_strap_footing,
 )
@@ -51,6 +52,9 @@ _LIMITATIONS = (
     "Only the G0-frozen property-line two-footing equal-pressure system is represented.",
     "Footing slabs, transfer regions, soil capacity, settlement and connections remain externally verified.",
     "No coated, bundled, spliced, curtailed or automatically selected reinforcement.",
+    "Each face uses its supplied continuous row at the approved common depth. No opposite or side steel credit.",
+    "Depth bounds are necessary fit checks only. A failed depth check invalidates capacities at that declared depth.",
+    "Check shear on each side of a moment reversal with the local tension row. Service deflection and cracking are outside this check.",
     "Vertical closed stirrups and straight anchorage into both footings only.",
     "Qualified engineering review is required; software output is not professional approval.",
 )
@@ -72,6 +76,16 @@ class StrapFootingFlexureResult:
 
     governing_tension_face: StrapFootingTensionFace
     factored_moment_demand_kn_m: float
+    top_moment_demand_kn_m: float
+    top_moment_x_mm: float | None
+    bottom_moment_demand_kn_m: float
+    bottom_moment_x_mm: float | None
+    top_maximum_effective_depth_mm: float
+    bottom_maximum_effective_depth_mm: float
+    top_effective_depth_is_possible: bool
+    bottom_effective_depth_is_possible: bool
+    top_moment_capacity_is_safe: bool
+    bottom_moment_capacity_is_safe: bool
     limiting_singly_reinforced_moment_kn_m: float
     exact_flexural_steel_required_mm2: float | None
     exact_neutral_axis_depth_mm: float | None
@@ -130,6 +144,10 @@ class StrapFootingSideFaceResult:
 class StrapFootingShearResult:
     """Table 19/20 shear and supplied vertical-stirrup check."""
 
+    tension_face: StrapFootingTensionFace
+    shear_x_mm: float
+    shear_signed_kn: float
+    shear_reserve_kn: float
     factored_shear_demand_kn: float
     tension_reinforcement_area_mm2: float
     tension_reinforcement_percent: float
@@ -153,13 +171,18 @@ class StrapFootingShearResult:
 
 @dataclass(frozen=True)
 class StrapFootingStrengthResult:
-    """Composed service, strength and detailing disposition."""
+    """Composed service, strength and detailing disposition.
+
+    ``shear`` is the limiting regional check. The absolute peak shear is
+    in ``actions.factored_clear_strap``. All regions must pass independently.
+    """
 
     input: StrapFootingDesignInput
     actions: StrapFootingAnalysisResult
     flexure: StrapFootingFlexureResult
     side_face: StrapFootingSideFaceResult
     shear: StrapFootingShearResult
+    shear_checks: tuple[StrapFootingShearResult, ...]
     disposition: StrapFootingDesignDisposition
     reasons: tuple[str, ...]
     clause_refs: tuple[str, ...]
@@ -229,37 +252,51 @@ def _check_flexure(
     depth = geometry.strap_effective_depth_mm
     fck = material.strap_concrete_grade_nmm2
     fy = material.steel_grade_nmm2
-    demand = actions.factored_clear_strap.governing_moment_demand_kn_m
-    tension_face = actions.factored_clear_strap.governing_tension_face
+    span = actions.factored_clear_strap
+    tension_face = span.governing_tension_face
     xu_max = materials.get_xu_max_d(fy) * depth
     limiting_moment = (
         0.36 * fck * width * xu_max * (depth - 0.42 * xu_max) / 1_000_000.0
     )
-    capacity_is_sufficient = demand <= limiting_moment
-    required_flexural: float | None = None
-    required_xu: float | None = None
-    if capacity_is_sufficient and demand > 0.0:
-        required_flexural, required_xu = calculate_ast_from_rectangular_stress_block(
+    minimum_area = 0.85 * width * depth / fy
+    top_demand = max(0.0, -span.minimum_moment_kn_m)
+    bottom_demand = max(0.0, span.maximum_moment_kn_m)
+
+    def required(demand: float) -> tuple[float | None, float | None, float | None]:
+        # An infeasible face does not erase the opposite calculation.
+        if demand > limiting_moment:
+            return None, None, None
+        if demand == 0:
+            return minimum_area, None, None
+        area, xu = calculate_ast_from_rectangular_stress_block(
             b_mm=width,
             d_mm=depth,
             factored_moment_knm=demand,
             fck_n_per_mm2=fck,
             fy_n_per_mm2=fy,
         )
-    minimum_area = 0.85 * width * depth / fy
-    top_required = minimum_area
-    bottom_required = minimum_area
-    if required_flexural is not None:
-        if tension_face is StrapFootingTensionFace.TOP:
-            top_required = max(top_required, required_flexural)
-        elif tension_face is StrapFootingTensionFace.BOTTOM:
-            bottom_required = max(bottom_required, required_flexural)
-    if not capacity_is_sufficient:
-        top_required_result: float | None = None
-        bottom_required_result: float | None = None
-    else:
-        top_required_result = top_required
-        bottom_required_result = bottom_required
+        return max(area, minimum_area), area, xu
+
+    top_required_result, top_exact, top_axis = required(top_demand)
+    bottom_required_result, bottom_exact, bottom_axis = required(bottom_demand)
+    capacity_is_sufficient = (
+        top_required_result is not None and bottom_required_result is not None
+    )
+    # The singular legacy fields describe the absolute peak only.
+    required_flexural, required_xu = (
+        (top_exact, top_axis)
+        if tension_face is StrapFootingTensionFace.TOP
+        else (bottom_exact, bottom_axis)
+    )
+    inside = (
+        geometry.strap_overall_depth_mm
+        - reinforcement.nominal_cover_mm
+        - reinforcement.stirrup_diameter_mm
+    )
+    top_bound = inside - reinforcement.top_bar_diameter_mm / 2
+    bottom_bound = inside - reinforcement.bottom_bar_diameter_mm / 2
+    top_depth_ok = depth <= top_bound
+    bottom_depth_ok = depth <= bottom_bound
 
     top_area = reinforcement.top_bar_count * _bar_area_mm2(
         reinforcement.top_bar_diameter_mm
@@ -321,6 +358,12 @@ def _check_flexure(
     )
     top_under_reinforced = top_xu <= xu_max
     bottom_under_reinforced = bottom_xu <= xu_max
+    top_capacity_safe = (
+        top_depth_ok and top_under_reinforced and top_capacity >= top_demand
+    )
+    bottom_capacity_safe = (
+        bottom_depth_ok and bottom_under_reinforced and bottom_capacity >= bottom_demand
+    )
     top_anchor_safe = (
         min(
             reinforcement.available_top_anchorage_exterior_mm,
@@ -345,8 +388,8 @@ def _check_flexure(
             capacity_is_sufficient,
             top_area_safe,
             bottom_area_safe,
-            top_under_reinforced,
-            bottom_under_reinforced,
+            top_capacity_safe,
+            bottom_capacity_safe,
             top_spacing_safe,
             bottom_spacing_safe,
             cover_safe,
@@ -356,7 +399,17 @@ def _check_flexure(
     )
     return StrapFootingFlexureResult(
         governing_tension_face=tension_face,
-        factored_moment_demand_kn_m=demand,
+        factored_moment_demand_kn_m=span.governing_moment_demand_kn_m,
+        top_moment_demand_kn_m=top_demand,
+        top_moment_x_mm=span.minimum_moment_x_mm if top_demand else None,
+        bottom_moment_demand_kn_m=bottom_demand,
+        bottom_moment_x_mm=span.maximum_moment_x_mm if bottom_demand else None,
+        top_maximum_effective_depth_mm=top_bound,
+        bottom_maximum_effective_depth_mm=bottom_bound,
+        top_effective_depth_is_possible=top_depth_ok,
+        bottom_effective_depth_is_possible=bottom_depth_ok,
+        top_moment_capacity_is_safe=top_capacity_safe,
+        bottom_moment_capacity_is_safe=bottom_capacity_safe,
         limiting_singly_reinforced_moment_kn_m=limiting_moment,
         exact_flexural_steel_required_mm2=required_flexural,
         exact_neutral_axis_depth_mm=required_xu,
@@ -442,7 +495,7 @@ def _check_side_face(
 
 def _check_shear(
     footing_input: StrapFootingDesignInput,
-    actions: StrapFootingAnalysisResult,
+    region: StrapFootingMomentRegion,
     flexure: StrapFootingFlexureResult,
 ) -> StrapFootingShearResult:
     geometry = footing_input.analysis.geometry
@@ -454,17 +507,16 @@ def _check_shear(
     # Longitudinal steel retains its supplied grade in the flexure check.
     fy = min(material.steel_grade_nmm2, 415.0)
     fck = material.strap_concrete_grade_nmm2
-    demand = actions.factored_clear_strap.governing_shear_demand_kn
-    tension_area = (
-        flexure.top_steel_provided_mm2
-        if actions.factored_clear_strap.governing_tension_face
-        is StrapFootingTensionFace.TOP
-        else flexure.bottom_steel_provided_mm2
-    )
+    demand = abs(region.shear_signed_kn)
+    tension_area = {
+        StrapFootingTensionFace.TOP: flexure.top_steel_provided_mm2,
+        StrapFootingTensionFace.BOTTOM: flexure.bottom_steel_provided_mm2,
+        StrapFootingTensionFace.NONE: 0.0,
+    }[region.tension_face]
     steel_percent = 100.0 * tension_area / (width * depth)
     lookup_percent = min(max(steel_percent, 0.15), 3.0)
     tau_v = demand * 1000.0 / (width * depth)
-    tau_c = get_tc_value(fck, lookup_percent)
+    tau_c = get_tc_value(fck, lookup_percent) if tension_area else 0.0
     tau_c_max = get_tc_max_value(fck)
     concrete_capacity = tau_c * width * depth / 1000.0
     required_stirrup_shear = max(demand - concrete_capacity, 0.0)
@@ -481,6 +533,13 @@ def _check_shear(
     strength_safe = provided_capacity >= required_stirrup_shear
     spacing_safe = reinforcement.stirrup_spacing_mm <= maximum_spacing
     return StrapFootingShearResult(
+        tension_face=region.tension_face,
+        shear_x_mm=region.shear_x_mm,
+        shear_signed_kn=region.shear_signed_kn,
+        shear_reserve_kn=min(
+            tau_c_max * width * depth / 1000.0, concrete_capacity + provided_capacity
+        )
+        - demand,
         factored_shear_demand_kn=demand,
         tension_reinforcement_area_mm2=tension_area,
         tension_reinforcement_percent=steel_percent,
@@ -535,16 +594,52 @@ def check_property_line_strap_footing_strength(
     actions = analyze_property_line_strap_footing(footing_input.analysis)
     flexure = _check_flexure(footing_input, actions)
     side_face = _check_side_face(footing_input)
-    shear = _check_shear(footing_input, actions, flexure)
+    checks = tuple(
+        _check_shear(footing_input, region, flexure)
+        for region in actions.factored_clear_strap.regions
+    )
+    shear = min(checks, key=lambda check: (check.is_safe, check.shear_reserve_kn))
+    shear_safe = all(check.is_safe for check in checks)
     reasons: list[str] = []
     if not actions.gross_service_bearing_within_allowable:
         reasons.append("Approved gross service bearing pressure is exceeded.")
     if not flexure.is_safe:
         reasons.append("Supplied longitudinal flexure/detailing is inadequate.")
+        for face, possible, area, capacity, anchor in (
+            (
+                "Top",
+                flexure.top_effective_depth_is_possible,
+                flexure.top_area_is_safe,
+                flexure.top_moment_capacity_is_safe,
+                flexure.top_anchorage_is_safe,
+            ),
+            (
+                "Bottom",
+                flexure.bottom_effective_depth_is_possible,
+                flexure.bottom_area_is_safe,
+                flexure.bottom_moment_capacity_is_safe,
+                flexure.bottom_anchorage_is_safe,
+            ),
+        ):
+            if not possible:
+                reasons.append(
+                    f"{face} row cannot provide the declared effective depth."
+                )
+            if not area or not capacity:
+                reasons.append(
+                    f"{face} row fails the required steel or usable moment capacity check."
+                )
+            if not anchor:
+                reasons.append(
+                    f"{face} row lacks straight anchorage at one or both ends."
+                )
     if not side_face.is_safe:
         reasons.append("Supplied side-face reinforcement is inadequate.")
-    if not shear.is_safe:
-        reasons.append("Supplied vertical shear reinforcement is inadequate.")
+    for check in checks:
+        if not check.is_safe:
+            reasons.append(
+                f"Shear check fails in the {check.tension_face.value} tension region at x={check.shear_x_mm:.3f} mm."
+            )
     if not reasons:
         reasons.append(
             "Every represented service, strength and detailing check passes."
@@ -554,7 +649,7 @@ def check_property_line_strap_footing_strength(
         if actions.gross_service_bearing_within_allowable
         and flexure.is_safe
         and side_face.is_safe
-        and shear.is_safe
+        and shear_safe
         else StrapFootingDesignDisposition.FAIL
     )
     return StrapFootingStrengthResult(
@@ -563,6 +658,7 @@ def check_property_line_strap_footing_strength(
         flexure=flexure,
         side_face=side_face,
         shear=shear,
+        shear_checks=checks,
         disposition=disposition,
         reasons=tuple(reasons),
         clause_refs=_CLAUSE_REFS,

@@ -30231,6 +30231,29 @@
             ],
             "title": "Load Case",
             "type": "string"
+          },
+          "maximum_moment_kn_m": {
+            "title": "Maximum Moment Kn M",
+            "type": "number"
+          },
+          "maximum_moment_x_mm": {
+            "title": "Maximum Moment X Mm",
+            "type": "number"
+          },
+          "minimum_moment_kn_m": {
+            "title": "Minimum Moment Kn M",
+            "type": "number"
+          },
+          "minimum_moment_x_mm": {
+            "title": "Minimum Moment X Mm",
+            "type": "number"
+          },
+          "regions": {
+            "items": {
+              "$ref": "#/components/schemas/StrapFootingMomentRegionResponse"
+            },
+            "title": "Regions",
+            "type": "array"
           }
         },
         "required": [
@@ -30246,6 +30269,11 @@
           "governing_moment_demand_kn_m",
           "governing_moment_signed_kn_m",
           "governing_moment_x_mm",
+          "minimum_moment_kn_m",
+          "minimum_moment_x_mm",
+          "maximum_moment_kn_m",
+          "maximum_moment_x_mm",
+          "regions",
           "governing_tension_face"
         ],
         "title": "StrapFootingClearSpanActionResponse",
@@ -30306,9 +30334,36 @@
             "title": "Bottom Development Length Required Mm",
             "type": "number"
           },
+          "bottom_effective_depth_is_possible": {
+            "title": "Bottom Effective Depth Is Possible",
+            "type": "boolean"
+          },
+          "bottom_maximum_effective_depth_mm": {
+            "title": "Bottom Maximum Effective Depth Mm",
+            "type": "number"
+          },
+          "bottom_moment_capacity_is_safe": {
+            "title": "Bottom Moment Capacity Is Safe",
+            "type": "boolean"
+          },
           "bottom_moment_capacity_kn_m": {
             "title": "Bottom Moment Capacity Kn M",
             "type": "number"
+          },
+          "bottom_moment_demand_kn_m": {
+            "title": "Bottom Moment Demand Kn M",
+            "type": "number"
+          },
+          "bottom_moment_x_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom Moment X Mm"
           },
           "bottom_neutral_axis_depth_mm": {
             "title": "Bottom Neutral Axis Depth Mm",
@@ -30432,9 +30487,36 @@
             "title": "Top Development Length Required Mm",
             "type": "number"
           },
+          "top_effective_depth_is_possible": {
+            "title": "Top Effective Depth Is Possible",
+            "type": "boolean"
+          },
+          "top_maximum_effective_depth_mm": {
+            "title": "Top Maximum Effective Depth Mm",
+            "type": "number"
+          },
+          "top_moment_capacity_is_safe": {
+            "title": "Top Moment Capacity Is Safe",
+            "type": "boolean"
+          },
           "top_moment_capacity_kn_m": {
             "title": "Top Moment Capacity Kn M",
             "type": "number"
+          },
+          "top_moment_demand_kn_m": {
+            "title": "Top Moment Demand Kn M",
+            "type": "number"
+          },
+          "top_moment_x_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Moment X Mm"
           },
           "top_neutral_axis_depth_mm": {
             "title": "Top Neutral Axis Depth Mm",
@@ -30463,6 +30545,16 @@
         "required": [
           "governing_tension_face",
           "factored_moment_demand_kn_m",
+          "top_moment_demand_kn_m",
+          "top_moment_x_mm",
+          "bottom_moment_demand_kn_m",
+          "bottom_moment_x_mm",
+          "top_maximum_effective_depth_mm",
+          "bottom_maximum_effective_depth_mm",
+          "top_effective_depth_is_possible",
+          "bottom_effective_depth_is_possible",
+          "top_moment_capacity_is_safe",
+          "bottom_moment_capacity_is_safe",
           "limiting_singly_reinforced_moment_kn_m",
           "exact_flexural_steel_required_mm2",
           "exact_neutral_axis_depth_mm",
@@ -30943,6 +31035,54 @@
         "title": "StrapFootingMaterialRequest",
         "type": "object"
       },
+      "StrapFootingMomentRegionResponse": {
+        "properties": {
+          "end_x_mm": {
+            "title": "End X Mm",
+            "type": "number"
+          },
+          "moment_signed_kn_m": {
+            "title": "Moment Signed Kn M",
+            "type": "number"
+          },
+          "moment_x_mm": {
+            "title": "Moment X Mm",
+            "type": "number"
+          },
+          "shear_signed_kn": {
+            "title": "Shear Signed Kn",
+            "type": "number"
+          },
+          "shear_x_mm": {
+            "title": "Shear X Mm",
+            "type": "number"
+          },
+          "start_x_mm": {
+            "title": "Start X Mm",
+            "type": "number"
+          },
+          "tension_face": {
+            "enum": [
+              "bottom",
+              "top",
+              "none"
+            ],
+            "title": "Tension Face",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tension_face",
+          "start_x_mm",
+          "end_x_mm",
+          "moment_signed_kn_m",
+          "moment_x_mm",
+          "shear_signed_kn",
+          "shear_x_mm"
+        ],
+        "title": "StrapFootingMomentRegionResponse",
+        "type": "object"
+      },
       "StrapFootingReinforcementRequest": {
         "additionalProperties": false,
         "properties": {
@@ -31196,6 +31336,18 @@
             "title": "Provided Stirrup Spacing Mm",
             "type": "number"
           },
+          "shear_reserve_kn": {
+            "title": "Shear Reserve Kn",
+            "type": "number"
+          },
+          "shear_signed_kn": {
+            "title": "Shear Signed Kn",
+            "type": "number"
+          },
+          "shear_x_mm": {
+            "title": "Shear X Mm",
+            "type": "number"
+          },
           "stirrup_area_provided_mm2": {
             "title": "Stirrup Area Provided Mm2",
             "type": "number"
@@ -31220,6 +31372,15 @@
             "title": "Table 19 Lookup Reinforcement Percent",
             "type": "number"
           },
+          "tension_face": {
+            "enum": [
+              "bottom",
+              "top",
+              "none"
+            ],
+            "title": "Tension Face",
+            "type": "string"
+          },
           "tension_reinforcement_area_mm2": {
             "title": "Tension Reinforcement Area Mm2",
             "type": "number"
@@ -31230,6 +31391,10 @@
           }
         },
         "required": [
+          "tension_face",
+          "shear_x_mm",
+          "shear_signed_kn",
+          "shear_reserve_kn",
           "factored_shear_demand_kn",
           "tension_reinforcement_area_mm2",
           "tension_reinforcement_percent",
@@ -31364,6 +31529,13 @@
           "shear": {
             "$ref": "#/components/schemas/StrapFootingShearResponse"
           },
+          "shear_checks": {
+            "items": {
+              "$ref": "#/components/schemas/StrapFootingShearResponse"
+            },
+            "title": "Shear Checks",
+            "type": "array"
+          },
           "side_face": {
             "$ref": "#/components/schemas/StrapFootingSideFaceResponse"
           },
@@ -31381,6 +31553,7 @@
           "flexure",
           "side_face",
           "shear",
+          "shear_checks",
           "disposition",
           "reasons",
           "clause_refs",
