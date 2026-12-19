@@ -12,8 +12,6 @@ export const DEFAULT_COLUMN_REVIEW_INPUTS: ColumnReviewInputs = {
   fck_nmm2: 25,
   fy_nmm2: 415,
   d_prime_mm: 50,
-  l_unsupported_mm: 3000,
-  braced: true,
   M1x_kNm: null,
   M2x_kNm: null,
   M1y_kNm: null,

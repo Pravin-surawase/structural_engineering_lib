@@ -984,21 +984,29 @@ class ColumnDesignRequest(BaseModel):
     )
     l_unsupported_mm: float | None = Field(
         None,
-        description="Unsupported length (mm, defaults to l_mm)",
+        description="Same physical unsupported length as l_mm (mm)",
         examples=[3500.0],
     )
     braced: bool = Field(True, description="Braced against sway")
     M1x_kNm: float | None = Field(
-        None, description="Smaller end moment about x (for slender)", examples=[30.0]
+        None,
+        description="Signed end 1 moment about x, concurrent with its other component (smaller magnitude for slender)",
+        examples=[30.0],
     )
     M2x_kNm: float | None = Field(
-        None, description="Larger end moment about x (for slender)", examples=[80.0]
+        None,
+        description="Signed end 2 moment about x, concurrent with its other component (larger magnitude for slender)",
+        examples=[80.0],
     )
     M1y_kNm: float | None = Field(
-        None, description="Smaller end moment about y (for slender)", examples=[20.0]
+        None,
+        description="Signed end 1 moment about y, concurrent with its other component (smaller magnitude for slender)",
+        examples=[20.0],
     )
     M2y_kNm: float | None = Field(
-        None, description="Larger end moment about y (for slender)", examples=[60.0]
+        None,
+        description="Signed end 2 moment about y, concurrent with its other component (larger magnitude for slender)",
+        examples=[60.0],
     )
 
     @model_validator(mode="after")
@@ -1018,8 +1026,8 @@ class ColumnDesignResponse(BaseModel):
     Pu_kN: float
     Mux_applied_kNm: float
     Muy_applied_kNm: float
-    Mux_design_kNm: float
-    Muy_design_kNm: float
+    Mux_design_kNm: float | None
+    Muy_design_kNm: float | None
     is_safe: bool
     classification: Literal["SHORT", "SLENDER"]
     classification_x: Literal["SHORT", "SLENDER"]

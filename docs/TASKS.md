@@ -42,8 +42,11 @@ SE8A reconciles physical link area, grade and spacing in source.
 SE8B checks the proposed layout against every concurrent beam case,
 replays saved designs, and binds service evidence to the evaluated section.
 SE8C restores signed equilibrium for both 216-row R2 service studies.
-Regenerate affected results before use. SE9 starts with column self-weight
-and restraint, then exterior transfer and joint strength. D13D stays paused.
+SE9 reconciles two column-weight models, checks physical lengths and signed
+end pairs, and requires independent column cuts for regular joint strength.
+Recompute older results with the matching model and physical cage.
+SE9A reviews roof topology, combinations and connected reinforcement.
+D13D stays paused.
 Optimiser rankings stay preliminary.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)

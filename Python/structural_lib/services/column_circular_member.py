@@ -34,6 +34,7 @@ from structural_lib.services.canonical_family import (
     canonical_family_result,
     require_request_type,
 )
+from structural_lib.services.column_member import record_member_length_failure
 from structural_lib.services.contracts.column_circular import (
     CircularColumnInputV1,
     CircularRingV1,
@@ -145,6 +146,9 @@ def check_circular_member(request: CircularColumnInputV1) -> _Result:
         if any(not check.passed for check in cage.checks)
         else _HOLD if cage.missing_evidence else _PASS
     )
+    record_member_length_failure(
+        geo.unsupported_length_mm, geo.diameter_mm, geo.diameter_mm, record
+    )
     le = effective_length(geo.unsupported_length_mm, EndCondition[geo.end_condition])
     short = classify_column(le, geo.diameter_mm) is ColumnClassification.SHORT
     record(
@@ -206,7 +210,7 @@ def check_circular_member(request: CircularColumnInputV1) -> _Result:
                     source_reference=_SCOPE,
                 )
 
-    statuses = (strength_status, restraint)
+    statuses = (strength_status, restraint, *(item["status"] for item in checks))
     result = canonical_family_result(
         request,
         {

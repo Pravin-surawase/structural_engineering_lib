@@ -686,11 +686,11 @@ E_COLUMN_003 = DesignError(
 E_COLUMN_004 = DesignError(
     code="E_COLUMN_004",
     severity=Severity.WARNING,
-    message="Slenderness ratio exceeds 60 per Cl 25.3.1",
-    field="le_mm",
+    message="Unsupported length exceeds 60 times the least lateral dimension",
+    field="l_unsupported_mm",
     hint="Reduce unsupported length or increase column dimensions.",
     clause="Cl. 25.3.1",
-    recovery="Reduce unsupported length or increase column section so le/D \u2264 60 per Cl 25.3.1.",
+    recovery="Check unsupported length against 60 times the least lateral dimension per Cl 25.3.1.",
 )
 
 E_COLUMN_005 = DesignError(

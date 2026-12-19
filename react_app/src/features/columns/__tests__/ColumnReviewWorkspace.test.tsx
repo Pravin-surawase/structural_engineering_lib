@@ -105,8 +105,29 @@ describe('ColumnReviewWorkspace', () => {
     expect(screen.getByText(/Supplied-section adequacy check only/)).toBeInTheDocument();
     expect(screen.getByText(/symmetric two-face, two-layer reinforcement/)).toBeInTheDocument();
     expect(screen.getByText(/does not automatically design the member or reinforcement/)).toBeInTheDocument();
-    expect(screen.getByText(/Leaving both values for an axis blank uses the maintained equal-end-moment fallback/)).toBeInTheDocument();
+    expect(screen.getByText(/For short columns, enter X and Y together/)).toBeInTheDocument();
     expect(screen.getByLabelText('End moment M1x')).toHaveValue(null);
+  });
+
+  it('keeps a two-face screen on hold and reports a physical length failure before capacity', async () => {
+    const user = userEvent.setup();
+    reviewRectangularColumnMock.mockResolvedValueOnce({
+      ...SAFE_BUNDLE,
+      design: { ...SAFE_BUNDLE.design, checks: { basis: { placed_cage: 'NOT_EVALUATED' } } },
+    }).mockResolvedValueOnce({
+      ...SAFE_BUNDLE,
+      design: { ...SAFE_BUNDLE.design, is_safe: false, governing_check: 'unsupported_length',
+        Mux_design_kNm: null, Muy_design_kNm: null },
+    });
+    render(<ColumnReviewWorkspace onExport={vi.fn()} />);
+    expect(screen.queryByLabelText('Length for minimum eccentricity')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Check supplied column' }));
+    expect(await screen.findByText('CHECK HELD')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export current review packet' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Check supplied column' }));
+    expect(await screen.findByText('CHECK FAILED')).toBeInTheDocument();
+    expect(screen.getByText(/Capacity was not evaluated/)).toBeInTheDocument();
+    expect(screen.getAllByText('Not evaluated')).toHaveLength(3);
   });
 
   it('shows review-complete classification, eccentricity, detailing, and revision identity', async () => {

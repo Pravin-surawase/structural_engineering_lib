@@ -9,7 +9,11 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from structural_lib.codes.is456.column.axial import classify_column, effective_length
+from structural_lib.codes.is456.column.axial import (
+    classify_column,
+    effective_length,
+    unsupported_length_limit,
+)
 from structural_lib.codes.is456.column.four_corner import RectangularBarLayout
 from structural_lib.codes.is456.column.positioned import positioned_member_strength
 from structural_lib.core.data_types import EndCondition
@@ -408,7 +412,8 @@ def _segment(
     statuses = [EngineeringStatus(cage["status"])]
     if not resolved:
         statuses.append(_HOLD)
-    if leg.trial_unsupported_length_mm > 60 * min(trial.b_mm, trial.D_mm):
+    limit, _ = unsupported_length_limit(trial.b_mm, trial.D_mm)
+    if leg.trial_unsupported_length_mm > limit:
         statuses.append(_FAIL)
     rows = []
     groups: dict[str, dict[str, _Record]] = {}

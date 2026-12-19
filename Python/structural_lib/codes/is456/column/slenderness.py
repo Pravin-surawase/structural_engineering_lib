@@ -24,7 +24,6 @@ from structural_lib.codes.is456.column._common import (
 from structural_lib.codes.is456.column.uniaxial import _pm_envelope_point
 from structural_lib.codes.is456.common.constants import (
     EPSILON_CU,
-    MAX_SLENDERNESS_RATIO,
     SHORT_COLUMN_SLENDERNESS_LIMIT,
 )
 from structural_lib.codes.is456.traceability import clause
@@ -174,28 +173,16 @@ def calculate_additional_moment(
     is_slender_x = slenderness_ratio_x >= SHORT_COLUMN_SLENDERNESS_LIMIT
     is_slender_y = slenderness_ratio_y >= SHORT_COLUMN_SLENDERNESS_LIMIT
 
-    # Warn if slenderness approaches or exceeds IS 456 Cl 25.3.1 limit
-    approach_threshold = 40.0
-    if slenderness_ratio_x >= MAX_SLENDERNESS_RATIO:
-        warnings.append(
-            f"le_x/D = {slenderness_ratio_x:.1f} exceeds IS 456 Cl 25.3.1 "
-            f"limit of {MAX_SLENDERNESS_RATIO:.0f}"
-        )
-    elif slenderness_ratio_x >= approach_threshold:
-        warnings.append(
-            f"le_x/D = {slenderness_ratio_x:.1f} approaching IS 456 Cl 25.3.1 "
-            f"slenderness limit of {MAX_SLENDERNESS_RATIO:.0f}"
-        )
-    if slenderness_ratio_y >= MAX_SLENDERNESS_RATIO:
-        warnings.append(
-            f"le_y/b = {slenderness_ratio_y:.1f} exceeds IS 456 Cl 25.3.1 "
-            f"limit of {MAX_SLENDERNESS_RATIO:.0f}"
-        )
-    elif slenderness_ratio_y >= approach_threshold:
-        warnings.append(
-            f"le_y/b = {slenderness_ratio_y:.1f} approaching IS 456 Cl 25.3.1 "
-            f"slenderness limit of {MAX_SLENDERNESS_RATIO:.0f}"
-        )
+    # An effective length alone cannot establish the physical limit in 25.3.
+    for label, ratio in (
+        ("le_x/D", slenderness_ratio_x),
+        ("le_y/b", slenderness_ratio_y),
+    ):
+        if ratio >= 40:
+            warnings.append(
+                f"High effective slenderness {label} = {ratio:.1f}. "
+                "Verify stability and the separate unsupported length limits."
+            )
 
     # --- Additional eccentricity and moment per axis ---
     # IS 456 Cl 39.7.1: eadd = D × (le/D)² / 2000

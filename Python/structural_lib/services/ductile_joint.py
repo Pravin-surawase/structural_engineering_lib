@@ -315,6 +315,20 @@ def _missing_evidence(request: JointRequest) -> DuctileJointResultV1 | None:
             "mechanism_inflection_offsets_mm",
             "Provide compatible column inflection offsets within both adjoining members.",
         )
+    for direction, rows in request.directions.items():
+        for i, row in enumerate(rows):
+            for field in (
+                "lower_axial_compression_kn",
+                "orthogonal_downward_reaction_kn",
+                "direct_nodal_downward_load_kn",
+            ):
+                if getattr(row, field) is None:
+                    return _hold(
+                        request,
+                        "joint_vertical_evidence_missing",
+                        f"directions.{direction}.{i}.{field}",
+                        "Supply the independent lower cut and both vertical load contributions. Declare zero explicitly.",
+                    )
     if request.compaction_head_mm is None or request.assembly is None:
         return _hold(
             request,

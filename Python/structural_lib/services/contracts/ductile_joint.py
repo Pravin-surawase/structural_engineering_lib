@@ -36,7 +36,9 @@ class JointActionRowV1(StrictPublicModel):
     combination_id: _Id
     upper_axial_compression_kn: _PositiveLoad
     beam_on_joint_downward_shear_kn: dict[_BeamSide, _Load]
-    orthogonal_downward_reaction_kn: _Load = 0
+    orthogonal_downward_reaction_kn: _Load | None = None
+    direct_nodal_downward_load_kn: _Load | None = None
+    lower_axial_compression_kn: _PositiveLoad | None = None
     analysis_column_shear_magnitude_kn: Annotated[float, Field(ge=0, le=10000)]
 
     @model_validator(mode="after")
@@ -189,7 +191,9 @@ class ExteriorJointActionRowV1(StrictPublicModel):
     combination_id: _Id
     upper_axial_compression_kn: _PositiveLoad
     beam_on_joint_downward_shear_kn: dict[_BeamSide, _Load]
-    orthogonal_downward_reaction_kn: _Load = 0
+    orthogonal_downward_reaction_kn: _Load | None = None
+    direct_nodal_downward_load_kn: _Load | None = None
+    lower_axial_compression_kn: _PositiveLoad | None = None
     analysis_column_shear_magnitude_kn: Annotated[float, Field(ge=0, le=10000)]
     beam_axial_kn: Annotated[
         Literal[0], BeforeValidator(TypeAdapter(StrictFloat).validate_python)

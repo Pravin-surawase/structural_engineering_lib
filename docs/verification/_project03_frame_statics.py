@@ -234,6 +234,8 @@ def combinations(*, overload=False):
             mapped[joint] = {
                 "combination_id": combination_id,
                 "upper_axial_compression_kn": upper["near_face"]["force_kn"][2],
+                "lower_axial_compression_kn": -lower["near_face"]["force_kn"][2],
+                "direct_nodal_downward_load_kn": 0,
                 "beam_on_joint_downward_shear_kn": active,
                 "orthogonal_downward_reaction_kn": orthogonal,
                 "analysis_column_shear_magnitude_kn": abs(

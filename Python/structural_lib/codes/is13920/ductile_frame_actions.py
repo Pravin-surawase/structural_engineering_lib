@@ -202,6 +202,10 @@ def _map_joint_row(
     payload = {
         "combination_id": name,
         "upper_axial_compression_kn": upper["force_kn"][2],
+        "lower_axial_compression_kn": -row["columns"][f"C-{joint}-lower"]["near_face"][
+            "force_kn"
+        ][2],
+        "direct_nodal_downward_load_kn": 0,  # Member loads only in this frame profile.
         "beam_on_joint_downward_shear_kn": {
             side: face["force_kn"][2]
             for (plane, side), face in faces.items()

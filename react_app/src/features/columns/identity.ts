@@ -13,8 +13,6 @@ function normalizedInputText(inputs: ColumnReviewInputs): string {
     inputs.fck_nmm2,
     inputs.fy_nmm2,
     inputs.d_prime_mm,
-    inputs.l_unsupported_mm,
-    inputs.braced,
     inputs.M1x_kNm ?? '',
     inputs.M2x_kNm ?? '',
     inputs.M1y_kNm ?? '',

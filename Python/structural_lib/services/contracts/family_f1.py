@@ -97,7 +97,9 @@ class ColumnGeometryV1(StrictPublicModel):
     b_mm: float = Field(gt=0, le=2000)
     D_mm: float = Field(gt=0, le=2000)
     unsupported_length_mm: float = Field(gt=0)
-    minimum_eccentricity_length_mm: float = Field(gt=0)
+    minimum_eccentricity_length_mm: float = Field(
+        gt=0, description="Same physical length as unsupported_length_mm, in mm."
+    )
     end_condition: Literal[
         "FIXED_FIXED",
         "FIXED_HINGED",
@@ -115,7 +117,7 @@ class ColumnActionsV1(StrictPublicModel):
 
     On the slender route, each larger absolute end moment must cover its
     declared applied magnitude; an independent peak outside that envelope
-    is unsupported. Short checks use the applied magnitudes directly.
+    is unsupported. Short checks retain the applied pair and each concurrent signed end pair.
     """
 
     pu_kn: float = Field(ge=0)

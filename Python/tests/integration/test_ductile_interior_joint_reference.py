@@ -54,6 +54,7 @@ def _apply_action_override(value: dict, override: dict) -> None:
     for row in value["directions"][override["direction"]]:
         if row["combination_id"] == override["combination_id"]:
             row[override["field"]] = copy.deepcopy(override["value"])
+            row["lower_axial_compression_kn"] = override["lower_axial_compression_kn"]
             return
     raise AssertionError(f"No action row {override['combination_id']}")
 

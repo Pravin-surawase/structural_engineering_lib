@@ -25,7 +25,11 @@ from structural_lib.codes.is456.column._common import (
     _require_column_steel_ratio,
     _require_finite_column_value,
 )
-from structural_lib.codes.is456.column.axial import classify_column, min_eccentricity
+from structural_lib.codes.is456.column.axial import (
+    classify_column,
+    min_eccentricity,
+    require_unsupported_length,
+)
 from structural_lib.codes.is456.column.uniaxial import pm_interaction_curve
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import (
@@ -315,6 +319,8 @@ def biaxial_bending_check(
     # IS 456 Cl 25.1.2 applies independently about both section axes.  Using
     # max(b, D) can incorrectly call a rectangular member short when the
     # smaller dimension makes the other direction slender.
+    if l_unsupported_mm is not None:
+        require_unsupported_length(l_unsupported_mm, b_mm, D_mm)
     classification_x = classify_column(le_mm, D_mm)
     classification_y = classify_column(le_mm, b_mm)
     classification = (

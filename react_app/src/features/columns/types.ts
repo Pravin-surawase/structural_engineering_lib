@@ -22,8 +22,6 @@ export interface ColumnReviewInputs {
   fck_nmm2: number;
   fy_nmm2: number;
   d_prime_mm: number;
-  l_unsupported_mm: number;
-  braced: boolean;
   M1x_kNm: number | null;
   M2x_kNm: number | null;
   M1y_kNm: number | null;
@@ -39,8 +37,8 @@ export interface ColumnDesignResponse {
   Pu_kN: number;
   Mux_applied_kNm: number;
   Muy_applied_kNm: number;
-  Mux_design_kNm: number;
-  Muy_design_kNm: number;
+  Mux_design_kNm: number | null;
+  Muy_design_kNm: number | null;
   Mux_min_kNm: number;
   Muy_min_kNm: number;
   Ma_x_kNm: number | null;

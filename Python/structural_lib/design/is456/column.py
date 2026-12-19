@@ -1488,6 +1488,8 @@ def design(request: ColumnDesignInputV1) -> CanonicalFamilyResultV1[ColumnDesign
         from dataclasses import replace
 
         paths = {
+            "l_unsupported_mm": "geometry.minimum_eccentricity_length_mm",
+            "braced": "geometry.braced",
             "Mux_kNm": "actions.mux_knm",
             "Muy_kNm": "actions.muy_knm",
             "M2x_kNm": "actions.m2x_signed_knm",
@@ -1509,7 +1511,7 @@ def design(request: ColumnDesignInputV1) -> CanonicalFamilyResultV1[ColumnDesign
             EngineeringStatus.PASS if calculation["is_safe"] else EngineeringStatus.FAIL
         ),
         limitations=(
-            "Checks one supplied equal-opposite-face steel area for a solid rectangular column.",
+            "Screens one supplied equal-opposite-face steel area. Member and placed-cage acceptance require separate verification of the physical bars.",
             "Automatic steel selection, arbitrary multilayer layouts, circular sections, and professional approval are held.",
         ),
         assumptions=(

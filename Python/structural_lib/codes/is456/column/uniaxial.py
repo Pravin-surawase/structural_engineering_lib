@@ -32,7 +32,11 @@ from structural_lib.codes.is456.column._strain_compatibility import (
     extreme_compression_strain,
     rectangular_concrete_resultants,
 )
-from structural_lib.codes.is456.column.axial import classify_column, min_eccentricity
+from structural_lib.codes.is456.column.axial import (
+    classify_column,
+    min_eccentricity,
+    require_unsupported_length,
+)
 from structural_lib.codes.is456.common.constants import (
     COLUMN_AXIAL_EMIN_FACTOR,
     COLUMN_CONCRETE_COEFF,
@@ -317,6 +321,8 @@ def design_short_column_uniaxial(
     # ===========================================================
     # 2. Column classification
     # ===========================================================
+    if l_unsupported_mm is not None:
+        require_unsupported_length(l_unsupported_mm, b_mm, D_mm)
     classification = classify_column(le_mm, D_mm)
     if classification == ColumnClassification.SLENDER:
         warnings.append(

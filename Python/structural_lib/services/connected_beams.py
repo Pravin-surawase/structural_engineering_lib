@@ -35,6 +35,8 @@ def encode_packet(data: Any) -> bytes:
 
 def project_stack(export: _Record, segments: list[str]) -> bytes:
     """Retain every selector and all 12 end components from the same export."""
+    if any(row["kind"] == "column" for row in export.get("lines", ())):
+        raise ValueError("A member-loaded column cannot enter a nodal-only stack.")
     if len(set(segments)) != 2:
         raise ValueError("The column stack needs two members.")
     data = {

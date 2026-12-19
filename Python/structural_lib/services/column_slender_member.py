@@ -12,6 +12,7 @@ from structural_lib.codes.is456.column._common import _calculate_puz
 from structural_lib.codes.is456.column._strain_compatibility import (
     COLUMN_SECTION_METHOD,
 )
+from structural_lib.codes.is456.column.axial import unsupported_length_limit
 from structural_lib.codes.is456.column.detailing import check_longitudinal_limits
 from structural_lib.codes.is456.column.positioned_biaxial import (
     PositionedColumnBar,
@@ -253,7 +254,7 @@ def _check_slender_rectangular_member(
             pu_kn=actions.pu_kn,
             end_moments_knm=ends,
         )
-        limit = 60 * min(geometry.b_mm, geometry.D_mm)
+        limit, _ = unsupported_length_limit(geometry.b_mm, geometry.D_mm)
         record(
             "COLUMN.UNSUPPORTED_LENGTH",
             _PASS if restraint.unsupported_length_mm <= limit else _FAIL,

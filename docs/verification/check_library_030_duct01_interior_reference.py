@@ -80,6 +80,14 @@ def specimen():
                 {
                     "combination_id": f"EQ-{direction}-{index + 1}",
                     "upper_axial_compression_kn": axial,
+                    "lower_axial_compression_kn": (
+                        (578, 679),
+                        (649, 750),
+                        (720, 856),
+                        (776, 907),
+                    )[counter][index],
+                    "orthogonal_downward_reaction_kn": 0,
+                    "direct_nodal_downward_load_kn": 0,
                     "beam_on_joint_downward_shear_kn": {
                         "minus": 45 + 6 * index + 4 * counter,
                         "plus": -17 + 5 * index - 3 * counter,
@@ -215,9 +223,13 @@ def joint_actions(request, direction, beam, mechanism, confinement, column_rows)
         combo = action["combination_id"]
         vertical = action["beam_on_joint_downward_shear_kn"]
         pu_above = action["upper_axial_compression_kn"]
-        orthogonal = action.get("orthogonal_downward_reaction_kn", 0)
-        transfer = sum(vertical.values()) + orthogonal
-        axial = {"upper": pu_above, "lower": pu_above + transfer}
+        transfer = (
+            sum(vertical.values())
+            + action["orthogonal_downward_reaction_kn"]
+            + action["direct_nodal_downward_load_kn"]
+        )
+        axial = {"upper": pu_above, "lower": action["lower_axial_compression_kn"]}
+        assert abs(axial["lower"] - pu_above - transfer) < 1e-7
         assert min(axial.values()) > 0
         beam_shears = {}
         for side in BEAM_ENDS:
@@ -357,11 +369,7 @@ def evaluate(request):
     for actions in request["directions"].values():
         for action in actions:
             upper = action["upper_axial_compression_kn"]
-            lower = (
-                upper
-                + sum(action["beam_on_joint_downward_shear_kn"].values())
-                + action.get("orthogonal_downward_reaction_kn", 0)
-            )
+            lower = action["lower_axial_compression_kn"]
             for end, pu in zip(COLUMN_ENDS, (upper, lower), strict=True):
                 result = rectangular_section(
                     width,
@@ -489,6 +497,8 @@ def fixture():
     ):
         modified = deepcopy(request["directions"])
         modified["X+"][0][field] = value
+        if family == "beam_capacity_shear":
+            modified["X+"][0]["lower_axial_compression_kn"] = 983
         result = evaluate(request | {"directions": modified})
         failures = [check for check, passes in result["checks"].items() if not passes]
         assert failures == [family], (family, failures)
@@ -498,6 +508,9 @@ def fixture():
                 "combination_id": "EQ-X+-1",
                 "field": field,
                 "value": value,
+                "lower_axial_compression_kn": modified["X+"][0][
+                    "lower_axial_compression_kn"
+                ],
             },
             "expected": {
                 "status": "FAIL",

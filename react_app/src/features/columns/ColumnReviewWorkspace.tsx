@@ -25,7 +25,7 @@ function columnDecision({ design, detailing }: ColumnReviewBundle): ColumnReview
   if (!design.is_safe || !(detailing.numeric_precheck_passed ?? detailing.is_valid)) {
     return 'FAIL';
   }
-  if (detailing.physical_restraint_status !== 'PASS') {
+  if (design.checks.basis?.placed_cage === 'NOT_EVALUATED' || detailing.physical_restraint_status !== 'PASS') {
     return 'HOLD';
   }
   return detailing.is_valid ? 'PASS' : 'FAIL';

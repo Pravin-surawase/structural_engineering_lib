@@ -7,7 +7,7 @@
     "new_or_changed_deviations": "FAIL_UNLESS_EXPLICITLY_REVIEWED"
   },
   "claim_surface_matrix_schema_version": "claim-surface-matrix/v1",
-  "generated": "2026-12-18",
+  "generated": "2026-12-19",
   "package_version": "0.33.0",
   "release_channel": "normal",
   "classifications": {
@@ -1899,7 +1899,7 @@
         "$defs": {
           "ColumnActionsV1": {
             "additionalProperties": false,
-            "description": "Applied magnitudes and signed curvature endpoints.\n\nOn the slender route, each larger absolute end moment must cover its\ndeclared applied magnitude; an independent peak outside that envelope\nis unsupported. Short checks use the applied magnitudes directly.",
+            "description": "Applied magnitudes and signed curvature endpoints.\n\nOn the slender route, each larger absolute end moment must cover its\ndeclared applied magnitude; an independent peak outside that envelope\nis unsupported. Short checks retain the applied pair and each concurrent signed end pair.",
             "properties": {
               "pu_kn": {
                 "minimum": 0,
@@ -1968,6 +1968,7 @@
                 "type": "number"
               },
               "minimum_eccentricity_length_mm": {
+                "description": "Same physical length as unsupported_length_mm, in mm.",
                 "exclusiveMinimum": 0,
                 "title": "Minimum Eccentricity Length Mm",
                 "type": "number"
@@ -2146,7 +2147,7 @@
         "title": "ColumnDesignInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "fc1a2b4549fee28db082dc541729856b6e21f97ee9e4d0f5ce3c7a69e939d961",
+      "request_schema_sha256": "b7a0c6655ccebe1348dc9ae7f211f3ff54750b1c84755ecb26b7022429b54f41",
       "request_field_contracts": [
         {
           "path": "$",
