@@ -5,21 +5,29 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from structural_lib.codes.is456 import materials
 from structural_lib.codes.is456.beam.detailing import get_bond_stress
 from structural_lib.codes.is456.combined_footing.analysis import (
     CombinedFootingActionResult,
-    analyze_symmetric_combined_footing,
+    _analyze_at_depths,
 )
 from structural_lib.codes.is456.combined_footing.models import (
     CombinedFootingContractError,
     CombinedFootingDesignInput,
 )
-from structural_lib.codes.is456.slab._flexure import (
+from structural_lib.codes.is456.combined_footing.placement import (
+    CombinedFootingPlacement,
+    resolve_placement,
+)
+from structural_lib.codes.is456.common.stress_blocks import (
     calculate_ast_from_rectangular_stress_block,
+)
+from structural_lib.codes.is456.common.supplied_flexure import (
+    SuppliedLayerResistance,
+    check_supplied_layer,
 )
 from structural_lib.codes.is456.tables import get_tc_value
 from structural_lib.codes.is456.traceability import clause
@@ -52,6 +60,10 @@ _CLAUSE_REFS = (
 _LIMITATIONS = (
     "Two equal concentric loads on two identical square columns only.",
     "Rigid rectangular constant-depth footing with approved uniform pressure only.",
+    "Single tension layer per region, no credit for opposite reinforcement.",
+    "The common-depth calculation does not verify installed bar counts or positions.",
+    "Finite schedules assume straight uniform rows between nominal edge covers.",
+    "Punching uses the shallower bottom depth on a square perimeter.",
     "No shear or punching reinforcement is selected or designed.",
     "No coated, bundled, spliced, curtailed or automatically selected bars.",
     "Soil capacity, settlement, durability selection and construction approval remain external.",
@@ -69,6 +81,7 @@ class CombinedFootingDesignDisposition(StrEnum):
 
     PASS = "PASS"  # nosec B105 - engineering disposition, not a credential
     FAIL = "FAIL"
+    HOLD = "HOLD"
 
 
 @dataclass(frozen=True)
@@ -80,6 +93,11 @@ class CombinedFootingFlexureResult:
     effective_depth_mm: float
     overall_depth_mm: float
     factored_moment_kn_m: float
+    signed_moment_kn_m: float
+    layout_width_mm: float
+    provided_bar_count: int | None
+    scheduled_spacing_mm: float
+    supplied_flexure: SuppliedLayerResistance | None
     flexural_steel_required_mm2: float | None
     minimum_steel_ratio: float
     minimum_steel_required_mm2: float
@@ -187,6 +205,7 @@ class CombinedFootingStrengthResult:
 
     input: CombinedFootingDesignInput
     actions: CombinedFootingActionResult
+    placement: CombinedFootingPlacement
     top_longitudinal_flexure: CombinedFootingFlexureResult
     bottom_longitudinal_flexure: CombinedFootingFlexureResult
     transverse_flexure: CombinedFootingFlexureResult
@@ -221,15 +240,6 @@ def _bar_area_mm2(diameter_mm: float) -> float:
     return math.pi * diameter_mm**2 / 4.0
 
 
-def _provided_area_mm2(
-    *,
-    width_mm: float,
-    diameter_mm: float,
-    spacing_mm: float,
-) -> float:
-    return width_mm * _bar_area_mm2(diameter_mm) / spacing_mm
-
-
 def _tension_development_length_mm(
     *,
     diameter_mm: float,
@@ -248,6 +258,9 @@ def _check_flexure(
     effective_depth_mm: float,
     overall_depth_mm: float,
     moment_kn_m: float,
+    layout_width_mm: float,
+    bar_count: int | None,
+    depths_fit: bool,
     fck_nmm2: float,
     fy_nmm2: float,
     diameter_mm: float,
@@ -256,6 +269,8 @@ def _check_flexure(
     nominal_cover_mm: float,
     available_anchorage_mm: float,
 ) -> CombinedFootingFlexureResult:
+    signed_moment = moment_kn_m
+    moment_kn_m = abs(signed_moment)
     xu_max_over_d = materials.get_xu_max_d(fy_nmm2)
     limiting_moment_kn_m = (
         0.36
@@ -280,11 +295,39 @@ def _check_flexure(
     required_area = (
         max(flexural_area, minimum_area) if flexural_area is not None else None
     )
-    provided_area = _provided_area_mm2(
-        width_mm=width_mm,
-        diameter_mm=diameter_mm,
-        spacing_mm=spacing_mm,
-    )
+    # The transverse row runs across the footing, but is distributed along
+    # its full length. Convert its total area to the 1 m cantilever strip once.
+    scheduled_spacing = spacing_mm
+    bar_area = _bar_area_mm2(diameter_mm)
+    if bar_count is None:
+        provided_area = width_mm * bar_area / spacing_mm
+    else:
+        clear_span = layout_width_mm - 2 * nominal_cover_mm - diameter_mm
+        if clear_span <= 0:
+            raise CombinedFootingContractError(
+                "no distance between covered edge bar centres"
+            )
+        spacing_mm = clear_span / (bar_count - 1)
+        provided_area = bar_area * bar_count * (width_mm / layout_width_mm)
+    if not math.isfinite(provided_area) or provided_area <= 0:
+        raise CombinedFootingContractError(
+            "supplied steel area must be finite and positive"
+        )
+    supplied = None
+    if moment_kn_m > 0:
+        try:
+            supplied = check_supplied_layer(
+                width_mm=width_mm,
+                d_mm=effective_depth_mm,
+                area_mm2=provided_area,
+                moment_kn_m=signed_moment,
+                fck_n_per_mm2=fck_nmm2,
+                fy_n_per_mm2=fy_nmm2,
+            )
+        except ValueError as exc:
+            raise CombinedFootingContractError(str(exc)) from exc
+        if not depths_fit:
+            supplied = replace(supplied, resistance_kn_m=None, moment_passed=None)
     maximum_diameter = overall_depth_mm / 8.0
     maximum_spacing = min(3.0 * effective_depth_mm, 300.0)
     clear_spacing = spacing_mm - diameter_mm
@@ -296,13 +339,15 @@ def _check_flexure(
     )
     area_is_safe = required_area is not None and provided_area >= required_area
     diameter_is_safe = diameter_mm <= maximum_diameter
-    spacing_is_safe = spacing_mm <= maximum_spacing
+    spacing_is_safe = spacing_mm <= min(maximum_spacing, scheduled_spacing) + 1e-9
     clear_spacing_is_safe = clear_spacing >= minimum_clear_spacing
     cover_is_safe = nominal_cover_mm >= _MINIMUM_FOOTING_COVER_MM
     anchorage_is_safe = available_anchorage_mm >= required_development
     is_safe = all(
         (
             capacity_is_sufficient,
+            depths_fit,
+            supplied is None or supplied.moment_passed is True,
             area_is_safe,
             diameter_is_safe,
             spacing_is_safe,
@@ -317,6 +362,11 @@ def _check_flexure(
         effective_depth_mm=effective_depth_mm,
         overall_depth_mm=overall_depth_mm,
         factored_moment_kn_m=moment_kn_m,
+        signed_moment_kn_m=signed_moment,
+        layout_width_mm=layout_width_mm,
+        provided_bar_count=bar_count,
+        scheduled_spacing_mm=scheduled_spacing,
+        supplied_flexure=supplied,
         flexural_steel_required_mm2=flexural_area,
         minimum_steel_ratio=_MINIMUM_SLAB_STEEL_RATIO,
         minimum_steel_required_mm2=minimum_area,
@@ -391,14 +441,12 @@ def _check_punching(
         raise CombinedFootingContractError(
             "factored punching shear force must remain positive at each column"
         )
-    geometry = actions.input.geometry
+    depth = actions.geometry.punching_effective_depth_mm
     beta_c = 1.0
     ks = min(1.0, 0.5 + beta_c)
     capacity = ks * 0.25 * math.sqrt(fck_nmm2)
     nominal_stress = (
-        punching_force
-        * 1000.0
-        / (actions.geometry.punching_perimeter_each_mm * geometry.effective_depth_mm)
+        punching_force * 1000.0 / (actions.geometry.punching_perimeter_each_mm * depth)
     )
     return CombinedFootingPunchingResult(
         column=column,
@@ -408,7 +456,7 @@ def _check_punching(
         ),
         critical_enclosed_area_m2=actions.geometry.punching_area_each_m2,
         critical_perimeter_mm=actions.geometry.punching_perimeter_each_mm,
-        effective_depth_mm=geometry.effective_depth_mm,
+        effective_depth_mm=depth,
         factored_punching_shear_kn=punching_force,
         nominal_punching_stress_nmm2=nominal_stress,
         column_aspect_ratio_beta_c=beta_c,
@@ -572,6 +620,8 @@ def check_symmetric_combined_footing_strength(
 ) -> CombinedFootingStrengthResult:
     """Check the G0-frozen reinforcement, shear, punching and transfer scope.
 
+    A common-depth check is limited to periodic steel. One feasible order
+    requires a complete schedule (HOLD), unless another check already failed.
     Valid but inadequate provision returns ``FAIL``. Geometry, materials,
     action models, or approvals outside the frozen contract raise
     :class:`CombinedFootingContractError` without producing a disposition.
@@ -581,20 +631,40 @@ def check_symmetric_combined_footing_strength(
         raise CombinedFootingContractError(
             "footing_input must be a CombinedFootingDesignInput"
         )
-    actions = analyze_symmetric_combined_footing(footing_input.analysis)
+    placement = resolve_placement(footing_input)
+    actions = _analyze_at_depths(
+        footing_input.analysis,
+        top_depth_mm=placement.top_longitudinal_depth_mm,
+        bottom_depth_mm=placement.bottom_longitudinal_depth_mm,
+        transverse_depth_mm=placement.transverse_depth_mm,
+    )
     geometry = footing_input.analysis.geometry
     material = footing_input.material
     reinforcement = footing_input.reinforcement
     width_mm = geometry.footing_width_mm
-    d_mm = geometry.effective_depth_mm
     overall_depth_mm = geometry.overall_depth_mm
 
+    # Extremes on the spans outside the column footprints. A reversed
+    # inner-face moment must never be assigned to the opposite layer.
+    moments = [
+        section.moment_kn_m
+        for section in (
+            actions.left_outer_column_face,
+            actions.left_inner_column_face,
+            actions.inter_column_midpoint,
+            actions.right_inner_column_face,
+            actions.right_outer_column_face,
+        )
+    ]
     top_flexure = _check_flexure(
         region="inter_column_top_full_width",
         width_mm=width_mm,
-        effective_depth_mm=d_mm,
+        effective_depth_mm=placement.top_longitudinal_depth_mm,
+        layout_width_mm=width_mm,
+        bar_count=reinforcement.top_longitudinal_bar_count,
+        depths_fit=placement.depths_fit,
         overall_depth_mm=overall_depth_mm,
-        moment_kn_m=actions.inter_column_midpoint.moment_demand_kn_m,
+        moment_kn_m=min(0.0, *moments),
         fck_nmm2=material.footing_concrete_grade_nmm2,
         fy_nmm2=material.steel_grade_nmm2,
         diameter_mm=reinforcement.top_longitudinal_diameter_mm,
@@ -605,18 +675,15 @@ def check_symmetric_combined_footing_strength(
             reinforcement.available_top_longitudinal_anchorage_each_end_mm
         ),
     )
-    bottom_moment = max(
-        actions.left_outer_column_face.moment_demand_kn_m,
-        actions.left_inner_column_face.moment_demand_kn_m,
-        actions.right_inner_column_face.moment_demand_kn_m,
-        actions.right_outer_column_face.moment_demand_kn_m,
-    )
     bottom_flexure = _check_flexure(
         region="exterior_column_face_bottom_full_width",
         width_mm=width_mm,
-        effective_depth_mm=d_mm,
+        effective_depth_mm=placement.bottom_longitudinal_depth_mm,
+        layout_width_mm=width_mm,
+        bar_count=reinforcement.bottom_longitudinal_bar_count,
+        depths_fit=placement.depths_fit,
         overall_depth_mm=overall_depth_mm,
-        moment_kn_m=bottom_moment,
+        moment_kn_m=max(0.0, *moments),
         fck_nmm2=material.footing_concrete_grade_nmm2,
         fy_nmm2=material.steel_grade_nmm2,
         diameter_mm=reinforcement.bottom_longitudinal_diameter_mm,
@@ -630,7 +697,10 @@ def check_symmetric_combined_footing_strength(
     transverse_flexure = _check_flexure(
         region="transverse_column_face_per_metre",
         width_mm=1000.0,
-        effective_depth_mm=d_mm,
+        effective_depth_mm=placement.transverse_depth_mm,
+        layout_width_mm=geometry.footing_length_mm,
+        bar_count=reinforcement.transverse_bar_count,
+        depths_fit=placement.depths_fit,
         overall_depth_mm=overall_depth_mm,
         moment_kn_m=actions.transverse.moment_kn_m_per_m,
         fck_nmm2=material.footing_concrete_grade_nmm2,
@@ -644,12 +714,27 @@ def check_symmetric_combined_footing_strength(
         ),
     )
 
+    inner_flexure = (
+        bottom_flexure
+        if actions.left_inner_one_way_shear.moment_kn_m > 0
+        else top_flexure
+    )
+    inner_d = inner_flexure.effective_depth_mm
+    inner_area = inner_flexure.provided_steel_area_mm2
+    if (
+        actions.inner_shear_straddles_reversal
+        or actions.left_inner_one_way_shear.moment_kn_m == 0
+    ):
+        inner_d = min(top_flexure.effective_depth_mm, bottom_flexure.effective_depth_mm)
+        inner_area = min(
+            top_flexure.provided_steel_area_mm2, bottom_flexure.provided_steel_area_mm2
+        )
     longitudinal_shear = (
         _check_one_way_shear(
             section="left_outer",
             demand_kn=actions.left_outer_one_way_shear.shear_demand_kn,
             width_mm=width_mm,
-            effective_depth_mm=d_mm,
+            effective_depth_mm=bottom_flexure.effective_depth_mm,
             tension_area_mm2=bottom_flexure.provided_steel_area_mm2,
             fck_nmm2=material.footing_concrete_grade_nmm2,
         ),
@@ -657,23 +742,23 @@ def check_symmetric_combined_footing_strength(
             section="left_inner",
             demand_kn=actions.left_inner_one_way_shear.shear_demand_kn,
             width_mm=width_mm,
-            effective_depth_mm=d_mm,
-            tension_area_mm2=top_flexure.provided_steel_area_mm2,
+            effective_depth_mm=inner_d,
+            tension_area_mm2=inner_area,
             fck_nmm2=material.footing_concrete_grade_nmm2,
         ),
         _check_one_way_shear(
             section="right_inner",
             demand_kn=actions.right_inner_one_way_shear.shear_demand_kn,
             width_mm=width_mm,
-            effective_depth_mm=d_mm,
-            tension_area_mm2=top_flexure.provided_steel_area_mm2,
+            effective_depth_mm=inner_d,
+            tension_area_mm2=inner_area,
             fck_nmm2=material.footing_concrete_grade_nmm2,
         ),
         _check_one_way_shear(
             section="right_outer",
             demand_kn=actions.right_outer_one_way_shear.shear_demand_kn,
             width_mm=width_mm,
-            effective_depth_mm=d_mm,
+            effective_depth_mm=bottom_flexure.effective_depth_mm,
             tension_area_mm2=bottom_flexure.provided_steel_area_mm2,
             fck_nmm2=material.footing_concrete_grade_nmm2,
         ),
@@ -682,7 +767,7 @@ def check_symmetric_combined_footing_strength(
         section="transverse_per_metre",
         demand_kn=actions.transverse.one_way_shear_demand_kn_per_m,
         width_mm=1000.0,
-        effective_depth_mm=d_mm,
+        effective_depth_mm=placement.transverse_depth_mm,
         tension_area_mm2=transverse_flexure.provided_steel_area_mm2,
         fck_nmm2=material.footing_concrete_grade_nmm2,
     )
@@ -715,7 +800,20 @@ def check_symmetric_combined_footing_strength(
     reasons: list[str] = []
     if not actions.gross_service_bearing_within_allowable:
         reasons.append("Approved gross service bearing pressure is exceeded.")
+    if not placement.depths_fit:
+        reasons.append(
+            "Effective depths conflict with the declared minimum, cover or crossing layers."
+        )
     for flexure_result in (top_flexure, bottom_flexure, transverse_flexure):
+        layer = flexure_result.supplied_flexure
+        if layer is not None and not layer.strain_passed:
+            reasons.append(
+                f"Supplied tension strain is below the limit at {flexure_result.region}."
+            )
+        elif layer is not None and layer.moment_passed is False:
+            reasons.append(
+                f"Supplied resistance is inadequate at {flexure_result.region}."
+            )
         if not flexure_result.is_safe:
             reasons.append(
                 f"Reinforcement/detailing is inadequate at {flexure_result.region}."
@@ -738,8 +836,15 @@ def check_symmetric_combined_footing_strength(
                 f"{transfer_result.column} column."
             )
 
-    if reasons:
+    failed = bool(reasons)
+    if placement.order_required:
+        reasons.append(
+            "Only one crossing order can provide the declared depth. Supply all three counts and depths."
+        )
+    if failed:
         disposition = CombinedFootingDesignDisposition.FAIL
+    elif placement.order_required:
+        disposition = CombinedFootingDesignDisposition.HOLD
     else:
         disposition = CombinedFootingDesignDisposition.PASS
         reasons.append(
@@ -749,6 +854,7 @@ def check_symmetric_combined_footing_strength(
     return CombinedFootingStrengthResult(
         input=footing_input,
         actions=actions,
+        placement=placement,
         top_longitudinal_flexure=top_flexure,
         bottom_longitudinal_flexure=bottom_flexure,
         transverse_flexure=transverse_flexure,

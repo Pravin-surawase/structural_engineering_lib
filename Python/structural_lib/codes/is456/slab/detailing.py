@@ -7,11 +7,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from structural_lib.codes.is456.section_materials import (
-    ELASTIC_MODULUS_N_PER_MM2,
-    ULTIMATE_CONCRETE_STRAIN,
-)
-from structural_lib.codes.is456.slab._flexure import supplied_layer_equilibrium
+from structural_lib.codes.is456.common.supplied_flexure import check_supplied_layer
 from structural_lib.codes.is456.slab.models import SlabContractError
 from structural_lib.codes.is456.traceability import clause
 
@@ -176,33 +172,32 @@ def check_strip(
     area = bars.area_mm2_per_m
     if not math.isfinite(area) or area <= 0.0:
         raise SlabContractError("supplied strip area must be finite and positive")
-    x, strain, stress, residual = supplied_layer_equilibrium(
-        d_mm=d,
-        area_mm2_per_m=area,
-        fck_n_per_mm2=fck_n_per_mm2,
-        fy_n_per_mm2=fy_n_per_mm2,
-    )
-    # The sizing formula rounds 1/1.15 to 0.87. Use the unrounded material
-    # law for equilibrium and the limiting tensile strain at failure.
-    minimum = 0.002 + fy_n_per_mm2 / (1.15 * ELASTIC_MODULUS_N_PER_MM2)
-    x_limit = d * ULTIMATE_CONCRETE_STRAIN / (ULTIMATE_CONCRETE_STRAIN + minimum)
-    strain_passed = strain >= minimum or math.isclose(strain, minimum, rel_tol=3e-12)
-    moment = area * stress * (d - 0.42 * x) / 1e6
+    try:
+        layer = check_supplied_layer(
+            width_mm=1000.0,
+            d_mm=d,
+            area_mm2=area,
+            moment_kn_m=moment_knm_per_m,
+            fck_n_per_mm2=fck_n_per_mm2,
+            fy_n_per_mm2=fy_n_per_mm2,
+        )
+    except ValueError as exc:
+        raise SlabContractError(str(exc)) from exc
     return SlabStripCheck(
         tension_face="bottom" if moment_knm_per_m > 0 else "top",
         effective_depth_mm=d,
         provided_mm2_per_m=area,
         moment_knm_per_m=moment_knm_per_m,
-        neutral_axis_mm=x,
-        limiting_neutral_axis_mm=x_limit,
-        tension_strain=strain,
-        minimum_tension_strain=minimum,
-        steel_stress_n_per_mm2=stress,
-        force_residual_n_per_m=residual,
-        equilibrium_moment_knm_per_m=moment,
-        resistance_knm_per_m=moment if strain_passed else None,
-        strain_passed=strain_passed,
-        moment_passed=abs(moment_knm_per_m) <= moment if strain_passed else None,
+        neutral_axis_mm=layer.neutral_axis_mm,
+        limiting_neutral_axis_mm=layer.limiting_neutral_axis_mm,
+        tension_strain=layer.tension_strain,
+        minimum_tension_strain=layer.minimum_tension_strain,
+        steel_stress_n_per_mm2=layer.steel_stress_n_per_mm2,
+        force_residual_n_per_m=layer.force_residual_n,
+        equilibrium_moment_knm_per_m=layer.equilibrium_moment_kn_m,
+        resistance_knm_per_m=layer.resistance_kn_m,
+        strain_passed=layer.strain_passed,
+        moment_passed=layer.moment_passed,
     )
 
 

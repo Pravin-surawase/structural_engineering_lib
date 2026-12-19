@@ -11733,6 +11733,10 @@
             "title": "Gross Service Pressure Kn Per M2",
             "type": "number"
           },
+          "inner_shear_straddles_reversal": {
+            "title": "Inner Shear Straddles Reversal",
+            "type": "boolean"
+          },
           "inter_column_midpoint": {
             "$ref": "#/components/schemas/CombinedFootingSectionActionResponse"
           },
@@ -11824,6 +11828,7 @@
           "upward_line_load_kn_per_m",
           "service_resultant_alignment_residual_mm",
           "factored_resultant_alignment_residual_mm",
+          "inner_shear_straddles_reversal",
           "left_outer_one_way_shear",
           "left_outer_column_face",
           "left_inner_column_face",
@@ -11943,6 +11948,10 @@
             "title": "Is Safe",
             "type": "boolean"
           },
+          "layout_width_mm": {
+            "title": "Layout Width Mm",
+            "type": "number"
+          },
           "maximum_bar_diameter_mm": {
             "title": "Maximum Bar Diameter Mm",
             "type": "number"
@@ -11974,6 +11983,17 @@
           "overall_depth_mm": {
             "title": "Overall Depth Mm",
             "type": "number"
+          },
+          "provided_bar_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provided Bar Count"
           },
           "provided_bar_diameter_mm": {
             "title": "Provided Bar Diameter Mm",
@@ -12011,9 +12031,27 @@
             "title": "Required Tension Development Length Mm",
             "type": "number"
           },
+          "scheduled_spacing_mm": {
+            "title": "Scheduled Spacing Mm",
+            "type": "number"
+          },
+          "signed_moment_kn_m": {
+            "title": "Signed Moment Kn M",
+            "type": "number"
+          },
           "singly_reinforced_capacity_is_sufficient": {
             "title": "Singly Reinforced Capacity Is Sufficient",
             "type": "boolean"
+          },
+          "supplied_flexure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CombinedFootingSuppliedLayerResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "tension_design_bond_stress_nmm2": {
             "title": "Tension Design Bond Stress Nmm2",
@@ -12026,6 +12064,11 @@
           "effective_depth_mm",
           "overall_depth_mm",
           "factored_moment_kn_m",
+          "signed_moment_kn_m",
+          "layout_width_mm",
+          "provided_bar_count",
+          "scheduled_spacing_mm",
+          "supplied_flexure",
           "flexural_steel_required_mm2",
           "minimum_steel_ratio",
           "minimum_steel_required_mm2",
@@ -12214,6 +12257,10 @@
             "title": "Punching Critical Side Mm",
             "type": "number"
           },
+          "punching_effective_depth_mm": {
+            "title": "Punching Effective Depth Mm",
+            "type": "number"
+          },
           "punching_perimeter_each_mm": {
             "title": "Punching Perimeter Each Mm",
             "type": "number"
@@ -12241,6 +12288,7 @@
           "inter_column_clear_gap_mm",
           "equal_end_projection_mm",
           "transverse_column_face_cantilever_mm",
+          "punching_effective_depth_mm",
           "punching_critical_side_mm",
           "punching_area_each_m2",
           "punching_perimeter_each_mm",
@@ -12535,6 +12583,96 @@
         "title": "CombinedFootingOneWayShearResponse",
         "type": "object"
       },
+      "CombinedFootingPlacementResponse": {
+        "properties": {
+          "basis": {
+            "enum": [
+              "approved_common_depth_periodic",
+              "finite_uniform_rows"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "bottom_longitudinal_depth_mm": {
+            "title": "Bottom Longitudinal Depth Mm",
+            "type": "number"
+          },
+          "bottom_outer_layer": {
+            "anyOf": [
+              {
+                "enum": [
+                  "longitudinal",
+                  "transverse"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom Outer Layer"
+          },
+          "crossing_clear_gap_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crossing Clear Gap Mm"
+          },
+          "declared_depth_mm": {
+            "title": "Declared Depth Mm",
+            "type": "number"
+          },
+          "depths_fit": {
+            "title": "Depths Fit",
+            "type": "boolean"
+          },
+          "longitudinal_outer_possible": {
+            "title": "Longitudinal Outer Possible",
+            "type": "boolean"
+          },
+          "order_required": {
+            "title": "Order Required",
+            "type": "boolean"
+          },
+          "punching_depth_mm": {
+            "title": "Punching Depth Mm",
+            "type": "number"
+          },
+          "top_longitudinal_depth_mm": {
+            "title": "Top Longitudinal Depth Mm",
+            "type": "number"
+          },
+          "transverse_depth_mm": {
+            "title": "Transverse Depth Mm",
+            "type": "number"
+          },
+          "transverse_outer_possible": {
+            "title": "Transverse Outer Possible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "basis",
+          "declared_depth_mm",
+          "top_longitudinal_depth_mm",
+          "bottom_longitudinal_depth_mm",
+          "transverse_depth_mm",
+          "punching_depth_mm",
+          "bottom_outer_layer",
+          "crossing_clear_gap_mm",
+          "longitudinal_outer_possible",
+          "transverse_outer_possible",
+          "depths_fit",
+          "order_required"
+        ],
+        "title": "CombinedFootingPlacementResponse",
+        "type": "object"
+      },
       "CombinedFootingPunchingResponse": {
         "properties": {
           "column": {
@@ -12631,6 +12769,18 @@
             "title": "Available Transverse Anchorage Each Edge Mm",
             "type": "number"
           },
+          "bottom_longitudinal_bar_count": {
+            "anyOf": [
+              {
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom Longitudinal Bar Count"
+          },
           "bottom_longitudinal_diameter_mm": {
             "enum": [
               8,
@@ -12644,6 +12794,18 @@
             ],
             "title": "Bottom Longitudinal Diameter Mm",
             "type": "integer"
+          },
+          "bottom_longitudinal_effective_depth_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom Longitudinal Effective Depth Mm"
           },
           "bottom_longitudinal_spacing_mm": {
             "exclusiveMinimum": 0.0,
@@ -12675,6 +12837,18 @@
             "title": "Straight Uncoated Deformed Bars",
             "type": "boolean"
           },
+          "top_longitudinal_bar_count": {
+            "anyOf": [
+              {
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Longitudinal Bar Count"
+          },
           "top_longitudinal_diameter_mm": {
             "enum": [
               8,
@@ -12689,10 +12863,34 @@
             "title": "Top Longitudinal Diameter Mm",
             "type": "integer"
           },
+          "top_longitudinal_effective_depth_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Longitudinal Effective Depth Mm"
+          },
           "top_longitudinal_spacing_mm": {
             "exclusiveMinimum": 0.0,
             "title": "Top Longitudinal Spacing Mm",
             "type": "number"
+          },
+          "transverse_bar_count": {
+            "anyOf": [
+              {
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transverse Bar Count"
           },
           "transverse_diameter_mm": {
             "enum": [
@@ -12707,6 +12905,18 @@
             ],
             "title": "Transverse Diameter Mm",
             "type": "integer"
+          },
+          "transverse_effective_depth_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transverse Effective Depth Mm"
           },
           "transverse_spacing_mm": {
             "exclusiveMinimum": 0.0,
@@ -12795,7 +13005,8 @@
           "disposition": {
             "enum": [
               "PASS",
-              "FAIL"
+              "FAIL",
+              "HOLD"
             ],
             "title": "Disposition",
             "type": "string"
@@ -12820,6 +13031,9 @@
             },
             "title": "Longitudinal One Way Shear",
             "type": "array"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/CombinedFootingPlacementResponse"
           },
           "punching": {
             "items": {
@@ -12859,6 +13073,7 @@
         },
         "required": [
           "actions",
+          "placement",
           "top_longitudinal_flexure",
           "bottom_longitudinal_flexure",
           "transverse_flexure",
@@ -12875,6 +13090,78 @@
           "complete_engineering_approval"
         ],
         "title": "CombinedFootingStrengthResponse",
+        "type": "object"
+      },
+      "CombinedFootingSuppliedLayerResponse": {
+        "properties": {
+          "equilibrium_moment_kn_m": {
+            "title": "Equilibrium Moment Kn M",
+            "type": "number"
+          },
+          "force_residual_n": {
+            "title": "Force Residual N",
+            "type": "number"
+          },
+          "limiting_neutral_axis_mm": {
+            "title": "Limiting Neutral Axis Mm",
+            "type": "number"
+          },
+          "minimum_tension_strain": {
+            "title": "Minimum Tension Strain",
+            "type": "number"
+          },
+          "moment_passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moment Passed"
+          },
+          "neutral_axis_mm": {
+            "title": "Neutral Axis Mm",
+            "type": "number"
+          },
+          "resistance_kn_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resistance Kn M"
+          },
+          "steel_stress_n_per_mm2": {
+            "title": "Steel Stress N Per Mm2",
+            "type": "number"
+          },
+          "strain_passed": {
+            "title": "Strain Passed",
+            "type": "boolean"
+          },
+          "tension_strain": {
+            "title": "Tension Strain",
+            "type": "number"
+          }
+        },
+        "required": [
+          "neutral_axis_mm",
+          "limiting_neutral_axis_mm",
+          "tension_strain",
+          "minimum_tension_strain",
+          "steel_stress_n_per_mm2",
+          "force_residual_n",
+          "equilibrium_moment_kn_m",
+          "resistance_kn_m",
+          "strain_passed",
+          "moment_passed"
+        ],
+        "title": "CombinedFootingSuppliedLayerResponse",
         "type": "object"
       },
       "CombinedFootingTransferRequest": {
@@ -32661,7 +32948,8 @@
           "status": {
             "enum": [
               "PASS",
-              "FAIL"
+              "FAIL",
+              "HOLD"
             ],
             "title": "Status",
             "type": "string"

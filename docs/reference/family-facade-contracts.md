@@ -10,7 +10,7 @@ tags: [canonical-api, field-contracts, lib-pro-012-r0]
 # Family Facade Contracts
 
 This file is generated from the live 13-journey registry and strict request
-models. It covers 585 advertised request-field leaves. The full JSON
+models. It covers 591 advertised request-field leaves. The full JSON
 schemas and per-field decisions are in `api-classification.json`.
 
 ## Exact signatures and schema identities
@@ -28,7 +28,7 @@ schemas and per-field decisions are in `api-classification.json`.
 | `is456.deep-beam.simply-supported/v1` | `input(*, identity_source: 'DeepIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'DeepGeometryTopologyV1 \| Mapping[str, object]', actions: 'DeepActionsV1 \| Mapping[str, object]', materials_reinforcement: 'DeepMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'DeepEvidenceReviewV1 \| Mapping[str, object]') -> 'DeepBeamInputV1'`<br>`load(value: 'Mapping[str, object] \| DeepBeamInputV1') -> 'DeepBeamInputV1'`<br>`load_json(value: 'str \| bytes') -> 'DeepBeamInputV1'` | `design(request: 'DeepBeamInputV1') -> 'CanonicalFamilyResultV1[SimplySupportedDeepBeamDesignResult]'` | `38` | `a776607cbee9b5ccf1266e637efeeac00d3c329350f2b26cbefe7d46675f1bdb` |
 | `is456.flat-slab.regular-interior/v1` | `input(*, identity_source: 'FlatIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'FlatGeometryTopologyV1 \| Mapping[str, object]', actions: 'FlatActionsV1 \| Mapping[str, object]', materials_reinforcement: 'FlatMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'FlatEvidenceReviewV1 \| Mapping[str, object]') -> 'FlatSlabInputV1'`<br>`load(value: 'Mapping[str, object] \| FlatSlabInputV1') -> 'FlatSlabInputV1'`<br>`load_json(value: 'str \| bytes') -> 'FlatSlabInputV1'` | `design(request: 'FlatSlabInputV1') -> 'CanonicalFamilyResultV1[RegularInteriorFlatSlabDesignResult]'` | `69` | `23320e1815a33144d64d27f7612ddbaac0e0e5e6558685f08f9cde2b36d5e505` |
 | `is456.isolated-footing.concentric/v1` | `input(*, identity_source: 'IsolatedIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'IsolatedGeometryTopologyV1 \| Mapping[str, object]', actions: 'IsolatedActionsV1 \| Mapping[str, object]', materials_reinforcement: 'IsolatedMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'IsolatedEvidenceReviewV1 \| Mapping[str, object]') -> 'IsolatedFootingInputV1'`<br>`load(value: 'Mapping[str, object] \| IsolatedFootingInputV1') -> 'IsolatedFootingInputV1'`<br>`load_json(value: 'str \| bytes') -> 'IsolatedFootingInputV1'` | `design(request: 'IsolatedFootingInputV1') -> 'CanonicalFamilyResultV1[ConcentricIsolatedFootingResult]'` | `51` | `ae0635f0908af0384758dc2ee4d8390bf14c4b798c8fe610fa5b4f021f8c1477` |
-| `is456.combined-footing.symmetric/v1` | `input(*, identity_source: 'CombinedIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'CombinedGeometryTopologyV1 \| Mapping[str, object]', actions: 'CombinedActionsV1 \| Mapping[str, object]', materials_reinforcement: 'CombinedMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'CombinedEvidenceReviewV1 \| Mapping[str, object]') -> 'CombinedFootingInputV1'`<br>`load(value: 'Mapping[str, object] \| CombinedFootingInputV1') -> 'CombinedFootingInputV1'`<br>`load_json(value: 'str \| bytes') -> 'CombinedFootingInputV1'` | `design(request: 'CombinedFootingInputV1') -> 'CanonicalFamilyResultV1[SymmetricCombinedFootingDesignResult]'` | `72` | `e1d4a20637acad84ff942f52a38bfff3716e37b1d2030d4a1f30fd728869fe31` |
+| `is456.combined-footing.symmetric/v1` | `input(*, identity_source: 'CombinedIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'CombinedGeometryTopologyV1 \| Mapping[str, object]', actions: 'CombinedActionsV1 \| Mapping[str, object]', materials_reinforcement: 'CombinedMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'CombinedEvidenceReviewV1 \| Mapping[str, object]') -> 'CombinedFootingInputV1'`<br>`load(value: 'Mapping[str, object] \| CombinedFootingInputV1') -> 'CombinedFootingInputV1'`<br>`load_json(value: 'str \| bytes') -> 'CombinedFootingInputV1'` | `design(request: 'CombinedFootingInputV1') -> 'CanonicalFamilyResultV1[SymmetricCombinedFootingDesignResult]'` | `78` | `da7c80f8ad8be3abaca9cb3cf4629ff7575d8ba847b87fa8716bf3fb326993a6` |
 | `is456.strap-footing.property-line/v1` | `input(*, identity_source: 'StrapIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'StrapGeometryTopologyV1 \| Mapping[str, object]', actions: 'StrapActionsV1 \| Mapping[str, object]', materials_reinforcement: 'StrapMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'StrapEvidenceReviewV1 \| Mapping[str, object]') -> 'StrapFootingInputV1'`<br>`load(value: 'Mapping[str, object] \| StrapFootingInputV1') -> 'StrapFootingInputV1'`<br>`load_json(value: 'str \| bytes') -> 'StrapFootingInputV1'` | `design(request: 'StrapFootingInputV1') -> 'CanonicalFamilyResultV1[PropertyLineStrapFootingDesignResult]'` | `109` | `cd609cb9a900c08439758826932c7d83e5c05321020a10d0270e22d64fcde719` |
 
 ## Validation dimensions
@@ -59,13 +59,13 @@ decision rather than a hidden conversion.
 |---|---:|
 | `%` | 3 |
 | `N/mm2` | 28 |
-| `dimensionless` | 25 |
+| `dimensionless` | 28 |
 | `kN` | 13 |
 | `kN.m` | 11 |
 | `kN/m` | 2 |
 | `kN/m2` | 18 |
 | `kPa` | 1 |
-| `mm` | 199 |
+| `mm` | 202 |
 | `mm2` | 4 |
 
 ## Enum and topology values

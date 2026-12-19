@@ -8,10 +8,6 @@ from structural_lib.codes.is456 import materials
 from structural_lib.codes.is456.common.stress_blocks import (
     calculate_ast_from_rectangular_stress_block as _calculate_ast_from_rectangular_stress_block,
 )
-from structural_lib.codes.is456.section_materials import (
-    ULTIMATE_CONCRETE_STRAIN,
-    section_steel_stress,
-)
 from structural_lib.codes.is456.slab.models import SlabContractError
 
 
@@ -58,28 +54,3 @@ def calculate_ast_from_rectangular_stress_block(
         raise SlabContractError(
             "factored moment is outside the P7 rectangular stress-block domain"
         ) from exc
-
-
-def supplied_layer_equilibrium(
-    *, d_mm: float, area_mm2_per_m: float, fck_n_per_mm2: float, fy_n_per_mm2: float
-) -> tuple[float, float, float, float]:
-    """Return x, tensile strain, steel stress and force residual for a 1 m strip.
-
-    At ultimate concrete strain, block compression increases with x while
-    steel tension decreases. Bracket between the compression edge and the
-    supplied centroid. Do not assume yielding on the compression-controlled side.
-    """
-    compression_per_mm = 0.36 * fck_n_per_mm2 * 1000.0
-    low, high = 0.0, d_mm
-    for _ in range(64):
-        x = (low + high) / 2.0
-        strain = ULTIMATE_CONCRETE_STRAIN * (d_mm - x) / x
-        stress = section_steel_stress(strain, fy_n_per_mm2)
-        residual = compression_per_mm * x - area_mm2_per_m * stress
-        if abs(residual) <= 1e-12 * compression_per_mm * x:
-            return x, strain, stress, residual
-        if residual > 0.0:
-            high = x
-        else:
-            low = x
-    raise SlabContractError("supplied strip did not reach force equilibrium")

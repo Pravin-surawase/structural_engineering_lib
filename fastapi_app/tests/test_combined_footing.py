@@ -237,3 +237,62 @@ def test_combined_footing_is_mounted_in_main_app(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.json()["data"]["status"] == "PASS"
+
+
+def test_combined_footing_preserves_placement_strain_and_missing_evidence() -> None:
+    client = TestClient(_app())
+    endpoint = "/api/v1/design/combined-footing/symmetric"
+    payload = _payload()
+    footing = payload["footing"]
+    assert isinstance(footing, dict)
+    geometry = footing["analysis"]["geometry"]
+    geometry.update(
+        footing_width_mm=2600,
+        left_column_center_x_mm=1100,
+        right_column_center_x_mm=4900,
+        overall_depth_mm=550,
+        effective_depth_mm=450,
+    )
+    footing["analysis"]["actions"].update(
+        service_axial_load_each_kn=450, factored_axial_load_each_kn=675
+    )
+    bars = footing["reinforcement"]
+    bars.update(
+        top_longitudinal_spacing_mm=140,
+        bottom_longitudinal_spacing_mm=175,
+        transverse_diameter_mm=20,
+        transverse_spacing_mm=60,
+        available_transverse_anchorage_each_edge_mm=1000,
+    )
+    footing["transfer"].update(
+        available_dowel_development_into_footing_mm=490,
+        dowel_diameter_mm=10,
+        dowel_count_each=16,
+    )
+    data = client.post(endpoint, json=payload).json()["data"]
+    assert data["status"] == "FAIL"
+    layer = data["strength"]["transverse_flexure"]["supplied_flexure"]
+    assert not layer["strain_passed"] and layer["resistance_kn_m"] is None
+    geometry["effective_depth_mm"] = 473
+    data = client.post(endpoint, json=payload).json()["data"]
+    assert data["status"] == data["strength"]["disposition"] == "HOLD"
+    geometry["effective_depth_mm"] = 450
+    bars["transverse_bar_count"] = 99
+    assert client.post(endpoint, json=payload).status_code == 422
+    bars.update(
+        top_longitudinal_bar_count=19,
+        bottom_longitudinal_bar_count=16,
+        top_longitudinal_effective_depth_mm=492,
+        bottom_longitudinal_effective_depth_mm=492,
+        transverse_effective_depth_mm=474,
+    )
+    data = client.post(endpoint, json=payload).json()["data"]
+    assert data["status"] == "PASS"
+    strength = data["strength"]
+    assert strength["placement"]["bottom_outer_layer"] == "longitudinal"
+    assert strength["actions"]["geometry"]["punching_effective_depth_mm"] == 474
+    f = strength["transverse_flexure"]
+    assert f["provided_bar_count"] == 99 and f["layout_width_mm"] == 6000
+    assert f["supplied_flexure"]["resistance_kn_m"] == pytest.approx(870.746077)
+    bars["transverse_bar_count"] = True
+    assert client.post(endpoint, json=payload).status_code == 422

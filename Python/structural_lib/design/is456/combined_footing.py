@@ -16,7 +16,6 @@ from structural_lib.services.canonical_family import (
 )
 from structural_lib.services.combined_footing_api import (
     SymmetricCombinedFootingDesignResult,
-    SymmetricCombinedFootingDesignStatus,
     build_symmetric_combined_footing_design_input,
     design_symmetric_combined_footing_is456,
 )
@@ -298,11 +297,7 @@ def design(
         request,
         calculation,
         workflow_id="is456.combined-footing.symmetric/v1",
-        engineering_status=(
-            EngineeringStatus.PASS
-            if calculation.status is SymmetricCombinedFootingDesignStatus.PASS
-            else EngineeringStatus.FAIL
-        ),
+        engineering_status=EngineeringStatus(calculation.status.value),
         limitations=calculation.held_cases,
         assumptions=(calculation.supported_case,),
         provenance=calculation.provenance.source_refs,

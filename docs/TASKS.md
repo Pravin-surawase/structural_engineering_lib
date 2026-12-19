@@ -52,7 +52,10 @@ regions and their reinforcement. ST2 reconciles supplied row positions,
 depths, fit and dependent resistance. SC1 checks each flight and landing section.
 [S1 supplied slab steel](verification/is456-slab-evidence.md#supplied-strip) checks
 the actual tension layer for each active moment. Recompute earlier results.
-CF1 is next for combined footing transverse steel, then FS1 for flat slab strips.
+[CF1 combined footing rows](verification/footing-system-reference-replay.md#cf1)
+checks actual counts, crossed layers, signed moments and strain. All 24 prior
+flags fail. Four other cases fail at the declared depth.
+FS1 is next for flat slab strips.
 Preserve direct calculations and use the same evaluated layout for selection.
 D13D stays paused.
 Optimiser rankings stay preliminary.

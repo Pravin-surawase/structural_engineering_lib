@@ -17,15 +17,18 @@ def test_contract_matrix_has_no_unowned_or_unresolved_components():
     matrix = audit.build_matrix()
     assert matrix["counts"] == {
         "surfaces": 16,
-        "projections": 1471,
+        "projections": 1470,
         "operations": 92,
         "paths": 91,
-        "components": 502,
-        "family_fields": 585,
+        "components": 504,
+        "family_fields": 591,
     }
-    assert {"StrapFootingMomentRegionResponse", "StrapFootingPlacementResponse"} <= {
-        item["name"] for item in matrix["components"]
-    }
+    assert {
+        "CombinedFootingPlacementResponse",
+        "CombinedFootingSuppliedLayerResponse",
+        "StrapFootingMomentRegionResponse",
+        "StrapFootingPlacementResponse",
+    } <= {item["name"] for item in matrix["components"]}
     assert all(item["operations"] and item["name"] for item in matrix["components"])
     assert all(
         op["owner"] and op["admission"] and op["evidence_boundary"]

@@ -688,6 +688,47 @@ assert failed.calculation.qualified_review_required
         input_groups = _five_group_input_reference(workflow.request_type, alias)
         engineering_failure = _DEEP_BEAM_EXAMPLES
         transport_notes = _DEEP_BEAM_TRANSPORT
+    if workflow.journey_id == "is456.combined-footing.symmetric/v1":
+        last_updated = "2026-12-19"
+        related_workflow += """## Check supplied rows in source
+
+Recompute earlier requests with the corrected source. Published 0.33.0
+predates CF1. The original example checks periodic steel at the approved
+common depth. It cannot establish installed positions or counts.
+
+For a finite schedule, supply all three counts and effective depths. The
+example below uses the same 6 m by 2.5 m footing and 850 mm thickness as
+the first recipe. Both longitudinal rows use Ø16, with Ø12 transverse
+above the bottom longitudinal row. Measure d from the compression face.
+The three submitted pitches are upper bounds for equally spaced centres
+between the two edge bars at nominal cover.
+
+```python
+placed = json.loads(request_json)
+placed["materials_reinforcement"].update(
+    top_longitudinal_bar_count=14,
+    bottom_longitudinal_bar_count=14,
+    transverse_bar_count=55,
+    top_longitudinal_effective_depth_mm=790,
+    bottom_longitudinal_effective_depth_mm=790,
+    transverse_effective_depth_mm=776,
+)
+checked = combined_footing.design(combined_footing.load(placed))
+strength = checked.calculation.strength
+strip = strength.transverse_flexure
+assert strength.placement.bottom_outer_layer == "longitudinal"
+assert strip.layout_width_mm == 6000 and strip.design_width_mm == 1000
+assert strip.supplied_flexure.strain_passed
+print(checked.engineering_status.value, strip.supplied_flexure.resistance_kn_m)
+```
+
+A failed strain check withholds usable resistance. Read the overall
+decision and the separate pressure, shear, punching and transfer checks.
+The [CF1 comparison](../../verification/footing-system-reference-replay.md#cf1)
+explains conditional depths, signed regions and the 168 earlier requests.
+HTTP callers put the same six fields in `footing.reinforcement`.
+
+"""
     if workflow.journey_id.startswith("is456.slab."):
         last_updated = "2026-12-19"
         if workflow.journey_id == "is456.slab.one-way/v1":

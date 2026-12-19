@@ -25,6 +25,9 @@ from structural_lib.codes.is456.combined_footing.models import (
     CombinedFootingSupportingAreaBasis,
     CombinedFootingTransferInput,
 )
+from structural_lib.codes.is456.combined_footing.placement import (
+    CombinedFootingPlacement,
+)
 from structural_lib.codes.is456.combined_footing.strength import (
     CombinedFootingDesignDisposition,
     CombinedFootingFlexureResult,
@@ -49,6 +52,7 @@ __all__ = [
     "CombinedFootingLoadTransferResult",
     "CombinedFootingMaterialInput",
     "CombinedFootingOneWayShearResult",
+    "CombinedFootingPlacement",
     "CombinedFootingPressureModel",
     "CombinedFootingPunchingResult",
     "CombinedFootingReinforcementInput",

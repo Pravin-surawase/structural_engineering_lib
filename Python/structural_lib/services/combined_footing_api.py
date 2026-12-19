@@ -13,7 +13,6 @@ from structural_lib.codes.is456.combined_footing import (
     CombinedFootingActionInput,
     CombinedFootingAnalysisMethod,
     CombinedFootingContractError,
-    CombinedFootingDesignDisposition,
     CombinedFootingDesignInput,
     CombinedFootingGeometryInput,
     CombinedFootingInput,
@@ -55,6 +54,7 @@ class SymmetricCombinedFootingDesignStatus(StrEnum):
 
     PASS = "PASS"  # nosec B105 - engineering disposition, not a credential
     FAIL = "FAIL"
+    HOLD = "HOLD"
 
 
 @dataclass(frozen=True)
@@ -202,11 +202,7 @@ def design_symmetric_combined_footing_is456(
         )
 
     strength = check_symmetric_combined_footing_strength(request.footing)
-    status = (
-        SymmetricCombinedFootingDesignStatus.PASS
-        if strength.disposition is CombinedFootingDesignDisposition.PASS
-        else SymmetricCombinedFootingDesignStatus.FAIL
-    )
+    status = SymmetricCombinedFootingDesignStatus(strength.disposition.value)
     analysis = request.footing.analysis
     provenance = SymmetricCombinedFootingDesignProvenance(
         schema_version="1.0",
@@ -246,6 +242,13 @@ def design_symmetric_combined_footing_is456(
         status=status,
         strength=strength,
         supported_case=_SUPPORTED_CASE,
-        held_cases=_HELD_CASES,
+        held_cases=_HELD_CASES
+        + (
+            (
+                "Common-depth periodic result only. Installed bar counts and positions are unverified."
+                if strength.placement.basis == "approved_common_depth_periodic"
+                else "Finite uniform rows at supplied centroids. End bars at nominal edge cover. Bar paths and connections require separate review."
+            ),
+        ),
         provenance=provenance,
     )

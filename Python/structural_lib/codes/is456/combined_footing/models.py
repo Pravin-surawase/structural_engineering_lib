@@ -412,7 +412,11 @@ class CombinedFootingReinforcementInput:
     """Caller-supplied bars and detailing evidence for the frozen case.
 
     Diameters, spacings, cover, aggregate size and available straight
-    anchorage are in mm. Inadequate but otherwise valid provision produces a
+    anchorage are in mm. Optional counts and depths describe three complete
+    rows. Count transverse bars over the footing length and longitudinal bars
+    over its width. End bars at nominal cover define uniform spacing bounded
+    by the submitted pitch. Measure each d from its compression face.
+    Inadequate but otherwise valid provision produces a
     design ``FAIL``; values outside the represented material/layout domain
     fail closed at this contract.
     """
@@ -432,8 +436,42 @@ class CombinedFootingReinforcementInput:
     effective_depth_basis_approved: bool
     reinforcement_schedule_approved: bool
     detailing_basis_reference: str
+    # Only a complete drawing switches the periodic check to finite rows.
+    # The supplied pitches then bound the actual equal centre spacings.
+    top_longitudinal_bar_count: int | None = None
+    bottom_longitudinal_bar_count: int | None = None
+    transverse_bar_count: int | None = None
+    top_longitudinal_effective_depth_mm: float | None = None
+    bottom_longitudinal_effective_depth_mm: float | None = None
+    transverse_effective_depth_mm: float | None = None
 
     def __post_init__(self) -> None:
+        counts = (
+            "top_longitudinal_bar_count",
+            "bottom_longitudinal_bar_count",
+            "transverse_bar_count",
+        )
+        depths = (
+            "top_longitudinal_effective_depth_mm",
+            "bottom_longitudinal_effective_depth_mm",
+            "transverse_effective_depth_mm",
+        )
+        supplied = [getattr(self, k) is not None for k in (*counts, *depths)]
+        if any(supplied):
+            if not all(supplied):
+                raise CombinedFootingContractError(
+                    "supply all three bar counts and effective depths together"
+                )
+            for name in counts:
+                n = getattr(self, name)
+                if isinstance(n, bool) or not isinstance(n, int) or n < 2:
+                    raise CombinedFootingContractError(
+                        f"{name} must be an integer of at least two"
+                    )
+            for name in depths:
+                object.__setattr__(
+                    self, name, _positive_finite(getattr(self, name), name, "mm")
+                )
         for name in (
             "top_longitudinal_diameter_mm",
             "bottom_longitudinal_diameter_mm",
