@@ -2057,6 +2057,77 @@ For an eligible member example, [rank measured candidates](candidate_ranking_wor
 A scope or rate mismatch blocks cost selection. The span estimates cannot enter
 that comparison.
 
+### Supplied beams and link edits
+
+Run [supplied_beam_workflow.py](supplied_beam_workflow.py) beside
+[physical_member_workflow.py](physical_member_workflow.py) with the current source.
+Start with the signed section and independently declared service case. Save the
+request, then rerun each check after an edit. For a uniform, simply supported
+rectangular trial the same bars can drive all three calculations.
+
+```python
+from structural_lib.design.is456 import beam
+from structural_lib import construction
+
+service = beam.load_instantaneous_service(saved_json)
+strength = beam.check_section(service.member)
+response = beam.check_instantaneous_service(service)
+prism = beam.StraightBeam.from_section(service.member, span_mm=service.span_mm)
+takeoff = prism.measure(
+    project_basis_id="study", criteria_revision_id="limits-1",
+    topology_revision_id="span-1", physical_span_id="AB",
+    first_link_mm=75, link_centreline_radius_mm=16,
+    stock=construction.CuttingStockPolicy("stock", "r1", (12000,), 3, 500),
+    rates=(quotation_a, quotation_b),
+)
+```
+
+Use the example for the full request and two synthetic quotes. Retain the
+returned paths, BBS and quantity ID with each cost. A rate change reuses the
+quantity identity. An edit to the bars changes it even at equal steel mass.
+
+* At fixed clear cover rebuild with `rectangular_section`. The optional
+  `link_centreline_radius_mm` positions outer bars at least as far in as
+  the bend tangent. Supply the same radius to measurement. Without the radius
+  the builder keeps the old rectangular envelope. In this case four outer bars
+  intersect the rounded corners. Check `takeoff.link_conflicts`. An empty
+  tuple clears this geometric test. `None` means links were omitted.
+* At fixed centres reload the actual coordinates with `load_section`. Changing
+  only link diameter leaves the centroid unchanged and can fail clear cover.
+* For the separate one-case `check_supplied` route, the original depth declaration
+  stays on the request. The result's effective depth is the placed centroid used
+  for demand and shear. The tolerance limits disagreement with the declaration.
+  In the 300 × 500 mm M25 control a 435 mm declaration agrees within 1 mm
+  with a 434 mm centroid. The actual Table 20 ceiling is 403.62 kN and
+  404 kN fails. Replay saved inputs with this version of the check.
+
+| B1 at 34 mm clear cover | Ø8 link, 16 mm radius | Ø16 link, 32 mm radius |
+|---|---:|---:|
+| Bottom effective depth, mm | 502 | 494 |
+| Positive resistance, kN·m | 92.910 | 91.114 |
+| Section for +91.209 and −80 kN·m | PASS | FAIL |
+| Instantaneous deflection, mm | 13.624 | 14.156 |
+| Surface crack width, mm | 0.2983 | 0.3868 |
+| Service check at 0.30 mm and 24 mm | PASS | FAIL |
+| Scheduled steel, kg | 71.318 | 132.363 |
+| Illustrative cost, INR at 50/kg | 12,865.88 | 15,918.16 |
+
+The service load is a separate 14 kN/m synthetic UDL over 6 m. The independent
+check uses a transformed cracked section, closed-form elastic deflection and
+Annex F without tension stiffening. The schedule contains seven straight bars
+and 40 rounded loops. Prices use scheduled mass, 0.99 m³ of concrete at
+6,000/m³ and 8.4 m² of formwork at 400/m². This diagnostic estimate includes
+failed trials. Hook anchorage, laps, long-term response, joints and
+construction approval remain outside it.
+
+[Measured member ranking](candidate_ranking_workflow.py) uses a separate
+four-bar profile. Pass the geometry and flexure operations and the path result
+to `bind_candidate_evaluation`. The ranker checks the actual placement against
+the candidate and the priced schedule. An unmatched or unsupported arrangement
+keeps the comparison incomplete. The current mapper covers uniform full-length
+straight bars and two-legged rectangular loops. A label or a screen estimate
+cannot establish that the measured steel passed the member checks.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |
@@ -2070,6 +2141,7 @@ that comparison.
 | `four_corner_column_member.py` | Physical four-corner column, actual ties and matching JSON/HTML with PASS, FAIL and HOLD controls. Requires the current source build. [Column member guide](../../docs/cookbook/python/column-four-corner-member-check.md) | No |
 | `layered_column_section.py` | Raw response of a layered rectangle with full compression, partial compression and mixed diameters. [Column section guide](../../docs/cookbook/python/layered-column-section.md) | No |
 | `beam_checks_workflow.py` | Explicit analysis, capacity, serviceability and detailing calls; evidence remains distinct | No |
+| `supplied_beam_workflow.py` | One saved input for signed strength, instantaneous service and two priced takeoffs | No |
 | `physical_member_workflow.py` | Physical bars → profile checks → BBS/quantities/cost/package; missing/stale evidence; current source build | No |
 | `candidate_ranking_workflow.py` | Genuine candidate calculations → finite-domain ranking; failed, budget and stale outcomes; current source build | No |
 | `analysis_snapshot_replay.py` | Offline snapshot validation, canonical replay and rejection diagnostics | No |

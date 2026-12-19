@@ -694,27 +694,42 @@ def test_book_rejects_unbound_gravity_beam_pass(replacement: str) -> None:
         build_gravity_calculation_book_v1(request, result)
 
 
-def test_gravity_retains_design_and_physical_failures_without_steel_demand() -> None:
+@pytest.mark.parametrize("deep_bars", [False, True])
+def test_gravity_distinguishes_declared_and_placed_compression_depth(deep_bars):
     request = _layered_gravity_request(5, live_load=12.0)
-    request = request.model_copy(
-        update={
-            "beam_design_bases": tuple(
-                basis.model_copy(update={"d_dash_mm": 221.0})
-                for basis in request.beam_design_bases
+    bases = []
+    for basis in request.beam_design_bases:
+        supply = basis.reinforcement_basis
+        if deep_bars:
+            # 221 mm requires actual rows at 39 and 403 mm.
+            bars = supply.supplied_compression_or_hanger.model_copy(
+                update={
+                    "bars_per_layer": (2, 2),
+                    "vertical_center_spacings_mm": (364.0,),
+                }
             )
-        }
-    )
+            supply = supply.model_copy(update={"supplied_compression_or_hanger": bars})
+        bases.append(
+            basis.model_copy(update={"d_dash_mm": 221.0, "reinforcement_basis": supply})
+        )
+    request = request.model_copy(update={"beam_design_bases": tuple(bases)})
     result = run_gravity_workflow_v1(request)
     beam = next(item for item in result.components if item.component_id == "B1")
     checks = beam.result["reinforcement_evaluation"]["checks"]
     assert beam.result_envelope["overall_status"] == "FAIL"
-    assert checks["flexural_demand_evaluated"] is False
-    assert checks["physical_flexure"]["status"] == "FAIL"
-    assert {
-        "E_FLEXURE_004",
-        "FLEXURE.OVER_REINFORCED",
-        "FLEXURE.MOMENT_EXCEEDED",
-    } <= {issue["code"] for issue in beam.result_envelope["issues"]}
+    physical = checks["physical_flexure"]
+    assert physical["status"] == "FAIL"
+    codes = {issue["code"] for issue in beam.result_envelope["issues"]}
+    assert {"FLEXURE.OVER_REINFORCED", "FLEXURE.MOMENT_EXCEEDED"} <= codes
+    if deep_bars:
+        assert checks["flexural_demand_evaluated"] is False
+        assert "E_FLEXURE_004" in codes
+    else:
+        assert "E_FLEXURE_004" not in codes
+        assert "BEAM_SUPPLIED_COMPRESSION_DEPTH_MISMATCH" in codes
+        assert physical["compression_steel_depth_mm"] == 39
+        assert physical["capacity_knm"] == pytest.approx(242.856909752)
+        assert beam.result["flexure"]["Asc_required"] > 0
 
 
 def test_gravity_flexure_identity_changes_when_only_the_demand_changes() -> None:
@@ -781,23 +796,44 @@ def test_excessive_supplied_compression_area_reaches_gravity_envelope() -> None:
     }
 
 
-def test_component_failure_remains_fail_while_other_missing_basis_holds_aggregate() -> (
-    None
+@pytest.mark.parametrize("live_load", [3.0, 36.0])
+def test_component_failure_remains_fail_while_other_missing_basis_holds_aggregate(
+    live_load,
 ):
     request = _request(
         _building_with_x_span(10_000),
         with_supported_component_bases=True,
         beam_effective_depth_mm=200,
+        live_load_kn_m2=live_load,
         beam_reinforcement_basis=_beam_reinforcement_basis(supplied=True),
     )
     result = run_gravity_workflow_v1(request)
     by_id = {item.component_id: item for item in result.components}
 
-    assert by_id["B1"].result_envelope["overall_status"] == "FAIL"
-    assert by_id["B2"].result_envelope["overall_status"] == "FAIL"
-    assert by_id["B1"].result_envelope["issues"][0]["code"] == (
-        "BEAM_DESIGN_CHECK_FAILED"
-    )
+    summary = structural_lib.summarize_gravity_workflow_v1(request, result)
+    for key in ("B1", "B2"):
+        member = by_id[key]
+        assert key in summary["failed_ids"]
+        assert member.result_envelope["engineering_status"] == "FAIL"
+        codes = {i["code"] for i in member.result_envelope["issues"]}
+        assert {
+            "BEAM_SUPPLIED_EFFECTIVE_DEPTH_MISMATCH",
+            "FLEXURE.MOMENT_EXCEEDED",
+        } <= codes
+        if live_load == 36:
+            assert member.result["Vu_kn"] > 3.1 * 300 * 459 / 1000
+            assert member.result_envelope["overall_status"] == "FAIL"
+            assert "BEAM_DESIGN_CHECK_FAILED" in codes
+        else:
+            # The original 200 mm input differs from the placed depth by 259 mm.
+            # Missing design d' remains outstanding alongside the known physical failure.
+            assert member.result["design_inputs"]["d_mm"] == 459
+            assert member.result_envelope["overall_status"] == "HOLD"
+            assert key in summary["held_ids"]
+            assert "BEAM_COMPRESSION_DEPTH_BASIS_NOT_SUPPLIED" in codes
+            assert member.result["reinforcement_evaluation"]["checks"][
+                "physical_flexure"
+            ]["capacity_knm"] == pytest.approx(150.63196634)
     assert by_id["B1"].result["reinforcement_evaluation"]["status"] == "HOLD"
     assert by_id["F1"].result_envelope["overall_status"] == "HOLD"
     assert result.result_envelope["overall_status"] == "HOLD"
@@ -1146,3 +1182,44 @@ def test_gravity_summary_complete_coverage_can_fail_engineering():
     assert summary["evaluated_check_count"] == summary["required_check_count"] == 15
     assert summary["failed_ids"] == ["B1", "B2", "F1", "F2", "F3", "F4"]
     assert not summary["outstanding_check_ids"]
+
+
+def test_gravity_uses_placed_layers_and_limits_shear_credit():
+    from math import pi
+
+    request = _request(
+        _building_with_square_column_width(1600),
+        with_supported_component_bases=True,
+        beam_effective_depth_mm=459,
+        beam_reinforcement_basis=_beam_reinforcement_basis(supplied=True),
+    )
+    for credit in (1500, 800):
+        edited = request.model_copy(
+            update={
+                "beam_design_bases": tuple(
+                    b.model_copy(
+                        update={
+                            "stirrup_dia_mm": 12,
+                            "asv_mm2": pi * 12**2 / 2,
+                            "ast_mm2_for_shear": credit,
+                        }
+                    )
+                    for b in request.beam_design_bases
+                )
+            }
+        )
+        result = run_gravity_workflow_v1(edited)
+        beam = next(x.result for x in result.components if x.kind.value == "BEAM")
+        actual = beam["design_inputs"]
+        assert actual["d_mm"] == 500 - 25 - 12 - 8
+        assert actual["d_dash_mm"] == 25 + 12 + 6
+        assert actual["ast_mm2_for_shear"] == pytest.approx(
+            min(credit, 5 * pi * 16**2 / 4)
+        )
+        assert beam["shear"]["tau_v"] == pytest.approx(
+            beam["Vu_kn"] * 1000 / (300 * 455)
+        )
+        assert (
+            beam["reinforcement_evaluation"]["checks"]["effective_depth"]["design_mm"]
+            == 459
+        )

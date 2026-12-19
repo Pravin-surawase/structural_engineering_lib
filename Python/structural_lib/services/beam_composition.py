@@ -6,35 +6,22 @@ from __future__ import annotations
 import json
 import math
 from decimal import Decimal
-from typing import Any, TypeVar
+from typing import Any
 
 from structural_lib import construction as c
 from structural_lib.beam import bar_paths as paths
 from structural_lib.beam.semantics import (
-    EngineeringState,
-    ExecutionState,
-    OperationResult,
     plain,
     semantic_hash,
 )
 from structural_lib.codes.is456.beam.concurrent import ThroughCage
 from structural_lib.core.validation import require_finite_real
 
+from .beam_takeoff import _measure_paths
 from .concurrent_beams import _line_geometry
 from .connected_joints import _Line, review_connected_joints_v1
 
 _Record = dict[str, Any]
-_T = TypeVar("_T")
-
-
-def _output(result: OperationResult, key: str, expected: type[_T]) -> _T:
-    """Only chain results just produced here. A failed operation has no usable takeoff."""
-    if (
-        result.execution != ExecutionState.COMPLETED
-        or result.engineering != EngineeringState.PASS
-    ):
-        raise ValueError("; ".join(d.message for d in result.diagnostics) or key)
-    return result.output_as(key, expected)
 
 
 def _link(
@@ -154,8 +141,7 @@ def _measure_line(
             )
 
     profile, model = line.profile, scope["basis"]["model_sha256"]
-    basis = profile, model, name, detail_id
-    resolved = paths.resolve_bar_paths(
+    takeoff = _measure_paths(
         paths.BarPathRequest(
             profile,
             model,
@@ -173,56 +159,25 @@ def _measure_line(
             cage.depth_mm,
             tuple(seeds),
             stock.stock_lengths_mm,
-        )
+        ),
+        shape=c.ShapeConvention("centreline", "tangent-135-v1"),
+        stock=stock,
+        zones=tuple(zones),
+        overlap="clear-spans-excluding-joints",
+        formwork="soffit-and-two-full-sides",
+        concrete=tuple(concrete),
+        faces=tuple(faces),
+        rates=rates,
     )
-    schedule = _output(resolved, "reinforcement_schedule", paths.BarPathOutput)
-    scheduled = c.create_bbs(
-        c.BbsRequest(
-            *basis,
-            resolved.result_id,
-            semantic_hash("output_payload_id", schedule),
-            schedule,
-            c.ShapeConvention("centreline", "tangent-135-v1"),
-            stock,
-            7850,
-            link_zones=tuple(zones),
-        )
-    )
-    bbs = _output(scheduled, "bbs", c.BbsOutput)
-    measured = c.calculate_construction_quantities(
-        c.ConstructionQuantityRequest(
-            *basis,
-            scheduled.result_id,
-            semantic_hash("output_payload_id", bbs),
-            bbs,
-            "clear-spans-excluding-joints",
-            "soffit-and-two-full-sides",
-            tuple(concrete),
-            tuple(faces),
-        )
-    )
-    quantities = _output(measured, "quantities", c.ConstructionQuantityOutput)
-    prices = []
-    for rate in rates:
-        priced = c.estimate_construction_cost(
-            c.ConstructionCostRequest(
-                *basis,
-                measured.result_id,
-                semantic_hash("output_payload_id", quantities),
-                quantities,
-                rate,
-            )
-        )
-        prices.append(plain(_output(priced, "cost", c.ConstructionCostOutput)))
     return {
         "members": line.members,
         "start_mm": start,
         "end_mm": end,
-        "bbs": plain(bbs),
-        "bbs_result_id": scheduled.result_id,
-        "quantities": plain(quantities),
-        "quantity_result_id": measured.result_id,
-        "prices": prices,
+        "bbs": takeoff.bbs.outputs["bbs"],
+        "bbs_result_id": takeoff.bbs.result_id,
+        "quantities": takeoff.quantities.outputs["quantities"],
+        "quantity_result_id": takeoff.quantities.result_id,
+        "prices": [price.outputs["cost"] for price in takeoff.prices],
     }
 
 
@@ -309,10 +264,6 @@ def measure_connected_beams_v1(
             require_finite_real(value, label)
             if value <= 0:
                 raise ValueError(f"{label} must be positive")
-        if len({(r.profile_id, r.revision_id) for r in rates}) != len(rates):
-            raise ValueError(
-                "Rate scenarios require distinct profile and revision pairs"
-            )
         packet = json.loads(scope)
         detail = semantic_hash(
             "connected-beam-detail-v1",

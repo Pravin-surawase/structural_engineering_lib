@@ -650,3 +650,49 @@ def test_check_supplied_rejects_non_v2_request_at_public_facade() -> None:
 
     assert exc_info.value.issues[0].code == "INPUT_TYPE_INVALID"
     assert exc_info.value.issues[0].path == "request"
+
+
+@pytest.mark.parametrize(
+    ("declared", "tolerance", "vu", "expected"),
+    [(442, 10, 407, "FAIL"), (435, 1, 404, "FAIL"), (434, 1, 403, "PASS")],
+)
+def test_depth_tolerance_does_not_create_shear_resistance(
+    declared, tolerance, vu, expected
+):
+    # Table 20, M25. Actual d = 500 - 40 - 16 - 20/2. At 435 mm
+    # 404 kN would falsely pass even with only one mm of permitted difference.
+    from dataclasses import replace
+
+    payload = _payload()
+    payload["section"] = {"b_mm": 300, "D_mm": 500, "d_mm": declared}
+    payload["actions"]["vu_kn"] = vu
+    payload["selection"]["effective_depth_tolerance_mm"] = tolerance
+    payload["reinforcement"]["stirrup_diameter_mm"] = 16
+    result = _check(payload)
+    assert result.shear.status == result.status == expected
+    assert result.effective_depth_resolution["d_mm"] == 434
+    assert result.longitudinal.checks["effective_depth"]["design_mm"] == declared
+    assert result.shear.provided_stirrup_capacity_kn == pytest.approx(
+        0.87 * 415 * pi * 16**2 / 2 * 434 / 150000
+    )
+    if expected == "PASS":
+        assert result.shear.total_capacity_kn == pytest.approx(3.1 * 300 * 434 / 1000)
+    else:
+        assert result.shear.issues[0]["code"] == "BEAM_SECTION_SHEAR_CAPACITY_EXCEEDED"
+    payload["section"]["d_mm"] = 434
+    assert (
+        result.longitudinal.ast_required_mm2
+        == _check(payload).longitudinal.ast_required_mm2
+    )
+    envelope = result.result_envelope
+    old = replace(
+        result,
+        result_envelope=replace(
+            envelope,
+            result_identity=replace(
+                envelope.result_identity,
+                calculation_identity="is456-supplied-rectangular-beam-check/v2-physical-flexure-1",
+            ),
+        ),
+    )
+    assert summarize(old, current_request=result.request).status == "STALE"

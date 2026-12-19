@@ -6,8 +6,10 @@ import math
 from dataclasses import dataclass
 from enum import StrEnum
 
+from structural_lib.core.geometry import circle_inside_rounded_rectangle
 from structural_lib.core.validation import validate_finite_real
 
+from .reinforcement import Face, ReinforcementGeometryRequest
 from .semantics import (
     Diagnostic,
     EngineeringState,
@@ -87,6 +89,99 @@ class BarPathSeed:
     bundle_size: int = 1
     anchorage_requirement_ids: tuple[str, ...] = ()
     splice_ids: tuple[str, ...] = ()
+
+
+def _link_corners(
+    width: float, depth: float, cover: float, diameter: float
+) -> tuple[tuple[float, float], ...]:
+    a = cover + diameter / 2
+    right, bottom = width - a, depth - a
+    return ((a, a), (right, a), (right, bottom), (a, bottom))
+
+
+def _straight_paths(
+    g: ReinforcementGeometryRequest,
+    span: float,
+    fy: float,
+    link_fy: float,
+    stations: tuple[float, ...],
+    radius: float | None,
+) -> tuple[BarPathSeed, ...]:
+    """Use identical coordinates and marks for scheduling and candidate replay."""
+    if len({(b.face, b.diameter_mm) for b in g.bars}) != 2 or {
+        b.face for b in g.bars
+    } != {Face.BOTTOM, Face.TOP}:
+        raise ValueError("Use a single bar diameter per face, with both faces supplied")
+    seeds = [
+        BarPathSeed(
+            b.bar_id,
+            b.face.value,
+            (
+                BarPathRole.BOTTOM_LONGITUDINAL
+                if b.face is Face.BOTTOM
+                else BarPathRole.TOP_LONGITUDINAL
+            ),
+            b.layer,
+            b.diameter_mm,
+            fy,
+            tuple(
+                PathNode(f"{x:g}", PathPoint(x, b.x_from_left_mm, b.y_from_top_mm))
+                for x in (0, span)
+            ),
+        )
+        for b in g.bars
+    ]
+    if not stations:
+        return tuple(seeds)
+    dia = g.link_diameter_mm
+    if radius is None or radius <= dia / 2:
+        raise ValueError("Supply a positive inside link radius")
+    mark = f"LINK-{dia:g}"
+    a = g.nominal_cover_mm + dia / 2
+    right, bottom = g.width_mm - a, g.depth_mm - a
+    if right - a <= 2 * radius or bottom - a <= 2 * radius:
+        raise ValueError("The specified rounded link does not fit the section")
+    corners = _link_corners(g.width_mm, g.depth_mm, g.nominal_cover_mm, dia)
+    for x in stations:
+        seeds.append(
+            BarPathSeed(
+                f"LINK-{x:g}",
+                mark,
+                BarPathRole.TRANSVERSE_LINK,
+                1,
+                dia,
+                link_fy,
+                tuple(
+                    PathNode(str(j), PathPoint(x, y, z), radius, BendKind.STANDARD_BEND)
+                    for j, (y, z) in enumerate(corners)
+                ),
+                closed=True,
+            )
+        )
+    return tuple(seeds)
+
+
+def _link_conflicts(seeds: tuple[BarPathSeed, ...]) -> tuple[str, ...]:
+    """One uniform rectangular link repeated at each station. Check its inner surface."""
+    link = next(seed for seed in seeds if seed.role == BarPathRole.TRANSVERSE_LINK)
+    first, _, opposite, _ = link.nodes
+    r = link.diameter_mm / 2
+    assert first.bend_radius_mm is not None
+    return tuple(
+        bar.bar_id
+        for bar in seeds
+        if bar.role in (BarPathRole.TOP_LONGITUDINAL, BarPathRole.BOTTOM_LONGITUDINAL)
+        and not circle_inside_rounded_rectangle(
+            bar.nodes[0].point.section_x_from_left_mm,
+            bar.nodes[0].point.section_y_from_top_mm,
+            bar.diameter_mm / 2,
+            first.point.section_x_from_left_mm + r,
+            opposite.point.section_x_from_left_mm - r,
+            first.point.section_y_from_top_mm + r,
+            opposite.point.section_y_from_top_mm - r,
+            first.bend_radius_mm - r,
+        )
+    )
 
 
 @dataclass(frozen=True)

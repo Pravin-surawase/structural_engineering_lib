@@ -66,8 +66,10 @@ covers direct sizing, checking supplied steel and reading scoped outcomes.
 [Composition and selection](../Python/examples/README.md#beam-composition-and-selection)
 now traces 24 beams to schedules and dated prices. The three 100-proposal
 screens retain 23, 29 and 74. No connected option qualifies.
-Next simplify one maintained supplied-beam workflow end to end. Keep
-compatibility until caller migration and evidence agree. D13D stays paused.
+The [supplied beam example](../Python/examples/README.md#supplied-beams-and-link-edits)
+checks placed depths, rounded links and measured cost. Next simplify the
+supplied slab workflow, preserving the S1 and FS1 references and public APIs.
+D13D stays paused.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).

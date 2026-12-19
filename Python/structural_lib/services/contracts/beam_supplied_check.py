@@ -11,6 +11,7 @@ from structural_lib.services.beam_reinforcement import (
     BeamReinforcementSelectionConstraintsV1,
     LongitudinalBarLayersV1,
     SuppliedBeamReinforcementV1,
+    _placed_layers,
 )
 from structural_lib.services.contracts.beam import (
     CentroidCoverDepthRequestV1,
@@ -229,6 +230,13 @@ class BeamSuppliedCheckRequestV2(StrictPublicModel):
             raise ValueError(
                 "reinforcement.clear_cover_mm must be less than section.D_mm"
             )
+        placed = _placed_layers(
+            self.reinforcement.to_service(),
+            self.reinforcement.clear_cover_mm,
+            self.reinforcement.stirrup_diameter_mm,
+        )
+        if placed.centroid_cover_mm >= self.section.D_mm:
+            raise ValueError("The placed tension centroid must lie inside the section")
         for group_name, group in (
             ("tension", self.reinforcement.tension),
             ("compression_or_hanger", self.reinforcement.compression_or_hanger),

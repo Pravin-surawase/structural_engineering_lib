@@ -14695,8 +14695,8 @@
     {
       "module": "structural_lib.design.is456.beam",
       "export_classification": "preview",
-      "declared_export_count": 94,
-      "classified_symbol_count": 107,
+      "declared_export_count": 95,
+      "classified_symbol_count": 108,
       "symbols": [
         {
           "name": "BEAM_FIELD_CONTRACTS",
@@ -15833,6 +15833,25 @@
           }
         },
         {
+          "name": "StraightBeam",
+          "qualified_name": "structural_lib.design.is456.beam.StraightBeam",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.services.beam_takeoff",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
           "name": "bbs",
           "qualified_name": "structural_lib.design.is456.beam.bbs",
           "kind": "function",
@@ -16749,7 +16768,7 @@
               "GENERATED_REFERENCE",
               "REGISTERED_EXECUTABLE_EXAMPLE"
             ],
-            "signature": "(*, member_id: 'str', analysis_revision: 'str', current_analysis_revision: 'str', reinforcement_revision: 'str', source_reference: 'str', width_mm: 'float', depth_mm: 'float', fck_nmm2: 'float', fy_nmm2: 'int', clear_cover_mm: 'float', aggregate_size_mm: 'float', top: 'tuple[int, float]', bottom: 'tuple[int, float]', link_diameter_mm: 'float', link_spacing_mm: 'float', link_fy_nmm2: 'int', link_legs: 'Literal[2]', station_id: 'str', station_x_mm: 'float', required_uls: 'Sequence[str]', actions: 'Sequence[Mapping[str, object]]') -> 'BeamSectionCheckRequestV1'",
+            "signature": "(*, member_id: 'str', analysis_revision: 'str', current_analysis_revision: 'str', reinforcement_revision: 'str', source_reference: 'str', width_mm: 'float', depth_mm: 'float', fck_nmm2: 'float', fy_nmm2: 'int', clear_cover_mm: 'float', aggregate_size_mm: 'float', top: 'tuple[int, float]', bottom: 'tuple[int, float]', link_diameter_mm: 'float', link_spacing_mm: 'float', link_fy_nmm2: 'int', link_legs: 'Literal[2]', link_centreline_radius_mm: 'float | None' = None, station_id: 'str', station_x_mm: 'float', required_uls: 'Sequence[str]', actions: 'Sequence[Mapping[str, object]]') -> 'BeamSectionCheckRequestV1'",
             "docstring_sections": [
               "examples",
               "limitations",

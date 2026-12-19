@@ -435,7 +435,15 @@ def _centreline_issues(
     return issues
 
 
-def _bar_positions(request: _BeamStationCheckRequest) -> tuple[BarPosition, ...]:
+def _bar_positions(
+    request: _BeamStationCheckRequest, *, input_order: bool = False
+) -> tuple[BarPosition, ...]:
+    """One physical placement. Preserve service response order and canonical ULS order."""
+    placed = (
+        request.bars
+        if input_order
+        else sorted(request.bars, key=lambda bar: bar.bar_id)
+    )
     return tuple(
         BarPosition(
             bar.bar_id,
@@ -445,7 +453,7 @@ def _bar_positions(request: _BeamStationCheckRequest) -> tuple[BarPosition, ...]
             Face(bar.face),
             bar.layer if isinstance(bar, BeamSectionBarV1) else 1,
         )
-        for bar in sorted(request.bars, key=lambda bar: bar.bar_id)
+        for bar in placed
     )
 
 
@@ -467,6 +475,29 @@ def _positive_support_web_capacity(
     provision = _flexure_decision(web, 0.0)
     return (
         provision.capacity_knm if provision is not None and provision.passed else None
+    )
+
+
+def _geometry_request(
+    request: _BeamStationCheckRequest, bars: tuple[BarPosition, ...], profile_id: str
+) -> ReinforcementGeometryRequest:
+    return ReinforcementGeometryRequest(
+        profile_id,
+        request.width_mm,
+        request.depth_mm,
+        request.clear_cover_mm,
+        request.link_diameter_mm,
+        max(max(bar.diameter_mm for bar in bars), request.aggregate_size_mm + 5),
+        bars,
+    )
+
+
+def _section_geometry(
+    request: _BeamStationCheckRequest, bars: tuple[BarPosition, ...], profile_id: str
+) -> OperationResult:
+    return _evaluate_geometry(
+        _geometry_request(request, bars, profile_id),
+        maximum_aggregate_size_mm=request.aggregate_size_mm,
     )
 
 
@@ -492,18 +523,7 @@ def _sections(
         if flange
         else None
     )
-    geometry = _evaluate_geometry(
-        ReinforcementGeometryRequest(
-            request.schema_version,
-            request.width_mm,
-            request.depth_mm,
-            request.clear_cover_mm,
-            request.link_diameter_mm,
-            max(max(bar.diameter_mm for bar in bars), request.aggregate_size_mm + 5),
-            bars,
-        ),
-        maximum_aggregate_size_mm=request.aggregate_size_mm,
-    )
+    geometry = _section_geometry(request, bars, request.schema_version)
     flexure = {
         face: flexural_capacity(
             FlexuralCapacityRequest(

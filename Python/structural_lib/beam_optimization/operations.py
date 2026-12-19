@@ -7,7 +7,20 @@ import re
 from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 
+from structural_lib.beam.bar_paths import (
+    RESOLVE_BAR_PATHS_OPERATION,
+    BarPathRole,
+    _link_conflicts,
+    _straight_paths,
+)
+from structural_lib.beam.flexure import FLEXURE_CHECK_OPERATION
 from structural_lib.beam.member import MemberDesignOutput, MemberLeafExpectation
+from structural_lib.beam.reinforcement import (
+    GEOMETRY_OPERATION,
+    BarPosition,
+    Face,
+    ReinforcementGeometryRequest,
+)
 from structural_lib.beam.semantics import (
     ApplicabilityState,
     CompletenessState,
@@ -122,6 +135,129 @@ def candidate_result_binding(
     )
 
 
+def _placement_id(
+    physical: CandidatePhysicalDefinition,
+    member_id: str,
+    quantity_id: str,
+    conflicts: tuple[str, ...],
+) -> str:
+    return semantic_hash(
+        "candidate_placement_id", (physical, member_id, quantity_id, conflicts)
+    )
+
+
+def _bind_placement(
+    member: MemberDesignOutput,
+    member_result: OperationResult,
+    quantity_result: OperationResult,
+    geometry: OperationResult | None,
+    flexure: OperationResult | None,
+    paths: OperationResult | None,
+) -> tuple[str | None, tuple[str, ...]]:
+    """Reconcile a uniform, two-legged straight prism with actual member leaves.
+
+    Revision labels alone cannot establish that the checked bars were priced.
+    Other layouts need their own placement evidence before claiming an optimum.
+    """
+    if geometry is None or flexure is None or paths is None:
+        return None, ()
+    leaves = {q.evidence.result_id for q in member.leaf_qualifications if q.evidence}
+    if (
+        geometry.operation_semantic_id != GEOMETRY_OPERATION
+        or flexure.operation_semantic_id != FLEXURE_CHECK_OPERATION
+        or paths.operation_semantic_id != RESOLVE_BAR_PATHS_OPERATION
+        or not {geometry.result_id, flexure.result_id} <= leaves
+    ):
+        return None, ()
+    for result in (geometry, flexure, paths, member_result, quantity_result):
+        if (
+            not result._has_valid_result_identity()
+            or semantic_hash("normalized_input_id", result.effective_inputs)
+            != result.normalized_input_id
+        ):
+            return None, ()
+    bbs = quantity_result.effective_inputs["request"]["value"]["bbs"]
+    if bbs["schedule_result_id"] != paths.result_id:
+        return None, ()
+    g = {key: field["value"] for key, field in geometry.effective_inputs.items()}
+    capacity = flexure.effective_inputs["capacity_request"]["value"]
+    req = paths.effective_inputs["request"]["value"]
+    if (
+        g["bars"] != capacity["bars"]
+        or g["width_mm"] != capacity["web_width_mm"]
+        or g["depth_mm"] != capacity["depth_mm"]
+        or capacity["section_kind"] != "rectangular"
+        or g["width_mm"] != req["section_width_mm"]
+        or g["depth_mm"] != req["section_depth_mm"]
+        or req["topology_revision_id"] != member.topology_revision_id
+    ):
+        return None, ()
+    zones = bbs["link_zones"]
+    if (
+        len(zones) != 1
+        or len(zones[0]["stations_x_mm"]) < 2
+        or req["member_start_x_mm"] != 0
+    ):
+        return None, ()
+    stations = tuple(zones[0]["stations_x_mm"])
+    pitch = stations[1] - stations[0]
+    if not all(
+        math.isclose(b - a, pitch, abs_tol=1e-6)
+        for a, b in zip(stations, stations[1:], strict=False)
+    ):
+        return None, ()
+    link = next(
+        (seed for seed in req["paths"] if seed["role"] == BarPathRole.TRANSVERSE_LINK),
+        None,
+    )
+    if link is None:
+        return None, ()
+    fy = capacity["steel_yield_strength_n_per_mm2"]
+    link_fy = link["steel_grade_n_per_mm2"]
+    g["bars"] = tuple(
+        BarPosition(**{**bar, "face": Face(bar["face"])}) for bar in g["bars"]
+    )
+    layout = ReinforcementGeometryRequest(**g)
+    try:
+        expected = _straight_paths(
+            layout,
+            req["member_end_x_mm"],
+            fy,
+            link_fy,
+            stations,
+            link["nodes"][0]["bend_radius_mm"],
+        )
+    except ValueError:
+        return None, ()
+    if plain(expected) != req["paths"]:
+        return None, ()
+    top = [bar for bar in layout.bars if bar.face is Face.TOP]
+    bottom = [bar for bar in layout.bars if bar.face is Face.BOTTOM]
+    physical = CandidatePhysicalDefinition(
+        layout.width_mm,
+        layout.depth_mm,
+        capacity["concrete_strength_n_per_mm2"],
+        len(top),
+        top[0].diameter_mm,
+        len({b.layer for b in top}),
+        len(bottom),
+        bottom[0].diameter_mm,
+        len({b.layer for b in bottom}),
+        fy,
+        layout.link_diameter_mm,
+        link_fy,
+        2,
+        pitch,
+    )
+    conflicts = _link_conflicts(expected)
+    return (
+        _placement_id(
+            physical, member_result.result_id, quantity_result.result_id, conflicts
+        ),
+        conflicts,
+    )
+
+
 def bind_candidate_evaluation(
     *,
     candidate_id: str,
@@ -130,6 +266,9 @@ def bind_candidate_evaluation(
     quantity_result: OperationResult,
     cost_result: OperationResult | None = None,
     reanalysis_evidence: CandidateReanalysisEvidence | None = None,
+    geometry_result: OperationResult | None = None,
+    flexure_result: OperationResult | None = None,
+    paths_result: OperationResult | None = None,
 ) -> CandidateEvaluation:
     """Compose a ranking input from actual member, quantity, and cost results.
 
@@ -149,6 +288,11 @@ def bind_candidate_evaluation(
         AO20 result containing ``cost``. Omission never invents rates or money.
     reanalysis_evidence : CandidateReanalysisEvidence, optional
         Explicit candidate-specific snapshot evidence for coupled analysis.
+    geometry_result, flexure_result, paths_result : OperationResult, optional
+        For a measured straight prism, supply the actual member geometry and
+        flexure leaves and resolved paths. Without matching placement evidence
+        the comparison remains incomplete. Only uniform two-legged loops and
+        full-length straight bars are reconciled by this mapper.
 
     Returns
     -------
@@ -178,6 +322,14 @@ def bind_candidate_evaluation(
         if cost_result is not None
         else None
     )
+    placement_id, conflicts = _bind_placement(
+        member,
+        member_result,
+        quantity_result,
+        geometry_result,
+        flexure_result,
+        paths_result,
+    )
     return CandidateEvaluation(
         candidate_id=candidate_id,
         analysis_revision_id=analysis_revision_id,
@@ -192,6 +344,8 @@ def bind_candidate_evaluation(
         ),
         cost=cost,
         reanalysis_evidence=reanalysis_evidence,
+        placement_id=placement_id,
+        link_conflicts=conflicts,
     )
 
 
@@ -897,6 +1051,18 @@ def _quantity_reasons(
         or quantities.detail_revision_id != candidate.candidate_id
     ):
         reasons.append("QUANTITY.CONTEXT_MISMATCH")
+    if quantities.steel_items or any(
+        item.operation_semantic_id == GEOMETRY_OPERATION
+        for item in evaluation.member_result.expected_leaves
+    ):
+        expected = _placement_id(
+            candidate.physical,
+            evaluation.member_binding.result_id,
+            evaluation.quantity_binding.result_id,
+            evaluation.link_conflicts,
+        )
+        if evaluation.placement_id != expected:
+            reasons.append("QUANTITY.PLACEMENT_UNVERIFIED")
     if quantities.coupler_count < 0 or not all(
         _nonnegative(value)
         for value in (
@@ -1263,10 +1429,13 @@ def _rank_output(request: CandidateRankingRequest) -> CandidateRankingOutput:
         if reasons:
             disposition = CandidateDisposition.INCOMPLETE
             incomplete_count += 1
-        elif engineering_fail:
+        elif engineering_fail or evaluation.link_conflicts:
             disposition = CandidateDisposition.ENGINEERING_FAIL
             engineering_fail_count += 1
-            reasons = ["ENGINEERING.REQUIRED_CHECK_FAILED"]
+            if engineering_fail:
+                reasons.append("ENGINEERING.REQUIRED_CHECK_FAILED")
+            if evaluation.link_conflicts:
+                reasons.append("ENGINEERING.LINK_CLEARANCE_FAILED")
         else:
             disposition = CandidateDisposition.FEASIBLE
             feasible.append((candidate, evaluation, metrics))

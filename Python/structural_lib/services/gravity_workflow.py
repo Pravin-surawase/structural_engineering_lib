@@ -43,6 +43,7 @@ from structural_lib.services.beam_reinforcement import (
     BeamReinforcementSelectionConstraintsV1,
     LongitudinalBarLayersV1,
     SuppliedBeamReinforcementV1,
+    _placed_layers,
 )
 from structural_lib.services.column_api import design_column_is456
 from structural_lib.services.footing_api import (
@@ -240,6 +241,40 @@ def _beam_support_widths(
         "BuildingModelV1 square column sections at beam ends: " + ", ".join(column_ids),
         tuple(column_ids),
     )
+
+
+def _beam_supply(
+    beam_basis: GravityBeamDesignBasisV1,
+) -> SuppliedBeamReinforcementV1 | None:
+    reinforcement_basis = beam_basis.reinforcement_basis
+    if reinforcement_basis is None:
+        return None
+    if (
+        reinforcement_basis.supplied_tension is not None
+        and reinforcement_basis.supplied_compression_or_hanger is not None
+        and reinforcement_basis.supplied_reinforcement_source_reference is not None
+    ):
+        tension = reinforcement_basis.supplied_tension
+        compression = reinforcement_basis.supplied_compression_or_hanger
+        return SuppliedBeamReinforcementV1(
+            tension=LongitudinalBarLayersV1(
+                diameter_mm=tension.diameter_mm,
+                bars_per_layer=tension.bars_per_layer,
+                vertical_center_spacings_mm=(tension.vertical_center_spacings_mm),
+            ),
+            compression_or_hanger=LongitudinalBarLayersV1(
+                diameter_mm=compression.diameter_mm,
+                bars_per_layer=compression.bars_per_layer,
+                vertical_center_spacings_mm=(compression.vertical_center_spacings_mm),
+            ),
+            bar_type=reinforcement_basis.bar_type,
+            has_standard_bend_at_start=(reinforcement_basis.has_standard_bend_at_start),
+            has_standard_bend_at_end=(reinforcement_basis.has_standard_bend_at_end),
+            source_reference=(
+                reinforcement_basis.supplied_reinforcement_source_reference
+            ),
+        )
+    return None
 
 
 def _gravity_beam_identity(
@@ -1042,6 +1077,25 @@ def run_gravity_workflow_v1(
                 )
                 width_mm = _required_dimension(section.width_mm, "beam width_mm")
                 depth_mm = _required_dimension(section.depth_mm, "beam depth_mm")
+                supplied = _beam_supply(beam_basis)
+                design_depth, compression_depth = beam_basis.d_mm, beam_basis.d_dash_mm
+                area, percentage = beam_basis.ast_mm2_for_shear, beam_basis.pt_percent
+                if supplied is not None:
+                    placed = _placed_layers(
+                        supplied,
+                        _required_dimension(beam_basis.cover_mm, "beam cover_mm"),
+                        beam_basis.stirrup_dia_mm,
+                    )
+                    design_depth = depth_mm - placed.centroid_cover_mm
+                    compression_depth = placed.compression_depth_mm
+                    # Preserve any lower declared credit for bars continuing past the cut.
+                    physical_area = supplied.tension.area_provided_mm2
+                    if percentage is not None:
+                        physical_area = min(
+                            physical_area, percentage * width_mm * design_depth / 100
+                        )
+                    area = physical_area if area is None else min(area, physical_area)
+                    percentage = None
                 beam_result = design_beam_is456(
                     units="IS456",
                     case_id=component_action.action_id,
@@ -1051,13 +1105,13 @@ def run_gravity_workflow_v1(
                     ),
                     b_mm=width_mm,
                     D_mm=depth_mm,
-                    d_mm=beam_basis.d_mm,
+                    d_mm=design_depth,
                     fck_nmm2=material.fck_nmm2,
                     fy_nmm2=beam_basis.fy_nmm2,
-                    d_dash_mm=beam_basis.d_dash_mm,
+                    d_dash_mm=compression_depth,
                     asv_mm2=beam_basis.asv_mm2,
-                    pt_percent=beam_basis.pt_percent,
-                    ast_mm2_for_shear=beam_basis.ast_mm2_for_shear,
+                    pt_percent=percentage,
+                    ast_mm2_for_shear=area,
                     cover_mm=beam_basis.cover_mm,
                     stirrup_dia_mm=beam_basis.stirrup_dia_mm,
                 )
@@ -1098,42 +1152,6 @@ def run_gravity_workflow_v1(
                             reinforcement_basis.selection_source_reference
                         ),
                     )
-                    supplied = None
-                    if (
-                        reinforcement_basis.supplied_tension is not None
-                        and reinforcement_basis.supplied_compression_or_hanger
-                        is not None
-                        and reinforcement_basis.supplied_reinforcement_source_reference
-                        is not None
-                    ):
-                        tension = reinforcement_basis.supplied_tension
-                        compression = reinforcement_basis.supplied_compression_or_hanger
-                        supplied = SuppliedBeamReinforcementV1(
-                            tension=LongitudinalBarLayersV1(
-                                diameter_mm=tension.diameter_mm,
-                                bars_per_layer=tension.bars_per_layer,
-                                vertical_center_spacings_mm=(
-                                    tension.vertical_center_spacings_mm
-                                ),
-                            ),
-                            compression_or_hanger=LongitudinalBarLayersV1(
-                                diameter_mm=compression.diameter_mm,
-                                bars_per_layer=compression.bars_per_layer,
-                                vertical_center_spacings_mm=(
-                                    compression.vertical_center_spacings_mm
-                                ),
-                            ),
-                            bar_type=reinforcement_basis.bar_type,
-                            has_standard_bend_at_start=(
-                                reinforcement_basis.has_standard_bend_at_start
-                            ),
-                            has_standard_bend_at_end=(
-                                reinforcement_basis.has_standard_bend_at_end
-                            ),
-                            source_reference=(
-                                reinforcement_basis.supplied_reinforcement_source_reference
-                            ),
-                        )
                     support_start_mm, support_end_mm, support_source, support_ids = (
                         _beam_support_widths(
                             member,

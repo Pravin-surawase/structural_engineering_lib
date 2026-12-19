@@ -465,6 +465,32 @@ def _weighted_centroid_from_face_mm(
     )
 
 
+@dataclass(frozen=True)
+class _PlacedLayers:
+    tension_centres_mm: tuple[float, ...]
+    compression_centres_mm: tuple[float, ...]
+    centroid_cover_mm: float
+    compression_depth_mm: float
+
+
+def _placed_layers(
+    supplied: SuppliedBeamReinforcementV1, cover_mm: float, stirrup_dia_mm: float
+) -> _PlacedLayers:
+    """One source for both centroids, including unequal numbers of bars per layer."""
+    tension = _layer_centres_from_face_mm(
+        supplied.tension, cover_mm=cover_mm, stirrup_dia_mm=stirrup_dia_mm
+    )
+    compression = _layer_centres_from_face_mm(
+        supplied.compression_or_hanger, cover_mm=cover_mm, stirrup_dia_mm=stirrup_dia_mm
+    )
+    return _PlacedLayers(
+        tension,
+        compression,
+        _weighted_centroid_from_face_mm(supplied.tension, tension),
+        _weighted_centroid_from_face_mm(supplied.compression_or_hanger, compression),
+    )
+
+
 def _anchorage_payload(result: AnchorageCheckResult) -> dict[str, object]:
     return {
         "is_adequate": result.is_adequate,
@@ -666,18 +692,13 @@ def _evaluate_reinforcement(
         aggregate_size_mm=selection.nominal_max_aggregate_size_mm,
     )
 
-    tension_centres = _layer_centres_from_face_mm(
-        tension, cover_mm=cover_mm, stirrup_dia_mm=stirrup_dia_mm
-    )
-    compression_centres = _layer_centres_from_face_mm(
-        compression, cover_mm=cover_mm, stirrup_dia_mm=stirrup_dia_mm
-    )
-    d_supplied_mm = D_mm - _weighted_centroid_from_face_mm(tension, tension_centres)
+    placed = _placed_layers(supplied, cover_mm, stirrup_dia_mm)
+    tension_centres = placed.tension_centres_mm
+    compression_centres = placed.compression_centres_mm
+    d_supplied_mm = D_mm - placed.centroid_cover_mm
     d_difference_mm = abs(d_supplied_mm - d_design_mm)
     d_ok = d_difference_mm <= selection.effective_depth_tolerance_mm
-    d_dash_supplied_mm = _weighted_centroid_from_face_mm(
-        compression, compression_centres
-    )
+    d_dash_supplied_mm = placed.compression_depth_mm
     d_dash_difference_mm = (
         abs(d_dash_supplied_mm - d_dash_design_mm)
         if asc_required_mm2 > 0 and d_dash_design_mm is not None

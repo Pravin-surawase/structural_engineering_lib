@@ -28,14 +28,19 @@ from structural_lib.services.beam_reinforcement import (
     _arrangement_payload,
     _evaluate_physical_flexure,
     _evaluate_reinforcement,
-    _layer_centres_from_face_mm,
-    _weighted_centroid_from_face_mm,
+    _placed_layers,
 )
 from structural_lib.services.contracts.beam_supplied_check import (
     BEAM_SUPPLIED_CHECK_SCHEMA_VERSION,
     BeamSuppliedCheckRequestV2,
 )
 from structural_lib.services.contracts.common import _input_hash
+from structural_lib.services.project_beam import (
+    CentroidCoverDepthBasisV1,
+    resolve_effective_depth_v1,
+)
+
+_CALCULATION_ID = "is456-supplied-rectangular-beam-check/v2-placed-depth-2"
 
 __all__ = [
     "BEAM_SUPPLIED_CHECK_RESULT_SCHEMA_VERSION",
@@ -448,24 +453,26 @@ def check_supplied_beam_v2(
 ) -> BeamSuppliedCheckResultV2:
     """Check exact supplied bars and stirrups for one factored beam case.
 
-    The declared depth controls design demand. Physical resistance and the
-    limiting neutral axis use every supplied layer at its actual depth.
+    Placed steel controls demand and resistance. The declared depth is
+    checked separately for agreement with the actual tension centroid.
     A software ``PASS`` remains subject to qualified review.
     """
 
     if not isinstance(request, BeamSuppliedCheckRequestV2):
         raise TypeError("request must be BeamSuppliedCheckRequestV2")
-    depth_resolution = request.section.resolve_effective_depth()
+    declared = request.section.resolve_effective_depth()
     reinforcement = request.reinforcement
     supplied = reinforcement.to_service()
-    compression_centres_mm = _layer_centres_from_face_mm(
-        supplied.compression_or_hanger,
-        cover_mm=reinforcement.clear_cover_mm,
-        stirrup_dia_mm=reinforcement.stirrup_diameter_mm,
+    placed = _placed_layers(
+        supplied, reinforcement.clear_cover_mm, reinforcement.stirrup_diameter_mm
     )
-    compression_centroid_mm = _weighted_centroid_from_face_mm(
-        supplied.compression_or_hanger, compression_centres_mm
-    )
+    compression_centroid_mm = placed.compression_depth_mm
+    depth_resolution = declared
+    if declared.d_mm != request.section.D_mm - placed.centroid_cover_mm:
+        depth_resolution = resolve_effective_depth_v1(
+            D_mm=request.section.D_mm,
+            effective_depth_basis=CentroidCoverDepthBasisV1(placed.centroid_cover_mm),
+        )
     report = check_beam_is456(
         units="IS456",
         cases=[
@@ -499,7 +506,7 @@ def check_supplied_beam_v2(
         vu_kn=request.actions.vu_kn,
         b_mm=request.section.b_mm,
         D_mm=request.section.D_mm,
-        d_design_mm=depth_resolution.d_mm,
+        d_design_mm=declared.d_mm,
         d_dash_design_mm=compression_centroid_mm,
         fck_nmm2=request.materials.fck_nmm2,
         fy_nmm2=request.materials.fy_nmm2,
@@ -511,7 +518,7 @@ def check_supplied_beam_v2(
         selection=request.selection.to_service(),
         flexure=calculation.flexure,
         supplied=supplied,
-        compression_centres_mm=compression_centres_mm,
+        compression_centres_mm=placed.compression_centres_mm,
     )
     if support is None:
         longitudinal = replace(
@@ -546,7 +553,7 @@ def check_supplied_beam_v2(
             contract_version=BEAM_SUPPLIED_CHECK_SCHEMA_VERSION,
             library_version=get_runtime_version(),
             input_hash=input_hash,
-            calculation_identity="is456-supplied-rectangular-beam-check/v2-physical-flexure-1",
+            calculation_identity=_CALCULATION_ID,
         ),
     )
     return BeamSuppliedCheckResultV2(
