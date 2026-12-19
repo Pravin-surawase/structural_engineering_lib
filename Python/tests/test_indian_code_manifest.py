@@ -242,7 +242,7 @@ def test_is13920_supported_truth_tracks_repaired_bounded_contracts() -> None:
     assert "1.4 times" in joint_truth
     assert "factored axial loads" in joint_truth
     assert "INTERIOR, EXTERIOR_LEFT, and EXTERIOR_RIGHT" in joint_truth
-    assert "roof joints are waived" in joint_truth
+    assert "only roofs above four storeys" in joint_truth
     assert "flat-slab systems are excluded" in joint_truth
 
     for family in (beam, column, joint):

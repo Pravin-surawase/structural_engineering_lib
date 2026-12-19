@@ -393,7 +393,12 @@ def _paths(
 
 
 def _case(
-    s: _Scope, d: _Capture, k: str, panels: dict[str, dict[str, float]]
+    s: _Scope,
+    d: _Capture,
+    k: str,
+    panels: dict[str, dict[str, float]],
+    *,
+    include_load_breaks: bool,
 ) -> dict[str, Any]:
     factors = d.cases[k].factors
     g, h = factors[s.gravity_factor], factors[s.lateral_factor]
@@ -472,7 +477,11 @@ def _case(
                     vertical[n]["lower_column"] -= end[2]
         if name in s.faces_mm:
             beams[name] = beam_stations(
-                pair, "X" if m.j_mm[0] > m.i_mm[0] else "Y", s.faces_mm[name], loads
+                pair,
+                "X" if m.j_mm[0] > m.i_mm[0] else "Y",
+                s.faces_mm[name],
+                loads,
+                include_load_breaks=include_load_breaks,
             )
         else:
             # D07 upper-piece convention at both ends of a vertical member.
@@ -526,7 +535,12 @@ def _case(
 
 
 def reconcile_building_loads_v1(
-    capture: bytes, *, scope: bytes, scope_sha256: str, expected_sha256: str
+    capture: bytes,
+    *,
+    scope: bytes,
+    scope_sha256: str,
+    expected_sha256: str,
+    include_load_breaks: bool = False,
 ) -> dict[str, Any]:
     """Check one retained two-level load schedule against a separate export.
 
@@ -536,7 +550,8 @@ def reconcile_building_loads_v1(
     loads already included in the frame. Use column_top_kn for upper-node
     weights or column_member_kn_m with one full-height line per segment and
     independently solved cuts. No stiffness, resistance or foundation
-    decisions are made here. A blocked capture yields no usable partial cases.
+    decisions are made here. Set include_load_breaks to add every interior
+    patch boundary. A blocked capture yields no usable partial cases.
     """
     result: dict[str, Any] = {
         "trace": "HOLD",
@@ -555,7 +570,10 @@ def reconcile_building_loads_v1(
         d = bound_capture(_Capture, capture, s.basis, expected_sha256)
         spans = _geometry(s, d)
         panels = _paths(s, d, spans)
-        cases = {name: _case(s, d, name, panels) for name in d.cases}
+        cases = {
+            name: _case(s, d, name, panels, include_load_breaks=include_load_breaks)
+            for name in d.cases
+        }
     except (InputContractError, ValueError, KeyError) as exc:
         result["issue"] = {"code": getattr(exc, "code", "CAPTURE"), "message": str(exc)}
     else:

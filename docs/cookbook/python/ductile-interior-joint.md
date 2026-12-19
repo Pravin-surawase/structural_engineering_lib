@@ -289,7 +289,13 @@ capacities in kN·m. For an exterior case, give `None` on the missing beam
 side and select the matching exterior topology. The axial loads are in kN
 and identify the factored basis used to calculate the supplied column
 capacities. The column capacity direction must oppose the shaking direction.
-Roof joints and flat-slab systems raise a scope error. The output is the
+For a terminating roof, set both upper-column values to `None` and pass a
+`basis=SCWBBasis(building_storeys=2, moment_frame=True, section_7_applies=True,
+factored_cases_complete=True)` only after confirming those declarations.
+Under IS 13920:2016 Cl. 7.2.1.3 the roof waiver requires more than four
+storeys. Flat slabs are outside this check. Missing evidence, exclusion or
+waiver cannot produce a passing result. Use `basis.applicability(...)` to
+distinguish those decisions. The output is the
 result for this principal plane and shaking direction. Repeat it for each
 applicable plane and direction or use the applicable composed check above.
 

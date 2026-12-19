@@ -1880,9 +1880,52 @@ column ends, and the actual restraint and full connection evidence remain
 open. Six conditional L1 comparisons clear when only B1 and B3 change to
 eight 22 mm bars. The minimum reserve factor is 1.0077 and 36 of 54 roof
 comparisons remain flagged. Larger bars can invalidate both cross-tie
-hooks. SE9A must establish applicability, combinations, roof topology,
-load paths and physical fit before any selection. The building and both
-connected options stay on HOLD. D13D remains paused.
+hooks. See SE9A for the updated roof study. D13D remains paused.
+
+#### SE9A · Connected roof joint screens
+
+In development source after 0.33.0, run the [two-level example](g1_reference/roof_joints.py)
+with the matching R2 inputs and the development package. It calls
+`structural_lib.design.is13920.joint.review_connected_joints_v1`.
+Supply the independently retained scope, frame and trial digests. One
+schedule owns all 12 two-span lines and nine column stacks. Rebuild it
+when the section, reinforcement, members or force revision changes. The
+optional `review_members=False` skips member calculations and reports
+`NOT_EVALUATED`. It cannot qualify a design.
+
+The example assumes two storeys, upper-node column weight and a fixed
+linear elastic frame. Three gravity and signed lateral probes per design
+use reverse one (4, 3, 0) kN roof vector. They do not separate dead and
+imposed actions or supply independent earthquake effects. For each
+mechanism, positive means sway along the positive axis, with negative
+bending at the j end of the incoming beam. Reverse both faces together.
+The two senses are evaluated for each combination and counted once
+per node, plane and case if either is below one.
+
+- Under IS 13920:2016 Cl. 7.2.1–7.2.1.3 and Amendment 1, a terminating
+  roof has only the lower column. The roof waiver requires more than
+  four storeys. The factored axial actions, section 7 decision and
+  frame role must be established. All 27 upper-end compression samples
+  are below 0.08 fck. The project basis is unresolved.
+- The [independent ratios and controls](../tests/integration/test_connected_joints.py)
+  preserve the J5 zero-beam-axial comparison and separately calculate
+  actual concurrent strengths. Each baseline gives 36 of 54 flagged
+  roof comparisons, 27 in X and nine in Y. Each direction also reports
+  a conservative sensitivity using each leg's least strength and the
+  largest intact beam sum across the probes and zero beam axial load.
+  These extrema can come from different cases.
+- For the 25 mm column trial at B2-X the envelope falls from 1.0641
+  to 0.8917 when the four beam side bars are present. The `main12`
+  trial reaches a minimum of 1.0464 across the roof and 1.6026 at L1.
+  Adding 78.54 mm² of equivalent top steel at 35 mm on a negative
+  roof face lowers the roof minimum to 0.9827. This strip is only a
+  hierarchy sensitivity. Member checks use the rectangular beam alone.
+- The 468 beam cuts cover faces, zero shear and interior load changes.
+  Straight development is short at 24 distinct exterior faces. The
+  local hoop trial does not verify routes or column termination.
+  Torsion remains unresolved on all 108 ultimate column cuts. The
+  complete seismic mechanism, restraint, slab, service and physical
+  assembly evidence remain open. All seven schedules stay on HOLD.
 
 ## Recommended order
 

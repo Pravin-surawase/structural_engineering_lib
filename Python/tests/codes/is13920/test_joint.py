@@ -12,6 +12,8 @@ from structural_lib.codes.is13920.joint import (
     ColumnCapacityBasis,
     JointTopology,
     PrincipalPlane,
+    SCWBApplicability,
+    SCWBBasis,
     ShakingDirection,
     check_scwb,
 )
@@ -134,9 +136,58 @@ class TestApplicability:
         result = _check()
         assert result.applicability == "APPLICABLE_NON_ROOF_BEAM_COLUMN_JOINT"
 
-    def test_roof_joint_waiver_cannot_be_reported_as_pass(self) -> None:
-        with pytest.raises(ValueError, match="waived at roof joints"):
+    @pytest.mark.parametrize("storeys", [1, 2, 4])
+    def test_terminating_roof_uses_one_real_leg(self, storeys: int) -> None:
+        kw = {
+            "is_roof_joint": True,
+            "basis": SCWBBasis(storeys, True, True, True),
+            "column_top_capacity_knm": None,
+            "column_top_factored_axial_load_kn": None,
+        }
+        r = _check(**kw, column_bottom_capacity_knm=280.0)
+        assert r.is_safe() and r.sum_column_capacity_knm == 280.0
+        assert r.to_dict()["column_top_factored_axial_load_kn"] is None
+        assert not _check(**kw, column_bottom_capacity_knm=279.99).is_safe()
+        assert r.applicability == "APPLICABLE_TERMINATING_ROOF_JOINT"
+
+    def test_waiver_requires_a_known_roof_above_four_storeys(self) -> None:
+        basis = SCWBBasis(5, True, True, True)
+        assert (
+            basis.applicability(is_roof_joint=True, is_flat_slab_system=False)
+            is SCWBApplicability.ROOF_WAIVER
+        )
+        assert (
+            basis.applicability(is_roof_joint=False, is_flat_slab_system=False)
+            is SCWBApplicability.REQUIRED
+        )
+        with pytest.raises(ValueError, match="ROOF_WAIVER"):
+            _check(is_roof_joint=True, basis=basis)
+        with pytest.raises(ValueError, match="building_storeys"):
             _check(is_roof_joint=True)
+        for missing in (
+            SCWBBasis(None, True, True, True),
+            SCWBBasis(2, None, True, True),
+            SCWBBasis(2, True, None, True),
+            SCWBBasis(2, True, True, False),
+        ):
+            with pytest.raises(ValueError, match="HOLD"):
+                _check(is_roof_joint=True, basis=missing)
+        with pytest.raises(ValueError, match="OUTSIDE_SCOPE"):
+            _check(is_roof_joint=True, basis=SCWBBasis(2, False, True, True))
+        with pytest.raises(ValueError, match="building_storeys"):
+            _check(is_roof_joint=True, basis=SCWBBasis(True, True, True, True))
+
+    def test_missing_upper_leg_is_not_a_zero_or_an_export_gap(self) -> None:
+        for m, p in ((0, 0), (200, 0), (None, 0), (200, None)):
+            with pytest.raises(ValueError, match="upper column"):
+                _check(
+                    is_roof_joint=True,
+                    basis=SCWBBasis(2, True, True, True),
+                    column_top_capacity_knm=m,
+                    column_top_factored_axial_load_kn=p,
+                )
+        with pytest.raises(ValueError, match="both column legs"):
+            _check(column_top_capacity_knm=None, column_top_factored_axial_load_kn=None)
 
     def test_flat_slab_exclusion_cannot_be_reported_as_pass(self) -> None:
         with pytest.raises(ValueError, match="not supported for flat-slab"):

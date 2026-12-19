@@ -27,10 +27,7 @@ _Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 _SIDES = {"i_face": "after", "j_face": "before", "zero_shear": "continuous"}
 
 
-class _Trial(StrictPublicModel):
-    scope_sha256: _Digest
-    capture_sha256: _Digest
-    schedule_sha256: _Digest
+class _ThroughLine(StrictPublicModel):
     members: Annotated[list[Identifier], Field(min_length=2, max_length=2)]
     beam_revision: Identifier
     profile: Literal["rectangular_M25_Fe500_straight_through_closed_Fe415"]
@@ -61,8 +58,14 @@ class _Trial(StrictPublicModel):
         )
 
 
+class _Trial(_ThroughLine):
+    scope_sha256: _Digest
+    capture_sha256: _Digest
+    schedule_sha256: _Digest
+
+
 def _evaluate(
-    frame: dict[str, Any], scope: dict[str, Any], trial: _Trial
+    frame: dict[str, Any], scope: dict[str, Any], trial: _ThroughLine
 ) -> dict[str, Any]:
     a, b = trial.members
     first, second = (scope["members"][k] for k in trial.members)
@@ -91,7 +94,7 @@ def _evaluate(
         factors = selector["factors"]
         for index, member in enumerate(trial.members):
             cuts = state["beams"][member]
-            if cuts.keys() != _SIDES.keys():
+            if not _SIDES.keys() <= cuts.keys():
                 raise ValueError(
                     "Require both faces and a distinct interior zero-V2 cut."
                 )
@@ -115,7 +118,7 @@ def _evaluate(
                     "factors": [
                         factors[scope[k]] for k in ("gravity_factor", "lateral_factor")
                     ],
-                    "side": _SIDES[station],
+                    "side": _SIDES.get(station, "continuous"),
                     "station_mm": x,
                     "line_station_mm": s,
                     "actions": actions,
