@@ -102,7 +102,21 @@ def test_actual_slab_bars_and_holds_survive_combination(report):
     results = report["results"]
     assert len(results["alternatives"]) == 12
     opened = {k for k, v in results["alternatives"].items() if v["status"] == "HOLD"}
-    assert opened == {"P1/J2/C2", "P3/J2/C2"}
+    assert not opened
+    assert all(v["status"] == "FAIL" for v in results["alternatives"].values())
+    assert {k for k, v in results["alternatives"].items() if v["revised_trial"]} == {
+        "P1/J2/C2",
+        "P3/J2/C2",
+    }
+    for revision in ("R1", "R2"):
+        ties = report["evidence"][revision]["details"]["ties"]
+        assert ties["status"] == "FAIL" and ties["straight_leg_status"] == "CLEAR"
+        assert ties["gaps_mm"] == [2, 2, 2]
+        clashes = ties["unavoidable_hook_clashes"]["Y"]
+        assert [v["hook_depth_mm"] for v in clashes] == [88, 454]
+        for case, gap in zip(clashes, (-10, -6), strict=True):
+            assert [v["gap_mm"] for v in case["hands"]] == pytest.approx([gap, gap])
+
     assert all(not row["eligible"] for row in results["alternatives"].values())
     assert results["alternatives"]["P2/J1/C1"]["legacy_failures"] == ["P2", "J1", "C1"]
     assert results["selected"] is None
@@ -123,7 +137,7 @@ def test_changed_schedule_and_missing_results_cannot_pass(report):
     assert stopped["trace"] == "HOLD" and not stopped["frames"]
     args["connection_sha256"] = DEMO["digest"](args["connection"])
     updated = review_connected_beams_v1(**args)
-    assert updated["failed"] == ["L1-C2"]
+    assert updated["failed"] == ["L1-C2", "column_ties"]
     assert updated["details"]["supports"]["L1-A2"]["result"] == "PASS"
     stale = deepcopy(report)
     stale["results"]["frames"]["R1"]["rows"] = report["results"]["frames"]["R2"]["rows"]
@@ -146,7 +160,7 @@ def test_no_equilibrium_preserves_the_independent_anchorage_failure(monkeypatch)
         monkeypatch.setattr(f"{module}.equilibrate_service_section", lambda **kw: None)
     result = review_connected_beams_v1(**args)
     assert result["member_status"] == "HOLD" and not result["eligible"]
-    assert result["failed"] == ["L1-C2"]
+    assert result["failed"] == ["L1-C2", "column_ties"]
     column = result["frames"]["columns"]["S0/C-B2-B0-L1/i"]
     assert column["concrete_mpa"] is None and column["service_status"] == "HOLD"
     assert column["service_issues"] == ["COLUMN.SERVICE_EQUILIBRIUM_HELD"]
@@ -172,4 +186,5 @@ def test_matching_wrong_rows_do_not_establish_continuity(report):
     )
     result = review_connected_beams_v1(**args)
     assert result["details"]["joint"]["straight_trial"] == "CLEAR"
-    assert result["failed"] == ["through"] and not result["details"]["lengths"]
+    assert result["failed"] == ["through", "column_ties"]
+    assert not result["details"]["lengths"]

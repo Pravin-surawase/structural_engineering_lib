@@ -1236,10 +1236,9 @@ remain on HOLD. No reinforcement is ranked.**
 
 ### D13C Connected beam and slab trials
 
-**Review warning.** The saved `CLEAR` value checks straight tie legs.
-The [subsequent engineering review](#engineering-review-after-d13c)
-finds interference when the B2 hook tails are included. Keep both
-options on HOLD and exclude this cage from selection.
+**SE9B correction.** The archived straight-leg result was 2 mm clear.
+The current connected check includes both hands of each cross-tie hook.
+The two reopened options fail at B2. See [the independent witnesses](#se9b--joint-routes-and-column-terminations).
 
 Run the [development example](g1_reference/connected_beams.py) with the
 matching library. The [reference](../../docs/verification/check_g1_d13c_reference.py)
@@ -1316,7 +1315,7 @@ Only R1 replays the synthetic F2 connection. R2 column and base torque,
 four-edge slab action, other edges, long-term service and coupled member
 resistance remain open. No mass or stiffness change has been analysed
 for the new steel. Reanalyse if the design assumptions change.
-**Both alternatives remain on HOLD. No selection or building approval.**
+**Both revised alternatives fail the hook check. The building stays on HOLD.**
 
 ### Engineering review after D13C
 
@@ -1547,10 +1546,10 @@ is accepted. D13D remains on HOLD.
 
 #### SE7 · B2 reinforcement paths and placement
 
-**Reject the planar C2 trial. Keep both alternatives on HOLD.** SE3's two
+**Reject the planar C2 trial. SE9B carries the failures into both alternatives.** SE3's two
 hook conflicts survive full bends, both ends and both hands. The
 [straight-leg calculation](../structural_lib/codes/is456/beam/connected_detail.py)
-and the D13C comparator check a smaller set of surfaces. Replaying the
+and the original D13C comparator checked a smaller set of surfaces. Replaying the
 development wheel reproduced the 2 mm straight gap and the joint HOLD.
 Its link check also uses declared closure, stations and tail data. Neither
 result proves a fabricated cage fits.
@@ -1926,6 +1925,72 @@ per node, plane and case if either is below one.
   Torsion remains unresolved on all 108 ultimate column cuts. The
   complete seismic mechanism, restraint, slab, service and physical
   assembly evidence remain open. All seven schedules stay on HOLD.
+
+#### SE9B · Joint routes and column terminations
+
+Run the [example](g1_reference/joint_routes.py) from development source after 0.33.0.
+
+```bash
+./scripts/python_runtime.sh Python/examples/g1_reference/joint_routes.py
+```
+
+Use `structural_lib.design.is13920.joint.review_joint_routes_v1` with the
+four packets and retained digests from `packets("main12")`. Set
+`record_paths=True` for the coordinates behind each limiting pair. The
+service reconstructs the signed frame once per schedule. Each local option
+keeps the same member weights, sections, face bars, links and axial forces.
+A change to those assumptions needs a fresh schedule and a new analysis
+where loads or stiffness change. The service never selects an option.
+
+**Coordinate convention.** The origin is the column axis at beam top.
+Use global X, global Y and positive depth down in mm. Bar indices increase
+along local −3. A single i arm enters from positive coordinates and a
+single j arm from negative. Opposite arms share one continuous cage.
+Exterior top bars turn down and bottom bars up. The fan rotates each
+bend and its tail together. Side offsets use opposed tangent 20° turns
+of radius 120 mm. Column corner bars may turn in X or Y. Mid-face bars
+turn towards the centre. Each trial includes the first link 25 mm outside
+each face and alternating 135° closures in and adjacent to the core.
+
+**Isolated roof screen in mm.** These distances include straight column
+stems. Check the actual terminations, ties, slab and insertion separately.
+
+| Route | A2 and C2 | A1 | B1 | B2 |
+|---|---:|---:|---:|---:|
+| Original returns | −8 | −8 | 7.117 | 28 |
+| X web shift +22 | 14 | 7.117 | 7.117 | 28 |
+| X +28, Y −22 | 18 | 16 | 16 | 28 |
+| Splayed X, X +39.9, Y −22 | 25.05 | 10.1 | 16 | 28 |
+
+At A2 the unchanged vertical lanes need 403 mm within 396 mm. The
+splay is a numerical sensitivity. The 25 mm longitudinal target is a
+study preference. Deduct each path's chord sagitta and an independent
+1 mm position allowance plus 0.25 mm radius overage per bar. For links
+and ties add 1 mm station error each. Even before arc uncertainty the
+25.05 mm gap falls to 22.55 mm. Intentional link contact uses a zero
+overlap target. A negative upper bound proves a collision.
+
+**Physical limits.** The first link corner gives 25 − 14√2 − 11 =
+−5.799 mm. The D13C straight legs retained 2 mm nominal clearance.
+At YT depths 88 and 454 mm, both hands cross the beam bars at 90
+and 460 mm. Subtracting 12 mm in radii gives −10 and −6 mm.
+The revised connected check rejects all twelve options.
+
+The conditional [IS 13920:2016 §6.2.5](https://studylib.net/doc/27740870/is13920-2016)
+trial counts one 90° allowance. For Ø12 it requires 582.589 + 120 − 96
+= 606.589 mm straight after a 10 mm cut allowance. The arc gets no
+second credit. Check [IS 456 §26.2](https://www.cracindia.in/admin/uploads/IS-456.pdf#page=56)
+bearing separately if the bend lacks a qualifying exemption. The
+[amended tail trial](https://studylib.net/doc/28298598/13920-2016-amendments-1)
+checks 8 diameters and 75 mm. A nominal 75 mm extension has no reserve
+against a short cut. Full-tension column development and non-exempt
+bearing are conditional screens. The actual demands remain unresolved.
+
+All five main options and the centred slab crossing trial fail at both
+levels. Failure of axial insertion through fixed hoops excludes that
+sequence only. The isolated web bends, joint shear mechanism, column
+torque transfer, serviceability, restraint, complete erection sequence
+and project seismic applicability remain unresolved. D13D stays paused.
 
 ## Recommended order
 

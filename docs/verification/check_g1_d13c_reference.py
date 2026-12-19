@@ -176,6 +176,18 @@ def slab(n, dia, edge):
     )
 
 
+def _yt_interferes():
+    from math import sqrt
+
+    reach = 34 * sqrt(2) - 16
+    at_y = 190 + 16 / sqrt(2) - reach / sqrt(2)
+    return (
+        0 < reach < 48
+        and 0 < at_y < 250
+        and any(abs(h + 24 - z) < 12 for h, z in ((64, 90), (430, 460)))
+    )
+
+
 def detail():
     # A2 and C2 use reflected centreline constructions. No arc in bond credit.
     length = 9734 + 268 * pi + 1400
@@ -225,7 +237,9 @@ def detail():
         "through": "CLEAR",
         "link_detail": "PASS",
         "side_detail": "PASS",
-        "column_ties": "CLEAR",
+        # SE9B. At x=±34 a 135° tangent crosses the Y bars on either hand.
+        # The 16 mm radius plus the 48 mm tail reaches that offset.
+        "column_ties": "FAIL" if _yt_interferes() else "HOLD",
         "joint_status": "HOLD",
     }
 
@@ -247,7 +261,7 @@ def clearance():
     gap = min(abs(z - h) - 12 for z in (50, 90, 460, 500) for h in levels)
     if (
         min(
-            hypot(x - 211, z - y) - 12
+            hypot(x - 209, z - y) - 12
             for x, y in hooks
             for t in levels
             for z in (t + 24, 526 - t)
@@ -287,11 +301,11 @@ def expected():
     for p in panels:
         for j in ("J1", "J2"):
             for c in ("C1", "C2"):
-                # Preserve exactly the previous 10 conflicts and two open trials.
+                # Preserve the ten original rejections. Check both reopened trials against the returned tie.
                 failed = [key for key in (p, j, c) if key in ("P2", "J1", "C1")]
                 alternatives[f"{p}/{j}/{c}"] = {
                     "legacy_failures": failed,
-                    "status": "FAIL" if failed else "HOLD",
+                    "status": "FAIL" if failed or _yt_interferes() else "HOLD",
                     "eligible": False,
                     "revised_trial": not failed,
                 }
@@ -359,7 +373,7 @@ def verify(report):
             evidence["connection_sha256"] != sha256(raw).hexdigest()
             or evidence["basis"]["analysis_id"] != "ELASTIC-G1-" + rev
             or evidence["trace"] != "REVIEWED"
-            or evidence["failed"]
+            or evidence["failed"] != ["column_ties"]
             or evidence["eligible"] is not False
             or evidence["member_status"] != "HOLD"
             or evidence["stack_trial"] != ("PASS" if rev == "R1" else "HOLD")

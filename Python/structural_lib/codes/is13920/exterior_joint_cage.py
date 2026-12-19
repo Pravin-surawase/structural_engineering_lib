@@ -93,7 +93,7 @@ class _Path:
 def _arc(
     centre: _Point, radius: float, first: float, last: float, *, xz: bool = False
 ) -> list[_Point]:
-    count = math.ceil(abs(last - first) / 7.5)
+    count = max(1, math.ceil(abs(last - first) / 7.5))
     points = []
     cx, cy, cz = centre
     for index in range(count + 1):
@@ -110,6 +110,21 @@ def _sag(r: float) -> float:
     return r * (1 - math.cos(math.radians(3.75)))
 
 
+def _distance_sq(left: _Path, right: _Path) -> tuple[float, int, int]:
+    """Closest finite chords and their indices in the two marked paths."""
+    best = math.inf
+    i = j = -1
+    for u, (a, b, ab) in enumerate(left.chords):
+        if _box_distance_sq(ab, right.bounds) >= best:
+            continue
+        for v, (c, d, cd) in enumerate(right.chords):
+            if _box_distance_sq(ab, cd) < best:
+                value = _seg_sq(a, b, c, d)
+                if value < best:
+                    best, i, j = value, u, v
+    return best, i, j
+
+
 def _minimum(pairs: Iterable[tuple[_Path, _Path]], allocation: float) -> dict[str, Any]:
     best = math.inf
     names: tuple[str, ...] = ()
@@ -124,12 +139,7 @@ def _minimum(pairs: Iterable[tuple[_Path, _Path]], allocation: float) -> dict[st
         )
         if math.sqrt(_box_distance_sq(left.bounds, right.bounds)) - deduction >= best:
             continue
-        # Clamp the search to boxes that can still improve the reported bound.
-        pair_minimum_sq = math.inf
-        for a, b, box_ab in left.chords:
-            for c, d, box_cd in right.chords:
-                if _box_distance_sq(box_ab, box_cd) < pair_minimum_sq:
-                    pair_minimum_sq = min(pair_minimum_sq, _seg_sq(a, b, c, d))
+        pair_minimum_sq, _, _ = _distance_sq(left, right)
         value = math.sqrt(pair_minimum_sq) - deduction
         if value < best:
             best = value

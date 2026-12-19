@@ -13,6 +13,7 @@ from structural_lib.services.ductile_joint_outputs import (
     render_joint_html,
     render_joint_svg,
 )
+from structural_lib.services.joint_routes import review_joint_routes_v1
 
 __all__ = [
     "DuctileExteriorJointRequestV1",
@@ -20,6 +21,7 @@ __all__ = [
     "DuctileJointResultV1",
     "check_joint",
     "review_connected_joints_v1",
+    "review_joint_routes_v1",
     "load_joint",
     "render_joint_html",
     "render_joint_svg",

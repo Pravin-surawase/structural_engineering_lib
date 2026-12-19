@@ -46,8 +46,9 @@ SE9 reconciles two column-weight models, checks physical lengths and signed
 end pairs, and requires independent column cuts for regular joint strength.
 Recompute older results with the matching model and physical cage.
 SE9A checks connected roof and L1 schedules. The six probes leave
-seismic coverage on HOLD. SE9B needs joint routes, column terminations
-and connected rechecks before reinforcement can be selected.
+seismic coverage on HOLD. SE9B rejects the tested routes at both levels
+and carries the B2 hook failures through D13C. ST1 checks signed strap
+regions and the actual reinforcement on both faces next.
 D13D stays paused.
 Optimiser rankings stay preliminary.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
