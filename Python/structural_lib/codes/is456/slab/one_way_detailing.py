@@ -14,7 +14,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 from numbers import Real
 
-from structural_lib.codes.is456.slab.detailing import DISTRIBUTION_SPACING_SOURCE_REF
+from structural_lib.codes.is456.slab.detailing import (
+    DISTRIBUTION_SPACING_SOURCE_REF,
+    ProvidedSlabBars,
+    SlabStripCheck,
+    check_strip,
+)
 from structural_lib.codes.is456.slab.models import (
     SlabContractError,
     SolidRectangularSlabGeometry,
@@ -23,6 +28,7 @@ from structural_lib.codes.is456.slab.one_way import (
     OneWaySlabFlexureInput,
     OneWaySlabFlexureResult,
     OneWaySlabFlexureStatus,
+    design_simply_supported_one_way_slab_flexure,
 )
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.result_contract import (
@@ -47,6 +53,7 @@ _SUPPORTED_FY_N_PER_MM2 = (250.0, 415.0, 500.0)
 _DEFAULT_STRIP_WIDTH_MM = 1000.0
 _P8_SOURCE_REFS: tuple[str, ...] = (
     DISTRIBUTION_SPACING_SOURCE_REF,
+    "IS 456:2000 Cl. 38.1(f), Figs 22-23, Annex G",
     "P8-MIN-REINF-01",
     "P8-BAR-DIA-01",
     "P8-MAIN-SPACING-01",
@@ -231,6 +238,12 @@ def _validate_accepted_flexure_result(result: OneWaySlabFlexureResult) -> None:
         raise SlabContractError(
             "fy_n_per_mm2 must be one of the P8 supported grades: 250, 415, or 500 N/mm2"
         )
+    # A retained P7 result can contain plausible positive numbers for an
+    # earlier section or load. Reproduce its demand before accepting its steel.
+    if design_simply_supported_one_way_slab_flexure(result.input) != result:
+        raise SlabContractError(
+            "flexure_result does not match the current sizing inputs"
+        )
 
 
 @dataclass(frozen=True)
@@ -238,6 +251,7 @@ class OneWaySlabDetailingResult:
     """P8 provided-bar checks and the explicit basic Lx/d review boundary."""
 
     input: OneWaySlabDetailingInput
+    supplied_flexure: SlabStripCheck
     minimum_reinforcement_ratio: float
     minimum_reinforcement_mm2: float
     main_reinforcement_required_mm2: float
@@ -287,11 +301,17 @@ def check_simply_supported_one_way_slab_detailing(
     minimum_reinforcement_mm2 = minimum_ratio * strip_width_mm * geometry.thickness_mm
     main_required_mm2 = max(flexure.ast_required_mm2, minimum_reinforcement_mm2)
     distribution_required_mm2 = minimum_reinforcement_mm2
-    main_provided_mm2 = (
-        _bar_area_mm2(detailing_input.main_bar_diameter_mm)
-        * strip_width_mm
-        / detailing_input.main_bar_spacing_mm
+    supplied = check_strip(
+        bars=ProvidedSlabBars(
+            detailing_input.main_bar_diameter_mm, detailing_input.main_bar_spacing_mm
+        ),
+        moment_knm_per_m=flexure.factored_moment_knm * 1000.0 / strip_width_mm,
+        thickness_mm=geometry.thickness_mm,
+        effective_depth_mm=flexure.input.d_mm,
+        fck_n_per_mm2=flexure.input.fck_n_per_mm2,
+        fy_n_per_mm2=flexure.input.fy_n_per_mm2,
     )
+    main_provided_mm2 = supplied.provided_mm2_per_m * strip_width_mm / 1000.0
     distribution_provided_mm2 = (
         _bar_area_mm2(detailing_input.distribution_bar_diameter_mm)
         * strip_width_mm
@@ -303,7 +323,7 @@ def check_simply_supported_one_way_slab_detailing(
     basic_span_to_depth_ratio = flexure.effective_short_span_mm / flexure.input.d_mm
     basic_span_to_depth_limit = 20.0
 
-    checks = (
+    checks: tuple[OneWaySlabDetailingCheck, ...] = (
         OneWaySlabDetailingCheck(
             "P8-MAIN-STEEL-01",
             main_provided_mm2,
@@ -353,7 +373,26 @@ def check_simply_supported_one_way_slab_detailing(
             detailing_input.distribution_bar_spacing_mm
             <= maximum_distribution_spacing_mm,
         ),
+        OneWaySlabDetailingCheck(
+            "P8-MAIN-STRAIN-01",
+            supplied.tension_strain,
+            supplied.minimum_tension_strain,
+            "strain",
+            ">=",
+            supplied.strain_passed,
+        ),
     )
+    if supplied.resistance_knm_per_m is not None:
+        checks += (
+            OneWaySlabDetailingCheck(
+                "P8-MAIN-RESISTANCE-01",
+                abs(supplied.moment_knm_per_m),
+                supplied.resistance_knm_per_m,
+                "kN m/m",
+                "<=",
+                supplied.moment_passed is True,
+            ),
+        )
     detailing_adequacy = (
         DetailingAdequacyStatus.ADEQUATE
         if all(check.passed for check in checks)
@@ -388,6 +427,7 @@ def check_simply_supported_one_way_slab_detailing(
     )
     return OneWaySlabDetailingResult(
         input=detailing_input,
+        supplied_flexure=supplied,
         minimum_reinforcement_ratio=minimum_ratio,
         minimum_reinforcement_mm2=minimum_reinforcement_mm2,
         main_reinforcement_required_mm2=main_required_mm2,

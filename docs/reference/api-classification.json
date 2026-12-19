@@ -19030,8 +19030,8 @@
     {
       "module": "structural_lib.design.is456.slab",
       "export_classification": "preview",
-      "declared_export_count": 43,
-      "classified_symbol_count": 59,
+      "declared_export_count": 46,
+      "classified_symbol_count": 62,
       "symbols": [
         {
           "name": "Any",
@@ -19387,6 +19387,25 @@
           }
         },
         {
+          "name": "ProvidedSlabBars",
+          "qualified_name": "structural_lib.design.is456.slab.ProvidedSlabBars",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.codes.is456.slab.detailing",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
           "name": "SlabActionCheckV1",
           "qualified_name": "structural_lib.design.is456.slab.SlabActionCheckV1",
           "kind": "class",
@@ -19522,6 +19541,25 @@
           "classification": "preview",
           "declared_export": true,
           "defined_in": "structural_lib.services.contracts.family_f1",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "SlabStripCheck",
+          "qualified_name": "structural_lib.design.is456.slab.SlabStripCheck",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.codes.is456.slab.detailing",
           "claim_disposition": "canonical",
           "documentation": {
             "role": "CANONICAL_CONTRACT",
@@ -19745,6 +19783,35 @@
               "REGISTERED_EXECUTABLE_EXAMPLE"
             ],
             "signature": "(request: 'SlabDirectServiceInputV1') -> 'CanonicalFamilyResultV1[dict[str, Any]]'",
+            "docstring_sections": [
+              "examples",
+              "limitations",
+              "parameters",
+              "provenance",
+              "raises",
+              "returns"
+            ],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "check_strip",
+          "qualified_name": "structural_lib.design.is456.slab.check_strip",
+          "kind": "function",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.codes.is456.slab.detailing",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_WORKFLOW_OPERATION",
+            "obligations": [
+              "EXACT_SIGNATURE",
+              "COMPLETE_DOCSTRING",
+              "GENERATED_REFERENCE",
+              "REGISTERED_EXECUTABLE_EXAMPLE"
+            ],
+            "signature": "(*, bars: 'ProvidedSlabBars', moment_knm_per_m: 'float', thickness_mm: 'float', fck_n_per_mm2: 'float', fy_n_per_mm2: 'float', effective_depth_mm: 'float | None' = None, clear_cover_mm: 'float | None' = None) -> 'SlabStripCheck'",
             "docstring_sections": [
               "examples",
               "limitations",

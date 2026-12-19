@@ -25617,10 +25617,16 @@
             },
             "title": "Source Refs",
             "type": "array"
+          },
+          "supplied_flexure": {
+            "additionalProperties": true,
+            "title": "Supplied Flexure",
+            "type": "object"
           }
         },
         "required": [
           "input",
+          "supplied_flexure",
           "minimum_reinforcement_ratio",
           "minimum_reinforcement_mm2",
           "main_reinforcement_required_mm2",

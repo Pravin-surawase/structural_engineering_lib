@@ -50,7 +50,10 @@ seismic coverage on HOLD. SE9B rejects the tested routes at both levels
 and carries the B2 hook failures through D13C. ST1 checks both signed strap
 regions and their reinforcement. ST2 reconciles supplied row positions,
 depths, fit and dependent resistance. SC1 checks each flight and landing section.
-S1 is next for supplied positive slab reinforcement and strain.
+[S1 supplied slab steel](verification/is456-slab-evidence.md#supplied-strip) checks
+the actual tension layer for each active moment. Recompute earlier results.
+CF1 is next for combined footing transverse steel, then FS1 for flat slab strips.
+Preserve direct calculations and use the same evaluated layout for selection.
 D13D stays paused.
 Optimiser rankings stay preliminary.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).

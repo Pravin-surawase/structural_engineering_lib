@@ -13,6 +13,9 @@ distribution bars at 400 mm provide 384.84510006475 mm2/m, exceeding the
 independent minimum 0.0012 * 1000 * 150 = 180 mm2/m. Their diameter is below
 D/8=18.75 mm. The 300/301/400 mm cases therefore isolate the spacing limit.
 D=75 mm, d=50 mm and eight-mm bars isolate the 5d=250 mm boundary.
+Use 150 mm main pitch to isolate those checks. With 14 mm bars at d=125,
+1,026 mm²/m is below the 1,195 mm²/m strain bound. The earlier 100 mm pitch
+gives 1,539 mm²/m and remains a separate adverse control below.
 
 For shear, Vu=175/250 kN gives tau=1.4/2.0 N/mm2. Short 500 mm spans keep
 all composed moments below the independent rectangular M20/Fe415 limit
@@ -93,7 +96,7 @@ def _one_way_arguments(
         "fck_n_per_mm2": 20.0,
         "fy_n_per_mm2": 415.0,
         "main_bar_diameter_mm": diameter,
-        "main_bar_spacing_mm": 100.0,
+        "main_bar_spacing_mm": 150.0,
         "distribution_bar_diameter_mm": diameter,
         "distribution_bar_spacing_mm": spacing,
     }
@@ -119,9 +122,9 @@ def _continuous_arguments(
         "substantially_uniform_load_acknowledged": True,
         "redistribution_applied": False,
         "positive_bar_diameter_mm": 14.0,
-        "positive_bar_spacing_mm": 100.0,
+        "positive_bar_spacing_mm": 150.0,
         "negative_bar_diameter_mm": 14.0,
-        "negative_bar_spacing_mm": 100.0,
+        "negative_bar_spacing_mm": 150.0,
         "distribution_bar_diameter_mm": 14.0,
         "distribution_bar_spacing_mm": spacing,
         **_serviceability(),
@@ -169,13 +172,13 @@ def _two_way_arguments(
         "fck_n_per_mm2": 20.0,
         "fy_n_per_mm2": 415.0,
         "x_positive_bar_diameter_mm": 14.0,
-        "x_positive_bar_spacing_mm": 100.0,
+        "x_positive_bar_spacing_mm": 150.0,
         "x_negative_bar_diameter_mm": 14.0,
-        "x_negative_bar_spacing_mm": 100.0,
+        "x_negative_bar_spacing_mm": 150.0,
         "y_positive_bar_diameter_mm": 14.0,
-        "y_positive_bar_spacing_mm": 100.0,
+        "y_positive_bar_spacing_mm": 150.0,
         "y_negative_bar_diameter_mm": 14.0,
-        "y_negative_bar_spacing_mm": 100.0,
+        "y_negative_bar_spacing_mm": 150.0,
         "edge_strip_bar_diameter_mm": 14.0,
         "edge_strip_bar_spacing_mm": spacing,
         "torsion_bar_diameter_mm": 14.0,
@@ -278,7 +281,7 @@ def _facade_case(facade: str, *, spacing: float, tau: float | None = None):
             materials=materials,
             reinforcement={
                 "main_bar_diameter_mm": 14.0,
-                "main_bar_spacing_mm": 100.0,
+                "main_bar_spacing_mm": 150.0,
                 "distribution_bar_diameter_mm": 14.0,
                 "distribution_bar_spacing_mm": spacing,
             },
@@ -517,3 +520,32 @@ def test_three_facades_preserve_unsafe_shear_and_amendment_provenance(
 
 def test_shared_table_20_retains_the_primary_m20_value() -> None:
     assert tables.get_tc_max_value(20.0) == 2.8
+
+
+@pytest.mark.parametrize("facade", _FACADES)
+def test_original_dense_main_schedule_fails_even_at_compliant_distribution_pitch(
+    facade,
+):
+    base = _facade_case(facade, spacing=300.0)
+    payload = base.request.model_dump(mode="json")
+    for key in payload["reinforcement"]:
+        if key.endswith(
+            (
+                "main_bar_spacing_mm",
+                "positive_bar_spacing_mm",
+                "negative_bar_spacing_mm",
+            )
+        ):
+            payload["reinforcement"][key] = 100
+    request = getattr(slab_facade, "load_" + facade)(payload)
+    result = getattr(slab_facade, "design_" + facade)(request)
+    assert result.engineering_status is EngineeringStatus.FAIL
+    calc = result.calculation
+    if facade == "one_way":
+        assert not calc.reinforcement.detailing.supplied_flexure.strain_passed
+    elif facade == "continuous_one_way":
+        assert not calc.positive_reinforcement.supplied_flexure.strain_passed
+        assert not calc.negative_reinforcement.supplied_flexure.strain_passed
+    else:
+        assert not calc.panel.x_positive.reinforcement.supplied_flexure.strain_passed
+        assert not calc.panel.y_negative.reinforcement.supplied_flexure.strain_passed

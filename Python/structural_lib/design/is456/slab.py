@@ -5,6 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, TypeVar
 
+from structural_lib.codes.is456.slab.detailing import (
+    ProvidedSlabBars,
+    SlabStripCheck,
+    check_strip,
+)
 from structural_lib.codes.is456.slab.models import (
     SlabCapacityFailureResult,
     SlabContractError,
@@ -68,6 +73,9 @@ from structural_lib.services.slab_direct_service import (
 )
 
 __all__ = [
+    "ProvidedSlabBars",
+    "SlabStripCheck",
+    "check_strip",
     "SlabDirectServiceInputV1",
     "check_direct_service",
     "load_direct_service",
@@ -795,9 +803,13 @@ def _result(
             "One caller-selected factored load boundary; load combinations and envelopes are not generated.",
             "This route uses reviewed span/depth evidence. The separate direct-service route serves the supported one-way strip.",
             "Automatic slab shear reinforcement remains held.",
+            "Active flexural regions use one periodic tension layer at the declared depth from the compression face. No credit for opposite steel. Verify actual cover, crossing layers and anchorage separately.",
         ),
         assumptions=(
             "All topology, coefficient-table route, bars, and reviewed serviceability evidence are explicit.",
         ),
-        provenance=("structural_lib.services.slab_api",),
+        provenance=(
+            "structural_lib.services.slab_api",
+            "IS 456:2000 Cl. 38.1(f), Figs 22-23, Annex G",
+        ),
     )

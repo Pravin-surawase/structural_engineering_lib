@@ -1607,6 +1607,7 @@
             "structural_lib.codes.is456.combined_footing.strength.check_symmetric_combined_footing_strength",
             "structural_lib.codes.is456.common.stress_blocks.calculate_ast_from_rectangular_stress_block",
             "structural_lib.codes.is456.flat_slab.reinforcement.design_regular_interior_flat_slab_reinforcement",
+            "structural_lib.codes.is456.slab.detailing.check_strip",
             "structural_lib.codes.is456.slab.one_way.design_simply_supported_one_way_slab_flexure",
             "structural_lib.codes.is456.slab.one_way_continuous.design_continuous_one_way_slab_flexure",
             "structural_lib.codes.is456.slab.two_way.design_supported_interior_two_way_slab_flexure",
@@ -2202,6 +2203,7 @@
             "structural_lib.codes.is456.beam.flexure.design_singly_reinforced",
             "structural_lib.codes.is456.combined_footing.strength.check_symmetric_combined_footing_strength",
             "structural_lib.codes.is456.common.stress_blocks.calculate_ast_from_rectangular_stress_block",
+            "structural_lib.codes.is456.slab.detailing.check_strip",
             "structural_lib.codes.is456.strap_footing.strength.check_property_line_strap_footing_strength"
           ]
         },

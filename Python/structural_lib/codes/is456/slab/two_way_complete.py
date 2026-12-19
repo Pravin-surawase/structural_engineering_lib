@@ -197,6 +197,7 @@ def _moment_region(
     *,
     region_id: str,
     coefficient: float,
+    top_tension: bool,
     load: float,
     short_span_m: float,
     d_mm: float,
@@ -232,6 +233,8 @@ def _moment_region(
     reinforcement = check_slab_reinforcement_region(
         region_id=region_id,
         required_for_moment_mm2_per_m=ast,
+        fck_n_per_mm2=fck,
+        moment_knm_per_m=-moment if top_tension else moment,
         bars=bars,
         overall_depth_mm=thickness,
         effective_depth_mm=d_mm,
@@ -275,6 +278,7 @@ def design_two_way_slab_panel(
     x_negative = _moment_region(
         region_id="x_negative_continuous_edge",
         coefficient=coefficients.alpha_x_negative,
+        top_tension=True,
         d_mm=design_input.d_x_mm,
         bars=design_input.x_negative_bars,
         load=load,
@@ -287,6 +291,7 @@ def design_two_way_slab_panel(
     x_positive = _moment_region(
         region_id="x_positive_middle_strip",
         coefficient=coefficients.alpha_x_positive,
+        top_tension=False,
         d_mm=design_input.d_x_mm,
         bars=design_input.x_positive_bars,
         load=load,
@@ -299,6 +304,7 @@ def design_two_way_slab_panel(
     y_negative = _moment_region(
         region_id="y_negative_continuous_edge",
         coefficient=coefficients.alpha_y_negative,
+        top_tension=True,
         d_mm=design_input.d_y_mm,
         bars=design_input.y_negative_bars,
         load=load,
@@ -311,6 +317,7 @@ def design_two_way_slab_panel(
     y_positive = _moment_region(
         region_id="y_positive_middle_strip",
         coefficient=coefficients.alpha_y_positive,
+        top_tension=False,
         d_mm=design_input.d_y_mm,
         bars=design_input.y_positive_bars,
         load=load,

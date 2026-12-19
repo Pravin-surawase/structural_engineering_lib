@@ -30,7 +30,11 @@ from structural_lib.codes.is456.slab.coefficients import (
     OneWayContinuousCoefficientSet,
     TwoWayPanelCoefficientSet,
 )
-from structural_lib.codes.is456.slab.detailing import ProvidedSlabBars
+from structural_lib.codes.is456.slab.detailing import (
+    ProvidedSlabBars,
+    SlabStripCheck,
+    check_strip,
+)
 from structural_lib.codes.is456.slab.external_coefficients import (
     ExternalCoefficientReviewStatus,
     ExternalTwoWaySlabCoefficientRecord,
@@ -126,6 +130,8 @@ __all__ = [
     "resolve_builtin_one_way_continuous_coefficients",
     "resolve_builtin_two_way_panel_coefficients",
     "ProvidedSlabBars",
+    "SlabStripCheck",
+    "check_strip",
     "ExternalCoefficientReviewStatus",
     "ExternalTwoWaySlabCoefficientRecord",
     "record_external_two_way_slab_coefficients",

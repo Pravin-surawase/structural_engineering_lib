@@ -5,7 +5,7 @@
 **Status:** Internal implementation evidence; qualified review required
 **Importance:** Critical
 **Created:** 2026-08-10
-**Last Updated:** 2026-08-15
+**Last Updated:** 2026-12-19
 
 ## Source lock
 
@@ -122,3 +122,65 @@ provenance; external coefficient carriers remain available.
 - These are software and interface results only. Approved-scope normalized-data
   distribution permission passed on 2026-08-11. Per-release owner authorization
   and qualified structural-engineering review remain separate gates.
+
+<a id="supplied-strip"></a>
+## S1 · Supplied reinforcement in ordinary slabs
+
+**Source correction, 19 December 2026.** Recompute previous results from
+their original inputs. Start with [a single strip](../cookbook/python/slab-one-way.md#supplied-strip-in-source).
+A required area and a limiting moment describe sizing. After sizing, resolve
+the actual steel on the tension face of each active region. Use one metre
+for local force and resistance, retaining original physical strip totals
+where required. A continuous strip uses its declared depth for each face.
+A two-way panel uses the matching X or Y depth. For asymmetric face depths
+use separate section checks. Declare the actual centroid for each active
+layer. These scalar contracts cannot independently establish crossing fit,
+cover compliance, anchorage, compression steel or support restraint.
+
+1. Separate nominal distribution, edge and zero-moment checks from bending.
+   Apply signed demand to simple midspan, each continuous region and each
+   active X/Y support and span. Preserve independent spacing, shear, corner
+   coverage and service outcomes. The direct service route has no ULS action.
+2. For a supplied periodic layer, solve force equilibrium using the
+   [IS 456 flexural assumptions and stress block](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=82)
+   with the [steel law](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=83).
+   Keep the existing rounded `0.87 fy` for sizing. Use `fy / 1.15` and
+   `Es = 200,000 N/mm²` for the actual steel response and limiting strain.
+   Compare the equilibrium tensile strain with `0.002 + fy / (1.15 Es)`.
+   On failure retain the equilibrium diagnostic and withhold resistance.
+3. Keep the signed governing rows in `slab.check_action_set`. The
+   `section_flexure` ratio is the sizing limit. The additional
+   `supplied_strain` and `supplied_resistance` checks belong to each
+   supplied layout. A failed strain check remains FAIL with the unavailable
+   resistance reported separately. An unrelated HOLD must preserve that failure.
+
+### Independent comparison
+
+The solver balances forces by varying neutral-axis depth. The reference
+instead eliminates depth, then solves one quadratic per linear steel segment.
+For stress `m ε + c` and concrete strain `εc = 0.0035` the equation is
+`(m ε + c)(ε + εc) = 0.36 fck b d εc / As`. Retain the root in the active
+strain interval and take moments separately about the compression face.
+The reference does not assume yielding after crossing the strain limit.
+
+For M20, Fe500, 150 mm thickness, 124 mm depth and 9.8 kN·m/m, the
+limiting strain is 0.00417391 and the limiting neutral axis is 56.555 mm.
+
+| Bars | Area mm²/m | Neutral axis mm | Strain | Equilibrium kN·m/m | Usable resistance kN·m/m |
+|---|---:|---:|---:|---:|---:|
+| Ø12 at 100 mm | 1130.973 | 66.255 | 0.00305044 | 45.878 | Withheld |
+| Ø12 at 125 mm | 904.779 | 54.636 | 0.00444342 | 39.752 | 39.752 |
+
+The [executable cases](../../Python/tests/integration/test_slab_supplied_flexure.py)
+cover 216 synthetic requests using three slab routes, M20/25/30, Fe415/500,
+Ø10/12/16 and four pitches. Each route changes 13 of 72 prior passes to
+FAIL and retains 59. Force and moment residuals are checked in software
+before rounding. The [multiple-action controls](../../Python/tests/integration/test_slab_supplied_actions.py)
+also exercise negative supports, both directions and missing rows.
+
+For the conditional P1 and P3 simply supported Y strips, 33 and 40 Ø10
+bars over 5 m give 25.802 and 30.665 kN·m/m respectively at 125 mm depth.
+The 4 m ULS strip demand of 24 kN·m/m clears local flexure. Final movement
+of 19.770 and 18.248 mm still exceeds 16 mm under the retained SE6 history.
+These results do not qualify a panel, building or connection. Flat slabs
+and combined footings require their own layer evidence. D13D remains on hold.
