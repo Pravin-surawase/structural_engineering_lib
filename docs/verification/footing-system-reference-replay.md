@@ -1,8 +1,8 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-08
-doc_type: verification
+last_updated: 2026-12-19
+doc_type: reference
 ---
 
 # Combined and strap footing reference replay

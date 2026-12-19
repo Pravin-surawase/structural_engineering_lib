@@ -121,6 +121,7 @@ jobs:
       - name: Documentation and repository drift
         run: |
           python scripts/check_doc_versions.py --ci
+          python scripts/check_docs.py --frontmatter
           python scripts/check_docs.py --index
           python scripts/check_docs.py --index-links
           python scripts/check_links.py

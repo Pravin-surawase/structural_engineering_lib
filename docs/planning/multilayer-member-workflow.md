@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: spec
+---
+
 # LIB-MEMBER-WORKFLOW-002 — multilayer beam acceptance
 
 Owner: Main Agent. Authorized by the owner on 28 September 2026. Baseline:

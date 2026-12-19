@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
-status: planned
-last_updated: 2026-11-12
+status: draft
+last_updated: 2026-12-19
 doc_type: spec
 ---
 

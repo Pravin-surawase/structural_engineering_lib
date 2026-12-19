@@ -119,7 +119,6 @@ CATEGORIES: list[Category] = [
             Check(
                 "Doc validation",
                 _py("check_docs.py", "--all"),
-                fix_cmd=_py("check_docs.py", "--all", "--fix"),
             ),
             Check("Broken links", _py("check_links.py")),
             Check("Doc versions", _py("check_doc_versions.py")),

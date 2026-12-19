@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: log
+---
+
 # WP01–WP10 implementation status
 
 This record captures the review performed after each work packet and any change

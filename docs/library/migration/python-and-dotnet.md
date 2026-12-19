@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: guide
+---
+
 # Python and .NET migration
 
 Existing Python APIs remain available. New requirements-first work should call

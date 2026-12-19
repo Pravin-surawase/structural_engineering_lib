@@ -1,8 +1,8 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-24
-doc_type: evidence
+last_updated: 2026-12-19
+doc_type: reference
 tags: [beam, column, etabs, import, verification]
 ---
 

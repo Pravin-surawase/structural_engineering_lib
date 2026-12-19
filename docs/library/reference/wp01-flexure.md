@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: reference
+---
+
 # WP01 reinforcement and flexure reference
 
 WP01 publishes six semantic operations:

@@ -1,7 +1,11 @@
 # WP11 supported native baseline beam design
 
-**Type:** Reference | **Audience:** Developers | **Status:** Active |
-**Importance:** High | **Created:** 2026-09-08 | **Last Updated:** 2026-10-02
+**Type:** Reference
+**Audience:** Developers
+**Status:** Active
+**Importance:** High
+**Created:** 2026-09-08
+**Last Updated:** 2026-12-19
 
 `StructuralEngineering.Beam.BaselineDesignOperations` turns a validated WP10
 snapshot and explicitly accepted engineering inputs into actual reinforcement

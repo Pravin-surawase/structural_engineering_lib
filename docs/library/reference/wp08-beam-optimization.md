@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: reference
+---
+
 # WP08 beam candidate ranking and optimization
 
 WP08 adds deterministic search orchestration to the reusable library without

@@ -5,7 +5,7 @@
 **Status:** Active
 **Importance:** High
 **Created:** 2026-04-02
-**Last Updated:** 2026-09-27
+**Last Updated:** 2026-12-19
 
 This is the canonical maintenance guide. [AGENTS.md](../../AGENTS.md), the
 [Git workflow](../git-automation/git-workflow-single-source.md#routine-integration)
@@ -110,14 +110,18 @@ Check metadata as well as rendering: a successful MkDocs build does not validate
 the document's status/type vocabulary.
 
 ```bash
-./scripts/python_runtime.sh scripts/check_docs.py --all
+./scripts/python_runtime.sh scripts/check_docs.py --all --strict
 ./scripts/python_runtime.sh scripts/check_links.py
 ./run.sh context validate
 ```
 
 These are available diagnostics; use the selected changed-area check when it
 already covers them. Correct reported metadata explicitly; `check_docs.py`
-has no `--fix` option. Use safe-file tools for authorized moves/deletions and
+has no `--fix` option. Health uses the strict diagnostic to surface missing
+required fields. Pull requests and nightly validation check the values in
+YAML front matter alongside index headings and links. Legacy metadata remains
+advisory in those workflows. The age check covers drafts in `docs/_active/`
+and excludes only that directory’s permanent guide. Use safe-file tools for authorized moves/deletions and
 preview their exact targets first. Generic folder indexes remain retired.
 
 ## 9. Release Checklist
