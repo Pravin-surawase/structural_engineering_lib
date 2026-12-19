@@ -286,6 +286,7 @@ def test_pr_gate_topology_and_cancellation_are_scoped_per_pr():
     assert "python scripts/check_doc_versions.py --ci" in docs_run
     assert "python scripts/check_tasks_format.py" in docs_run
     for command in (
+        "python scripts/check_docs.py --frontmatter",
         "python scripts/check_docs.py --index",
         "python scripts/check_docs.py --index-links",
         "python scripts/check_links.py",
@@ -382,6 +383,7 @@ def test_hosted_validation_checks_are_split_by_natural_domain_without_loss():
     for command in (
         "check_doc_versions.py --ci",
         "check_tasks_format.py",
+        "check_docs.py --frontmatter",
         "check_docs.py --index",
         "check_docs.py --index-links",
         "check_links.py",

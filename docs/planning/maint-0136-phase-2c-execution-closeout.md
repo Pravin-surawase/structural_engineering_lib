@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: deprecated
+last_updated: 2026-12-19
+doc_type: reference
+---
+
 # Moved
 
 This document has been moved to a new location.

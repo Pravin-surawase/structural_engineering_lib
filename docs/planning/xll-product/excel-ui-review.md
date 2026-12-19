@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: log
+---
+
 # Excel/XLL UI review and proposed workflow
 
 Date: 2026-09-05. Status: historical review with WP10-05 A/B implementation update.

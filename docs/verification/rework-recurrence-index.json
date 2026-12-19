@@ -847,6 +847,42 @@
         "docs/planning/library-usability-improvement.md#post-s2-maintenance--29-october-2026",
         "docs/SESSION_LOG.md#2026-12-18--session-integrated-0330-release-qualification"
       ]
+    },
+    {
+      "id": "RR-052",
+      "pattern": "A single action envelope is checked against reinforcement belonging to only one face or region",
+      "occurrences": 2,
+      "observed_minutes": {
+        "minimum": null,
+        "maximum": null,
+        "basis": "ST1 and SC1 independently reproduced missed failures on the opposite strap face and the thinner stair landing. Count each affected workflow once. The synthetic trial counts and the separate ST2 placement issue do not add occurrences. Repair time was not measured separately."
+      },
+      "short_solution": "Bind signed local extrema and both sides of each section change to the supplied bars and depth. Retain known failures when another region lacks evidence.",
+      "last_seen_task": "STRUCTLIB-MAINT-20261219",
+      "aggregate_parent": null,
+      "details": [
+        "docs/verification/footing-system-reference-replay.md#st1--both-tension-faces",
+        "docs/verification/wall-staircase-reference-replay.md#sc1--landing-sections"
+      ]
+    },
+    {
+      "id": "RR-053",
+      "pattern": "Index-only documentation checks miss invalid status or document type in maintained front matter",
+      "occurrences": 3,
+      "observed_minutes": {
+        "minimum": null,
+        "maximum": null,
+        "basis": "Three separate headers entered with unsupported values at d9802241, 86534861 and f4a5d6a7. The index-only checks omitted header validation. Count each source introduction once. The legacy metadata backlog and redirects are excluded. No separate repair timing."
+      },
+      "short_solution": "Validate YAML front matter in pull requests and nightly checks. Run strict diagnostics in local health and include metadata in generated redirects.",
+      "last_seen_task": "STRUCTLIB-MAINT-20261219",
+      "aggregate_parent": null,
+      "details": [
+        "docs/governance/maintenance-playbook.md#8-documentation-and-context-validation",
+        "docs/planning/beam-column-programme-delivery.md",
+        "docs/verification/library-029-flow04-etabs-source-review.md",
+        "docs/verification/footing-system-reference-replay.md"
+      ]
     }
   ]
 }

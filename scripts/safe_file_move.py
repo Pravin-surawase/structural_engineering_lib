@@ -13,6 +13,7 @@ import contextlib
 import json
 import os
 import sys
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -61,8 +62,16 @@ def update_links(
 
 def _create_redirect_stub(old_path: Path, new_path: Path) -> None:
     target = Path(os.path.relpath(new_path, start=old_path.parent)).as_posix()
+    header = ""
+    if old_path.is_relative_to(REPO_ROOT / "docs") or old_path.is_relative_to(
+        REPO_ROOT / "agents"
+    ):
+        header = (
+            "---\nowner: Maintainers\nstatus: deprecated\n"
+            f"last_updated: {date.today().isoformat()}\ndoc_type: reference\n---\n\n"
+        )
     old_path.write_text(
-        "# Moved\n\n"
+        f"{header}# Moved\n\n"
         "This document has been moved to a new location.\n\n"
         f"**New location:** [{new_path.name}]({target})\n\n"
         "*Redirect created by `safe_file_move.py`.*\n",

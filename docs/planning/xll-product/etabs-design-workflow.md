@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: guide
+---
+
 # ETABS workflow: capture, design, reanalyse and compare
 
 ## Temporary ETABS access hold — 2026-09-26

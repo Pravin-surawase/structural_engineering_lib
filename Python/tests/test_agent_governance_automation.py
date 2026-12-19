@@ -813,6 +813,60 @@ def test_sync_numbers_repairs_every_maintained_api_inventory_surface(
     )
 
 
+def test_docs_health_requires_valid_headers_and_counts_only_temporary_work(
+    tmp_path, monkeypatch
+):
+    docs = tmp_path / "docs"
+    active = docs / "_active"
+    active.mkdir(parents=True)
+    (active / "README.md").write_text("# Directory instructions\n", encoding="utf-8")
+    monkeypatch.setattr(project_health, "DOCS_DIR", docs)
+    monkeypatch.setattr(project_health, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(
+        project_health, "_file_age_days", lambda _: project_health.STALENESS_DAYS + 1
+    )
+    monkeypatch.setattr(check_docs, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(check_docs, "DOCS_DIR", docs)
+    monkeypatch.chdir(tmp_path)
+
+    def run_check(script, args):
+        if script == "check_docs.py":
+            assert args == ["--all", "--strict"]
+            rc = check_docs.check_metadata(check_all=True, strict=True)
+            return rc or check_docs.check_frontmatter(), ""
+        return 0, "no drift"
+
+    monkeypatch.setattr(project_health, "_run_check_script", run_check)
+    assert project_health.scan_docs().checks_failed == 0
+    doc = docs / "guide.md"
+    doc.write_text("# Header missing\n", encoding="utf-8")
+    assert project_health.scan_docs().checks_failed == 1
+    doc.write_text(
+        "---\nowner: Maintainers\nstatus: active\nlast_updated: 2026-12-19\ndoc_type: verification\n---\n# Guide\n",
+        encoding="utf-8",
+    )
+    assert project_health.scan_docs().checks_failed == 1
+    mover = importlib.import_module("safe_file_move")
+    monkeypatch.setattr(mover, "REPO_ROOT", tmp_path)
+    mover._create_redirect_stub(doc, docs / "archive" / "target.md")
+    assert "[target.md](archive/target.md)" in doc.read_text(encoding="utf-8")
+    assert project_health.scan_docs().checks_failed == 0
+    nested = active / "draft"
+    nested.mkdir()
+    (nested / "README.md").write_text("# Draft\n", encoding="utf-8")
+    result = project_health.scan_docs()
+    assert result.checks_failed == 1
+    assert "1 doc(s)" in result.issues[0].message
+    check = next(
+        c
+        for category in check_all.CATEGORIES
+        for c in category.checks
+        if c.name == "Doc validation"
+    )
+    assert check.cmd == check_all._py("check_docs.py", "--all")
+    assert check.fix_cmd is None
+
+
 def test_metadata_parser_recognizes_multiword_fields():
     metadata = check_docs._extract_metadata(
         "**Type:** Reference\n"

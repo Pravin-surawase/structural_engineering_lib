@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: reference
+---
+
 # WP05 detailing and constructability
 
 WP05 publishes five reusable operations with matching Python and .NET

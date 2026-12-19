@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: reference
+---
+
 # WP07 construction data and calculation package
 
 WP07 publishes four host-free operations with matching Python and .NET

@@ -476,6 +476,7 @@ jobs:
           python scripts/check_doc_versions.py --ci
           python docs/planning/xll-product/automation/validate_spec.py
           python scripts/check_tasks_format.py
+          python scripts/check_docs.py --frontmatter
           python scripts/check_docs.py --index
           python scripts/check_docs.py --index-links
           python scripts/check_links.py

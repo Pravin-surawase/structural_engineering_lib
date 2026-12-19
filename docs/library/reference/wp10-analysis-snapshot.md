@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: reference
+---
+
 # WP10 portable analysis snapshot and offline normalization
 
 WP10-01 freezes AO16, `etabs.beam_snapshot.import/v1`, as a reusable offline

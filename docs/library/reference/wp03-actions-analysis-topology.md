@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: reference
+---
+
 # WP03 actions, topology, and beam-line analysis
 
 WP03 publishes three host-free operations. AO01 normalizes an immutable action

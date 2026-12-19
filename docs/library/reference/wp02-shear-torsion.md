@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: reference
+---
+
 # WP02 shear and torsion reference
 
 WP02 publishes supplied-capacity FO05 and check operations AO07/AO08.

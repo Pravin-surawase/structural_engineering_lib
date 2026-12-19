@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: reference
+---
+
 # WP04 beam serviceability
 
 WP04 publishes four host-free IS 456 operations. FO07 resolves deflection

@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: log
+---
+
 # Delivery System Redesign
 
 **Frozen:** 2026-09-04

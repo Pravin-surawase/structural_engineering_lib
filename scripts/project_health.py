@@ -212,7 +212,7 @@ def scan_docs(fix: bool = False) -> CategoryResult:
     # Check 3: Doc metadata (check_docs.py)
     result.checks_run += 1
     # Metadata values need an explicit correction; the checker has no --fix.
-    code, output = _run_check_script("check_docs.py", [])
+    code, output = _run_check_script("check_docs.py", ["--all", "--strict"])
     if code == 0:
         result.checks_passed += 1
     else:
@@ -220,7 +220,7 @@ def scan_docs(fix: bool = False) -> CategoryResult:
             Issue(
                 category="docs",
                 severity="info",
-                message="Doc metadata/frontmatter issues found. Run: check_docs.py --all and correct the reported fields.",
+                message="Doc metadata/frontmatter issues found. Run: check_docs.py --all --strict and correct the reported fields.",
                 fixable=False,
             )
         )
@@ -231,6 +231,10 @@ def scan_docs(fix: bool = False) -> CategoryResult:
     active_dir = DOCS_DIR / "_active"
     if active_dir.exists():
         for md in active_dir.rglob("*.md"):
+            # The directory guide is permanent. Every draft, including
+            # nested README files, still participates in the age check.
+            if md == active_dir / "README.md":
+                continue
             age = _file_age_days(md)
             if age > STALENESS_DAYS:
                 stale_docs.append(f"{md.relative_to(REPO_ROOT)} ({age}d)")

@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: guide
+---
+
 # Beam-line reference comparison (W3H software contract)
 
 This is a pure, bounded numerical comparison API, not an installed ETABS run or

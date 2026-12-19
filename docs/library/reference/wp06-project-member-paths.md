@@ -1,3 +1,10 @@
+---
+owner: Maintainers
+status: active
+last_updated: 2026-12-19
+doc_type: reference
+---
+
 # WP06 project, complete member, and reinforcement paths
 
 WP06 publishes three reusable operations with matching Python and .NET
