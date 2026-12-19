@@ -16,6 +16,15 @@ from structural_lib.codes.is13920.column import (
 )
 
 
+def required_return_mm(
+    diameter_mm: float, fck_mpa: float, fy_mpa: float
+) -> tuple[float, float, float]:
+    """Cl. 6.2.5 with the IS 456 Cl. 26.2.2.1 single 90° bend allowance."""
+    development = calculate_development_length_unrounded(diameter_mm, fck_mpa, fy_mpa)
+    credit = 8 * diameter_mm
+    return development, credit, development + 10 * diameter_mm - credit
+
+
 def exterior_anchorage(data: Mapping[str, Any]) -> dict[str, Any]:
     """Check exterior 90-degree terminations and straight through-bars."""
     fy, fck = data["longitudinal_fy_mpa"], data["beam_fck_mpa"]
@@ -23,9 +32,7 @@ def exterior_anchorage(data: Mapping[str, Any]) -> dict[str, Any]:
     tolerance = data["anchor_cut_length_tolerance_mm"]
     radius = data["x_hook_radius_mm"]
     bend_diameter = 2 * radius - phi_x
-    development_x = calculate_development_length_unrounded(phi_x, fck, fy)
-    bend_credit = 8 * phi_x
-    required_x = development_x + 10 * phi_x - bend_credit
+    development_x, bend_credit, required_x = required_return_mm(phi_x, fck, fy)
     arc_length = math.pi * radius / 2
     hooks = {}
     for face, hook in data["x_hooks"].items():

@@ -23630,8 +23630,8 @@
     {
       "module": "structural_lib.design.is13920.joint",
       "export_classification": "preview",
-      "declared_export_count": 9,
-      "classified_symbol_count": 9,
+      "declared_export_count": 10,
+      "classified_symbol_count": 10,
       "symbols": [
         {
           "name": "DuctileExteriorJointRequestV1",
@@ -23852,6 +23852,35 @@
               "REGISTERED_EXECUTABLE_EXAMPLE"
             ],
             "signature": "(capture: 'bytes', *, scope: 'bytes', scope_sha256: 'str', expected_sha256: 'str', trial: 'bytes', expected_trial_sha256: 'str', review_members: 'bool' = True) -> '_Record'",
+            "docstring_sections": [
+              "examples",
+              "limitations",
+              "parameters",
+              "provenance",
+              "raises",
+              "returns"
+            ],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "review_joint_routes_v1",
+          "qualified_name": "structural_lib.design.is13920.joint.review_joint_routes_v1",
+          "kind": "function",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.services.joint_routes",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_WORKFLOW_OPERATION",
+            "obligations": [
+              "EXACT_SIGNATURE",
+              "COMPLETE_DOCSTRING",
+              "GENERATED_REFERENCE",
+              "REGISTERED_EXECUTABLE_EXAMPLE"
+            ],
+            "signature": "(capture: 'bytes', *, scope: 'bytes', scope_sha256: 'str', expected_sha256: 'str', trial: 'bytes', expected_trial_sha256: 'str', routes: 'bytes', expected_routes_sha256: 'str', record_paths: 'bool' = False) -> '_Record'",
             "docstring_sections": [
               "examples",
               "limitations",

@@ -16,6 +16,7 @@ from structural_lib.codes.is456.beam.connected_detail import (
     through_lengths,
     tie_clearance,
 )
+from structural_lib.codes.is13920.joint_paths import tie_hook_witnesses
 from structural_lib.core.errors import InputContractError
 
 from .building_loads import reconcile_building_loads_v1
@@ -139,7 +140,14 @@ def _joints(
     outer = trial["b_mm"] / 2 - steel["nominal_cover_mm"] - tie["diameter_mm"] / 2
     step = max(b - a for a, b in pairwise(levels))
     offsets = {s["tie_id"]: s["station_offset_mm"] for s in steel["cross_ties"]}
-    shift = (steel["longitudinal_bar_diameter_mm"] + tie["diameter_mm"]) / 2
+    shift = tie["internal_bend_radius_mm"] + tie["diameter_mm"] / 2
+    collisions = tie_hook_witnesses(
+        members=geometry["paths"],
+        restraints=stack["cage"]["paths"],
+        width=trial["b_mm"],
+        depth=trial["D_mm"],
+        levels=levels,
+    )
     paths = [p for p in geometry["paths"] if p["axis"] == "Y"]
     (diameter,) = {p["diameter_mm"] for p in paths}
     depths = tuple(sorted({-p["start_mm"][2] for p in paths}))
@@ -171,7 +179,10 @@ def _joints(
     return {
         "gaps_mm": gaps,
         "max_step_mm": step,
-        "status": "CLEAR" if adequate else "FAIL",
+        "straight_leg_status": "CLEAR" if adequate else "FAIL",
+        "unavoidable_hook_clashes": collisions,
+        # Hand, perimeter closure and assembly are absent in this legacy input.
+        "status": "FAIL" if not adequate or any(collisions.values()) else "HOLD",
     }
 
 
