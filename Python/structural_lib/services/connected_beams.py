@@ -68,6 +68,8 @@ def _column_rows(stack: _Record) -> _Record:
     for member, segment in stack["members"].items():
         for row in segment["rows"]:
             cut = row["cut"]
+            service = row.get("service")
+            state = service["state"] if service is not None else None
             key = "/".join((row["case_id"], member, row["end"]))
             rows[key] = {
                 "cut": [
@@ -82,8 +84,8 @@ def _column_rows(stack: _Record) -> _Record:
                     )
                 ],
                 "concrete_mpa": (
-                    row["service"]["state"]["max_concrete_compression_nmm2"]
-                    if "service" in row
+                    state["max_concrete_compression_nmm2"]
+                    if state is not None
                     else None
                 ),
                 "utilization": (
@@ -91,6 +93,9 @@ def _column_rows(stack: _Record) -> _Record:
                 ),
                 "torsion": "HOLD" if "unsupported" in row else "ZERO",
             }
+            if service is not None and service["status"] != "PASS":
+                rows[key]["service_status"] = service["status"]
+                rows[key]["service_issues"] = service["issues"]
     return rows
 
 

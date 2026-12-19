@@ -1711,7 +1711,8 @@ or a null row override can let the job pass. Reconcile crack-limit and
 strain policies across the typed and compatibility paths. The cracked
 section iteration can stall on its first step in axial tension. Alternate
 initialisation recovered the four R2 service stalls on the original B
-line in an isolated experiment. The unmodified results retain HOLD.
+line in an isolated experiment. The original results retain HOLD.
+See [SE8C](#se8c--signed-cracked-section-equilibrium) for the source repair.
 These findings set the [next work](../../docs/planning/next-session-brief.md#next-work).
 D13D remains paused.
 
@@ -1791,6 +1792,52 @@ and [HTTP controls](../../fastapi_app/tests/test_design_compliance.py).
 Recheck member inputs and bar-dependent service evidence after changes.
 Cost rankings based on required steel remain preliminary. The building
 and D13D stay on HOLD.
+
+#### SE8C · Signed cracked-section equilibrium
+
+**Source after 0.33.0.** Recalculate affected service sections and regenerate
+dependent reports. A previous numerical HOLD supplies no stress result.
+Both beam and column routes use the [same solver](../structural_lib/codes/is456/column/service_section.py).
+The model uses plane sections, compression-only elastic concrete and
+discrete elastic bars with displaced concrete removed. Ec and Es are
+25,000 and 200,000 N/mm² for these synthetic trials. The stress screens
+of 11.25 and 300 N/mm² are trial inputs.
+
+Starting at zero strain, every positive multiple of the first step has
+the same compression region. Its internal resultants scale with the
+step. If their dot product with the target in scaled coordinates is
+negative, even an arbitrarily short step increases the residual norm.
+The solver now uses [backtracking on total potential](https://web.stanford.edu/class/ee364a/lectures/unconstrained.pdf#page=12)
+to select steps. The original force and moment tolerance still governs
+convergence. A singular final stiffness leaves the section on HOLD.
+
+Each study checks the same 24 R2 beams at the two faces and the
+zero-shear cut under S0, S+ and S− at step 1. The
+[frame reference](../../docs/verification/check_g1_d13_reference.py)
+supplies signed left cuts. For each 300 × 550 mm layout the
+[regression](../tests/integration/test_concurrent_beams.py) compares all
+bar stresses and peak concrete stress against a separate numerical solve.
+It reconstructs the returned strain plane from the corner bars and
+[integrates strips](../../docs/verification/check_g1_d13b_reference.py)
+to check compression-positive P, Mx = −M3 and My = M2. Absolute limits
+are 10⁻⁷ kN, 10⁻⁷ kN·m and 10⁻⁶ N/mm² for stress.
+
+| R2 reinforcement study | Previous stalls | Equilibrated after repair |
+|---|---:|---:|
+| Balanced layout | 12 / 216 | 216 / 216 |
+| Three templates X1, X2 and Y4 | 13 / 216 | 216 / 216 |
+
+The 12 common stops and the extra Y4 stop at S0, L1-Y-B-12, zero
+shear account for the difference. Scaling all six actions at that cut
+by 24 gives 314.86 N/mm² steel magnitude and 9.99 N/mm² concrete.
+That section balances and fails the steel screen. Separate
+[circular and singular controls](../tests/integration/test_column_service_section.py)
+check the loss of concrete compression. An unresolved section must
+preserve [independent anchorage failures](../tests/integration/test_connected_beams.py).
+
+The wall flows remain a separate shear and torque check. Crack width,
+deflection, simultaneous action resistance, both connected options and
+the building stay on HOLD. D13D remains paused.
 
 ## Recommended order
 
