@@ -547,8 +547,27 @@ class StrapFootingReinforcementInput:
     durability_cover_basis_approved: bool
     detailing_basis_reference: str
     durability_basis_reference: str
+    # The three bar-centre ordinates form one drawing. Omission preserves
+    # the approved common-depth calculation without claiming placement.
+    top_row_from_top_mm: float | None = None
+    bottom_row_from_top_mm: float | None = None
+    first_side_row_from_top_mm: float | None = None
 
     def __post_init__(self) -> None:
+        rows = (
+            "top_row_from_top_mm",
+            "bottom_row_from_top_mm",
+            "first_side_row_from_top_mm",
+        )
+        if any(getattr(self, name) is not None for name in rows):
+            if any(getattr(self, name) is None for name in rows):
+                raise StrapFootingContractError(
+                    "Provide all three row centres together, measured from the top in mm"
+                )
+            for name in rows:
+                object.__setattr__(
+                    self, name, _positive_finite(getattr(self, name), name, "mm")
+                )
         for name in (
             "top_bar_count",
             "bottom_bar_count",

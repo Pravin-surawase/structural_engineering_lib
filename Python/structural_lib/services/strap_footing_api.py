@@ -46,7 +46,7 @@ _HELD_CASES = (
     "Automatic footing sizing or slab/transfer/connection design, unequal or nonuniform pressure, strap soil bearing, and alternate footing or column arrangements are excluded.",
     "Column moments, lateral or seismic actions, uplift, reversal of applied loads, patterned or independently factored actions, settlement and bearing-capacity calculation, and soil-structure interaction are excluded.",
     "Deep, haunched, skewed, offset, crossed or multiple straps; torsion, prestress, openings, coated, bundled, spliced or curtailed bars, and automatic reinforcement are excluded.",
-    "Each tension face uses the approved common effective depth. Opposite and side steel credit, full cage fit, deflection and cracking are excluded.",
+    "Use the supplied row centres or check only the approved common depth and necessary fit bounds. Opposite and side steel credit, link bends, deflection and cracking are excluded.",
     "React publication, release, professional approval, and complete engineering approval are excluded.",
 )
 

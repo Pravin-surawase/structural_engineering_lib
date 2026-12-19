@@ -126,6 +126,9 @@ class StrapFootingReinforcementRequest(_StrictRequestModel):
     side_face_bar_count_each_face: int = Field(ge=2)
     side_face_bar_diameter_mm: Literal[8, 10, 12, 16, 20, 25, 32, 36]
     side_face_vertical_spacing_mm: float = Field(gt=0)
+    top_row_from_top_mm: float | None = Field(default=None, gt=0)
+    bottom_row_from_top_mm: float | None = Field(default=None, gt=0)
+    first_side_row_from_top_mm: float | None = Field(default=None, gt=0)
     stirrup_leg_count: int = Field(ge=2)
     stirrup_diameter_mm: Literal[8, 10, 12, 16, 20, 25, 32, 36]
     stirrup_spacing_mm: float = Field(gt=0)
@@ -265,6 +268,10 @@ class StrapFootingFlexureResponse(BaseModel):
     top_moment_capacity_is_safe: bool
     bottom_moment_capacity_is_safe: bool
     limiting_singly_reinforced_moment_kn_m: float
+    top_limiting_moment_kn_m: float
+    bottom_limiting_moment_kn_m: float
+    top_minimum_steel_mm2: float
+    bottom_minimum_steel_mm2: float
     exact_flexural_steel_required_mm2: float | None
     exact_neutral_axis_depth_mm: float | None
     beam_minimum_steel_required_mm2: float
@@ -309,6 +316,7 @@ class StrapFootingSideFaceResponse(BaseModel):
     provided_area_each_face_mm2: float
     provided_total_area_mm2: float
     provided_vertical_spacing_mm: float
+    row_fit_is_possible: bool
     maximum_vertical_spacing_mm: float
     area_is_safe: bool
     spacing_is_safe: bool
@@ -320,6 +328,8 @@ class StrapFootingShearResponse(BaseModel):
     shear_x_mm: float
     shear_signed_kn: float
     shear_reserve_kn: float
+    effective_depth_mm: float
+    effective_depth_is_possible: bool
     factored_shear_demand_kn: float
     tension_reinforcement_area_mm2: float
     tension_reinforcement_percent: float
@@ -341,9 +351,31 @@ class StrapFootingShearResponse(BaseModel):
     is_safe: bool
 
 
+class StrapFootingPlacementResponse(BaseModel):
+    rows_supplied: bool
+    declared_depth_mm: float
+    top_effective_depth_mm: float
+    bottom_effective_depth_mm: float
+    top_maximum_effective_depth_mm: float
+    bottom_maximum_effective_depth_mm: float
+    inside_link_height_mm: float
+    side_stack_height_mm: float
+    side_clear_vertical_mm: float
+    side_clear_horizontal_mm: float
+    last_side_row_from_top_mm: float | None
+    top_to_side_clear_mm: float | None
+    bottom_to_side_clear_mm: float | None
+    minimum_top_to_side_clear_mm: float
+    minimum_bottom_to_side_clear_mm: float
+    largest_positioned_pitch_mm: float | None
+    fits_inside_links: bool
+    clear_gaps_are_adequate: bool
+
+
 class StrapFootingStrengthResponse(BaseModel):
     input: StrapFootingDesignRequest
     actions: StrapFootingAnalysisResponse
+    placement: StrapFootingPlacementResponse
     flexure: StrapFootingFlexureResponse
     side_face: StrapFootingSideFaceResponse
     shear: StrapFootingShearResponse

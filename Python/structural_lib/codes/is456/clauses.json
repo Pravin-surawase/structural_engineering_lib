@@ -5,8 +5,8 @@
     "title": "Plain and Reinforced Concrete - Code of Practice",
     "version": "2000 (Reaffirmed 2021)",
     "source": "Bureau of Indian Standards",
-    "last_updated": "2026-12-18",
-    "total_clauses": 181,
+    "last_updated": "2026-12-19",
+    "total_clauses": 182,
     "includes_references": [
       "IS 13920:2016"
     ],
@@ -114,6 +114,16 @@
         "exposure",
         "durability",
         "protection"
+      ]
+    },
+    "23.0": {
+      "title": "Beam Effective Depth",
+      "section": "23 - Beams",
+      "category": "flexure",
+      "keywords": [
+        "effective depth",
+        "tension reinforcement",
+        "centroid"
       ]
     },
     "23.1": {

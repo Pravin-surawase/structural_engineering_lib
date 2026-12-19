@@ -199,3 +199,119 @@ def test_revised_schedule_rechecks_anchorage_fit_and_service_bearing():
     req = DEMO["request"](5)
     req["actions"]["allowable_gross_bearing_pressure_kn_per_m2"] = 100
     assert _design(req).disposition == "FAIL"
+
+
+def test_actual_rows_drive_signed_faces_and_shear_after_json_reload():
+    saved = strap_footing.load(DEMO["drawn_request"](4)).model_dump_json()
+    loaded = strap_footing.load_json(saved)
+    s = strap_footing.design(loaded).calculation.strength
+    assert s.disposition == "FAIL" and s.placement.rows_supplied
+    assert [v.effective_depth_mm for v in s.shear_checks] == [530, 532]
+    assert s.flexure.top_moment_capacity_kn_m == pytest.approx(310.269985)
+    assert s.flexure.bottom_moment_capacity_kn_m == pytest.approx(172.5197346)
+    assert s.flexure.bottom_steel_required_mm2 == pytest.approx(821.8526786)
+    assert s.shear_checks[1].concrete_shear_capacity_kn == pytest.approx(86.5088814)
+    assert s.shear_checks[1].stirrup_shear_capacity_provided_kn == pytest.approx(
+        201.1442396
+    )
+    data = loaded.model_dump()
+    bars = data["materials_reinforcement"]
+    bars.update(
+        top_bar_count=4,
+        top_bar_diameter_mm=16,
+        bottom_bar_count=5,
+        bottom_bar_diameter_mm=20,
+        top_row_from_top_mm=68,
+        bottom_row_from_top_mm=530,
+    )
+    swapped = _design(data)
+    assert swapped.actions == s.actions
+    assert [v.effective_depth_mm for v in swapped.shear_checks] == [532, 530]
+    assert not swapped.flexure.top_moment_capacity_is_safe
+    assert swapped.flexure.bottom_moment_capacity_is_safe
+    assert swapped.flexure.top_moment_capacity_kn_m == pytest.approx(
+        s.flexure.bottom_moment_capacity_kn_m
+    )
+    assert swapped.flexure.bottom_development_length_required_mm == pytest.approx(
+        906.25
+    )
+    bars["top_bar_count"] = 5
+    assert _design(data).disposition == "PASS"
+    bars["available_bottom_anchorage_interior_mm"] = 900
+    assert not _design(data).flexure.bottom_anchorage_is_safe
+    assert _design(data).disposition == "FAIL"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"nominal_cover_mm": 51},
+        {"stirrup_diameter_mm": 12},
+        {"top_row_from_top_mm": 101},
+        {"bottom_row_from_top_mm": 499},
+        {"first_side_row_from_top_mm": 103.99},
+        {"first_side_row_from_top_mm": 265},
+        {"side_face_vertical_spacing_mm": 20},
+        {"top_bar_count": 6},
+    ],
+)
+def test_saved_pass_does_not_survive_incompatible_cage_changes(change):
+    req = DEMO["drawn_request"](5)
+    bars = req["materials_reinforcement"]
+    if "first_side_row_from_top_mm" in change:
+        bars["first_side_row_from_top_mm"] = 104
+    assert _design(req).disposition == "PASS"
+    bars.update(change)
+    assert _design(req).disposition == "FAIL"
+
+
+def test_deeper_inactive_bottom_row_can_fail_minimum_steel():
+    request = _trial(5, 0.4, 0)
+    request["geometry_topology"]["strap_width_mm"] = 460
+    for field in request["actions"]:
+        if field.endswith("column_load_kn"):
+            request["actions"][field] *= 65 / 150
+    assert _design(request).disposition == "PASS"
+    request["materials_reinforcement"].update(
+        top_row_from_top_mm=70,
+        bottom_row_from_top_mm=532,
+        first_side_row_from_top_mm=175,
+    )
+    revised = _design(request)
+    assert revised.flexure.bottom_moment_demand_kn_m == 0
+    assert revised.flexure.bottom_minimum_steel_mm2 == pytest.approx(416.024)
+    assert not revised.flexure.bottom_area_is_safe and revised.disposition == "FAIL"
+
+
+def test_strain_limit_and_maximum_spacing_follow_their_own_depth():
+    req = DEMO["request"](4)
+    for field in req["actions"]:
+        if field.endswith(("column_load_kn", "line_load_kn_per_m")):
+            req["actions"][field] *= 2 / 3
+    req["geometry_topology"].update(
+        strap_overall_depth_mm=480, strap_effective_depth_mm=380
+    )
+    bars = req["materials_reinforcement"]
+    bars.update(
+        top_row_from_top_mm=90,
+        bottom_row_from_top_mm=410,
+        first_side_row_from_top_mm=190,
+        side_face_vertical_spacing_mm=110,
+        stirrup_spacing_mm=292.5,
+        top_bar_count=4,
+    )
+    assert _design(req).disposition == "PASS"
+    bars["top_row_from_top_mm"] = 91
+    result = _design(req)
+    assert result.disposition == "FAIL"
+    assert [v.maximum_stirrup_spacing_mm for v in result.shear_checks] == [291.75, 300]
+    assert (
+        result.shear_checks[1].is_safe
+        and not result.shear_checks[0].stirrup_spacing_is_safe
+    )
+    bars.update(top_row_from_top_mm=86, top_bar_count=5, stirrup_spacing_mm=250)
+    assert _design(req).disposition == "PASS"
+    bars["top_row_from_top_mm"] = 88
+    s = _design(req)
+    assert s.flexure.top_area_is_safe and not s.flexure.top_section_is_under_reinforced
+    assert s.disposition == "FAIL"

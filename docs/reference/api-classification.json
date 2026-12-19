@@ -11875,6 +11875,45 @@
                 "title": "Side Face Vertical Spacing Mm",
                 "type": "number"
               },
+              "top_row_from_top_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Top Row From Top Mm"
+              },
+              "bottom_row_from_top_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bottom Row From Top Mm"
+              },
+              "first_side_row_from_top_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "First Side Row From Top Mm"
+              },
               "stirrup_leg_count": {
                 "minimum": 2,
                 "title": "Stirrup Leg Count",
@@ -12043,7 +12082,7 @@
         "title": "StrapFootingInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "810a37b0d9d343f505cf19a7a4d175e9be1ee034a27c424486472e687154e81b",
+      "request_schema_sha256": "cd609cb9a900c08439758826932c7d83e5c05321020a10d0270e22d64fcde719",
       "request_field_contracts": [
         {
           "path": "$",
@@ -12985,6 +13024,18 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.bottom_row_from_top_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.durability_cover_basis_approved",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -13004,6 +13055,18 @@
           ],
           "unit": null,
           "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.first_side_row_from_top_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
           "compatibility_aliases": []
         },
         {
@@ -13191,6 +13254,18 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.top_row_from_top_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.uncoated_deformed_bars",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -13224,7 +13299,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 106,
+      "request_field_count": 109,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",

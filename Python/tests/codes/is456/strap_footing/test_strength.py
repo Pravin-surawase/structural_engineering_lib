@@ -318,6 +318,7 @@ def test_clause_and_source_traceability_are_exact() -> None:
     result = check_property_line_strap_footing_strength(_design_input())
 
     assert refs == [
+        "23.0",
         "26.2.1",
         "26.2.1.1",
         "26.3.2",

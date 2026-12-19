@@ -337,3 +337,39 @@ def test_internal_moment_reversal_keeps_both_faces_and_regional_shear():
         )
         assert s["shear_checks"][1]["shear_x_mm"] == pytest.approx(4275.350482290476)
         assert s["complete_engineering_approval"] is False
+
+
+def test_row_placement_is_atomic_and_recomputed_by_the_public_route():
+    payload = _payload()
+    footing = payload["footing"]
+    assert isinstance(footing, dict)
+    footing["analysis"]["geometry"].update(
+        strap_overall_depth_mm=890, strap_effective_depth_mm=800
+    )
+    bars = footing["reinforcement"]
+    bars.update(
+        top_row_from_top_mm=74.5,
+        bottom_row_from_top_mm=822,
+        side_face_vertical_spacing_mm=180,
+    )
+    client = TestClient(_app())
+    url = "/api/v1/design/strap-footing/property-line"
+    assert client.post(url, json=payload).status_code == 422
+    bars["first_side_row_from_top_mm"] = 155
+    for y, d, expected in ((74.5, 815.5, "PASS"), (75, 815, "FAIL")):
+        bars["top_row_from_top_mm"] = y
+        response = client.post(url, json=payload)
+        assert response.status_code == 200
+        data = response.json()["data"]
+        s = data["strength"]
+        assert s["disposition"] == data["status"] == expected
+        assert s["placement"]["rows_supplied"] is True
+        assert (
+            s["placement"]["top_effective_depth_mm"]
+            == s["shear"]["effective_depth_mm"]
+            == d
+        )
+        assert s["placement"]["bottom_effective_depth_mm"] == 822
+        assert s["flexure"]["bottom_minimum_steel_mm2"] == pytest.approx(698.7)
+        assert s["side_face"]["row_fit_is_possible"]
+        assert s["complete_engineering_approval"] is False

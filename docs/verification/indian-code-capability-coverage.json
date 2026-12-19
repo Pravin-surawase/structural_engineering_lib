@@ -332,11 +332,11 @@
         }
       ],
       "registration_summary": {
-        "known_references": 180,
-        "registered_known_references": 103,
+        "known_references": 181,
+        "registered_known_references": 104,
         "metadata_only_references": 77,
         "registration_only_references": 0,
-        "registration_pct": 57.2
+        "registration_pct": 57.5
       },
       "references": [
         {
@@ -347,6 +347,17 @@
           "category": "durability",
           "registration_status": "METADATA_ONLY",
           "functions": []
+        },
+        {
+          "reference_id": "IS456:2000:23.0",
+          "reference": "23.0",
+          "reference_type": "clause",
+          "title": "Beam Effective Depth",
+          "category": "flexure",
+          "registration_status": "REGISTERED",
+          "functions": [
+            "structural_lib.codes.is456.strap_footing.strength.check_property_line_strap_footing_strength"
+          ]
         },
         {
           "reference_id": "IS456:2000:23.1",
