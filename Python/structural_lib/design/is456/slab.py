@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, TypeVar
 
+from structural_lib.codes.is456.slab.built_in_coefficients import (
+    resolve_builtin_one_way_continuous_coefficients as _resolve_continuous_coefficients,
+)
 from structural_lib.codes.is456.slab.detailing import (
     ProvidedSlabBars,
     SlabStripCheck,
@@ -19,6 +22,12 @@ from structural_lib.codes.is456.slab.one_way_continuous import (
 )
 from structural_lib.core.errors import InputContractError, InputIssueV1
 from structural_lib.core.result_contract import EngineeringStatus
+from structural_lib.services._slab_sections import (
+    _PLACED_SCOPE,
+    _continuous_section,
+    _one_way_depth,
+    _panel_section,
+)
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
     FamilyIdentityV1,
@@ -27,7 +36,9 @@ from structural_lib.services.canonical_family import (
     translate_owner_input_error,
 )
 from structural_lib.services.contracts.common import (
-    StrictPublicModel,
+    StrictPublicModel as StrictPublicModel,
+)
+from structural_lib.services.contracts.common import (
     model_validate_json_or_error,
     model_validate_or_error,
 )
@@ -63,8 +74,13 @@ from structural_lib.services.slab_api import (
     ContinuousOneWaySlabDesignResult,
     TwoWaySlabPanelWorkflowResult,
     design_complete_one_way_slab_is456,
-    design_continuous_one_way_slab_builtin_is456,
-    design_two_way_slab_panel_builtin_is456,
+)
+from structural_lib.services.slab_api import (
+    # Preserve the legacy import paths for callers using declared depths.
+    design_continuous_one_way_slab_builtin_is456 as design_continuous_one_way_slab_builtin_is456,
+)
+from structural_lib.services.slab_api import (
+    design_two_way_slab_panel_builtin_is456 as design_two_way_slab_panel_builtin_is456,
 )
 from structural_lib.services.slab_direct_service import (
     SlabDirectServiceInputV1,
@@ -567,7 +583,7 @@ def design_one_way(
             short_effective_span_mm=g.short_effective_span_mm,
             long_effective_span_mm=g.long_effective_span_mm,
             thickness_mm=g.thickness_mm,
-            d_mm=g.effective_depth_mm,
+            d_mm=_one_way_depth(request),
             strip_width_mm=g.strip_width_mm,
             factored_area_load_kn_per_m2=a.factored_area_load_kn_per_m2,
             fck_n_per_mm2=m.fck_nmm2,
@@ -632,39 +648,22 @@ def design_continuous_one_way(
     """
 
     require_request_type(request, ContinuousOneWaySlabInputV1)
-    g, a, m, r = (
-        request.geometry,
-        request.actions,
-        request.materials,
-        request.reinforcement,
-    )
+    a = request.actions
     try:
-        calculation = design_continuous_one_way_slab_builtin_is456(
-            short_effective_span_mm=g.short_effective_span_mm,
-            long_effective_span_mm=g.long_effective_span_mm,
-            thickness_mm=g.thickness_mm,
-            d_mm=g.effective_depth_mm,
-            strip_width_mm=g.strip_width_mm,
-            number_of_spans=g.number_of_spans,
-            maximum_span_variation_percent=g.maximum_span_variation_percent,
-            uniform_cross_section_acknowledged=g.uniform_cross_section_acknowledged,
+        coefficients = _resolve_continuous_coefficients(
             factored_dead_and_fixed_imposed_load_kn_per_m2=a.factored_dead_and_fixed_imposed_load_kn_per_m2,
             factored_nonfixed_imposed_load_kn_per_m2=a.factored_nonfixed_imposed_load_kn_per_m2,
             positive_location=a.positive_location,
             negative_location=a.negative_location,
             shear_location=a.shear_location,
-            substantially_uniform_load_acknowledged=a.substantially_uniform_load_acknowledged,
-            redistribution_applied=a.redistribution_applied,
-            fck_n_per_mm2=m.fck_nmm2,
-            fy_n_per_mm2=m.fy_nmm2,
-            positive_bar_diameter_mm=r.positive_bar_diameter_mm,
-            positive_bar_spacing_mm=r.positive_bar_spacing_mm,
-            negative_bar_diameter_mm=r.negative_bar_diameter_mm,
-            negative_bar_spacing_mm=r.negative_bar_spacing_mm,
-            distribution_bar_diameter_mm=r.distribution_bar_diameter_mm,
-            distribution_bar_spacing_mm=r.distribution_bar_spacing_mm,
-            **_serviceability_arguments(request.serviceability_evidence),
         )
+        calculation = _continuous_section(
+            request,
+            a.factored_dead_and_fixed_imposed_load_kn_per_m2
+            + a.factored_nonfixed_imposed_load_kn_per_m2,
+            coefficients,
+        )
+        assert isinstance(calculation, ContinuousOneWaySlabDesignResult)
     except ContinuousSlabCapacityExceededError as error:
         return _result(
             request,
@@ -722,40 +721,9 @@ def design_two_way(
     """
 
     require_request_type(request, TwoWaySlabInputV1)
-    g, a, m, r = (
-        request.geometry,
-        request.actions,
-        request.materials,
-        request.reinforcement,
-    )
     try:
-        calculation = design_two_way_slab_panel_builtin_is456(
-            x_effective_span_mm=g.x_effective_span_mm,
-            y_effective_span_mm=g.y_effective_span_mm,
-            thickness_mm=g.thickness_mm,
-            d_x_mm=g.d_x_mm,
-            d_y_mm=g.d_y_mm,
-            x_min_edge=g.x_min_edge,
-            x_max_edge=g.x_max_edge,
-            y_min_edge=g.y_min_edge,
-            y_max_edge=g.y_max_edge,
-            corner_lift_condition=g.corner_lift_condition,
-            factored_area_load_kn_per_m2=a.factored_area_load_kn_per_m2,
-            fck_n_per_mm2=m.fck_nmm2,
-            fy_n_per_mm2=m.fy_nmm2,
-            x_positive_bar_diameter_mm=r.x_positive_bar_diameter_mm,
-            x_positive_bar_spacing_mm=r.x_positive_bar_spacing_mm,
-            x_negative_bar_diameter_mm=r.x_negative_bar_diameter_mm,
-            x_negative_bar_spacing_mm=r.x_negative_bar_spacing_mm,
-            y_positive_bar_diameter_mm=r.y_positive_bar_diameter_mm,
-            y_positive_bar_spacing_mm=r.y_positive_bar_spacing_mm,
-            y_negative_bar_diameter_mm=r.y_negative_bar_diameter_mm,
-            y_negative_bar_spacing_mm=r.y_negative_bar_spacing_mm,
-            edge_strip_bar_diameter_mm=r.edge_strip_bar_diameter_mm,
-            edge_strip_bar_spacing_mm=r.edge_strip_bar_spacing_mm,
-            torsion_bar_diameter_mm=r.torsion_bar_diameter_mm,
-            torsion_bar_spacing_mm=r.torsion_bar_spacing_mm,
-            **_serviceability_arguments(request.serviceability_evidence),
+        _, calculation = _panel_section(
+            request, request.actions.factored_area_load_kn_per_m2
         )
     except SlabContractError as error:
         translate_owner_input_error(error)
@@ -783,7 +751,7 @@ _SlabResultT = TypeVar("_SlabResultT")
 
 
 def _result(
-    request: StrictPublicModel,
+    request: OneWaySlabInputV1 | ContinuousOneWaySlabInputV1 | TwoWaySlabInputV1,
     calculation: _SlabResultT,
     workflow_id: str,
     passed: bool,
@@ -803,7 +771,11 @@ def _result(
             "One caller-selected factored load boundary; load combinations and envelopes are not generated.",
             "This route uses reviewed span/depth evidence. The separate direct-service route serves the supported one-way strip.",
             "Automatic slab shear reinforcement remains held.",
-            "Active flexural regions use one periodic tension layer at the declared depth from the compression face. No credit for opposite steel. Verify actual cover, crossing layers and anchorage separately.",
+            (
+                _PLACED_SCOPE
+                if request.geometry.bar_layout
+                else "Active flexural regions use one periodic tension layer at the declared depth from the compression face. No credit for opposite steel. Verify actual cover, crossing layers and anchorage separately."
+            ),
         ),
         assumptions=(
             "All topology, coefficient-table route, bars, and reviewed serviceability evidence are explicit.",

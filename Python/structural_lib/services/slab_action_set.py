@@ -11,41 +11,26 @@ from typing import Literal
 from structural_lib.codes.is456.slab._flexure import rectangular_limiting_moment_knm
 from structural_lib.codes.is456.slab.built_in_coefficients import (
     resolve_builtin_one_way_continuous_coefficients,
-    resolve_builtin_two_way_panel_coefficients,
 )
 from structural_lib.codes.is456.slab.coefficients import (
     OneWayContinuousCoefficientSet,
     TwoWayPanelCoefficientSet,
 )
 from structural_lib.codes.is456.slab.detailing import (
-    ProvidedSlabBars,
     SlabReinforcementRegionResult,
 )
 from structural_lib.codes.is456.slab.models import (
     SlabCapacityFailureResult,
-    SolidRectangularSlabGeometry,
 )
 from structural_lib.codes.is456.slab.one_way_continuous import (
-    ContinuousOneWaySlabInput,
     ContinuousSlabCapacityExceededError,
 )
 from structural_lib.codes.is456.slab.serviceability import (
-    SlabServiceabilityInput,
     SlabServiceabilityResult,
-    check_slab_span_depth_serviceability,
 )
 from structural_lib.codes.is456.slab.shear import SlabShearResult
-from structural_lib.codes.is456.slab.topology import (
-    CornerLiftCondition,
-    OrientedSlabPanelGeometry,
-    SlabEdgeContinuity,
-    SlabSupportTopology,
-    SlabSupportTopologyKind,
-)
 from structural_lib.codes.is456.slab.two_way_complete import (
-    TwoWayPanelDesignInput,
     _support_shear_demand_kn_per_m,
-    design_two_way_slab_panel,
 )
 from structural_lib.core.errors import InputContractError, InputIssueV1
 from structural_lib.core.result_contract import (
@@ -54,16 +39,19 @@ from structural_lib.core.result_contract import (
     IntakeStatus,
     StructuralIssueV1,
 )
+from structural_lib.services._slab_sections import (
+    _PLACED_SCOPE,
+    _continuous_section,
+    _panel_section,
+)
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
     canonical_family_result,
     translate_owner_input_error,
 )
 from structural_lib.services.contracts.common import model_validate_or_error
-from structural_lib.services.contracts.family_f1 import SlabServiceabilityEvidenceV1
 from structural_lib.services.contracts.slab_action_set import (
     BuiltinOneWaySlabCoefficientBasisV1,
-    BuiltinTwoWaySlabCoefficientBasisV1,
     ContinuousOneWaySlabActionSetInputV1,
     OneWaySlabActionRowInputV1,
     SlabActionSetInputV1,
@@ -73,7 +61,6 @@ from structural_lib.services.contracts.slab_action_set import (
 from structural_lib.services.slab_api import (
     ContinuousOneWaySlabDesignResult,
     TwoWaySlabPanelWorkflowResult,
-    _check_continuous_one_way_slab_strength,
     _ContinuousOneWaySlabStrengthResult,
 )
 
@@ -257,25 +244,6 @@ def _shear_check(shear: SlabShearResult) -> SlabActionCheckV1:
     )
 
 
-def _reviewed_service(
-    evidence: SlabServiceabilityEvidenceV1 | None, span_mm: float, depth_mm: float
-) -> SlabServiceabilityResult | None:
-    if evidence is None:
-        return None
-    return check_slab_span_depth_serviceability(
-        SlabServiceabilityInput(
-            effective_span_mm=span_mm,
-            effective_depth_mm=depth_mm,
-            reviewed_base_span_depth_limit=evidence.reviewed_base_span_depth_limit,
-            reviewed_aggregate_modification_factor=evidence.reviewed_aggregate_modification_factor,
-            limit_source_reference=evidence.serviceability_limit_source_reference,
-            limit_source_is_approved=evidence.serviceability_limit_source_is_approved,
-            qualified_acceptance_reference=evidence.qualified_serviceability_acceptance_reference,
-            qualified_acceptance_acknowledged=evidence.qualified_serviceability_acceptance_acknowledged,
-        )
-    )
-
-
 def _checked_row(
     row: _RowInput,
     coefficients: _Coefficients,
@@ -339,7 +307,7 @@ def _capacity_failure(
 def _continuous_row(
     request: ContinuousOneWaySlabActionSetInputV1, row: OneWaySlabActionRowInputV1
 ) -> SlabActionRowResultV1:
-    g, mat, r = request.geometry, request.materials, request.reinforcement
+    r = request.reinforcement
     basis = row.coefficient_basis
     if isinstance(basis, BuiltinOneWaySlabCoefficientBasisV1):
         nonfixed = basis.factored_nonfixed_imposed_load_kn_per_m2
@@ -363,30 +331,8 @@ def _continuous_row(
             qualified_acceptance_acknowledged=basis.qualified_coefficient_acceptance_acknowledged,
         )
     try:
-        strength = _check_continuous_one_way_slab_strength(
-            ContinuousOneWaySlabInput(
-                geometry=SolidRectangularSlabGeometry(
-                    g.short_effective_span_mm,
-                    g.long_effective_span_mm,
-                    g.thickness_mm,
-                    g.strip_width_mm,
-                ),
-                d_mm=g.effective_depth_mm,
-                factored_area_load_kn_per_m2=row.factored_area_load_kn_per_m2,
-                fck_n_per_mm2=mat.fck_nmm2,
-                fy_n_per_mm2=mat.fy_nmm2,
-                coefficients=coefficients,
-                number_of_spans=g.number_of_spans,
-                maximum_span_variation_percent=g.maximum_span_variation_percent,
-                uniform_cross_section_acknowledged=g.uniform_cross_section_acknowledged,
-                substantially_uniform_load_acknowledged=request.substantially_uniform_load_acknowledged,
-                redistribution_applied=request.redistribution_applied,
-            ),
-            ProvidedSlabBars(r.positive_bar_diameter_mm, r.positive_bar_spacing_mm),
-            ProvidedSlabBars(r.negative_bar_diameter_mm, r.negative_bar_spacing_mm),
-            ProvidedSlabBars(
-                r.distribution_bar_diameter_mm, r.distribution_bar_spacing_mm
-            ),
+        strength = _continuous_section(
+            request, row.factored_area_load_kn_per_m2, coefficients
         )
     except ContinuousSlabCapacityExceededError as error:
         failure = error.result
@@ -436,21 +382,10 @@ def _continuous_row(
     ):
         _bar_checks(checks, region, reinforcement, diameter, spacing)
     checks["support_shear"] = _shear_check(strength.shear)
-    service = _reviewed_service(
-        request.serviceability_evidence, g.short_effective_span_mm, g.effective_depth_mm
-    )
-    owner = (
-        strength
-        if service is None
-        else ContinuousOneWaySlabDesignResult(
-            flexure=strength.flexure,
-            positive_reinforcement=strength.positive_reinforcement,
-            negative_reinforcement=strength.negative_reinforcement,
-            distribution_reinforcement=strength.distribution_reinforcement,
-            shear=strength.shear,
-            serviceability=service,
-            punching_shear_disposition=strength.shear.punching_shear_disposition,
-        )
+    service = (
+        strength.serviceability
+        if isinstance(strength, ContinuousOneWaySlabDesignResult)
+        else None
     )
     return _checked_row(
         row,
@@ -458,7 +393,7 @@ def _continuous_row(
         moments,
         strength.flexure.factored_shear_kn_per_m,
         checks,
-        owner,
+        strength,
         service,
     )
 
@@ -467,64 +402,11 @@ def _two_way_row(
     request: TwoWaySlabActionSetInputV1,
     row: TwoWaySlabActionRowInputV1,
 ) -> SlabActionRowResultV1:
-    g, mat, r = request.geometry, request.materials, request.reinforcement
-    geometry = OrientedSlabPanelGeometry(
-        g.x_effective_span_mm, g.y_effective_span_mm, g.thickness_mm
+    mat, r = request.materials, request.reinforcement
+    coefficients, owner = _panel_section(
+        request, row.factored_area_load_kn_per_m2, row.coefficient_basis
     )
-    topology = SlabSupportTopology(
-        x_min=SlabEdgeContinuity(g.x_min_edge),
-        x_max=SlabEdgeContinuity(g.x_max_edge),
-        y_min=SlabEdgeContinuity(g.y_min_edge),
-        y_max=SlabEdgeContinuity(g.y_max_edge),
-        corner_lift_condition=CornerLiftCondition(g.corner_lift_condition),
-    )
-    basis = row.coefficient_basis
-    if isinstance(basis, BuiltinTwoWaySlabCoefficientBasisV1):
-        coefficients = resolve_builtin_two_way_panel_coefficients(
-            geometry=geometry, topology=topology
-        )
-    else:
-        coefficients = TwoWayPanelCoefficientSet(
-            support_topology_kind=SlabSupportTopologyKind(basis.support_topology_kind),
-            alpha_x_negative=basis.alpha_x_negative,
-            alpha_x_positive=basis.alpha_x_positive,
-            alpha_y_negative=basis.alpha_y_negative,
-            alpha_y_positive=basis.alpha_y_positive,
-            source_reference=basis.coefficient_source_reference,
-            source_is_approved=basis.coefficient_source_is_approved,
-            qualified_acceptance_reference=basis.qualified_coefficient_acceptance_reference,
-            qualified_acceptance_acknowledged=basis.qualified_coefficient_acceptance_acknowledged,
-        )
-    panel = design_two_way_slab_panel(
-        TwoWayPanelDesignInput(
-            geometry=geometry,
-            support_topology=topology,
-            coefficients=coefficients,
-            factored_area_load_kn_per_m2=row.factored_area_load_kn_per_m2,
-            d_x_mm=g.d_x_mm,
-            d_y_mm=g.d_y_mm,
-            fck_n_per_mm2=mat.fck_nmm2,
-            fy_n_per_mm2=mat.fy_nmm2,
-            x_positive_bars=ProvidedSlabBars(
-                r.x_positive_bar_diameter_mm, r.x_positive_bar_spacing_mm
-            ),
-            x_negative_bars=ProvidedSlabBars(
-                r.x_negative_bar_diameter_mm, r.x_negative_bar_spacing_mm
-            ),
-            y_positive_bars=ProvidedSlabBars(
-                r.y_positive_bar_diameter_mm, r.y_positive_bar_spacing_mm
-            ),
-            y_negative_bars=ProvidedSlabBars(
-                r.y_negative_bar_diameter_mm, r.y_negative_bar_spacing_mm
-            ),
-            edge_strip_bars=ProvidedSlabBars(
-                r.edge_strip_bar_diameter_mm, r.edge_strip_bar_spacing_mm
-            ),
-            torsion_bars_each_layer=ProvidedSlabBars(
-                r.torsion_bar_diameter_mm, r.torsion_bar_spacing_mm
-            ),
-        )
-    )
+    panel = owner.panel
     if isinstance(panel, SlabCapacityFailureResult):
         failed_region = panel.governing_region.removesuffix(
             "_continuous_edge"
@@ -532,34 +414,21 @@ def _two_way_row(
         return _capacity_failure(row, coefficients, panel, failed_region)
     moments = {}
     checks = {}
-    for name, region, depth, diameter, spacing in (
-        (
-            "x_negative",
-            panel.x_negative,
-            g.d_x_mm,
-            r.x_negative_bar_diameter_mm,
-            r.x_negative_bar_spacing_mm,
-        ),
+    tx, ty = panel.input.support_depths_mm
+    for name, region, depth, bars in (
+        ("x_negative", panel.x_negative, tx, panel.input.x_negative_bars),
         (
             "x_positive",
             panel.x_positive,
-            g.d_x_mm,
-            r.x_positive_bar_diameter_mm,
-            r.x_positive_bar_spacing_mm,
+            panel.input.d_x_mm,
+            panel.input.x_positive_bars,
         ),
-        (
-            "y_negative",
-            panel.y_negative,
-            g.d_y_mm,
-            r.y_negative_bar_diameter_mm,
-            r.y_negative_bar_spacing_mm,
-        ),
+        ("y_negative", panel.y_negative, ty, panel.input.y_negative_bars),
         (
             "y_positive",
             panel.y_positive,
-            g.d_y_mm,
-            r.y_positive_bar_diameter_mm,
-            r.y_positive_bar_spacing_mm,
+            panel.input.d_y_mm,
+            panel.input.y_positive_bars,
         ),
     ):
         moment = region.factored_moment_knm_per_m
@@ -571,7 +440,9 @@ def _two_way_row(
             fy_n_per_mm2=mat.fy_nmm2,
         )
         checks[f"{name}.section_flexure"] = _ratio(moment, capacity, True)
-        _bar_checks(checks, name, region.reinforcement, diameter, spacing)
+        _bar_checks(
+            checks, name, region.reinforcement, bars.diameter_mm, bars.spacing_mm
+        )
     _bar_checks(
         checks,
         "edge_strips",
@@ -607,23 +478,14 @@ def _two_way_row(
                 )
             )
     checks["support_shear"] = _shear_check(panel.shear)
-    depth = min(g.d_x_mm, g.d_y_mm)
-    service = _reviewed_service(
-        request.serviceability_evidence, g.x_effective_span_mm, depth
-    )
-    if service is not None:
-        panel = replace(
-            panel,
-            serviceability_dependency="evaluated_by_composed_workflow_with_reviewed_limit_carrier",
-        )
     return _checked_row(
         row,
         coefficients,
         moments,
         _support_shear_demand_kn_per_m(panel.input),
         checks,
-        TwoWaySlabPanelWorkflowResult(panel=panel, serviceability=service),
-        service,
+        owner,
+        owner.serviceability,
     )
 
 
@@ -735,6 +597,7 @@ def check_action_set(
         engineering_status=_status((uls, service, "HOLD" if missing else "PASS")),
         limitations=(
             "Checks the declared factored UDL rows on one supplied geometry and reinforcement revision.",
+            *((_PLACED_SCOPE,) if request.geometry.bar_layout else ()),
             "Reviewed span/depth is the admitted serviceability check. Direct deflection and crack width require separate evidence.",
         ),
         provenance=(

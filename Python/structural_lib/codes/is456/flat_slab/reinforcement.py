@@ -31,6 +31,7 @@ from structural_lib.codes.is456.slab.detailing import (
     ProvidedSlabBars,
     SlabReinforcementRegionResult,
     _check_strip_layers,
+    _placed_depth_mm,
     check_slab_reinforcement_region,
 )
 from structural_lib.codes.is456.slab.models import SlabContractError
@@ -447,12 +448,26 @@ def _design_direction(
         support_basis = span_basis = "declared_single_layer"
         other = None
         if layout is not None:
-            top_d = thickness - layout.top_clear_cover_mm - top.diameter_mm / 2
-            bottom_d = thickness - layout.bottom_clear_cover_mm - bottom.diameter_mm / 2
-            if layout.top_outer_direction != axis:
-                top_d -= _largest_bar_mm(crossing, "negative")
-            if layout.bottom_outer_direction != axis:
-                bottom_d -= _largest_bar_mm(crossing, "positive")
+            top_d = _placed_depth_mm(
+                thickness,
+                layout.top_clear_cover_mm,
+                top.diameter_mm,
+                (
+                    0
+                    if layout.top_outer_direction == axis
+                    else _largest_bar_mm(crossing, "negative")
+                ),
+            )
+            bottom_d = _placed_depth_mm(
+                thickness,
+                layout.bottom_clear_cover_mm,
+                bottom.diameter_mm,
+                (
+                    0
+                    if layout.bottom_outer_direction == axis
+                    else _largest_bar_mm(crossing, "positive")
+                ),
+            )
             # Only the continuous bottom row of this same strip crosses the support.
             other = OppositeLayer(bottom.area_mm2_per_m, thickness - bottom_d)
             support_basis = (

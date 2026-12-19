@@ -131,11 +131,10 @@ their original inputs. Start with [a single strip](../cookbook/python/slab-one-w
 A required area and a limiting moment describe sizing. After sizing, resolve
 the actual steel on the tension face of each active region. Use one metre
 for local force and resistance, retaining original physical strip totals
-where required. A continuous strip uses its declared depth for each face.
-A two-way panel uses the matching X or Y depth. For asymmetric face depths
-use separate section checks. Declare the actual centroid for each active
-layer. These scalar contracts cannot independently establish crossing fit,
-cover compliance, anchorage, compression steel or support restraint.
+where required. In declared-depth mode the caller gives one depth per
+direction for both faces. The [placed workflow](../getting-started/python-quickstart.md#change-a-slab-layout)
+instead resolves the centroid for each face and direction from clear cover,
+bar diameter and crossing order. Both modes exclude compression steel.
 
 1. Separate nominal distribution, edge and zero-moment checks from bending.
    Apply signed demand to simple midspan, each continuous region and each
@@ -153,6 +152,36 @@ cover compliance, anchorage, compression steel or support restraint.
    `supplied_strain` and `supplied_resistance` checks belong to each
    supplied layout. A failed strain check remains FAIL with the unavailable
    resistance reported separately. An unrelated HOLD must preserve that failure.
+
+### Supplied slab placement
+
+The [continuous example](../../Python/examples/supplied_slab_workflow.py)
+reproduces a support failure hidden by reusing the bottom depth. For the
+160 mm slab, the bottom is at 134 mm. At 25 mm top cover the 12 mm support
+bar lies at 129 mm if outermost or 117 mm behind a 12 mm distribution row.
+At 125 mm pitch the area remains 904.779 mm²/m. Moving it inward changes the
+equilibrium steel stress from 434.783 to 433.217 N/mm². Its strain falls
+from 0.004764 to 0.004022, below the Fe500 threshold of 0.004174.
+The 36.898 kN·m/m equilibrium moment is diagnostic only.
+
+* Use signed per-metre cuts. Width scales physical totals once. For solid
+  slabs the span/depth screen uses the bottom main depth or the smaller bottom
+  panel depth. For placed strips and panels the shear screen takes the
+  minimum depth and minimum area across active tension rows. These are
+  conservative screening inputs. No new shear or direct service model is implied.
+* Replay the 216 original S1 inputs separately. In the placement study
+  apply two orders to every schedule. Continuous variants copy the main
+  schedule to the top and use a 12 mm distribution layer. The two-way
+  companions use a 3.5 m square interior panel with both signs active.
+  Compare each cut to a closed-form steel-segment solution. For each of
+  63 FS1 schedules, also reverse the top and bottom orders independently
+  and solve equilibrium over the physical strip including displaced concrete.
+  Verify all eight regions and retain the opposite-steel evidence boundary.
+* [Solid slab tests](../../Python/tests/integration/test_slab_supplied_flexure.py)
+  and [flat slab tests](../../Python/tests/integration/test_flat_slab_supplied.py)
+  pin the numerical controls, invalid layouts and saved-request behavior.
+  Positive space between opposing mats establishes fit only. Bar gaps,
+  support details and construction acceptance require separate evidence.
 
 ### Independent comparison
 

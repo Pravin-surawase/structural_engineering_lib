@@ -2057,6 +2057,27 @@ For an eligible member example, [rank measured candidates](candidate_ranking_wor
 A scope or rate mismatch blocks cost selection. The span estimates cannot enter
 that comparison.
 
+### Supplied slabs and crossing order
+
+Run `./scripts/python_runtime.sh Python/examples/supplied_slab_workflow.py`
+from the repository root. The [example](supplied_slab_workflow.py) saves
+a continuous strip at 12 mm diameter and 125 mm pitch. It moves just the
+support row behind a 12 mm distribution bar and checks the same negative
+moment independently as a strip.
+
+| Synthetic S1 companion | Bottom span | Top at cover | Top behind distribution |
+|---|---:|---:|---:|
+| Signed action (kN·m/m) | +7.875 | −9.25 | −9.25 |
+| Depth (mm) | 134 | 129 | 117 |
+| Tensile strain | 0.005084 | 0.004764 | 0.004022 |
+| Local flexure | PASS | PASS | FAIL |
+
+The top failure prevents a usable resistance for that cut. The previous
+result is stale for the edit. Use the [layout guide](../../docs/getting-started/python-quickstart.md#change-a-slab-layout)
+for one-way or two-way geometry. These synthetic inputs assume touching
+rows at crossings. Review cover, anchorage, corner bars, restraint and
+serviceability evidence for the actual member.
+
 ### Supplied beams and link edits
 
 Run [supplied_beam_workflow.py](supplied_beam_workflow.py) beside

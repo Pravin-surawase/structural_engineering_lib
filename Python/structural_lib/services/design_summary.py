@@ -32,6 +32,7 @@ from structural_lib.services.slab_api import (
     CompleteOneWaySlabDesignResult,
     ContinuousOneWaySlabDesignResult,
     TwoWaySlabPanelWorkflowResult,
+    _ContinuousOneWaySlabStrengthResult,
 )
 from structural_lib.services.staircase_api import StraightFlightStaircaseResult
 from structural_lib.services.strap_footing_api import (
@@ -113,7 +114,7 @@ def _strip(
     strip: SlabStripCheck,
     *,
     direction: str | None = None,
-    width_mm: float | None = None,
+    width_mm: float | None = 1000.0,
 ) -> list[CheckSummary]:
     moment = CheckSummary(
         name,
@@ -165,11 +166,19 @@ def _slab_checks(
             return _slab_checks(main.flexure)
         if main.detailing:
             if main.detailing.supplied_flexure:
-                checks.extend(_strip("main", main.detailing.supplied_flexure))
+                checks.extend(
+                    _strip(
+                        "main",
+                        main.detailing.supplied_flexure,
+                        direction="main",
+                        width_mm=main.flexure.design_strip_width_mm,
+                    )
+                )
             checks.extend(
                 CheckSummary(item.check_id, "FAIL", item.actual, item.unit, item.limit)
                 for item in main.detailing.governing_checks
                 if not item.passed
+                and item.check_id not in ("P8-MAIN-STRAIN-01", "P8-MAIN-RESISTANCE-01")
             )
         shear = c.shear
     elif isinstance(c, ContinuousOneWaySlabDesignResult):
@@ -179,7 +188,14 @@ def _slab_checks(
             c.distribution_reinforcement,
         ):
             if region.supplied_flexure:
-                checks.extend(_strip(region.region_id, region.supplied_flexure))
+                checks.extend(
+                    _strip(
+                        region.region_id,
+                        region.supplied_flexure,
+                        direction="main",
+                        width_mm=c.flexure.input.geometry.strip_width_mm,
+                    )
+                )
             if not region.is_adequate:
                 checks.append(CheckSummary(region.region_id + ".reinforcement", "FAIL"))
         shear = c.shear
@@ -240,20 +256,46 @@ def _action_checks(
     checks: list[CheckSummary] = []
     governing.update({k: v for k, v in c.governing_ids.items() if v is not None})
     for row_id, row in c.rows.items():
+        owner = row.owner_result
+        strips: dict[str, SlabStripCheck | None] = {}
+        if isinstance(
+            owner,
+            (ContinuousOneWaySlabDesignResult, _ContinuousOneWaySlabStrengthResult),
+        ):
+            strips = {
+                "positive_midspan": owner.positive_reinforcement.supplied_flexure,
+                "negative_support": owner.negative_reinforcement.supplied_flexure,
+            }
+        elif isinstance(owner, TwoWaySlabPanelWorkflowResult) and not isinstance(
+            owner.panel, SlabCapacityFailureResult
+        ):
+            panel = owner.panel
+            strips = {
+                "x_positive": panel.x_positive.reinforcement.supplied_flexure,
+                "x_negative": panel.x_negative.reinforcement.supplied_flexure,
+                "y_positive": panel.y_positive.reinforcement.supplied_flexure,
+                "y_negative": panel.y_negative.reinforcement.supplied_flexure,
+            }
         for name, item in row.checks.items():
             if governing.get(name) == row_id or item.status != "PASS":
                 key = name.partition(".")[0]
-                moment = row.signed_moments_knm_per_m.get(key)
-                if moment is not None and name.endswith(".supplied_resistance"):
+                strip = strips.get(key)
+                if strip is not None and name.endswith(
+                    (".supplied_resistance", ".supplied_strain")
+                ):
+                    demand, strain = _strip(
+                        key,
+                        strip,
+                        direction=(
+                            key[0].upper() if key.startswith(("x_", "y_")) else "main"
+                        ),
+                    )
+                    native = strain if name.endswith(".supplied_strain") else demand
                     checks.append(
-                        CheckSummary(
-                            f"{row_id}.{name}",
-                            item.status,
-                            moment,
-                            "kN·m/m",
-                            item.limit,
-                            "top" if moment < 0 else "bottom",
-                            (key[0].upper() if key.startswith(("x_", "y_")) else None),
+                        replace(
+                            native,
+                            check=f"{row_id}.{name}",
+                            status=item.status,
                             row_id=row_id,
                             reason=item.reason,
                         )

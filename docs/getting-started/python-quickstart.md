@@ -243,6 +243,44 @@ At 125 mm the strip passes local flexure. The call leaves the supplied steel
 unchanged. A negative moment tests the top face. The panel, serviceability,
 anchorage and supports need their own checks.
 
+### Change a slab layout
+
+With the development source, declare cover to the outermost row. For an
+inner strip, give the crossing diameter once. Recheck after every edit.
+
+```python
+for crossing in (None, 12):
+    support = slab.check_strip(
+        bars=slab.ProvidedSlabBars(12, 125), moment_knm_per_m=-9.25,
+        thickness_mm=160, clear_cover_mm=25, crossing_diameter_mm=crossing,
+        fck_n_per_mm2=20, fy_n_per_mm2=500,
+    )
+    print(support.tension_face, support.effective_depth_mm, support.strain_passed)
+```
+
+The top depth falls from 129 to 117 mm. The second arrangement fails strain.
+For a complete member, the [supplied slab example](../../Python/examples/README.md#supplied-slabs-and-crossing-order)
+uses the bar schedule directly. Put `bar_layout` in `geometry` and omit
+`effective_depth_mm` or both `d_x_mm` and `d_y_mm`. A saved declared depth
+still means the caller established that centroid. The library cannot recover
+a missing crossing order from it.
+
+| Solid slab | Fields in `geometry.bar_layout` |
+|---|---|
+| One-way | `bottom_clear_cover_mm` and `bottom_outer_direction` set to `"main"` or `"distribution"` |
+| Continuous one-way | Same bottom fields plus `top_clear_cover_mm` and `top_outer_direction`. Each face uses the supplied distribution schedule. |
+| Two-way | Both faces with the same field names. Choose `"x"` or `"y"` independently on each face. |
+
+The same geometry works in `slab.load_action_set` for continuous and
+two-way checks. Save and reload the request, then use
+`summarize(result, current_request=request)` to detect stale results.
+For a [flat slab](../cookbook/python/flat-slab-regular-interior.md), keep
+`materials_reinforcement.bar_layout` and the separate evidence for developed
+bottom steel at a support. The conservative depth still bounds punching
+and span/depth checks.
+
+### Choose a checked workflow
+
 | Question | Entry point | Read from the summary |
 |---|---|---|
 | Does one rectangular beam cut work? | `beam.check_section(beam.rectangular_section(...))` | Governing row per check, signed moment and shear, actual depth, face and row status |

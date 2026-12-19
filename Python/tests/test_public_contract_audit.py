@@ -21,7 +21,7 @@ def test_contract_matrix_has_no_unowned_or_unresolved_components():
         "operations": 92,
         "paths": 91,
         "components": 509,
-        "family_fields": 609,
+        "family_fields": 619,
     }
     assert {
         "FootingDowelPath",

@@ -115,6 +115,22 @@ class TwoWayPanelDesignInput:
             if not isinstance(getattr(self, name), ProvidedSlabBars):
                 raise SlabContractError(f"{name} must be ProvidedSlabBars")
 
+    @property
+    def support_depths_mm(self) -> tuple[float, float]:
+        return self.d_x_mm, self.d_y_mm
+
+
+@dataclass(frozen=True)
+class _PlacedPanelInput(TwoWayPanelDesignInput):
+    """Retain independent X and Y support depths without altering declared inputs."""
+
+    d_x_negative_mm: float
+    d_y_negative_mm: float
+
+    @property
+    def support_depths_mm(self) -> tuple[float, float]:
+        return self.d_x_negative_mm, self.d_y_negative_mm
+
 
 @dataclass(frozen=True)
 class TwoWayMomentRegionResult:
@@ -275,11 +291,12 @@ def design_two_way_slab_panel(
         design_input.coefficients.source_reference,
         design_input.coefficients.qualified_acceptance_reference,
     )
+    top_x, top_y = design_input.support_depths_mm
     x_negative = _moment_region(
         region_id="x_negative_continuous_edge",
         coefficient=coefficients.alpha_x_negative,
         top_tension=True,
-        d_mm=design_input.d_x_mm,
+        d_mm=top_x,
         bars=design_input.x_negative_bars,
         load=load,
         short_span_m=short_span_m,
@@ -305,7 +322,7 @@ def design_two_way_slab_panel(
         region_id="y_negative_continuous_edge",
         coefficient=coefficients.alpha_y_negative,
         top_tension=True,
-        d_mm=design_input.d_y_mm,
+        d_mm=top_y,
         bars=design_input.y_negative_bars,
         load=load,
         short_span_m=short_span_m,
@@ -389,16 +406,26 @@ def design_two_way_slab_panel(
                 physical_coverage_status="HOLD" if factor else "NOT_APPLICABLE",
             )
         )
+    # Preserve the declared-depth screen. With placed supports include active
+    # top rows in the conservative minimum depth and area used for shear.
+    shear_layers = [
+        (design_input.d_x_mm, design_input.x_positive_bars),
+        (design_input.d_y_mm, design_input.y_positive_bars),
+    ]
+    if isinstance(design_input, _PlacedPanelInput):
+        if coefficients.alpha_x_negative:
+            shear_layers.append((top_x, design_input.x_negative_bars))
+        if coefficients.alpha_y_negative:
+            shear_layers.append((top_y, design_input.y_negative_bars))
     shear = check_solid_slab_one_way_shear(
         SlabShearInput(
             factored_shear_kn=_support_shear_demand_kn_per_m(design_input),
             strip_width_mm=1000.0,
-            effective_depth_mm=min(design_input.d_x_mm, design_input.d_y_mm),
+            effective_depth_mm=min(depth for depth, _ in shear_layers),
             overall_depth_mm=design_input.geometry.thickness_mm,
             fck_n_per_mm2=design_input.fck_n_per_mm2,
             tension_reinforcement_mm2=min(
-                design_input.x_positive_bars.area_mm2_per_m,
-                design_input.y_positive_bars.area_mm2_per_m,
+                row.area_mm2_per_m for _, row in shear_layers
             ),
             uniformly_distributed_load_only=True,
             beam_or_wall_supported=True,

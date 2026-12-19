@@ -267,3 +267,35 @@ def test_sizing_rounding_cannot_accept_a_shortfall():
     top = r.reinforcement.x.column_strip_negative.provided_check
     assert top.area_passed and top.supplied_flexure.strain_passed
     assert top.supplied_flexure.moment_passed is False and r.status.value == "FAIL"
+
+
+@pytest.mark.parametrize(
+    "top,bottom,d,opposite_d,x,status",
+    [
+        ("x", "y", 272, 35, 120.80712294732, "PASS"),
+        ("y", "x", 260, 25, 120.06388260118, "FAIL"),
+    ],
+)
+def test_mixed_orders_preserve_opposite_centroid_and_strip_width(
+    top, bottom, d, opposite_d, x, status
+):
+    q = _request()
+    original = fs.design(fs.load(q))
+    q["materials_reinforcement"]["bar_layout"].update(
+        top_outer_direction=top, bottom_outer_direction=bottom
+    )
+    request = fs.load_json(json.dumps(q))
+    assert summarize(original, current_request=request).status == "STALE"
+    result = fs.design(request)
+    region = result.calculation.reinforcement.x.column_strip_negative
+    cut = region.provided_check.supplied_flexure
+    assert (cut.tension_face, cut.effective_depth_mm, region.opposite_depth_mm) == (
+        "top",
+        d,
+        opposite_d,
+    )
+    assert cut.neutral_axis_mm == pytest.approx(x, abs=1e-7)
+    assert cut.tension_strain == pytest.approx(0.0035 * (d / x - 1), abs=1e-10)
+    assert region.strip_width_mm == 2500
+    assert result.engineering_status == region.status == status
+    assert (cut.resistance_knm_per_m is None) == (status == "FAIL")
