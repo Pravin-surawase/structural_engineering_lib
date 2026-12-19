@@ -287,3 +287,53 @@ def test_strap_footing_is_mounted_in_main_app(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.json()["data"]["status"] == "PASS"
+
+
+def test_internal_moment_reversal_keeps_both_faces_and_regional_shear():
+    payload = _payload()
+    footing = payload["footing"]
+    assert isinstance(footing, dict)
+    footing["analysis"]["geometry"].update(
+        exterior_column_center_x_mm=750.0,
+        interior_column_center_x_mm=12650.0,
+        strap_width_mm=350.0,
+        strap_overall_depth_mm=600.0,
+        strap_effective_depth_mm=500.0,
+    )
+    footing["analysis"]["actions"].update(
+        service_exterior_column_load_kn=516.4285714285714,
+        service_interior_column_load_kn=757.5714285714286,
+        service_clear_strap_line_load_kn_per_m=14.0,
+        factored_exterior_column_load_kn=774.6428571428571,
+        factored_interior_column_load_kn=1136.357142857143,
+        factored_clear_strap_line_load_kn_per_m=21.0,
+    )
+    bars = footing["reinforcement"]
+    bars.update(
+        top_bar_count=5,
+        top_bar_diameter_mm=20,
+        bottom_bar_count=2,
+        side_face_bar_count_each_face=2,
+        side_face_bar_diameter_mm=8,
+        stirrup_spacing_mm=150.0,
+    )
+    client = TestClient(_app())
+    for n, status in [(2, "FAIL"), (5, "PASS")]:
+        bars["bottom_bar_count"] = n
+        response = client.post(
+            "/api/v1/design/strap-footing/property-line", json=payload
+        )
+        assert response.status_code == 200
+        data = response.json()["data"]
+        s = data["strength"]
+        assert s["disposition"] == data["status"] == status
+        span = s["actions"]["factored_clear_strap"]
+        assert [r["tension_face"] for r in span["regions"]] == ["top", "bottom"]
+        assert span["minimum_moment_kn_m"] == pytest.approx(-198.16071428571428)
+        assert span["maximum_moment_kn_m"] == pytest.approx(175.99198250728864)
+        assert s["flexure"]["bottom_moment_capacity_is_safe"] == (n == 5)
+        assert s["flexure"]["bottom_steel_required_mm2"] == pytest.approx(
+            884.8435186758537
+        )
+        assert s["shear_checks"][1]["shear_x_mm"] == pytest.approx(4275.350482290476)
+        assert s["complete_engineering_approval"] is False

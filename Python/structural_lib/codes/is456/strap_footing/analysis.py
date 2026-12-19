@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import StrEnum
+from itertools import pairwise
 
 from structural_lib.codes.is456.strap_footing.models import (
     StrapFootingAnalysisInput,
@@ -21,6 +22,7 @@ __all__ = [
     "StrapFootingGeometryResult",
     "StrapFootingLoadCase",
     "StrapFootingLoadCaseResult",
+    "StrapFootingMomentRegion",
     "StrapFootingTensionFace",
     "analyze_property_line_strap_footing",
     "resolve_property_line_strap_geometry",
@@ -101,6 +103,23 @@ class StrapFootingLoadCaseResult:
 
 
 @dataclass(frozen=True)
+class StrapFootingMomentRegion:
+    """One tension side within a load case. All stations are global from the property line.
+
+    At a change of sign both adjacent closed intervals include the limiting
+    shear. The section at zero moment has no assigned tensile bending demand.
+    """
+
+    tension_face: StrapFootingTensionFace
+    start_x_mm: float
+    end_x_mm: float
+    moment_signed_kn_m: float
+    moment_x_mm: float
+    shear_signed_kn: float
+    shear_x_mm: float
+
+
+@dataclass(frozen=True)
 class StrapFootingClearSpanActionResult:
     """Signed shear and moment envelope across the clear strap.
 
@@ -121,6 +140,11 @@ class StrapFootingClearSpanActionResult:
     governing_moment_signed_kn_m: float
     governing_moment_x_mm: float
     governing_tension_face: StrapFootingTensionFace
+    minimum_moment_kn_m: float
+    minimum_moment_x_mm: float
+    maximum_moment_kn_m: float
+    maximum_moment_x_mm: float
+    regions: tuple[StrapFootingMomentRegion, ...]
 
 
 @dataclass(frozen=True)
@@ -320,43 +344,58 @@ def _clear_span_actions(
         - line_load * clear_length_m**2 / 2.0
     )
 
-    shear_candidates = (
-        (abs(exterior_shear), geometry.clear_strap_start_x_mm),
-        (abs(interior_shear), geometry.clear_strap_end_x_mm),
-    )
-    governing_shear, governing_shear_x = max(shear_candidates, key=lambda item: item[0])
+    def x_mm(s: float) -> float:
+        return geometry.clear_strap_start_x_mm + 1000 * s
 
-    moment_candidates = [
-        (
-            abs(exterior_moment),
-            exterior_moment,
-            geometry.clear_strap_start_x_mm,
-        ),
-        (
-            abs(interior_moment),
-            interior_moment,
-            geometry.clear_strap_end_x_mm,
-        ),
-    ]
-    if line_load > 0.0:
-        critical_local_x_m = exterior_shear / line_load
-        if 0.0 < critical_local_x_m < clear_length_m:
-            critical_moment = (
-                exterior_moment
-                + exterior_shear * critical_local_x_m
-                - line_load * critical_local_x_m**2 / 2.0
+    def moment(s: float) -> float:
+        return exterior_moment + s * (exterior_shear - 0.5 * line_load * s)
+
+    def shear(s: float) -> float:
+        return exterior_shear - line_load * s
+
+    # The clear strap has one uniform downward line load and no internal
+    # point loads. Split at V=0 before searching for roots so every bracket
+    # is monotone, even when the end moments have the same sign.
+    stations = [0.0, clear_length_m]
+    if line_load > 0:
+        vertex = exterior_shear / line_load
+        if 0 < vertex < clear_length_m:
+            stations.insert(1, vertex)
+    edges = [0.0]
+    for left, right in pairwise(stations):
+        if _zero_small(moment(left)) * _zero_small(moment(right)) >= 0:
+            continue
+        lo, hi = left, right
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            if (moment(mid) < 0) == (moment(left) < 0):
+                lo = mid
+            else:
+                hi = mid
+        edges.append((lo + hi) / 2)
+    edges.append(clear_length_m)
+    regions = []
+    for start, end in pairwise(edges):
+        # Roots are zero by construction. Select the actual peak within
+        # each region. Linear shear attains its absolute maximum at an end.
+        candidates = [s for s in stations if start <= s <= end]
+        m = max(candidates, key=lambda s: abs(moment(s)))
+        v = max((start, end), key=lambda s: abs(shear(s)))
+        regions.append(
+            StrapFootingMomentRegion(
+                tension_face=_tension_face(moment(m)),
+                start_x_mm=x_mm(start),
+                end_x_mm=x_mm(end),
+                moment_signed_kn_m=_zero_small(moment(m)),
+                moment_x_mm=x_mm(m),
+                shear_signed_kn=_zero_small(shear(v)),
+                shear_x_mm=x_mm(v),
             )
-            moment_candidates.append(
-                (
-                    abs(critical_moment),
-                    critical_moment,
-                    geometry.clear_strap_start_x_mm + critical_local_x_m * 1000.0,
-                )
-            )
-    governing_moment, governing_signed_moment, governing_moment_x = max(
-        moment_candidates,
-        key=lambda item: item[0],
-    )
+        )
+    minimum = min(stations, key=moment)
+    maximum = max(stations, key=moment)
+    governing = max(regions, key=lambda region: abs(region.moment_signed_kn_m))
+    peak_shear = max(regions, key=lambda region: abs(region.shear_signed_kn))
 
     return StrapFootingClearSpanActionResult(
         load_case=load_case,
@@ -366,12 +405,17 @@ def _clear_span_actions(
         interior_face_x_mm=geometry.clear_strap_end_x_mm,
         interior_face_shear_kn=_zero_small(interior_shear),
         interior_face_moment_kn_m=_zero_small(interior_moment),
-        governing_shear_demand_kn=governing_shear,
-        governing_shear_x_mm=governing_shear_x,
-        governing_moment_demand_kn_m=governing_moment,
-        governing_moment_signed_kn_m=_zero_small(governing_signed_moment),
-        governing_moment_x_mm=governing_moment_x,
-        governing_tension_face=_tension_face(governing_signed_moment),
+        governing_shear_demand_kn=abs(peak_shear.shear_signed_kn),
+        governing_shear_x_mm=peak_shear.shear_x_mm,
+        governing_moment_demand_kn_m=abs(governing.moment_signed_kn_m),
+        governing_moment_signed_kn_m=governing.moment_signed_kn_m,
+        governing_moment_x_mm=governing.moment_x_mm,
+        governing_tension_face=governing.tension_face,
+        minimum_moment_kn_m=_zero_small(moment(minimum)),
+        minimum_moment_x_mm=x_mm(minimum),
+        maximum_moment_kn_m=_zero_small(moment(maximum)),
+        maximum_moment_x_mm=x_mm(maximum),
+        regions=tuple(regions),
     )
 
 

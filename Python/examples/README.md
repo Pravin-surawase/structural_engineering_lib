@@ -54,6 +54,19 @@ Direct deflection, cracking, automatic slab-shear design, settlement,
 soil-structure interaction, eccentric/moment-transfer footing cases, and
 engineering approval remain outside these examples.
 
+### ST1 · Signed strap footing regions
+
+The [9 m reference](strap_signed_regions.py) reads the [synthetic input](../../docs/verification/strap-signed-input.json).
+It runs the maintained strap workflow and checks the same two signs on a
+separately positioned pure-bending section. From the checkout root run
+`./scripts/python_runtime.sh Python/examples/strap_signed_regions.py`.
+
+The larger top demand is 198.16 kN·m. The same gravity case also demands
+175.99 kN·m at the bottom. Two Ø16 bars fail there. Of the four counts tested,
+only five bars pass the declared-depth strap check. The [signed comparison and method limits](../../docs/verification/footing-system-reference-replay.md#st1--both-tension-faces)
+explain why the positioned comparison clears four bars. It cannot replace
+the complete strap decision. No bar count is selected for construction.
+
 ## Typed workflows from the current source
 
 `physical_torsion_member.py --with-serviceability` completes the selected

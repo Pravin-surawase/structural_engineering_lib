@@ -203,6 +203,16 @@ class StrapFootingLoadCaseResponse(BaseModel):
     moment_equilibrium_residual_kn_m: float
 
 
+class StrapFootingMomentRegionResponse(BaseModel):
+    tension_face: Literal["bottom", "top", "none"]
+    start_x_mm: float
+    end_x_mm: float
+    moment_signed_kn_m: float
+    moment_x_mm: float
+    shear_signed_kn: float
+    shear_x_mm: float
+
+
 class StrapFootingClearSpanActionResponse(BaseModel):
     load_case: Literal["service", "factored"]
     exterior_face_x_mm: float
@@ -216,6 +226,11 @@ class StrapFootingClearSpanActionResponse(BaseModel):
     governing_moment_demand_kn_m: float
     governing_moment_signed_kn_m: float
     governing_moment_x_mm: float
+    minimum_moment_kn_m: float
+    minimum_moment_x_mm: float
+    maximum_moment_kn_m: float
+    maximum_moment_x_mm: float
+    regions: tuple[StrapFootingMomentRegionResponse, ...]
     governing_tension_face: Literal["bottom", "top", "none"]
 
 
@@ -239,6 +254,16 @@ class StrapFootingAnalysisResponse(BaseModel):
 class StrapFootingFlexureResponse(BaseModel):
     governing_tension_face: Literal["bottom", "top", "none"]
     factored_moment_demand_kn_m: float
+    top_moment_demand_kn_m: float
+    top_moment_x_mm: float | None
+    bottom_moment_demand_kn_m: float
+    bottom_moment_x_mm: float | None
+    top_maximum_effective_depth_mm: float
+    bottom_maximum_effective_depth_mm: float
+    top_effective_depth_is_possible: bool
+    bottom_effective_depth_is_possible: bool
+    top_moment_capacity_is_safe: bool
+    bottom_moment_capacity_is_safe: bool
     limiting_singly_reinforced_moment_kn_m: float
     exact_flexural_steel_required_mm2: float | None
     exact_neutral_axis_depth_mm: float | None
@@ -291,6 +316,10 @@ class StrapFootingSideFaceResponse(BaseModel):
 
 
 class StrapFootingShearResponse(BaseModel):
+    tension_face: Literal["bottom", "top", "none"]
+    shear_x_mm: float
+    shear_signed_kn: float
+    shear_reserve_kn: float
     factored_shear_demand_kn: float
     tension_reinforcement_area_mm2: float
     tension_reinforcement_percent: float
@@ -318,6 +347,7 @@ class StrapFootingStrengthResponse(BaseModel):
     flexure: StrapFootingFlexureResponse
     side_face: StrapFootingSideFaceResponse
     shear: StrapFootingShearResponse
+    shear_checks: tuple[StrapFootingShearResponse, ...]
     disposition: Literal["PASS", "FAIL"]
     reasons: tuple[str, ...]
     clause_refs: tuple[str, ...]
