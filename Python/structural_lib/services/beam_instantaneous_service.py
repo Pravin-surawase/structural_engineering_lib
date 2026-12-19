@@ -19,8 +19,6 @@ from structural_lib.beam.analysis import (
 from structural_lib.beam.reinforcement import (
     BarPosition,
     Face,
-    ReinforcementGeometryRequest,
-    _evaluate_geometry,
 )
 from structural_lib.beam.semantics import (
     EngineeringState,
@@ -45,6 +43,7 @@ from structural_lib.core.result_contract import (
     FreshnessStatus,
     StructuralIssueV1,
 )
+from structural_lib.services.beam_continuous import _bar_positions, _section_geometry
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
     FamilyIdentityV1,
@@ -53,7 +52,6 @@ from structural_lib.services.canonical_family import (
 )
 from structural_lib.services.contracts.beam_continuous import (
     BeamContinuousCheckRequestV1,
-    BeamSectionBarV1,
     BeamSectionCheckRequestV1,
     Identifier,
     Reference,
@@ -105,18 +103,7 @@ class BeamInstantaneousServiceInputV1(_BeamServiceInput):
 
 
 def _service_bars(request: _BeamServiceInput) -> tuple[BarPosition, ...]:
-    member = request.member
-    return tuple(
-        BarPosition(
-            bar.bar_id,
-            bar.diameter_mm,
-            bar.x_from_left_mm,
-            bar.y_from_top_mm,
-            Face(bar.face),
-            bar.layer if isinstance(bar, BeamSectionBarV1) else 1,
-        )
-        for bar in member.bars
-    )
+    return _bar_positions(request.member, input_order=True)
 
 
 def _same_faces(bars: tuple[BarPosition, ...], depth: float) -> bool:
@@ -492,19 +479,7 @@ def _evaluate_instantaneous_service(
 def _service_geometry(
     request: _BeamServiceInput, bars: tuple[BarPosition, ...]
 ) -> OperationResult:
-    member = request.member
-    return _evaluate_geometry(
-        ReinforcementGeometryRequest(
-            WORKFLOW,
-            member.width_mm,
-            member.depth_mm,
-            member.clear_cover_mm,
-            member.link_diameter_mm,
-            max(member.aggregate_size_mm + 5, max(bar.diameter_mm for bar in bars)),
-            bars,
-        ),
-        maximum_aggregate_size_mm=member.aggregate_size_mm,
-    )
+    return _section_geometry(request.member, bars, WORKFLOW)
 
 
 def _critical_response(

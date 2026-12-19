@@ -16,6 +16,7 @@ import math
 from dataclasses import dataclass, replace
 
 from structural_lib import beam, construction, reporting
+from structural_lib.design.is456.beam import StraightBeam
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,8 @@ class Workflow:
     cost: beam.OperationResult
     package: beam.OperationResult
     draft_package: beam.OperationResult
+    geometry: beam.OperationResult
+    flexure: beam.OperationResult
 
 
 def require_complete(
@@ -51,16 +54,71 @@ def require_complete(
         raise ValueError(result.to_dict())
 
 
+def teaching_rates(
+    quotation_currency: str = "INR", *, steel_per_kg: str = "50", revision: str = "r1"
+) -> construction.MeasuredRateProfile:
+    """Synthetic scheduled-mass price, gross concrete and three formed faces."""
+    return construction.MeasuredRateProfile(
+        profile_id="teaching-rates",
+        revision_id=revision,
+        currency=quotation_currency,
+        valuation_date="2026-09-27",
+        time_zone="Asia/Kolkata",
+        geography="Synthetic fixture",
+        source="Invented teaching rates, not market prices",
+        scope=construction.HumanCostScope(
+            (
+                construction.CostCategory.MATERIAL,
+                construction.CostCategory.FORMWORK,
+            ),
+            (
+                construction.CostCategory.COUPLER,
+                construction.CostCategory.LABOUR,
+                construction.CostCategory.PLANT,
+            ),
+        ),
+        rates=tuple(
+            construction.CostRate(
+                name, category, basis, name, rate, "Synthetic teaching input"
+            )
+            for name, category, basis, rate in (
+                (
+                    "steel",
+                    construction.CostCategory.MATERIAL,
+                    construction.CostBasis.STEEL_SCHEDULED_MASS_KG,
+                    steel_per_kg,
+                ),
+                (
+                    "concrete",
+                    construction.CostCategory.MATERIAL,
+                    construction.CostBasis.CONCRETE_VOLUME_M3,
+                    "6000",
+                ),
+                (
+                    "formwork",
+                    construction.CostCategory.FORMWORK,
+                    construction.CostBasis.FORMWORK_AREA_M2,
+                    "400",
+                ),
+            )
+        ),
+        waste_pricing_basis=construction.WastePricingBasis.SCHEDULED_STEEL,
+        overhead_percent_decimal="0",
+        tax_percent_decimal="0",
+    )
+
+
 def build_workflow(
     *,
     bar_diameter_mm: float = 20,
+    link_diameter_mm: float = 8,
     detail_revision: str = "detail-r1",
     include_links: bool = False,
     quotation_currency: str = "INR",
 ) -> Workflow:
     """Run a supplied arrangement, retaining genuine engineering failures.
 
-    The optional links are 8 mm closed centreline loops at 150 mm spacing,
+    The optional links default to 8 mm closed centreline loops at 150 mm spacing,
     from station 75 to 5925 mm. They are measured physical paths, without a
     claim of qualified hook/end anchorage. These explicit fixture choices are
     also used by ``candidate_ranking_workflow.py``.
@@ -77,9 +135,12 @@ def build_workflow(
         width_mm=300,
         depth_mm=500,
         nominal_cover_mm=25,
-        link_diameter_mm=8,
+        link_diameter_mm=link_diameter_mm,
         minimum_clear_spacing_mm=25,
         bars=bars,
+    )
+    prism = StraightBeam(
+        member_id, detail_revision, geometry_request, 6000, 25, 415, 415, 150
     )
     geometry = beam.evaluate_geometry(geometry_request)
     depth = beam.effective_depth(geometry_request, beam.Face.BOTTOM)
@@ -88,11 +149,11 @@ def build_workflow(
             capacity=beam.FlexuralCapacityRequest(
                 profile_id=profile_id,
                 section_kind=beam.SectionKind.RECTANGULAR,
-                web_width_mm=300,
-                depth_mm=500,
-                concrete_strength_n_per_mm2=25,
-                steel_yield_strength_n_per_mm2=415,
-                bars=bars,
+                web_width_mm=geometry_request.width_mm,
+                depth_mm=geometry_request.depth_mm,
+                concrete_strength_n_per_mm2=prism.fck_nmm2,
+                steel_yield_strength_n_per_mm2=prism.fy_nmm2,
+                bars=geometry_request.bars,
                 tension_face=beam.Face.BOTTOM,
             ),
             positive_design_moment_knm=50,
@@ -198,210 +259,29 @@ def build_workflow(
         )
     )
 
-    # Use the same physical coordinates and bar IDs. No area-to-bar inference.
-    link_paths = (
-        tuple(
-            beam.BarPathSeed(
-                bar_id=f"LINK-{station}",
-                bar_mark="LINK-8",
-                role=beam.BarPathRole.TRANSVERSE_LINK,
-                layer=1,
-                diameter_mm=8,
-                steel_grade_n_per_mm2=415,
-                closed=True,
-                nodes=tuple(
-                    beam.PathNode(
-                        str(index),
-                        beam.PathPoint(station, x, y),
-                        16,
-                        beam.BendKind.STANDARD_BEND,
-                    )
-                    for index, (x, y) in enumerate(
-                        ((29, 29), (271, 29), (271, 471), (29, 471))
-                    )
-                ),
-            )
-            for station in range(75, 5926, 150)
-        )
-        if include_links
-        else ()
+    takeoff = prism.measure(
+        project_basis_id=project.project_basis_id,
+        criteria_revision_id=project.profile.revision_id,
+        topology_revision_id=member_request.topology_revision_id,
+        physical_span_id="SPAN-1",
+        stock=construction.CuttingStockPolicy("stock", "stock-r1", (12000,), 3, 500),
+        first_link_mm=75 if include_links else None,
+        link_centreline_radius_mm=(
+            2 * geometry_request.link_diameter_mm if include_links else None
+        ),
+        rates=(teaching_rates(quotation_currency),),
     )
-    paths = beam.resolve_bar_paths(
-        beam.BarPathRequest(
-            profile_id=profile_id,
-            project_basis_id=project.project_basis_id,
-            criteria_revision_id=project.profile.revision_id,
-            member_id=member_id,
-            physical_span_id="SPAN-1",
-            topology_revision_id="topology-r1",
-            detail_revision_id=detail_revision,
-            coordinate_system=beam.MemberLocalCoordinateSystem(
-                "B1-local",
-                "member_station_x",
-                "section_x_from_left",
-                "section_y_from_top",
-            ),
-            member_start_x_mm=0,
-            member_end_x_mm=6000,
-            section_width_mm=300,
-            section_depth_mm=500,
-            paths=tuple(
-                beam.BarPathSeed(
-                    bar_id=bar.bar_id,
-                    bar_mark=bar.face.value,
-                    layer=bar.layer,
-                    role=(
-                        beam.BarPathRole.BOTTOM_LONGITUDINAL
-                        if bar.face is beam.Face.BOTTOM
-                        else beam.BarPathRole.TOP_LONGITUDINAL
-                    ),
-                    diameter_mm=bar.diameter_mm,
-                    steel_grade_n_per_mm2=415,
-                    nodes=tuple(
-                        beam.PathNode(
-                            str(station),
-                            beam.PathPoint(
-                                station, bar.x_from_left_mm, bar.y_from_top_mm
-                            ),
-                        )
-                        for station in (0, 6000)
-                    ),
-                )
-                for bar in bars
-            )
-            + link_paths,
-            stock_lengths_mm=(12000,),
-        )
+    paths, bbs, quantities, cost = (
+        takeoff.paths,
+        takeoff.bbs,
+        takeoff.quantities,
+        takeoff.prices[0],
     )
-    require_complete(paths)
     schedule = paths.output_as("reinforcement_schedule", beam.BarPathOutput)
-    schedule_binding = reporting.result_binding(paths, "reinforcement_schedule")
-    bbs = construction.create_bbs(
-        construction.BbsRequest(
-            profile_id=profile_id,
-            project_basis_id=project.project_basis_id,
-            member_id=member_id,
-            detail_revision_id=detail_revision,
-            schedule_result_id=schedule_binding.result_id,
-            schedule_output_payload_id=schedule_binding.output_payload_id,
-            schedule=schedule,
-            shape_convention=construction.ShapeConvention("centreline", "shape-r1"),
-            stock_policy=construction.CuttingStockPolicy(
-                "stock", "stock-r1", (12000,), 3, 500
-            ),
-            steel_density_kg_per_m3=7850,
-            link_zones=(
-                (
-                    construction.LinkPlacementZone(
-                        "links", "LINK-8", 75, 5925, 150, True, True
-                    ),
-                )
-                if include_links
-                else ()
-            ),
-        )
-    )
-    require_complete(bbs)
-    bbs_binding = reporting.result_binding(bbs, "bbs")
     bbs_output = bbs.output_as("bbs", construction.BbsOutput)
-    quantities = construction.calculate_construction_quantities(
-        construction.ConstructionQuantityRequest(
-            profile_id=profile_id,
-            project_basis_id=project.project_basis_id,
-            member_id=member_id,
-            detail_revision_id=detail_revision,
-            bbs_result_id=bbs_binding.result_id,
-            bbs_output_payload_id=bbs_binding.output_payload_id,
-            bbs=bbs_output,
-            concrete_overlap_policy_id="isolated-prism-no-overlap",
-            formwork_measurement_policy_id="soffit-and-two-sides",
-            concrete_segments=(
-                construction.ConcreteNetSegment(
-                    "CONCRETE", member_id, "M25", "B1-volume", 300 * 500, 6000, False
-                ),
-            ),
-            formwork_faces=tuple(
-                construction.FormworkContactFace(
-                    face_id=name,
-                    member_id=member_id,
-                    category=category,
-                    ownership_id=f"B1-{name}",
-                    gross_area_mm2=width * 6000,
-                    measurement_state=construction.FormworkMeasurementState.INCLUDED,
-                )
-                for name, category, width in (
-                    ("soffit", construction.FormworkFaceCategory.SOFFIT, 300),
-                    ("left", construction.FormworkFaceCategory.SIDE_LEFT, 500),
-                    ("right", construction.FormworkFaceCategory.SIDE_RIGHT, 500),
-                )
-            ),
-        )
-    )
-    require_complete(quantities)
     quantity_output = quantities.output_as(
         "quantities", construction.ConstructionQuantityOutput
     )
-    quantity_binding = reporting.result_binding(quantities, "quantities")
-    cost = construction.estimate_construction_cost(
-        construction.ConstructionCostRequest(
-            profile_id=profile_id,
-            project_basis_id=project.project_basis_id,
-            member_id=member_id,
-            detail_revision_id=detail_revision,
-            quantity_result_id=quantity_binding.result_id,
-            quantity_output_payload_id=quantity_binding.output_payload_id,
-            quantities=quantity_output,
-            rate_profile=construction.MeasuredRateProfile(
-                profile_id="teaching-rates",
-                revision_id="r1",
-                currency=quotation_currency,
-                valuation_date="2026-09-27",
-                time_zone="Asia/Kolkata",
-                geography="Synthetic fixture",
-                source="Invented teaching rates, not market prices",
-                scope=construction.HumanCostScope(
-                    (
-                        construction.CostCategory.MATERIAL,
-                        construction.CostCategory.FORMWORK,
-                    ),
-                    (
-                        construction.CostCategory.COUPLER,
-                        construction.CostCategory.LABOUR,
-                        construction.CostCategory.PLANT,
-                    ),
-                ),
-                rates=tuple(
-                    construction.CostRate(
-                        name, category, basis, name, rate, "Synthetic teaching input"
-                    )
-                    for name, category, basis, rate in (
-                        (
-                            "steel",
-                            construction.CostCategory.MATERIAL,
-                            construction.CostBasis.STEEL_SCHEDULED_MASS_KG,
-                            "50",
-                        ),
-                        (
-                            "concrete",
-                            construction.CostCategory.MATERIAL,
-                            construction.CostBasis.CONCRETE_VOLUME_M3,
-                            "6000",
-                        ),
-                        (
-                            "formwork",
-                            construction.CostCategory.FORMWORK,
-                            construction.CostBasis.FORMWORK_AREA_M2,
-                            "400",
-                        ),
-                    )
-                ),
-                waste_pricing_basis=construction.WastePricingBasis.SCHEDULED_STEEL,
-                overhead_percent_decimal="0",
-                tax_percent_decimal="0",
-            ),
-        )
-    )
-    require_complete(cost)
     cost_output = cost.output_as("cost", construction.ConstructionCostOutput)
 
     def package_for(member_result: beam.OperationResult) -> beam.OperationResult:
@@ -460,11 +340,13 @@ def build_workflow(
                 member_result=member_output,
                 member_binding=reporting.result_binding(member_result, "member_design"),
                 schedule=schedule,
-                schedule_binding=schedule_binding,
+                schedule_binding=reporting.result_binding(
+                    paths, "reinforcement_schedule"
+                ),
                 bbs=bbs_output,
-                bbs_binding=bbs_binding,
+                bbs_binding=reporting.result_binding(bbs, "bbs"),
                 quantities=quantity_output,
-                quantity_binding=quantity_binding,
+                quantity_binding=reporting.result_binding(quantities, "quantities"),
                 cost=cost_output,
                 cost_binding=reporting.result_binding(cost, "cost"),
                 assumptions=(
@@ -513,6 +395,8 @@ def build_workflow(
         cost,
         package,
         draft_package,
+        geometry,
+        flexure,
     )
 
 

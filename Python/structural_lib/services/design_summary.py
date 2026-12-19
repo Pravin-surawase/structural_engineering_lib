@@ -37,7 +37,12 @@ from structural_lib.services.staircase_api import StraightFlightStaircaseResult
 from structural_lib.services.strap_footing_api import (
     PropertyLineStrapFootingDesignResult,
 )
-from structural_lib.services.supplied_beam_check import BeamSuppliedCheckResultV2
+from structural_lib.services.supplied_beam_check import (
+    _CALCULATION_ID as _SUPPLIED_CALCULATION_ID,
+)
+from structural_lib.services.supplied_beam_check import (
+    BeamSuppliedCheckResultV2,
+)
 from structural_lib.services.wall_api import BracedWallDesignResult
 
 
@@ -713,6 +718,8 @@ def summarize(
         matched = (
             envelope.result_identity is not None
             and envelope.result_identity.input_hash == _input_hash(request)
+            and envelope.result_identity.calculation_identity
+            == _SUPPLIED_CALCULATION_ID
         )
         limits = result.limitations
         checks = [
@@ -723,6 +730,7 @@ def summarize(
                 request.actions.vu_kn,
                 "kN",
                 result.shear.total_capacity_kn,
+                effective_depth_mm=result.effective_depth_resolution["d_mm"],
             ),
         ]
         physical = result.longitudinal.checks.get("physical_flexure")

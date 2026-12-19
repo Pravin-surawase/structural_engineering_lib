@@ -107,6 +107,7 @@ _LazyExport: TypeAlias = tuple[str, str]
 # deferred until a caller requests one, while ``__getattr__`` returns the
 # original owner object rather than a facade wrapper.
 _LAZY_EXPORTS: dict[str, _LazyExport] = {
+    "StraightBeam": ("structural_lib.services.beam_takeoff", "StraightBeam"),
     "load_continuous_detailing": (
         "structural_lib.design.is456._beam_detailing",
         "load_continuous_detailing",
@@ -156,10 +157,12 @@ if TYPE_CHECKING:
         render_continuous_detailing_html,
         render_continuous_detailing_svg,
     )
+    from structural_lib.services.beam_takeoff import StraightBeam
 
     from ._beam_detailing import load_continuous_detailing
 
 __all__ = [
+    "StraightBeam",
     "BeamActionsV1",
     "BeamBarEditV1",
     "BeamCentreCrossTieV1",
@@ -1122,6 +1125,7 @@ def rectangular_section(
     link_spacing_mm: float,
     link_fy_nmm2: int,
     link_legs: Literal[2],
+    link_centreline_radius_mm: float | None = None,
     station_id: str,
     station_x_mm: float,
     required_uls: Sequence[str],
@@ -1141,6 +1145,10 @@ def rectangular_section(
         Each pair gives (count, diameter in mm), equally spaced inside the link.
     link_legs, link_diameter_mm, link_spacing_mm : int or float
         Two vertical legs, actual link diameter and pitch in mm.
+    link_centreline_radius_mm : float, optional
+        Place the outer bars no closer to the side than the bend tangent.
+        Without a radius, retain the original rectangular clear envelope.
+        Measure and check the actual loop separately with StraightBeam.
     station_id, station_x_mm : str and float
         One continuous cut and its position in mm.
     required_uls, actions : sequences
@@ -1177,6 +1185,12 @@ def rectangular_section(
         ("link_diameter_mm", link_diameter_mm),
     ):
         _dimension(name, value)
+    if link_centreline_radius_mm is not None:
+        _dimension("link_centreline_radius_mm", link_centreline_radius_mm)
+        if link_centreline_radius_mm <= link_diameter_mm / 2:
+            raise _invalid(
+                "link_centreline_radius_mm", "Supply a positive inside bend radius."
+            )
     if type(link_legs) is not int or link_legs != 2:
         raise _invalid("link_legs", "Only two-legged links are supported here.")
     bars = []
@@ -1191,14 +1205,24 @@ def rectangular_section(
         count, diameter = pair
         _dimension(face, diameter)
         offset = clear_cover_mm + link_diameter_mm + diameter / 2
+        edge = offset
+        if link_centreline_radius_mm is not None:
+            edge = max(
+                offset,
+                clear_cover_mm + link_diameter_mm / 2 + link_centreline_radius_mm,
+            )
+            if 2 * edge >= min(width_mm, depth_mm):
+                raise _invalid(
+                    "link_centreline_radius_mm",
+                    "Bend tangents must fit the clear section.",
+                )
         for i in range(count):
             bars.append(
                 {
                     "bar_id": f"{face[0].upper()}{i+1}",
                     "face": face,
                     "diameter_mm": diameter,
-                    "x_from_left_mm": offset
-                    + i * (width_mm - 2 * offset) / (count - 1),
+                    "x_from_left_mm": edge + i * (width_mm - 2 * edge) / (count - 1),
                     "y_from_top_mm": offset if face == "top" else depth_mm - offset,
                 }
             )

@@ -22,6 +22,7 @@ from structural_lib import beam_optimization as optimization
 
 @dataclass(frozen=True)
 class RankingWorkflow:
+    request: optimization.BeamOptimizationRequest
     domain: optimization.CandidateDomainOutput
     evaluations: tuple[optimization.CandidateEvaluation, ...]
     complete: beam.OperationResult
@@ -49,7 +50,7 @@ def evaluate_fixture(
         bottom_bar_diameter_mm=diameter_mm,
         bottom_layer_count=1,
         longitudinal_steel_grade_n_per_mm2=415,
-        link_diameter_mm=8,
+        link_diameter_mm=candidate.physical.link_diameter_mm,
         link_steel_grade_n_per_mm2=415,
         link_legs=2,
         link_spacing_mm=150,
@@ -60,6 +61,7 @@ def evaluate_fixture(
         )
     workflow = build_workflow(
         bar_diameter_mm=diameter_mm,
+        link_diameter_mm=candidate.physical.link_diameter_mm,
         detail_revision=candidate.candidate_id,
         include_links=True,
         quotation_currency=quotation_currency,
@@ -70,13 +72,16 @@ def evaluate_fixture(
         member_result=workflow.member,
         quantity_result=workflow.quantities,
         cost_result=workflow.cost,
+        geometry_result=workflow.geometry,
+        flexure_result=workflow.flexure,
+        paths_result=workflow.paths,
     )
     return evaluation, workflow
 
 
-def build_ranking_workflow() -> RankingWorkflow:
+def build_ranking_workflow(*, link_diameter_mm: float = 8) -> RankingWorkflow:
     """Calculate three physical alternatives and retain every search outcome."""
-    reference = build_workflow(include_links=True)
+    reference = build_workflow(include_links=True, link_diameter_mm=link_diameter_mm)
     member = reference.member.output_as("member_design", beam.MemberDesignOutput)
     context = optimization.CandidateRankingContext(
         project_basis_id=member.project_basis_id,
@@ -113,7 +118,9 @@ def build_ranking_workflow() -> RankingWorkflow:
             for diameter in (12, 20, 25)
         ),
         transverse_choices=(
-            optimization.TransverseCandidateChoice("H8-150", 8, 415, 2, 150),
+            optimization.TransverseCandidateChoice(
+                f"H{link_diameter_mm:g}-150", link_diameter_mm, 415, 2, 150
+            ),
         ),
         maximum_domain_candidates=3,
         source_references=("Explicit physical_member_workflow teaching fixture",),
@@ -180,6 +187,9 @@ def build_ranking_workflow() -> RankingWorkflow:
                 member_result=workflow.stale_member,
                 quantity_result=workflow.quantities,
                 cost_result=workflow.cost,
+                geometry_result=workflow.geometry,
+                flexure_result=workflow.flexure,
+                paths_result=workflow.paths,
             )
             if evaluation.candidate_id == output.ranking.selected_candidate_id
             else evaluation
@@ -209,6 +219,7 @@ def build_ranking_workflow() -> RankingWorkflow:
         replace(cost_request, evaluations=mixed_evaluations)
     )
     return RankingWorkflow(
+        request,
         domain,
         evaluations,
         complete,
@@ -283,7 +294,8 @@ def main() -> None:
                         "scheduled_links": next(
                             row.scheduled_bar_count
                             for row in evaluation.quantities.steel_items
-                            if row.bar_mark == "LINK-8"
+                            if row.bar_mark
+                            == f"LINK-{candidate.physical.link_diameter_mm:g}"
                         ),
                     }
                     for candidate, evaluation in zip(

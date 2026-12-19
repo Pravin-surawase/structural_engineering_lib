@@ -247,6 +247,7 @@ anchorage and supports need their own checks.
 |---|---|---|
 | Does one rectangular beam cut work? | `beam.check_section(beam.rectangular_section(...))` | Governing row per check, signed moment and shear, actual depth, face and row status |
 | Explicit beam coordinates or multiple layers | `beam.check_section(beam.load_section(data))` | Same result as the simple builder for the same bars and rows |
+| Change a beam link diameter | [Rebuild or retain the bar centres](../../Python/examples/README.md#supplied-beams-and-link-edits) | Strength, service, rounded corner conflicts and measured cost remain separate |
 | Supplied beam with support evidence | `beam.check_supplied(beam.load_supplied_check(data))` | Physical flexure, shear, outstanding support evidence |
 | Several stations or slab cases | `beam.check_continuous`, `beam.check_cantilever`, `slab.check_action_set` | Original row IDs, governing IDs, coverage and failed checks |
 | Combined footing or flat slab | `combined_footing.design(combined_footing.load(data))` or `flat_slab.design(flat_slab.load(data))` | Supplied bars checked in place. Read face, direction, effective depth, width, strain and resistance for each region |

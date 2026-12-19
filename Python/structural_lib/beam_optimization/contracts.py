@@ -263,6 +263,8 @@ class CandidateEvaluation:
     congestion_score: float | None = None
     congestion_basis_id: str | None = None
     reanalysis_evidence: CandidateReanalysisEvidence | None = None
+    placement_id: str | None = None
+    link_conflicts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
