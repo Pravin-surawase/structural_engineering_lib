@@ -9,6 +9,7 @@ Split from services/api.py (ARCH-NEW-12).
 
 from __future__ import annotations
 
+import math
 import warnings
 from typing import Any, NotRequired, TypedDict, TypeVar, cast
 
@@ -17,6 +18,7 @@ from structural_lib.codes.is456.column.axial import (
     classify_column,
     min_eccentricity,
     short_axial_capacity,
+    unsupported_length_limit,
 )
 from structural_lib.codes.is456.column.biaxial import biaxial_bending_check
 from structural_lib.codes.is456.column.detailing import create_column_detailing
@@ -68,8 +70,8 @@ class ColumnDesignResult(TypedDict):
     emin_y_mm: float
     Mux_min_kNm: float
     Muy_min_kNm: float
-    Mux_design_kNm: float
-    Muy_design_kNm: float
+    Mux_design_kNm: float | None
+    Muy_design_kNm: float | None
     is_safe: bool
     governing_check: str
     checks: dict[str, object]
@@ -1175,20 +1177,17 @@ def design_column_is456(
             supplied-steel check workflow.
             Supported analysis range is 0.8–4.0% of gross area.
         d_prime_mm: Cover to centroid of reinforcement (mm). Default: 50.0.
-        l_unsupported_mm: Unsupported length for min eccentricity (mm).
-            If None, uses l_mm. Used for Cl 25.4 minimum eccentricity.
-        braced: If True, assumes braced frame (sway prevented). Default: True.
-            Affects slender column moment magnification.
-        M1x_kNm: End moment 1 about x-axis (kNm) for slender columns.
-            If None, defaults to max(Mux_kNm, Mux_min_kNm).
-        M2x_kNm: End moment 2 about x-axis (kNm) for slender columns.
-            Must cover abs(M1x) and Mux_kNm. If None, defaults to
-            max(Mux_kNm, Mux_min_kNm). Absolute tolerance: 1e-9 kNm.
-        M1y_kNm: End moment 1 about y-axis (kNm) for slender columns.
-            If None, defaults to max(Muy_kNm, Muy_min_kNm).
-        M2y_kNm: End moment 2 about y-axis (kNm) for slender columns.
-            Must cover abs(M1y) and Muy_kNm. If None, defaults to
-            max(Muy_kNm, Muy_min_kNm). Absolute tolerance: 1e-9 kNm.
+        l_unsupported_mm: Compatibility alias. If provided it must equal l_mm.
+        braced: Whether sway is prevented. Must agree with the selected restraints.
+        M1x_kNm: Signed x moment at end 1.
+        M2x_kNm: Signed x moment at end 2.
+        M1y_kNm: Signed y moment at end 1.
+        M2y_kNm: Signed y moment at end 2.
+
+    Short checks retain the applied pair and each supplied concurrent end pair.
+    On the slender route M2 must cover M1 and the applied magnitude per axis.
+    Omitted slender end actions default to equal design moments. This screen
+    assumes equal steel on opposing faces and cannot certify a placed cage.
 
     Returns:
         Dictionary with:
@@ -1319,7 +1318,29 @@ def design_column_is456(
     le_result = calculate_effective_length_is456(l_mm, end_condition)
     le_mm = le_result["le_mm"]
 
-    # Use same effective length for both axes unless different unsupported lengths
+    if l_unsupported_mm is not None and l_unsupported_mm != l_mm:
+        raise InputContractError(
+            [
+                InputIssueV1(
+                    "COLUMN_LENGTH_CONFLICT",
+                    "l_unsupported_mm",
+                    "Supply the same physical unsupported length as l_mm. Effective length is derived from restraint.",
+                    received=l_unsupported_mm,
+                    constraint=f"equal to {l_mm} mm",
+                )
+            ]
+        )
+    if braced != (end_condition in {"FIXED_FIXED", "FIXED_HINGED", "HINGED_HINGED"}):
+        raise InputContractError(
+            [
+                InputIssueV1(
+                    "COLUMN_RESTRAINT_CONFLICT",
+                    "braced",
+                    "The bracing declaration conflicts with the selected Table 28 restraint.",
+                )
+            ]
+        )
+    # This profile has the same unsupported length and restraints on both axes.
     le_x_mm = le_mm
     le_y_mm = le_mm
 
@@ -1332,9 +1353,8 @@ def design_column_is456(
     classification = "SLENDER" if is_slender else "SHORT"
 
     # Step 3: Calculate minimum eccentricities per Cl 25.4
-    l_unsup = l_unsupported_mm if l_unsupported_mm is not None else l_mm
-    emin_x_mm = min_eccentricity_is456(l_unsup, D_mm)
-    emin_y_mm = min_eccentricity_is456(l_unsup, b_mm)
+    emin_x_mm = min_eccentricity_is456(l_mm, D_mm)
+    emin_y_mm = min_eccentricity_is456(l_mm, b_mm)
 
     # Minimum moments from eccentricity
     Mux_min_kNm = Pu_kN * emin_x_mm / 1000.0  # Convert mm to m
@@ -1365,71 +1385,130 @@ def design_column_is456(
         "clause_refs": ["Cl. 25.2", "Cl. 25.1.2", "Cl. 25.4"],
     }
 
-    # Step 4 & 5: Design path depends on classification
-    if classification == "SHORT":
-        # SHORT column checks
-        result["Mux_design_kNm"] = Mux_design
-        result["Muy_design_kNm"] = Muy_design
-
-        # Determine if uniaxial or biaxial
-        is_biaxial = (Mux_design > 0.001) and (Muy_design > 0.001)
-
-        if is_biaxial:
-            # Biaxial check
-            biaxial_result = biaxial_bending_check_is456(
-                Pu_kN=Pu_kN,
-                Mux_kNm=Mux_design,
-                Muy_kNm=Muy_design,
-                b_mm=b_mm,
-                D_mm=D_mm,
-                le_mm=le_mm,
-                fck_nmm2=fck_nmm2,
-                fy_nmm2=fy_nmm2,
-                Asc_mm2=Asc_mm2,
-                d_prime_mm=d_prime_mm,
-                l_unsupported_mm=l_unsup,
+    limit_mm, clause = unsupported_length_limit(
+        b_mm, D_mm, fixed_free=end_condition == "FIXED_FREE"
+    )
+    checks = result["checks"]
+    checks["basis"] = {
+        "reinforcement": "equal_opposite_faces",
+        "scope": "supplied_area_screen",
+        "placed_cage": "NOT_EVALUATED",
+        "member_acceptance": "NOT_EVALUATED",
+        "end_condition": end_condition,
+        "effective_length_factor": le_result["ratio"],
+        "braced": braced,
+        "minimum_eccentricity": "simultaneous_conservative",
+    }
+    checks["unsupported_length"] = {
+        "actual_mm": l_mm,
+        "limit_mm": limit_mm,
+        "clause": clause,
+        "is_safe": l_mm <= limit_mm,
+    }
+    result["clause_refs"].append(clause)
+    if l_mm > limit_mm:
+        result.update(
+            is_safe=False,
+            governing_check="unsupported_length",
+            Mux_design_kNm=None,
+            Muy_design_kNm=None,
+        )
+        result["warnings"].append(
+            f"Unsupported length {l_mm:g} mm exceeds {limit_mm:g} mm ({clause}). Capacity not evaluated."
+        )
+    elif classification == "SHORT":
+        stations: list[dict[str, Any]] = []
+        evaluated: dict[
+            tuple[float, float],
+            tuple[str, ColumnBiaxialResult | ColumnUniaxialResult, float],
+        ] = {}
+        x_active = any((Mux_kNm, M1x_kNm, M2x_kNm))
+        y_active = any((Muy_kNm, M1y_kNm, M2y_kNm))
+        for name, mx, my in (
+            ("applied", Mux_kNm, Muy_kNm),
+            ("end_1", M1x_kNm, M1y_kNm),
+            ("end_2", M2x_kNm, M2y_kNm),
+        ):
+            if mx is None and my is None:
+                continue
+            if (mx is None and x_active) or (my is None and y_active):
+                raise InputContractError(
+                    [
+                        InputIssueV1(
+                            "COLUMN_END_INCOMPLETE",
+                            name,
+                            "Supply both concurrent end moments when both axes carry demand.",
+                        )
+                    ]
+                )
+            dx = max(abs(mx or 0.0), Mux_min_kNm)
+            dy = max(abs(my or 0.0), Muy_min_kNm)
+            if (dx, dy) not in evaluated:
+                if dx > 0 and dy > 0:
+                    bi = biaxial_bending_check_is456(
+                        Pu_kN=Pu_kN,
+                        Mux_kNm=dx,
+                        Muy_kNm=dy,
+                        b_mm=b_mm,
+                        D_mm=D_mm,
+                        le_mm=le_mm,
+                        fck_nmm2=fck_nmm2,
+                        fy_nmm2=fy_nmm2,
+                        Asc_mm2=Asc_mm2,
+                        d_prime_mm=d_prime_mm,
+                        l_unsupported_mm=l_mm,
+                    )
+                    evaluated[dx, dy] = ("biaxial", bi, bi.interaction_ratio)
+                else:
+                    x_axis = dx >= dy
+                    uni = design_short_column_uniaxial_is456(
+                        Pu_kN=Pu_kN,
+                        Mu_kNm=max(dx, dy),
+                        b_mm=b_mm if x_axis else D_mm,
+                        D_mm=D_mm if x_axis else b_mm,
+                        le_mm=le_mm,
+                        fck_nmm2=fck_nmm2,
+                        fy_nmm2=fy_nmm2,
+                        Asc_mm2=Asc_mm2,
+                        d_prime_mm=d_prime_mm,
+                    )
+                    evaluated[dx, dy] = (
+                        "uniaxial_x" if x_axis else "uniaxial_y",
+                        uni,
+                        uni.utilization_ratio,
+                    )
+            kind, owner, ratio = evaluated[dx, dy]
+            stations.append(
+                {
+                    "station": name,
+                    "mx_knm": mx,
+                    "my_knm": my,
+                    "design_x_knm": dx,
+                    "design_y_knm": dy,
+                    "check": kind,
+                    "ratio": ratio,
+                    "is_safe": owner.is_safe,
+                }
             )
-            result["checks"]["biaxial"] = biaxial_result
-            result["is_safe"] = biaxial_result["is_safe"]
-            result["governing_check"] = "biaxial"
-            result["clause_refs"].append("Cl. 39.6")
-        else:
-            # Uniaxial check (x-axis or y-axis dominant)
-            if Mux_design >= Muy_design:
-                # X-axis bending dominant
-                uniaxial_result = design_short_column_uniaxial_is456(
-                    Pu_kN=Pu_kN,
-                    Mu_kNm=Mux_design,
-                    b_mm=b_mm,
-                    D_mm=D_mm,
-                    le_mm=le_mm,
-                    fck_nmm2=fck_nmm2,
-                    fy_nmm2=fy_nmm2,
-                    Asc_mm2=Asc_mm2,
-                    d_prime_mm=d_prime_mm,
+        governing = max(stations, key=lambda row: (not row["is_safe"], row["ratio"]))
+        dx, dy = governing["design_x_knm"], governing["design_y_knm"]
+        kind, owner, _ = evaluated[dx, dy]
+        for station in stations:
+            if not math.isfinite(station["ratio"]):
+                station["ratio"] = (
+                    None  # The detailed owner retains the failure reason.
                 )
-                result["checks"]["uniaxial_x"] = uniaxial_result
-                result["is_safe"] = uniaxial_result.is_safe
-                result["governing_check"] = "uniaxial_x"
-            else:
-                # Y-axis bending dominant (swap dimensions)
-                uniaxial_result = design_short_column_uniaxial_is456(
-                    Pu_kN=Pu_kN,
-                    Mu_kNm=Muy_design,
-                    b_mm=D_mm,  # Swap for y-axis bending
-                    D_mm=b_mm,
-                    le_mm=le_mm,
-                    fck_nmm2=fck_nmm2,
-                    fy_nmm2=fy_nmm2,
-                    Asc_mm2=Asc_mm2,
-                    d_prime_mm=d_prime_mm,
-                )
-                result["checks"]["uniaxial_y"] = uniaxial_result
-                result["is_safe"] = uniaxial_result.is_safe
-                result["governing_check"] = "uniaxial_y"
-
-            result["clause_refs"].append("Cl. 39.5")
-
+        checks["basis"].update(
+            stations=stations, governing_station=governing["station"]
+        )
+        checks[kind] = owner
+        result.update(
+            Mux_design_kNm=dx,
+            Muy_design_kNm=dy,
+            is_safe=owner.is_safe,
+            governing_check=kind,
+        )
+        result["clause_refs"].append("Cl. 39.6" if kind == "biaxial" else "Cl. 39.5")
     else:
         # SLENDER column — must account for additional moments
         result["clause_refs"].append("Cl. 39.7")
@@ -1485,7 +1564,7 @@ def design_column_is456(
             Asc_mm2=Asc_mm2,
             d_prime_mm=d_prime_mm,
             braced=braced,
-            l_unsupported_mm=l_unsup,
+            l_unsupported_mm=l_mm,
         )
 
         result["checks"]["long_column"] = long_result

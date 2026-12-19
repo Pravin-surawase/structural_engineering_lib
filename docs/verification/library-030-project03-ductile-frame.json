@@ -5993,6 +5993,8 @@
                 "plus": 17.167441860465104
               },
               "combination_id": "P03-X+-1",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 877.8395405558706,
               "orthogonal_downward_reaction_kn": 151.42209869540554,
               "upper_axial_compression_kn": 570
             },
@@ -6003,6 +6005,8 @@
                 "plus": 25.648837209302314
               },
               "combination_id": "P03-X+-2",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 971.2795916052182,
               "orthogonal_downward_reaction_kn": 176.63075439591603,
               "upper_axial_compression_kn": 613
             }
@@ -6015,6 +6019,8 @@
                 "plus": 133.44651162790697
               },
               "combination_id": "P03-X--1",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 864.1186103233125,
               "orthogonal_downward_reaction_kn": 151.42209869540554,
               "upper_axial_compression_kn": 570
             },
@@ -6025,6 +6031,8 @@
                 "plus": 151.23023255813953
               },
               "combination_id": "P03-X--2",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 956.8609869540555,
               "orthogonal_downward_reaction_kn": 176.63075439591603,
               "upper_axial_compression_kn": 613
             }
@@ -6037,6 +6045,8 @@
                 "plus": 12.770697674418585
               },
               "combination_id": "P03-Y+-1",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 871.7164549064095,
               "orthogonal_downward_reaction_kn": 149.55697674418604,
               "upper_axial_compression_kn": 570
             },
@@ -6047,6 +6057,8 @@
                 "plus": 21.682093023255803
               },
               "combination_id": "P03-Y+-2",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 965.0345547362449,
               "orthogonal_downward_reaction_kn": 174.4395348837209,
               "upper_axial_compression_kn": 613
             }
@@ -6059,6 +6071,8 @@
                 "plus": 143.00325581395347
               },
               "combination_id": "P03-Y--1",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 870.2416959727736,
               "orthogonal_downward_reaction_kn": 149.55697674418604,
               "upper_axial_compression_kn": 570
             },
@@ -6069,6 +6083,8 @@
                 "plus": 161.21697674418604
               },
               "combination_id": "P03-Y--2",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 963.1060238230289,
               "orthogonal_downward_reaction_kn": 174.4395348837209,
               "upper_axial_compression_kn": 613
             }
@@ -6196,6 +6212,8 @@
                 "minus": 137.63255813953486
               },
               "combination_id": "P03-X+-1",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 905.6576645225136,
               "orthogonal_downward_reaction_kn": 174.02510638297872,
               "sway": "+",
               "upper_axial_compression_kn": 594
@@ -6207,6 +6225,8 @@
                 "minus": 154.95116279069768
               },
               "combination_id": "P03-X+-2",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 994.9568129089009,
               "orthogonal_downward_reaction_kn": 203.00565011820328,
               "sway": "+",
               "upper_axial_compression_kn": 637
@@ -6220,6 +6240,8 @@
                 "minus": 21.35348837209301
               },
               "combination_id": "P03-X--1",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 789.3785947550717,
               "orthogonal_downward_reaction_kn": 174.02510638297872,
               "sway": "-",
               "upper_axial_compression_kn": 594
@@ -6231,6 +6253,8 @@
                 "minus": 29.36976744186046
               },
               "combination_id": "P03-X--2",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 869.3754175600637,
               "orthogonal_downward_reaction_kn": 203.00565011820328,
               "sway": "-",
               "upper_axial_compression_kn": 637
@@ -6245,6 +6269,8 @@
                 "plus": 24.49531914893616
               },
               "combination_id": "P03-Y+-1",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 848.1327868491945,
               "orthogonal_downward_reaction_kn": 79.49302325581394,
               "sway": "+",
               "upper_axial_compression_kn": 594
@@ -6257,6 +6283,8 @@
                 "plus": 35.49276595744681
               },
               "combination_id": "P03-Y+-2",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 932.9698977403925,
               "orthogonal_downward_reaction_kn": 92.16046511627907,
               "sway": "+",
               "upper_axial_compression_kn": 637
@@ -6271,6 +6299,8 @@
                 "plus": 152.1548936170213
               },
               "combination_id": "P03-Y--1",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 846.9034724283907,
               "orthogonal_downward_reaction_kn": 79.49302325581394,
               "sway": "-",
               "upper_axial_compression_kn": 594
@@ -6283,6 +6313,8 @@
                 "plus": 171.66297872340425
               },
               "combination_id": "P03-Y--2",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 931.3623327285723,
               "orthogonal_downward_reaction_kn": 92.16046511627907,
               "sway": "-",
               "upper_axial_compression_kn": 637
@@ -6487,10 +6519,10 @@
               "yield_strain_threshold": 0.004173913043478261
             },
             {
-              "axial_kn": 971.2795916052183,
+              "axial_kn": 971.2795916052182,
               "combination_id": "P03-X+-2",
               "concrete_compression_force_n": 1481516.412899239,
-              "equilibrium_residual_n": -4.656612873077393e-10,
+              "equilibrium_residual_n": -3.4924596548080444e-10,
               "layers": [
                 {
                   "area_mm2": 2412.743157956961,
@@ -7295,7 +7327,7 @@
                   }
                 },
                 "column_axial_compression_kn": {
-                  "lower": 971.2795916052183,
+                  "lower": 971.2795916052182,
                   "upper": 613
                 },
                 "column_capacity_shear": {
@@ -7304,7 +7336,7 @@
                     "axial_shear_multiplier": 1.269799886557005,
                     "concrete_capacity_kn": 143.90769094339194,
                     "concrete_crushing_cap_kn": 1072.05,
-                    "concurrent_axial_compression_kn": 971.2795916052183,
+                    "concurrent_axial_compression_kn": 971.2795916052182,
                     "demand_kn": 269.3329045659282,
                     "pass": true,
                     "signed_analysis_shear_kn": 96,
@@ -7328,7 +7360,7 @@
                 },
                 "combination_id": "P03-X+-2",
                 "maximum_axial_stress_mpa": 2.697998865570051,
-                "signed_axial_balance_residual_kn": 0.0
+                "signed_axial_balance_residual_kn": -1.1368683772161603e-13
               }
             ],
             "scwb": {
@@ -8672,10 +8704,10 @@
               "yield_strain_threshold": 0.004173913043478261
             },
             {
-              "axial_kn": 869.3754175600636,
+              "axial_kn": 869.3754175600637,
               "combination_id": "P03-X--2",
               "concrete_compression_force_n": 1435022.6303543532,
-              "equilibrium_residual_n": -1.1641532182693481e-10,
+              "equilibrium_residual_n": -2.3283064365386963e-10,
               "layers": [
                 {
                   "area_mm2": 2412.743157956961,
@@ -8856,10 +8888,10 @@
               "yield_strain_threshold": 0.004173913043478261
             },
             {
-              "axial_kn": 931.3623327285721,
+              "axial_kn": 931.3623327285723,
               "combination_id": "P03-Y--2",
-              "concrete_compression_force_n": 1463112.0366689481,
-              "equilibrium_residual_n": -4.656612873077393e-10,
+              "concrete_compression_force_n": 1463112.0366689486,
+              "equilibrium_residual_n": 3.4924596548080444e-10,
               "layers": [
                 {
                   "area_mm2": 2412.743157956961,
@@ -8867,10 +8899,10 @@
                   "diameter_mm": 32,
                   "displaced_concrete_stress_mpa": 13.400000000000002,
                   "distance_from_compression_face_mm": 89.5,
-                  "force_n": 887339.3306685542,
+                  "force_n": 887339.3306685543,
                   "layer": 1.0,
-                  "steel_stress_mpa": 381.1719809264433,
-                  "strain": 0.0021126421291554945
+                  "steel_stress_mpa": 381.1719809264434,
+                  "strain": 0.0021126421291554954
                 },
                 {
                   "area_mm2": 1608.495438637974,
@@ -8878,10 +8910,10 @@
                   "diameter_mm": 32,
                   "displaced_concrete_stress_mpa": 0.0,
                   "distance_from_compression_face_mm": 300.0,
-                  "force_n": -370070.27027981705,
+                  "force_n": -370070.27027981664,
                   "layer": 2.0,
-                  "steel_stress_mpa": -230.0723156499477,
-                  "strain": -0.0011503615782497386
+                  "steel_stress_mpa": -230.07231564994743,
+                  "strain": -0.001150361578249737
                 },
                 {
                   "area_mm2": 2412.743157956961,
@@ -8892,11 +8924,11 @@
                   "force_n": -1049018.7643291135,
                   "layer": 3.0,
                   "steel_stress_mpa": -434.7826086956522,
-                  "strain": -0.004413365285654972
+                  "strain": -0.00441336528565497
                 }
               ],
-              "moment_knm": 707.7881212669629,
-              "neutral_axis_mm": 225.78889454767722,
+              "moment_knm": 707.788121266963,
+              "neutral_axis_mm": 225.78889454767727,
               "tension_ductile": true,
               "tension_yielded": true,
               "yield_strain_threshold": 0.004173913043478261
@@ -9536,7 +9568,7 @@
                   }
                 },
                 "column_axial_compression_kn": {
-                  "lower": 869.3754175600636,
+                  "lower": 869.3754175600637,
                   "upper": 637
                 },
                 "column_capacity_shear": {
@@ -9545,7 +9577,7 @@
                     "axial_shear_multiplier": 1.2414931715444621,
                     "concrete_capacity_kn": 140.69966262430543,
                     "concrete_crushing_cap_kn": 1072.05,
-                    "concurrent_axial_compression_kn": 869.3754175600636,
+                    "concurrent_axial_compression_kn": 869.3754175600637,
                     "demand_kn": 134.6664522829641,
                     "pass": true,
                     "signed_analysis_shear_kn": -104,
@@ -9568,8 +9600,8 @@
                   }
                 },
                 "combination_id": "P03-X--2",
-                "maximum_column_axial_stress_mpa": 2.414931715444621,
-                "signed_axial_balance_residual_kn": -1.1368683772161603e-13
+                "maximum_column_axial_stress_mpa": 2.4149317154446215,
+                "signed_axial_balance_residual_kn": 0.0
               }
             ],
             "scwb": {
@@ -9866,7 +9898,7 @@
                   }
                 },
                 "column_axial_compression_kn": {
-                  "lower": 931.3623327285721,
+                  "lower": 931.3623327285723,
                   "upper": 637
                 },
                 "column_capacity_shear": {
@@ -9875,7 +9907,7 @@
                     "axial_shear_multiplier": 1.25871175909127,
                     "concrete_capacity_kn": 142.65106236957268,
                     "concrete_crushing_cap_kn": 1072.05,
-                    "concurrent_axial_compression_kn": 931.3623327285721,
+                    "concurrent_axial_compression_kn": 931.3623327285723,
                     "demand_kn": 342.2454387152966,
                     "pass": true,
                     "signed_analysis_shear_kn": -104,
@@ -9899,7 +9931,7 @@
                 },
                 "combination_id": "P03-Y--2",
                 "maximum_column_axial_stress_mpa": 2.5871175909127007,
-                "signed_axial_balance_residual_kn": -5.684341886080802e-14
+                "signed_axial_balance_residual_kn": 5.684341886080802e-14
               }
             ],
             "scwb": {

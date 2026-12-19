@@ -20,6 +20,12 @@ The defaults are for Python requests. For JSON, use `null` for `None`,
 `None` must be present even when its value is null. Omitting evidence
 that defaults to `None` can leave the calculation held.
 
+In development after 0.33.0 every combination requires an independent lower
+column cut, the perpendicular beam reaction and any direct nodal load in kN.
+State zero explicitly for a known absent contribution. A missing term or
+unbalanced row blocks joint strength. Never add a member weight already
+included in a cut.
+
 [Python functions, supported profiles and runnable examples](../cookbook/python/ductile-interior-joint.md)
 
 ## `DuctileFrameRequestV1`
@@ -177,7 +183,9 @@ One concurrent signed row for an exterior-joint principal plane.
 | `combination_id` | string (length ≥ 1, length ≤ 120, contains non-whitespace) | Required |
 | `upper_axial_compression_kn` | number (> 0, ≤ 10000) | Required |
 | `beam_on_joint_downward_shear_kn` | mapping from `'minus'`, `'plus'` to number (≥ -10000, ≤ 10000) | Required |
-| `orthogonal_downward_reaction_kn` | number (≥ -10000, ≤ 10000) | `0` |
+| `orthogonal_downward_reaction_kn` | number (≥ -10000, ≤ 10000) or `None` | `None` |
+| `direct_nodal_downward_load_kn` | number (≥ -10000, ≤ 10000) or `None` | `None` |
+| `lower_axial_compression_kn` | number (> 0, ≤ 10000) or `None` | `None` |
 | `analysis_column_shear_magnitude_kn` | number (≥ 0, ≤ 10000) | Required |
 | `beam_axial_kn` | `0` | Required |
 | `sway` | `'+'`, `'-'` | Required |
@@ -266,7 +274,9 @@ Concurrent elastic actions with compression and downward reaction positive.
 | `combination_id` | string (length ≥ 1, length ≤ 120, contains non-whitespace) | Required |
 | `upper_axial_compression_kn` | number (> 0, ≤ 10000) | Required |
 | `beam_on_joint_downward_shear_kn` | mapping from `'minus'`, `'plus'` to number (≥ -10000, ≤ 10000) | Required |
-| `orthogonal_downward_reaction_kn` | number (≥ -10000, ≤ 10000) | `0` |
+| `orthogonal_downward_reaction_kn` | number (≥ -10000, ≤ 10000) or `None` | `None` |
+| `direct_nodal_downward_load_kn` | number (≥ -10000, ≤ 10000) or `None` | `None` |
+| `lower_axial_compression_kn` | number (> 0, ≤ 10000) or `None` | `None` |
 | `analysis_column_shear_magnitude_kn` | number (≥ 0, ≤ 10000) | Required |
 
 ## `JointHookV1`

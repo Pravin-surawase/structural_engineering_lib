@@ -1839,6 +1839,51 @@ The wall flows remain a separate shear and torque check. Crack width,
 deflection, simultaneous action resistance, both connected options and
 the building stay on HOLD. D13D remains paused.
 
+#### SE9 · Column and joint equilibrium
+
+Development source after 0.33.0. Recalculate earlier designs. The
+[load audit](g1_reference/building_loads.py) retains upper-node weight
+for R1 and R2. For a separately solved uniform-weight model, replace
+column_top_kn with column_member_kn_m keyed by column and supply one
+full-height line per column in the capture. Bind the new analysis ID,
+load revision, source and digests. The [two-model test](../tests/integration/test_building_loads.py)
+keeps the member-loaded model out of the nodal-only stack.
+
+At R2 L1-B2 U0 the 248.744661 kN upper cut, 274.370575 kN X reactions,
+15.249437 kN Y reactions and 27 kN direct weight close to 565.364673 kN
+below. With uniform weight the lower segment has 565.364673 kN at its
+base and 538.364673 kN at its top. Never add 27 kN again. In the regular
+interior and exterior joint checks supply both independent cuts and both
+load contributions, including explicit zeros. A missing or inconsistent
+row cannot establish a strength pass.
+
+[Regression cases](../tests/integration/test_column_equilibrium.py) exercise
+the following [IS 456 length provisions](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=55)
+and [biaxial checks](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=84).
+
+- Physical length sets the general and free-end limits and minimum
+  eccentricity. Effective length sets slenderness and additional moments.
+  For 300 × 450 mm at L = 3,200 mm, fixed ends give 2,080 mm effective
+  length and 21.4 mm minimum X eccentricity. At 1,880 kN and 5/40 kN·m,
+  strip integration gives 1.035 and the interpolated screen gives 1.0352.
+- Check each short-column moment pair separately. At 800 kN the independent
+  two-face X capacity is 217.20 kN·m. A 120 kN·m interior station cannot
+  clear a 300 kN·m end. The supplied-area method conservatively applies
+  both minimums together. Positioned checks retain separate minimum cases.
+- Use the same physical cage for strength and restraint. At 1,200 kN
+  and 200/160 kN·m the C2 perimeter gives a 1.183 interaction ratio and
+  1.120 by direct equilibrium. At 500 kN and 140/140 kN·m the values
+  are 1.091 and 0.903. Keep the failed contour visible in both cases.
+
+The B2 cages are trial arrangements. R2 has torsion at all 108 ultimate
+column ends, and the actual restraint and full connection evidence remain
+open. Six conditional L1 comparisons clear when only B1 and B3 change to
+eight 22 mm bars. The minimum reserve factor is 1.0077 and 36 of 54 roof
+comparisons remain flagged. Larger bars can invalidate both cross-tie
+hooks. SE9A must establish applicability, combinations, roof topology,
+load paths and physical fit before any selection. The building and both
+connected options stay on HOLD. D13D remains paused.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

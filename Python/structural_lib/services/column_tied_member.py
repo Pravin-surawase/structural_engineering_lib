@@ -29,6 +29,7 @@ from structural_lib.services.canonical_family import (
     canonical_family_result,
     require_request_type,
 )
+from structural_lib.services.column_member import record_member_length_failure
 from structural_lib.services.contracts.column_member import (
     FourCornerColumnGeometryV1,
     RectangularColumnActionsV1,
@@ -199,6 +200,9 @@ def check_tied_rectangular_member(
         if status is not EngineeringStatus.PASS:
             issues.append(StructuralIssueV1(code, path, message))
 
+    record_member_length_failure(
+        geometry.unsupported_length_mm, geometry.b_mm, geometry.D_mm, record
+    )
     le = effective_length(
         geometry.unsupported_length_mm, EndCondition[geometry.end_condition]
     )
@@ -297,7 +301,9 @@ def check_tied_rectangular_member(
 
     calculation["strength_status"] = strength_status
     calculation["restraint_status"] = restraint_status
-    status = combined_column_status(strength_status, restraint_status)
+    status = combined_column_status(
+        strength_status, *(item["status"] for item in checks)
+    )
     result = canonical_family_result(
         request,
         calculation,

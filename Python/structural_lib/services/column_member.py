@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict, replace
 from html import escape
 from typing import Any
 
-from structural_lib.codes.is456.column.axial import classify_column, effective_length
+from structural_lib.codes.is456.column.axial import (
+    classify_column,
+    effective_length,
+    unsupported_length_limit,
+)
 from structural_lib.codes.is456.column.four_corner import evaluate_four_corner_cage
 from structural_lib.codes.is456.column.uniaxial import design_short_column_uniaxial
 from structural_lib.core.data_types import ColumnClassification, EndCondition
@@ -19,6 +24,23 @@ from structural_lib.services.canonical_family import (
 from structural_lib.services.contracts.column_member import FourCornerColumnInputV1
 
 _WORKFLOW = "is456.column.four-corner-member-check/v1"
+
+
+def record_member_length_failure(
+    length_mm: float, width_mm: float, depth_mm: float, record: Callable[..., None]
+) -> None:
+    """Retain a physical length violation even outside a short-member profile."""
+    limit, clause = unsupported_length_limit(width_mm, depth_mm)
+    if length_mm > limit:
+        record(
+            "COLUMN.UNSUPPORTED_LENGTH",
+            EngineeringStatus.FAIL,
+            "geometry.unsupported_length_mm",
+            f"Unsupported length exceeds the {clause} limit.",
+            actual=length_mm,
+            limit=limit,
+            source_reference=f"IS 456:2000 {clause}",
+        )
 
 
 def check_four_corner_member(
@@ -40,6 +62,9 @@ def check_four_corner_member(
         if status is not EngineeringStatus.PASS:
             issues.append(StructuralIssueV1(code, path, message))
 
+    record_member_length_failure(
+        geometry.unsupported_length_mm, geometry.b_mm, geometry.D_mm, record
+    )
     le = effective_length(
         geometry.unsupported_length_mm, EndCondition[geometry.end_condition]
     )

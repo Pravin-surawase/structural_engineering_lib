@@ -64,13 +64,16 @@ describe('reviewRectangularColumn', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, data: DESIGN }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const result = await reviewRectangularColumn(DEFAULT_COLUMN_REVIEW_INPUTS);
+    const result = await reviewRectangularColumn({
+      ...DEFAULT_COLUMN_REVIEW_INPUTS, l_mm: 7100, end_condition: 'FIXED_FREE',
+    });
 
     expect(result.detailing.Asc_provided_mm2).toBe(2513.27);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/design/column/detailing');
     expect(fetchMock.mock.calls[1][0]).toContain('/api/v1/design/column');
     const designRequest = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    expect(designRequest).toMatchObject({ l_mm: 7100, l_unsupported_mm: 7100, braced: false });
     expect(designRequest.Asc_mm2).toBe(2513.27);
     expect(designRequest.is_circular).toBeUndefined();
   });

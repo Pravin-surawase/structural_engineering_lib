@@ -182,13 +182,37 @@ def _beam_reactions(
     return reactions
 
 
-def _column_axial(action: Mapping[str, Any]) -> dict[str, float]:
-    upper = action["upper_axial_compression_kn"]
-    transfer = sum(action["beam_on_joint_downward_shear_kn"].values()) + action.get(
-        "orthogonal_downward_reaction_kn", 0
+def joint_axial_residual_kn(action: Mapping[str, Any]) -> float:
+    """Signed vertical balance at one node in one combination (kN)."""
+    for field in (
+        "lower_axial_compression_kn",
+        "orthogonal_downward_reaction_kn",
+        "direct_nodal_downward_load_kn",
+    ):
+        if action.get(field) is None:
+            raise JointStrengthDomainError(
+                f"Missing {field}. Supply an independent lower cut and both load contributions, including explicit zeros."
+            )
+    return math.fsum(
+        (
+            action["lower_axial_compression_kn"],
+            -action["upper_axial_compression_kn"],
+            -action["orthogonal_downward_reaction_kn"],
+            -action["direct_nodal_downward_load_kn"],
+            *(-v for v in action["beam_on_joint_downward_shear_kn"].values()),
+        )
     )
-    lower = upper + transfer
-    if lower <= 0:
+
+
+def _column_axial(action: Mapping[str, Any]) -> dict[str, float]:
+    residual = joint_axial_residual_kn(action)
+    if not math.isfinite(residual) or abs(residual) > 1e-7:
+        raise JointStrengthDomainError(
+            f"Vertical action imbalance for {action['combination_id']} ({residual:g} kN)."
+        )
+    upper = action["upper_axial_compression_kn"]
+    lower = action["lower_axial_compression_kn"]
+    if min(lower, upper) <= 0:
         raise JointStrengthDomainError(
             "The joint profile requires compression at both column ends."
         )
@@ -336,12 +360,7 @@ def _direction_strength(
             {
                 "combination_id": action["combination_id"],
                 "column_axial_compression_kn": axial,
-                "signed_axial_balance_residual_kn": axial["lower"]
-                - axial["upper"]
-                - (
-                    sum(elastic.values())
-                    + action.get("orthogonal_downward_reaction_kn", 0)
-                ),
+                "signed_axial_balance_residual_kn": joint_axial_residual_kn(action),
                 "maximum_axial_stress_mpa": 1000 * max(axial.values()) / width**2,
                 "beam_capacity_shear": beam_shears,
                 "column_capacity_shear": column_shears,

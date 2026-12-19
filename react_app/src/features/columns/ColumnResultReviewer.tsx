@@ -16,8 +16,8 @@ export interface ColumnResultReviewerProps {
   onExport: (record: ColumnReviewRecord) => void;
 }
 
-function format(value: number, digits = 2): string {
-  return Number.isFinite(value) ? value.toFixed(digits) : '—';
+function format(value: number | null, digits = 2): string {
+  return value !== null && Number.isFinite(value) ? value.toFixed(digits) : '—';
 }
 
 function governingMetric(record: ColumnReviewRecord): string | null {
@@ -27,7 +27,10 @@ function governingMetric(record: ColumnReviewRecord): string | null {
 }
 
 function inputDisposition(record: ColumnReviewRecord): string {
+  if (record.design.governing_check === 'unsupported_length') return 'Unsupported length exceeds the limit. Capacity was not evaluated.';
   if (record.design.classification === 'SLENDER') return 'Slender-column check with additional moments';
+  if (record.design.checks.basis?.governing_station === 'end_1') return 'Signed moments at end 1 govern the short-column check';
+  if (record.design.checks.basis?.governing_station === 'end_2') return 'Signed moments at end 2 govern the short-column check';
   if (record.inputs.Mux_kNm === 0 && record.inputs.Muy_kNm === 0) {
     return 'Short axial input; minimum eccentricity enforced about both axes';
   }
@@ -53,6 +56,7 @@ export function ColumnResultReviewer({
   const canExport = columnReviewCanExport(record, currentInputHash, currentInputRevision);
   const disposition = DISPOSITION[isCurrent ? record.decision : 'STALE'];
   const metric = governingMetric(record);
+  const capacitySkipped = record.design.Mux_design_kNm === null || record.design.Muy_design_kNm === null;
   const warnings = [...record.design.warnings, ...record.detailing.warnings];
 
   return (
@@ -69,6 +73,7 @@ export function ColumnResultReviewer({
           <ResultLifecycleBadge lifecycle={isCurrent ? 'current' : 'stale'} />
         </div>
         <p className="mt-3 text-xs font-medium text-amber-100">
+          The two-face steel screen cannot verify the placed cage or the whole member.
           Qualified structural-engineering review is required before project use.
         </p>
       </div>
@@ -79,10 +84,10 @@ export function ColumnResultReviewer({
         <ReviewValue label="Slenderness" value={`x ${format(record.design.slenderness_x, 3)} · y ${format(record.design.slenderness_y, 3)}`} />
         <ReviewValue label="Minimum eccentricity" value={`x ${format(record.design.emin_x_mm)} mm · y ${format(record.design.emin_y_mm)} mm`} />
         <ReviewValue label="Applied moments" value={`x ${format(record.design.Mux_applied_kNm)} · y ${format(record.design.Muy_applied_kNm)} kN·m`} />
-        <ReviewValue label="Design moments" value={`x ${format(record.design.Mux_design_kNm)} · y ${format(record.design.Muy_design_kNm)} kN·m`} />
-        <ReviewValue label="Additional moments" value={`x ${format(record.design.Ma_x_kNm ?? 0)} · y ${format(record.design.Ma_y_kNm ?? 0)} kN·m`} />
+        <ReviewValue label="Design moments" value={capacitySkipped ? 'Not evaluated' : `x ${format(record.design.Mux_design_kNm)} · y ${format(record.design.Muy_design_kNm)} kN·m`} />
+        <ReviewValue label="Additional moments" value={capacitySkipped ? 'Not evaluated' : `x ${format(record.design.Ma_x_kNm ?? 0)} · y ${format(record.design.Ma_y_kNm ?? 0)} kN·m`} />
         <ReviewValue label="Governing check" value={record.design.governing_check.replaceAll('_', ' ')} />
-        <ReviewValue label="Governing ratio" value={metric ?? 'Reported in governing result'} />
+        <ReviewValue label="Governing ratio" value={capacitySkipped ? 'Not evaluated' : metric ?? 'Reported in governing result'} />
       </div>
 
       <div className="rounded-xl border border-white/10 p-4">

@@ -99,6 +99,14 @@ def specimen():
             {
                 "combination_id": f"EQ2-{direction}-{row + 1}",
                 "upper_axial_compression_kn": 720 + 25 * index + 40 * row,
+                "lower_axial_compression_kn": (
+                    (790, 836),
+                    (819, 865),
+                    (841, 893),
+                    (874, 926),
+                )[index][row],
+                "orthogonal_downward_reaction_kn": 0,
+                "direct_nodal_downward_load_kn": 0,
                 "beam_on_joint_downward_shear_kn": {
                     side: (70 if side == "minus" else -15) + 6 * row + 4 * index
                     for side in request["beam_clear_spans_mm"][plane]
@@ -265,14 +273,18 @@ def _section_data(request):
 
 def _column_axial(action):
     up = action["upper_axial_compression_kn"]
-    return {
-        "upper": up,
-        "lower": (
-            up
-            + sum(action["beam_on_joint_downward_shear_kn"].values())
-            + action.get("orthogonal_downward_reaction_kn", 0)
-        ),
-    }
+    down = action["lower_axial_compression_kn"]
+    assert (
+        abs(
+            down
+            - up
+            - sum(action["beam_on_joint_downward_shear_kn"].values())
+            - action["orthogonal_downward_reaction_kn"]
+            - action["direct_nodal_downward_load_kn"]
+        )
+        < 1e-7
+    )
+    return {"upper": up, "lower": down}
 
 
 def _column_sections(request):
@@ -471,7 +483,8 @@ def _signed_checks(request, direction, beams, mechanisms, columns, transverse):
                 - axial["upper"]
                 - (
                     sum(vertical.values())
-                    + action.get("orthogonal_downward_reaction_kn", 0)
+                    + action["orthogonal_downward_reaction_kn"]
+                    + action["direct_nodal_downward_load_kn"]
                 ),
                 "maximum_column_axial_stress_mpa": 1000
                 * max(axial.values())

@@ -497,21 +497,27 @@ class TestInputValidation:
                 l_unsupported_mm=5000,
             )
 
-    def test_slenderness_exceeds_60_raises(self):
-        """IS 456 Cl 25.3.1: le/D > 60 → DimensionError.
-        le_x/D = 31000/500 = 62 > 60.
-        """
+    def test_physical_length_limit_is_independent_of_effective_length(self):
+        # Square fixed-free member, L = 16 m and le = 32 m.
+        args = dict(
+            _BASE,
+            b_mm=500,
+            Asc_mm2=5000,
+            l_unsupported_mm=16000,
+            Pu_kN=100,
+            M1x_kNm=0,
+            M2x_kNm=30,
+            M1y_kNm=0,
+            M2y_kNm=10,
+            lex_mm=32000,
+            ley_mm=32000,
+            braced=False,
+        )
+        assert (
+            design_long_column(**args).classification_x == ColumnClassification.SLENDER
+        )
         with pytest.raises(DimensionError, match="25.3.1"):
-            design_long_column(
-                Pu_kN=1000,
-                M1x_kNm=50,
-                M2x_kNm=80,
-                M1y_kNm=30,
-                M2y_kNm=50,
-                lex_mm=31000,  # 31000/500 = 62 > 60
-                ley_mm=3000,
-                **_BASE,
-            )
+            design_long_column(**dict(args, l_unsupported_mm=30001))
 
     def test_zero_steel_raises(self):
         """IS 456 Cl 39.7: Asc_mm2 must be > 0."""

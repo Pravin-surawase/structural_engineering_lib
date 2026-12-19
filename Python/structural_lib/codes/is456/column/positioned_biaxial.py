@@ -18,6 +18,7 @@ Point = tuple[float, float]
 _AngularPoint = tuple[float, float, float, float, float]
 _ANGULAR_INTERVALS = 48
 _RAY_TOLERANCE_KNM = 1e-8
+_AXIAL_TOLERANCE_KN = 1e-7
 
 
 @dataclass(frozen=True)
@@ -86,17 +87,18 @@ def equilibrate_section(
     low, high = 1e-6 * span, 256 * span
     if not resultants(low)[0] < pu_kn < resultants(high)[0]:
         return None
-    for _ in range(42):
-        middle = (low + high) / 2
-        if resultants(middle)[0] < pu_kn:
-            low = middle
+    # A fixed depth resolution does not imply a fixed force residual. Keep
+    # the existing depth precision and refine steep portions of the curve.
+    for step in range(56):
+        xu = (low + high) / 2
+        p, mx, my = resultants(xu)
+        if step >= 42 and abs(p - pu_kn) <= _AXIAL_TOLERANCE_KN:
+            return angle, xu, p, mx, my
+        if p < pu_kn:
+            low = xu
         else:
-            high = middle
-    xu = (low + high) / 2
-    p, mx, my = resultants(xu)
-    if abs(p - pu_kn) > 0.01:
-        return None
-    return angle, xu, p, mx, my
+            high = xu
+    return None
 
 
 def _clip_depth(

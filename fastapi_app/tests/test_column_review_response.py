@@ -134,7 +134,13 @@ def test_short_biaxial_unified_route_retains_review_fields():
     assert data["governing_check"] == "biaxial"
     assert data["checks"]["biaxial"]["classification"] == "SHORT"
     assert data["checks"]["biaxial"]["clause_ref"] == "Cl. 39.6"
-    assert data["clause_refs"] == ["Cl. 25.2", "Cl. 25.1.2", "Cl. 25.4", "Cl. 39.6"]
+    assert data["clause_refs"] == [
+        "Cl. 25.2",
+        "Cl. 25.1.2",
+        "Cl. 25.4",
+        "Cl. 25.3.1",
+        "Cl. 39.6",
+    ]
     assert data["qualified_review_required"] is True
     assert data["review_status"] == "QUALIFIED_REVIEW_REQUIRED"
     assert data["result_envelope"]["engineering_status"] == (
@@ -395,3 +401,34 @@ def test_pure_bending_and_axial_overload_preserve_json_status():
         assert payload[outcome_key] is safe
         assert payload[field] is None
         assert payload["unavailable_values"][field]["code"] == reason
+
+
+def test_physical_length_and_signed_station_outcomes_survive_transport():
+    short = dict(
+        BASE_REQUEST, Muy_kNm=0, M1x_kNm=120, M2x_kNm=-300, M1y_kNm=0, M2y_kNm=0
+    )
+    r = unwrap(client.post(UNIFIED_ENDPOINT, json=short))
+    assert r["is_safe"] is False
+    assert r["checks"]["basis"]["governing_station"] == "end_2"
+    assert r["checks"]["basis"]["stations"][2]["mx_knm"] == -300
+    excessive = dict(
+        BASE_REQUEST,
+        b_mm=250,
+        D_mm=1000,
+        l_mm=7100,
+        Pu_kN=150,
+        Mux_kNm=24,
+        Muy_kNm=8,
+        end_condition="FIXED_FREE",
+        braced=False,
+    )
+    r = unwrap(client.post(UNIFIED_ENDPOINT, json=excessive))
+    assert r["result_envelope"]["engineering_status"] == "FAIL"
+    assert r["checks"]["unsupported_length"]["limit_mm"] == 6250
+    assert r["Mux_design_kNm"] is None
+    assert (
+        client.post(
+            UNIFIED_ENDPOINT, json=dict(short, l_unsupported_mm=1950)
+        ).status_code
+        == 422
+    )

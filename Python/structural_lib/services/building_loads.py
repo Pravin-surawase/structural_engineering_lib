@@ -75,7 +75,8 @@ class _Scope(StrictPublicModel):
     stair: _Stair | None
     units: dict[Identifier, Identifier]
     net_beam_kn_m: _Positive
-    column_top_kn: _Positive
+    column_top_kn: _Positive | None = None
+    column_member_kn_m: dict[Identifier, _Positive] | None = None
     roof_nodes: list[Identifier]
     roof_node_kn: _XYZ
     walls_kn_m: dict[Identifier, _Positive]
@@ -348,11 +349,25 @@ def _paths(
             "strip_knm_m": panel.pressure_kpa * run**2 / 8,
         }
 
-    points: dict[_Point, list[float]] = {
-        ("column", k, m.j_node): [0, 0, -s.column_top_kn]
-        for k, m in d.members.items()
-        if k not in spans
-    }
+    # Exactly one weight model. The independent scope owns the magnitude.
+    # The capture must exhibit each application on its own physical path.
+    columns = d.members.keys() - spans.keys()
+    points: dict[_Point, list[float]] = {}
+    if s.column_member_kn_m is not None:
+        _check(
+            s.column_top_kn is None and s.column_member_kn_m.keys() == columns,
+            "LOAD_PATH",
+            "Require one uniform load per column and no top weights.",
+        )
+        for name, intensity in s.column_member_kn_m.items():
+            member = d.members[name]
+            height = member.j_mm[2] - member.i_mm[2]
+            lines["column", name, name, 0, height] = intensity
+    elif s.column_top_kn is not None:
+        for name in columns:
+            points["column", name, d.members[name].j_node] = [0, 0, -s.column_top_kn]
+    else:
+        raise _BlockedError("LOAD_PATH", "Column self-weight ownership is missing.")
     for n in s.roof_nodes:
         points["lateral", n, n] = s.roof_node_kn
     seen_lines = {
@@ -425,6 +440,20 @@ def _case(
 
     beams = {}
     columns = {}
+    column_gravity = {}
+    vertical: dict[str, dict[str, float]] = {
+        node: {
+            "x_beams": 0.0,
+            "y_beams": 0.0,
+            "direct_nodal": 0.0,
+            "upper_column": 0.0,
+            "lower_column": 0.0,
+        }
+        for node in s.incidents
+    }
+    for load in d.nodal:
+        factor = h if load.kind == "lateral" else g
+        vertical[load.destination]["direct_nodal"] -= factor * load.force_kn[2]
     for name, m in d.members.items():
         loads = patches.get(name, [])
         # Full spans, centred seat and symmetric slot all have resultant at L/2.
@@ -433,6 +462,14 @@ def _case(
         for n, end in ((m.i_node, pair[:6]), (m.j_node, pair[6:])):
             for i, value in enumerate(end):
                 residual[n][i] += value
+            if n in vertical:
+                if name in s.faces_mm:
+                    direction = "x_beams" if m.j_mm[0] > m.i_mm[0] else "y_beams"
+                    vertical[n][direction] += end[2]
+                elif n == m.i_node:
+                    vertical[n]["upper_column"] += end[2]
+                else:
+                    vertical[n]["lower_column"] -= end[2]
         if name in s.faces_mm:
             beams[name] = beam_stations(
                 pair, "X" if m.j_mm[0] > m.i_mm[0] else "Y", s.faces_mm[name], loads
@@ -440,6 +477,19 @@ def _case(
         else:
             # D07 upper-piece convention at both ends of a vertical member.
             columns[name] = [pair[:6], [-v for v in pair[6:]]]
+            column_gravity[name] = {
+                "upper_node_kn": (s.column_top_kn or 0.0) * g,
+                "uniform_resultant_kn": gravity,
+                "p_i_minus_p_j_kn": pair[2] + pair[8],
+            }
+    for transfer in vertical.values():
+        transfer["residual"] = (
+            transfer["lower_column"]
+            - transfer["upper_column"]
+            - transfer["x_beams"]
+            - transfer["y_beams"]
+            - transfer["direct_nodal"]
+        )
     for joint, errors in residual.items():
         _check(
             all(_close(v, 0) for v in errors),
@@ -464,6 +514,8 @@ def _case(
         },
         "beams": beams,
         "columns": columns,
+        "column_self_weight": column_gravity,
+        "joint_vertical_kn": vertical,
         "supports": d.reactions[k],
         "joint_count": len(residual),
         "residuals": residual,
@@ -481,7 +533,9 @@ def reconcile_building_loads_v1(
     Supply reviewed digests independently. Only fixed bases, upright columns,
     horizontal +X/+Y beams, simply supported Y strips and an optional exterior
     straight flight are covered. The explicit line and node schedules describe
-    loads already included in the frame. No stiffness, resistance or foundation
+    loads already included in the frame. Use column_top_kn for upper-node
+    weights or column_member_kn_m with one full-height line per segment and
+    independently solved cuts. No stiffness, resistance or foundation
     decisions are made here. A blocked capture yields no usable partial cases.
     """
     result: dict[str, Any] = {
@@ -508,6 +562,9 @@ def reconcile_building_loads_v1(
         inventory = [*s.members, *s.panels, *s.incidents, *s.bases]
         result.update(
             trace="RECONCILED",
+            column_weight_application=(
+                "upper_node" if s.column_top_kn is not None else "uniform_member"
+            ),
             basis=d.basis.model_dump(),
             source=d.source,
             inventory=sorted(inventory),

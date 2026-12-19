@@ -76,9 +76,14 @@ and an explicit current request matching the result. The BBS covers
 the joint hoop and the two cross-tie marks. The drawing also shows
 the local beam continuations used in the anchorage check.
 
-In each action row, `orthogonal_downward_reaction_kn` defaults to zero.
-Supply concurrent orthogonal reactions when present, because they contribute
-to the column compression below the joint. Supply the inflection positions,
+In source after 0.33.0 supply an independent `lower_axial_compression_kn`
+at the joint face in every action row. Include `orthogonal_downward_reaction_kn`
+and `direct_nodal_downward_load_kn` for the same combination. Use zero explicitly
+when confirmed. The difference between the lower and upper cuts must match
+the signed in-plane reactions, perpendicular reactions and direct load
+within 0.0000001 kN. Missing or inconsistent evidence blocks strength.
+Retain member self-weight in the solved cuts when it was distributed.
+Re-export older requests with this evidence. Supply the inflection positions,
 cage revision, compaction head and assembly evidence to clear the
 corresponding HOLD checks.
 

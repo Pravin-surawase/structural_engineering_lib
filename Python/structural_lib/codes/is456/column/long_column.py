@@ -32,7 +32,11 @@ from structural_lib.codes.is456.column._common import (
     _require_column_steel_ratio,
     _require_finite_column_value,
 )
-from structural_lib.codes.is456.column.axial import classify_column, min_eccentricity
+from structural_lib.codes.is456.column.axial import (
+    classify_column,
+    min_eccentricity,
+    require_unsupported_length,
+)
 from structural_lib.codes.is456.column.biaxial import biaxial_bending_check
 from structural_lib.codes.is456.column.slenderness import (
     _REDUCTION_METHOD,
@@ -41,7 +45,6 @@ from structural_lib.codes.is456.column.slenderness import (
     _balanced_load_for_additional_moment,
 )
 from structural_lib.codes.is456.column.uniaxial import design_short_column_uniaxial
-from structural_lib.codes.is456.common.constants import MAX_SLENDERNESS_RATIO
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import ColumnClassification, LongColumnResult
 from structural_lib.core.errors import (
@@ -148,7 +151,7 @@ def design_long_column(
         legacy ``k`` and ``Pb_kN`` remain x-plane aliases.
 
     Raises:
-        DimensionError: If geometric dimensions are invalid or le/D > 60.
+        DimensionError: If geometric dimensions are invalid or the unsupported length exceeds Cl. 25.3.1.
         MaterialError: If material properties are out of range.
         InputContractError: If either signed end-moment pair is out of order.
         ValueError: If braced is not a Boolean.
@@ -252,24 +255,7 @@ def design_long_column(
     # ===========================================================
     # 2. Slenderness classification per axis (IS 456 Cl 25.1.2)
     # ===========================================================
-    slenderness_ratio_x = lex_mm / D_mm
-    slenderness_ratio_y = ley_mm / b_mm
-
-    # IS 456 Cl 25.3.1: reject if le/D > 60
-    if slenderness_ratio_x > MAX_SLENDERNESS_RATIO:
-        raise DimensionError(
-            f"le_x/D = {slenderness_ratio_x:.1f} exceeds IS 456 Cl 25.3.1 "
-            f"limit of {MAX_SLENDERNESS_RATIO:.0f}",
-            details={"lex_mm": lex_mm, "D_mm": D_mm},
-            clause_ref="Cl. 25.3.1",
-        )
-    if slenderness_ratio_y > MAX_SLENDERNESS_RATIO:
-        raise DimensionError(
-            f"le_y/b = {slenderness_ratio_y:.1f} exceeds IS 456 Cl 25.3.1 "
-            f"limit of {MAX_SLENDERNESS_RATIO:.0f}",
-            details={"ley_mm": ley_mm, "b_mm": b_mm},
-            clause_ref="Cl. 25.3.1",
-        )
+    require_unsupported_length(l_unsupported_mm, b_mm, D_mm)
 
     # IS 456 Cl 25.1.2: short when le/D < 12
     classification_x = classify_column(lex_mm, D_mm)

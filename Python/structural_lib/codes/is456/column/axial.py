@@ -26,6 +26,7 @@ from structural_lib.codes.is456.column._common import (
 from structural_lib.codes.is456.common.constants import (
     COLUMN_CONCRETE_COEFF,
     COLUMN_STEEL_COEFF,
+    MAX_SLENDERNESS_RATIO,
     MIN_ECCENTRICITY_MM,
     SHORT_COLUMN_SLENDERNESS_LIMIT,
 )
@@ -168,15 +169,37 @@ def classify_column(le_mm: float, D_mm: float) -> ColumnClassification:
     # IS 456 Cl 25.1.2: slenderness ratio = le / D
     ratio = le_mm / D_mm
 
-    # IS 456 Cl 25.3.1: max slenderness ratio = 60
-    # Note: ratio >= 60 is still classified correctly as SLENDER.
-    # Warning about exceeding max ratio should be handled by caller if needed.
-
     # IS 456 Cl 25.1.2: short when le/D < 12 (strict less-than)
     if ratio < SHORT_COLUMN_SLENDERNESS_LIMIT:
         return ColumnClassification.SHORT
 
     return ColumnClassification.SLENDER
+
+
+def unsupported_length_limit(
+    b_mm: float, D_mm: float, *, fixed_free: bool = False
+) -> tuple[float, str]:
+    """Governing physical length in mm for a common restraint in both planes."""
+    limit = MAX_SLENDERNESS_RATIO * min(b_mm, D_mm)
+    if fixed_free:
+        # In the other bending plane width and depth exchange roles.
+        free = min(100 * b_mm**2 / D_mm, 100 * D_mm**2 / b_mm)
+        if free < limit:
+            return free, "Cl. 25.3.2"
+    return limit, "Cl. 25.3.1"
+
+
+def require_unsupported_length(
+    l_unsupported_mm: float, b_mm: float, D_mm: float
+) -> None:
+    """Apply the general limit when no restraint type accompanies the lengths."""
+    limit, clause_ref = unsupported_length_limit(b_mm, D_mm)
+    if l_unsupported_mm > limit:
+        raise DimensionError(
+            f"Unsupported length {l_unsupported_mm:g} mm exceeds IS 456 {clause_ref} limit of {limit:g} mm",
+            details={"l_unsupported_mm": l_unsupported_mm, "limit_mm": limit},
+            clause_ref=clause_ref,
+        )
 
 
 @clause("25.4")

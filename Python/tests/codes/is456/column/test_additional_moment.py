@@ -227,16 +227,13 @@ class TestAdditionalMomentEdgeCases:
         )
         assert result.eadd_x_mm == pytest.approx(562.5, rel=0.001)
         assert result.slenderness_ratio_x == pytest.approx(50.0, rel=0.001)
-        # Should have warning about approaching IS 456 limit
+        # High effective slenderness warrants a stability review.
         assert any(
             "slenderness" in w.lower() or "limit" in w.lower() for w in result.warnings
         )
 
     def test_max_slenderness_le_d_60_warning(self):
-        """lex/D = 60 exceeds IS 456 practical limit -> warning.
-
-        IS 456 Cl 25.3.1: le/D should not exceed 60 for unbraced columns.
-        """
+        """High effective slenderness warrants review regardless of physical length."""
         result = calculate_additional_moment(
             Pu_kN=500,
             b_mm=300,

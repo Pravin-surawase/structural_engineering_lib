@@ -151,7 +151,7 @@ MIN_ECCENTRICITY_MM: float = 20.0
 SHORT_COLUMN_SLENDERNESS_LIMIT: float = 12.0
 
 # ---------------------------------------------------------------------------
-# Maximum slenderness ratio --- IS 456 Cl. 25.3.1
+# Maximum unsupported length / least lateral dimension (legacy name) --- IS 456 Cl. 25.3.1
 # ---------------------------------------------------------------------------
 MAX_SLENDERNESS_RATIO: float = 60.0
 

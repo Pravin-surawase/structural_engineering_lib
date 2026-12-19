@@ -369,11 +369,17 @@ request. The full mapping's `schema_version` defaults to
 | Group | Fields |
 | --- | --- |
 | `identity` | Supply `family_id` and `case_id`, each 1–80 characters. `member_id`, `story` and `source_reference` default to `None`. The member and storey allow 1–80 characters and source reference 1–240. |
-| `geometry` | Supply positive `b_mm` and `D_mm` up to 2,000 mm, `unsupported_length_mm` for effective-length calculation and `minimum_eccentricity_length_mm` for the eccentricity check. Both lengths are positive and in mm. |
+| `geometry` | Supply positive `b_mm` and `D_mm` up to 2,000 mm, `unsupported_length_mm` for effective-length calculation and `minimum_eccentricity_length_mm` for the eccentricity check. Enter the same physical unsupported length in both fields. An effective length here is invalid. |
 | `geometry` support fields | Supply Boolean `braced` and one `end_condition` of `FIXED_FIXED`, `FIXED_HINGED`, `FIXED_FIXED_SWAY`, `FIXED_FREE`, `HINGED_HINGED`, `FIXED_PARTIAL` or `HINGED_PARTIAL`. |
-| `actions` | Supply non-negative `pu_kn` in kN and `mux_knm`, `muy_knm` in kN·m. Also supply signed `m1x_signed_knm`, `m2x_signed_knm`, `m1y_signed_knm` and `m2y_signed_knm` in kN·m. Short checks use the applied magnitudes. On the slender route, the end moments on each axis must cover its declared demand. |
+| `actions` | Supply non-negative `pu_kn` in kN and `mux_knm`, `muy_knm` in kN·m. Also supply signed `m1x_signed_knm`, `m2x_signed_knm`, `m1y_signed_knm` and `m2y_signed_knm` in kN·m. Short checks evaluate the applied pair and each signed end pair at the same compression. Keep the components at each station together. On the slender route, the end moments on each axis must cover its declared demand. |
 | `materials` | Supply `fck_nmm2` from 15 to 80 and `fy_nmm2` from 250 to 550. |
 | `reinforcement` | Supply `supplied_steel_area_mm2` from 0.8–4.0% of gross area. Supply a positive `reinforcement_centroid_depth_mm` below half the least section dimension. |
+
+The supplied-area screen assumes two opposed faces. In current source,
+inspect `calculation["checks"]["basis"]` for the scope and governing short
+station. A physical length violation gives FAIL before capacity with null
+design moments. Check the actual bar coordinates, restraint and cage for
+each concurrent case before selecting reinforcement. Regenerate older results.
 
 Run this example after the copy-paste recipe above to rebuild the same request
 from typed groups and call its `column.check` entry point.
@@ -1279,6 +1285,12 @@ The defaults are for Python requests. For JSON, use `null` for `None`,
 `true` for `True` and `false` for `False`. A required field that accepts
 `None` must be present even when its value is null. Omitting evidence
 that defaults to `None` can leave the calculation held.
+
+In development after 0.33.0 every combination requires an independent lower
+column cut, the perpendicular beam reaction and any direct nodal load in kN.
+State zero explicitly for a known absent contribution. A missing term or
+unbalanced row blocks joint strength. Never add a member weight already
+included in a cut.
 
 [Python functions, supported profiles and runnable examples](../cookbook/python/ductile-interior-joint.md)
 

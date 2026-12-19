@@ -108,9 +108,10 @@ export function ColumnInputEditor({
       </fieldset>
 
       <fieldset className="grid grid-cols-2 gap-3 rounded-xl border border-white/10 p-3">
-        <legend className="px-1 text-xs font-semibold text-zinc-200">Slender-column end moments</legend>
+        <legend className="px-1 text-xs font-semibold text-zinc-200">Signed end moments</legend>
         <p className="col-span-2 text-xs leading-5 text-zinc-400">
-          Optional values in kN·m. Leaving both values for an axis blank uses the maintained equal-end-moment fallback: M1 = M2 = that axis&apos;s minimum-eccentricity-adjusted design moment. Any individual blank uses that same adjusted moment.
+          For short columns, enter X and Y together for each supplied end. The applied pair is checked separately.
+          For slender columns, M2 must cover M1 and the applied moment on each axis. A blank uses the applied moment adjusted for minimum eccentricity.
         </p>
         <OptionalNumberInput label="End moment M1x" unit="kN·m" value={inputs.M1x_kNm} step={0.1} onChange={(M1x_kNm) => onChange({ M1x_kNm })} />
         <OptionalNumberInput label="End moment M2x" unit="kN·m" value={inputs.M2x_kNm} step={0.1} onChange={(M2x_kNm) => onChange({ M2x_kNm })} />
@@ -127,7 +128,6 @@ export function ColumnInputEditor({
         <NumberInput label="Clear cover" unit="mm" value={inputs.cover_mm} min={15} onChange={(cover_mm) => onChange({ cover_mm })} />
         <NumberInput label="Tie diameter" unit="mm" value={inputs.tie_dia_mm} min={6} onChange={(tie_dia_mm) => onChange({ tie_dia_mm })} />
         <NumberInput label="Steel centroid d prime" unit="mm" value={inputs.d_prime_mm} min={1} onChange={(d_prime_mm) => onChange({ d_prime_mm })} />
-        <NumberInput label="Length for minimum eccentricity" unit="mm" value={inputs.l_unsupported_mm} min={100} onChange={(l_unsupported_mm) => onChange({ l_unsupported_mm })} />
       </fieldset>
 
       <fieldset className="space-y-3 rounded-xl border border-white/10 p-3">
@@ -149,10 +149,9 @@ export function ColumnInputEditor({
             <option value="HINGED_PARTIAL">Hinged-partial</option>
           </select>
         </label>
-        <label className="flex items-center gap-2 text-xs text-zinc-300">
-          <input type="checkbox" checked={inputs.braced} onChange={(event) => onChange({ braced: event.target.checked })} />
-          Braced frame for the maintained simplified long-column check
-        </label>
+        <p className="text-xs leading-5 text-zinc-400">
+          The selected restraint applies to both axes. The unsupported length sets minimum eccentricity.
+        </p>
         <label className="flex items-center gap-2 text-xs text-zinc-300">
           <input type="checkbox" checked={inputs.at_lap_section} onChange={(event) => onChange({ at_lap_section: event.target.checked })} />
           Review reinforcement at a lap section

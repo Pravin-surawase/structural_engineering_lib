@@ -10,6 +10,7 @@
         "combination_id": "EQ-X+-1",
         "direction": "X+",
         "field": "beam_on_joint_downward_shear_kn",
+        "lower_axial_compression_kn": 983,
         "value": {
           "minus": 450,
           "plus": -17
@@ -43,6 +44,7 @@
         "combination_id": "EQ-X+-1",
         "direction": "X+",
         "field": "analysis_column_shear_magnitude_kn",
+        "lower_axial_compression_kn": 578,
         "value": 850
       },
       "expected": {
@@ -119,6 +121,9 @@
                 "plus": -17
               },
               "combination_id": "EQ-X+-1",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 578,
+              "orthogonal_downward_reaction_kn": 0,
               "upper_axial_compression_kn": 550
             },
             {
@@ -128,6 +133,9 @@
                 "plus": -12
               },
               "combination_id": "EQ-X+-2",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 679,
+              "orthogonal_downward_reaction_kn": 0,
               "upper_axial_compression_kn": 640
             }
           ],
@@ -139,6 +147,9 @@
                 "plus": -20
               },
               "combination_id": "EQ-X--1",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 649,
+              "orthogonal_downward_reaction_kn": 0,
               "upper_axial_compression_kn": 620
             },
             {
@@ -148,6 +159,9 @@
                 "plus": -15
               },
               "combination_id": "EQ-X--2",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 750,
+              "orthogonal_downward_reaction_kn": 0,
               "upper_axial_compression_kn": 710
             }
           ],
@@ -159,6 +173,9 @@
                 "plus": -23
               },
               "combination_id": "EQ-Y+-1",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 720,
+              "orthogonal_downward_reaction_kn": 0,
               "upper_axial_compression_kn": 690
             },
             {
@@ -168,6 +185,9 @@
                 "plus": -18
               },
               "combination_id": "EQ-Y+-2",
+              "direct_nodal_downward_load_kn": 0,
+              "lower_axial_compression_kn": 856,
+              "orthogonal_downward_reaction_kn": 0,
               "upper_axial_compression_kn": 815
             }
           ]
@@ -2305,6 +2325,9 @@
             "plus": -17
           },
           "combination_id": "EQ-X+-1",
+          "direct_nodal_downward_load_kn": 0,
+          "lower_axial_compression_kn": 578,
+          "orthogonal_downward_reaction_kn": 0,
           "upper_axial_compression_kn": 550
         },
         {
@@ -2314,6 +2337,9 @@
             "plus": -12
           },
           "combination_id": "EQ-X+-2",
+          "direct_nodal_downward_load_kn": 0,
+          "lower_axial_compression_kn": 679,
+          "orthogonal_downward_reaction_kn": 0,
           "upper_axial_compression_kn": 640
         }
       ],
@@ -2325,6 +2351,9 @@
             "plus": -20
           },
           "combination_id": "EQ-X--1",
+          "direct_nodal_downward_load_kn": 0,
+          "lower_axial_compression_kn": 649,
+          "orthogonal_downward_reaction_kn": 0,
           "upper_axial_compression_kn": 620
         },
         {
@@ -2334,6 +2363,9 @@
             "plus": -15
           },
           "combination_id": "EQ-X--2",
+          "direct_nodal_downward_load_kn": 0,
+          "lower_axial_compression_kn": 750,
+          "orthogonal_downward_reaction_kn": 0,
           "upper_axial_compression_kn": 710
         }
       ],
@@ -2345,6 +2377,9 @@
             "plus": -23
           },
           "combination_id": "EQ-Y+-1",
+          "direct_nodal_downward_load_kn": 0,
+          "lower_axial_compression_kn": 720,
+          "orthogonal_downward_reaction_kn": 0,
           "upper_axial_compression_kn": 690
         },
         {
@@ -2354,6 +2389,9 @@
             "plus": -18
           },
           "combination_id": "EQ-Y+-2",
+          "direct_nodal_downward_load_kn": 0,
+          "lower_axial_compression_kn": 856,
+          "orthogonal_downward_reaction_kn": 0,
           "upper_axial_compression_kn": 815
         }
       ],
@@ -2365,6 +2403,9 @@
             "plus": -26
           },
           "combination_id": "EQ-Y--1",
+          "direct_nodal_downward_load_kn": 0,
+          "lower_axial_compression_kn": 776,
+          "orthogonal_downward_reaction_kn": 0,
           "upper_axial_compression_kn": 745
         },
         {
@@ -2374,6 +2415,9 @@
             "plus": -21
           },
           "combination_id": "EQ-Y--2",
+          "direct_nodal_downward_load_kn": 0,
+          "lower_axial_compression_kn": 907,
+          "orthogonal_downward_reaction_kn": 0,
           "upper_axial_compression_kn": 865
         }
       ]

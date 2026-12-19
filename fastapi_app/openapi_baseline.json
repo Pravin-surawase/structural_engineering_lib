@@ -10241,7 +10241,7 @@
                 "type": "null"
               }
             ],
-            "description": "Smaller end moment about x (for slender)",
+            "description": "Signed end 1 moment about x, concurrent with its other component (smaller magnitude for slender)",
             "examples": [
               30.0
             ],
@@ -10256,7 +10256,7 @@
                 "type": "null"
               }
             ],
-            "description": "Smaller end moment about y (for slender)",
+            "description": "Signed end 1 moment about y, concurrent with its other component (smaller magnitude for slender)",
             "examples": [
               20.0
             ],
@@ -10271,7 +10271,7 @@
                 "type": "null"
               }
             ],
-            "description": "Larger end moment about x (for slender)",
+            "description": "Signed end 2 moment about x, concurrent with its other component (larger magnitude for slender)",
             "examples": [
               80.0
             ],
@@ -10286,7 +10286,7 @@
                 "type": "null"
               }
             ],
-            "description": "Larger end moment about y (for slender)",
+            "description": "Signed end 2 moment about y, concurrent with its other component (larger magnitude for slender)",
             "examples": [
               60.0
             ],
@@ -10396,7 +10396,7 @@
                 "type": "null"
               }
             ],
-            "description": "Unsupported length (mm, defaults to l_mm)",
+            "description": "Same physical unsupported length as l_mm (mm)",
             "examples": [
               3500.0
             ],
@@ -10445,8 +10445,15 @@
             "type": "number"
           },
           "Mux_design_kNm": {
-            "title": "Mux Design Knm",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mux Design Knm"
           },
           "Mux_min_kNm": {
             "title": "Mux Min Knm",
@@ -10457,8 +10464,15 @@
             "type": "number"
           },
           "Muy_design_kNm": {
-            "title": "Muy Design Knm",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Muy Design Knm"
           },
           "Muy_min_kNm": {
             "title": "Muy Min Knm",
