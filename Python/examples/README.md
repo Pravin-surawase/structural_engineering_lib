@@ -2010,6 +2010,53 @@ sequence only. The isolated web bends, joint shear mechanism, column
 torque transfer, serviceability, restraint, complete erection sequence
 and project seismic applicability remain unresolved. D13D stays paused.
 
+### Beam composition and selection
+
+Use [the fixed 24 beams](g1_reference/beam_takeoff.py) on the R2 frame in
+development source. Its roof repeats the original X1 and Y4 sections.
+The separate SE9A main12 trial uses different roof bars and 45 mm pitch.
+Keep the six signed components in each case at both faces, the zero-shear
+cut and each load break. Independent right-end equilibrium and separate
+concrete strip integration reproduce 468 cuts, including 234 service cuts
+and 483 signed ultimate capacity rays. The comparison checks section
+mechanics. Formal cracking, deflection and joint acceptance stay open.
+
+Straight bars extend to the declared end cover. There are 152 through
+bars and 660 links. The synthetic link shape has three quarter bends,
+two 135° returns, 11 mm centreline radius and 100 mm straight tails.
+Closure placement, bend suitability and restraint are unverified.
+Each line uses 12 m stock, 3 mm kerf and a 500 mm reuse threshold.
+The 15.939 m³ concrete and 135.24 m² formwork cover clear rectangular
+spans with two full sides and soffit. Joints and slab deductions are
+outside scope. The synthetic 19 December 2026 rates are INR 72/kg,
+6,700/m³ and 500/m². Labour, plant, couplers, tax and overhead are excluded.
+
+| Trial | Scheduled kg | Stock kg | Scheduled basis INR | Purchased basis INR |
+|---|---:|---:|---:|---:|
+| Fixed | 1,681.984 | 2,001.133 | 295,514.20 | 318,492.84 |
+| Standard | 1,714.727 | 2,043.748 | 297,871.65 | 321,561.13 |
+| Expanded | 1,588.196 | 1,873.288 | 288,761.38 | 309,288.01 |
+
+All three remain on HOLD. The original 1,821.613 kg estimate includes
+bent returns and a perimeter allowance for links. Its end paths differ
+from the straight trial. Neither weight establishes a compliant saving.
+
+The [preliminary search](../tests/test_multi_objective_optimizer.py)
+keeps the first 100 proposals per study after sizing and shear.
+The checked row governs both mass and cost. Failure counts overlap.
+
+| Span mm / M kNm / V kN | Strain | Moment | Gap | Survivors | Lowest observed span INR |
+|---|---:|---:|---:|---:|---:|
+| 6000 / 200 / 120 | 6 | 0 | 76 | 23 | 12,571.13 |
+| 5000 / 155 / 90 | 9 | 2 | 66 | 29 | 9,263.44 |
+| 5000 / 70 / 90 | 3 | 0 | 26 | 74 | 6,545.63 |
+
+The integrated concrete block changes the first study's strain verdict
+for proposals 37 and 76. The screen keeps its declared 0.36 convention.
+For an eligible member example, [rank measured candidates](candidate_ranking_workflow.py).
+A scope or rate mismatch blocks cost selection. The span estimates cannot enter
+that comparison.
+
 ## Recommended order
 
 | Example | What it demonstrates | Writes files? |

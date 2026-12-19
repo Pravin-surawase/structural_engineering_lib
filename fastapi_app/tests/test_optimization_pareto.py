@@ -209,3 +209,19 @@ class TestParetoOptimization:
         }
         response = client.post("/api/v1/optimization/beam/pareto", json=payload)
         assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+
+def test_pareto_retains_the_rejected_proposals_and_empty_shortlist(client):
+    url = "/api/v1/optimization/beam/pareto"
+    payload = {"span_mm": 6000, "mu_knm": 200, "vu_kn": 120, "max_candidates": 5}
+    data = unwrap(client.post(url, json=payload))
+    assert data["pareto_front"] == [] and data["best_by_cost"] is None
+    assert data["total_candidates"] == 0 and data["tested_candidates"] == 5
+    assert data["untested_sections"] > 0
+    first = data["rejected_candidates"][0]
+    assert first["candidate_id"] == 1 and first["clear_gap_mm"] == 8
+    assert first["resistance_knm"] is None and not first["is_safe"]
+    assert set(first["rejection_reasons"]) == {"STRAIN", "SPACING"}
+    data = unwrap(client.post(url, json={**payload, "max_candidates": 100}))
+    assert data["total_candidates"] == 23 and data["best_by_cost"]["cost"] == 12571.13
+    assert data["currency"] == "INR"

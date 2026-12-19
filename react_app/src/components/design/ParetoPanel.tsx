@@ -132,6 +132,13 @@ export function ParetoPanel({ spanMm, muKnm, vuKn, effectiveDepthOffsetMm }: Par
 
       {expanded && (
         <div className="px-3 pb-3 space-y-2">
+          {data.tested_candidates !== undefined && (
+            <p className="text-[11px] text-zinc-300" role="status">
+              {data.total_candidates} of {data.tested_candidates} proposals passed the preliminary checks.
+              {data.untested_sections ? ` ${data.untested_sections} section and grade combinations remain untested.` : ""}
+              {data.total_candidates === 0 ? " No proposal to apply." : " Prices cover the tested span only."}
+            </p>
+          )}
           {/* Best picks header */}
           <div className="flex gap-2 text-[10px]">
             {data.best_by_cost && (
@@ -157,13 +164,19 @@ export function ParetoPanel({ spanMm, muKnm, vuKn, effectiveDepthOffsetMm }: Par
           {/* Candidates table */}
           <div className="space-y-1.5">
             {data.pareto_front.slice(0, 8).map((candidate, idx) => {
-              const isCheapest = data.best_by_cost?.cost === candidate.cost;
-              const isEfficient = data.best_by_utilization?.utilization === candidate.utilization;
-              const isLightest = data.best_by_weight?.steel_weight_kg === candidate.steel_weight_kg;
+              // Rounded figures can coincide for different rows.
+              const matches = (best: ParetoCandidateResponse | null) =>
+                best && (candidate.candidate_id !== undefined
+                  ? best.candidate_id === candidate.candidate_id
+                  : best.b_mm === candidate.b_mm && best.D_mm === candidate.D_mm &&
+                    best.fck_nmm2 === candidate.fck_nmm2 && best.fy_nmm2 === candidate.fy_nmm2);
+              const isCheapest = matches(data.best_by_cost);
+              const isEfficient = matches(data.best_by_utilization);
+              const isLightest = matches(data.best_by_weight);
 
               return (
                 <div
-                  key={idx}
+                  key={candidate.candidate_id ?? idx}
                   className="p-2 rounded-lg bg-white/[0.03] border border-white/8 hover:border-violet-500/30 transition-colors"
                 >
                   <div className="flex items-start justify-between mb-1.5">

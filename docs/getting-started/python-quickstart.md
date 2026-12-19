@@ -295,6 +295,42 @@ lacks evidence, obtain the missing inputs before rerunning. Compare only
 eligible alternatives with the same scope, coverage and objective. An empty
 shortlist has no winner. Project approval always remains separate.
 
+### Compare beam proposals and measure a trial
+
+These examples use development source after 0.33.0. Start with fixed
+actions if you need a preliminary span estimate.
+
+```python
+from structural_lib import optimize_pareto_front
+
+search = optimize_pareto_front(
+    span_mm=6000, mu_knm=200, vu_kn=120,
+    objectives=["cost", "steel_weight"], max_candidates=100,
+)
+print(search.tested_candidates, len(search.all_candidates))  # 100, 23
+print(search.rejected_candidates[0].rejection_reasons)  # STRAIN, SPACING
+if search.best_by_cost is not None:
+    row = search.best_by_cost
+    print(row.candidate_id, row.bar_config, search.currency, row.cost)
+    # 9 3-20mm INR 12571.13
+```
+
+For a material schedule, supply the actual members and reinforcement.
+[Run the 24-beam example](../../Python/examples/g1_reference/beam_takeoff.py)
+from the checkout with `./scripts/python_runtime.sh Python/examples/g1_reference/beam_takeoff.py`.
+It passes the original frame, scope and trial bytes with independent pins,
+the link shape, a stock policy and two dated rates to
+`structural_lib.design.is13920.joint.measure_connected_beams_v1`.
+
+Read `result["review"]` for signed actions, service and joint checks.
+`result["lines"]["L1-X-1"]` contains the BBS, quantities, prices and
+their source IDs. A through bar appears once across both spans.
+Change rates together in `rates` to price one set of quantities.
+A changed cage or frame needs a new reviewed trial and fresh checks.
+`MEASURED` records material only. The example has 144 failed straight
+anchorage rows, open service checks and no eligible connected design.
+[Compare the three studies](../../Python/examples/README.md#beam-composition-and-selection).
+
 ## 3) Use the library in a script (optional)
 
 Create a file `example.py` with this content:

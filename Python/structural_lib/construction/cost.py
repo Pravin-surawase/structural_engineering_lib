@@ -350,6 +350,8 @@ def estimate_construction_cost(request: ConstructionCostRequest) -> OperationRes
         _money(pre_tax),
         _money(tax),
         _money(total),
+        overhead_percent_decimal=format(overhead_percent, "f"),
+        tax_percent_decimal=format(tax_percent, "f"),
     )
     return completed_result(
         ESTIMATE_COST_OPERATION, inputs, {"cost": output}, provenance=_provenance()

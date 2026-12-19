@@ -1005,6 +1005,12 @@ export async function analyzeLoads(
 // =============================================================================
 
 export interface ParetoCandidateResponse {
+  candidate_id?: number;
+  clear_gap_mm?: number;
+  neutral_axis_mm?: number;
+  limiting_neutral_axis_mm?: number;
+  resistance_knm?: number | null;
+  rejection_reasons?: string[];
   b_mm: number;
   D_mm: number;
   d_mm: number;
@@ -1031,6 +1037,8 @@ export interface ParetoCandidateResponse {
 }
 
 export interface ParetoRequest {
+  side_axis_mm?: number;
+  aggregate_mm?: number;
   span_mm: number;
   mu_knm: number;
   vu_kn: number;
@@ -1041,6 +1049,13 @@ export interface ParetoRequest {
 }
 
 export interface ParetoResponse {
+  tested_candidates?: number;
+  rejected_candidates?: ParetoCandidateResponse[];
+  grid_size?: number;
+  untested_sections?: number;
+  side_axis_mm?: number;
+  aggregate_mm?: number;
+  currency?: string;
   pareto_front: ParetoCandidateResponse[];
   pareto_count: number;
   total_candidates: number;

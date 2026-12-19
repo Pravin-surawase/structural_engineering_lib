@@ -13,10 +13,13 @@ These tests verify:
 
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from structural_lib.codes.is456.beam import shear
 from structural_lib.services import multi_objective_optimizer as optimizer_module
+from structural_lib.services.costing import CostProfile
 from structural_lib.services.multi_objective_optimizer import (
     ParetoCandidate,
     ParetoOptimizationResult,
@@ -414,3 +417,119 @@ class TestEdgeCases:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+@pytest.mark.parametrize(
+    "span,mu,vu,count,strain,moment,spacing,front,cheapest,price",
+    [
+        (6000, 200, 120, 23, 6, 0, 76, {9, 56}, 9, 12571.13),
+        (5000, 155, 90, 29, 9, 2, 66, {2, 65}, 2, 9263.44),
+        (5000, 70, 90, 74, 3, 0, 26, {1, 3, 15, 20, 31, 53}, 1, 6545.63),
+    ],
+)
+def test_proposed_rows_govern_the_original_searches(
+    span, mu, vu, count, strain, moment, spacing, front, cheapest, price
+):
+    """Independent one-row limiting area, cost, gap and non-dominance for all 300."""
+    result = optimize_pareto_front(
+        span, mu, vu, objectives=["cost", "steel_weight"], max_candidates=100
+    )
+    trials = result.all_candidates + result.rejected_candidates
+    assert result.tested_candidates == len(trials) == 100
+    assert len(result.all_candidates) == count
+    assert result.untested_sections > 0
+    assert {c.candidate_id for c in trials} == set(range(1, 101))
+    for name, num in (("STRAIN", strain), ("MOMENT", moment), ("SPACING", spacing)):
+        assert sum(name in c.rejection_reasons for c in trials) == num
+    for c in trials:
+        b, h, d, fc, fy = c.b_mm, c.D_mm, c.d_mm, c.fck_nmm2, c.fy_nmm2
+        n, phi = map(int, c.bar_config[:-2].split("-"))
+        area = n * math.pi * (phi / 2) ** 2
+        assert c.ast_provided == pytest.approx(area)
+        gap = (b - 80) / (n - 1) - phi
+        assert c.clear_gap_mm == pytest.approx(gap)
+        assert ("SPACING" in c.rejection_reasons) == (gap < max(25, phi))
+        # At limiting strain the design steel stress is fy/1.15.
+        limit = 0.0035 * d / (0.0055 + fy / 230000)
+        over = area * fy / 1.15 > 0.36 * fc * b * limit
+        assert ("STRAIN" in c.rejection_reasons) == over
+        if over:
+            assert c.resistance_knm is None
+        else:
+            x = area * fy / (1.15 * 0.36 * b * fc)
+            resistance = 0.36 * fc * b * x * (d - 0.42 * x) / 1e6
+            assert c.neutral_axis_mm == pytest.approx(x)
+            assert c.resistance_knm == pytest.approx(resistance)
+            assert c.flexural_utilization == pytest.approx(mu / resistance)
+            assert ("MOMENT" in c.rejection_reasons) == (resistance < mu)
+        kg = area * span * 7.85e-6
+        steel = kg * 72 * (1.2 if area > 0.025 * b * d else 1)
+        cost = (
+            b * h * span / 1e9 * {25: 6700, 30: 7200}[fc]
+            + steel
+            + (b + 2 * h) * span / 1e6 * 500
+        )
+        assert c.cost == round(cost, 2)
+        assert c.steel_weight_kg == pytest.approx(kg)
+        assert c.is_safe == (not c.rejection_reasons) == (c.rank > 0)
+    assert {c.candidate_id for c in result.pareto_front} == front
+    assert result.best_by_cost.candidate_id == cheapest
+    assert result.best_by_cost.cost == price
+    assert all(
+        c.is_safe
+        for c in [
+            result.best_by_weight,
+            result.best_by_cost,
+            result.best_by_utilization,
+        ]
+    )
+
+
+def test_budget_empty_ties_and_price_only_change():
+    empty = optimize_pareto_front(6000, 200, 120, max_candidates=5)
+    assert empty.tested_candidates == 5 and empty.untested_sections
+    assert not empty.all_candidates and not empty.pareto_front
+    assert (
+        empty.best_by_cost is empty.best_by_weight is empty.best_by_utilization is None
+    )
+    assert set(empty.rejected_candidates[0].rejection_reasons) == {"SPACING", "STRAIN"}
+    assert "Excluded" in get_design_explanation(empty.rejected_candidates[0])
+    first = optimize_pareto_front(5000, 70, 90, max_candidates=100)
+    second = optimize_pareto_front(
+        5000,
+        70,
+        90,
+        max_candidates=100,
+        cost_profile=CostProfile(steel_cost_per_kg=120),
+    )
+    assert [(c.candidate_id, c.steel_weight_kg) for c in first.all_candidates] == [
+        (c.candidate_id, c.steel_weight_kg) for c in second.all_candidates
+    ]
+    assert (
+        first.best_by_cost.candidate_id == 1 and second.best_by_cost.candidate_id == 3
+    )
+    tie = optimize_pareto_front(
+        5000,
+        70,
+        90,
+        objectives=["cost"],
+        max_candidates=10000,
+        cost_profile=CostProfile(
+            steel_cost_per_kg=0, formwork_cost_per_m2=0, concrete_costs={25: 0, 30: 0}
+        ),
+    )
+    assert tie.untested_sections == 0 and tie.tested_candidates == 311
+    assert len(tie.pareto_front) == len(tie.all_candidates) == 275
+    assert tie.best_by_cost.candidate_id == 1
+
+
+def test_changed_side_axis_rechecks_the_same_proposals():
+    result = optimize_pareto_front(6000, 200, 120, side_axis_mm=65, max_candidates=10)
+    assert any(
+        c.candidate_id == 9 and "SPACING" in c.rejection_reasons
+        for c in result.rejected_candidates
+    )
+    with pytest.raises(ValueError, match="cost profile"):
+        optimize_pareto_front(
+            5000, 70, 90, cost_profile=CostProfile(steel_cost_per_kg=-1)
+        )

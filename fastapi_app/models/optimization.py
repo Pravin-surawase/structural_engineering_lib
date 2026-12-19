@@ -337,7 +337,7 @@ class ParetoCandidateResponse(BaseModel):
     steel_weight_kg: float = Field(description="Steel weight (kg)")
     utilization: float = Field(description="Governing capacity utilization ratio")
     flexural_utilization: float = Field(
-        description="Flexural limiting-capacity utilization"
+        description="Demand over equilibrium moment. No resistance credited after strain failure."
     )
     shear_utilization: float = Field(
         description="Maximum concrete shear-stress utilization"
@@ -359,13 +359,21 @@ class ParetoCandidateResponse(BaseModel):
         description="Area of supplied vertical stirrup legs (mm²)"
     )
     is_safe: bool = Field(
-        description="Preliminary sizing and shear only. Selected bars require physical verification."
+        description="Single-row flexure, minimum gap and shear screen. Member verification outstanding."
     )
     governing_clauses: list[str] = Field(
         default_factory=list, description="Governing IS 456 clauses"
     )
     rank: int = Field(description="Pareto rank (1 = best front)")
-    crowding_distance: float = Field(description="NSGA-II crowding distance")
+    crowding_distance: float = Field(
+        description="NSGA-II distance, 9999 for boundary points"
+    )
+    candidate_id: int
+    clear_gap_mm: float
+    neutral_axis_mm: float
+    limiting_neutral_axis_mm: float
+    resistance_knm: float | None
+    rejection_reasons: list[str]
 
 
 class ParetoRequest(BaseModel):
@@ -405,11 +413,17 @@ class ParetoRequest(BaseModel):
             "does not model physical clear cover or bar geometry separately."
         ),
     )
+    side_axis_mm: FiniteFloat = Field(
+        default=40.0, gt=0, description="Side to outer bar centre (mm)"
+    )
+    aggregate_mm: FiniteFloat = Field(
+        default=20.0, gt=0, description="Maximum aggregate size (mm)"
+    )
     max_candidates: int = Field(
         default=50,
         ge=5,
         le=200,
-        description="Maximum number of candidates to generate",
+        description="Maximum proposals tested, including failed rows",
     )
     asv_mm2: float = Field(
         default=100.53,
@@ -426,6 +440,13 @@ class ParetoResponse(BaseModel):
     )
     pareto_count: int = Field(description="Number of Pareto-optimal designs")
     total_candidates: int = Field(description="Total valid candidates evaluated")
+    tested_candidates: int
+    rejected_candidates: list[ParetoCandidateResponse]
+    grid_size: int
+    untested_sections: int
+    side_axis_mm: float
+    aggregate_mm: float
+    currency: str
     objectives_used: list[str] = Field(description="Objectives optimized")
     computation_time_sec: float = Field(description="Computation time (seconds)")
     best_by_cost: ParetoCandidateResponse | None = Field(

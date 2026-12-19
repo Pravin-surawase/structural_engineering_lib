@@ -384,3 +384,6 @@ class ConstructionCostOutput:
     pre_tax_total_decimal: str
     tax_decimal: str
     total_decimal: str
+    # Old payloads remain readable, but cannot establish a comparable quote.
+    overhead_percent_decimal: str | None = None
+    tax_percent_decimal: str | None = None

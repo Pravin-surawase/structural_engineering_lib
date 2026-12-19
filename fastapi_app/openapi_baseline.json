@@ -27299,13 +27299,21 @@
             "title": "Bar Config",
             "type": "string"
           },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "integer"
+          },
+          "clear_gap_mm": {
+            "title": "Clear Gap Mm",
+            "type": "number"
+          },
           "cost": {
             "description": "Total cost (INR)",
             "title": "Cost",
             "type": "number"
           },
           "crowding_distance": {
-            "description": "NSGA-II crowding distance",
+            "description": "NSGA-II distance, 9999 for boundary points",
             "title": "Crowding Distance",
             "type": "number"
           },
@@ -27320,7 +27328,7 @@
             "type": "integer"
           },
           "flexural_utilization": {
-            "description": "Flexural limiting-capacity utilization",
+            "description": "Demand over equilibrium moment. No resistance credited after strain failure.",
             "title": "Flexural Utilization",
             "type": "number"
           },
@@ -27338,14 +27346,40 @@
             "type": "array"
           },
           "is_safe": {
-            "description": "Preliminary sizing and shear only. Selected bars require physical verification.",
+            "description": "Single-row flexure, minimum gap and shear screen. Member verification outstanding.",
             "title": "Is Safe",
             "type": "boolean"
+          },
+          "limiting_neutral_axis_mm": {
+            "title": "Limiting Neutral Axis Mm",
+            "type": "number"
+          },
+          "neutral_axis_mm": {
+            "title": "Neutral Axis Mm",
+            "type": "number"
           },
           "rank": {
             "description": "Pareto rank (1 = best front)",
             "title": "Rank",
             "type": "integer"
+          },
+          "rejection_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rejection Reasons",
+            "type": "array"
+          },
+          "resistance_knm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resistance Knm"
           },
           "shear_reinforcement_area_mm2": {
             "description": "Area of supplied vertical stirrup legs (mm\u00b2)",
@@ -27415,7 +27449,13 @@
           "shear_reinforcement_area_mm2",
           "is_safe",
           "rank",
-          "crowding_distance"
+          "crowding_distance",
+          "candidate_id",
+          "clear_gap_mm",
+          "neutral_axis_mm",
+          "limiting_neutral_axis_mm",
+          "resistance_knm",
+          "rejection_reasons"
         ],
         "title": "ParetoCandidateResponse",
         "type": "object"
@@ -27423,6 +27463,13 @@
       "ParetoRequest": {
         "description": "Request model for Pareto multi-objective beam optimization.",
         "properties": {
+          "aggregate_mm": {
+            "default": 20.0,
+            "description": "Maximum aggregate size (mm)",
+            "exclusiveMinimum": 0.0,
+            "title": "Aggregate Mm",
+            "type": "number"
+          },
           "asv_mm2": {
             "default": 100.53,
             "description": "Area of supplied vertical stirrup legs (mm\u00b2)",
@@ -27440,7 +27487,7 @@
           },
           "max_candidates": {
             "default": 50,
-            "description": "Maximum number of candidates to generate",
+            "description": "Maximum proposals tested, including failed rows",
             "maximum": 200.0,
             "minimum": 5.0,
             "title": "Max Candidates",
@@ -27477,6 +27524,13 @@
             ],
             "title": "Objectives"
           },
+          "side_axis_mm": {
+            "default": 40.0,
+            "description": "Side to outer bar centre (mm)",
+            "exclusiveMinimum": 0.0,
+            "title": "Side Axis Mm",
+            "type": "number"
+          },
           "span_mm": {
             "description": "Beam span (mm)",
             "examples": [
@@ -27510,6 +27564,10 @@
       "ParetoResponse": {
         "description": "Response model for Pareto multi-objective optimization.",
         "properties": {
+          "aggregate_mm": {
+            "title": "Aggregate Mm",
+            "type": "number"
+          },
           "best_by_cost": {
             "anyOf": [
               {
@@ -27548,6 +27606,14 @@
             "title": "Computation Time Sec",
             "type": "number"
           },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "grid_size": {
+            "title": "Grid Size",
+            "type": "integer"
+          },
           "limitations": {
             "description": "Explicit analysis, serviceability, and quantity holds",
             "items": {
@@ -27577,9 +27643,28 @@
             "title": "Pareto Front",
             "type": "array"
           },
+          "rejected_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ParetoCandidateResponse"
+            },
+            "title": "Rejected Candidates",
+            "type": "array"
+          },
+          "side_axis_mm": {
+            "title": "Side Axis Mm",
+            "type": "number"
+          },
+          "tested_candidates": {
+            "title": "Tested Candidates",
+            "type": "integer"
+          },
           "total_candidates": {
             "description": "Total valid candidates evaluated",
             "title": "Total Candidates",
+            "type": "integer"
+          },
+          "untested_sections": {
+            "title": "Untested Sections",
             "type": "integer"
           }
         },
@@ -27587,6 +27672,13 @@
           "pareto_front",
           "pareto_count",
           "total_candidates",
+          "tested_candidates",
+          "rejected_candidates",
+          "grid_size",
+          "untested_sections",
+          "side_axis_mm",
+          "aggregate_mm",
+          "currency",
           "objectives_used",
           "computation_time_sec",
           "limitations"
@@ -45009,7 +45101,7 @@
     },
     "/api/v1/optimization/beam/pareto": {
       "post": {
-        "description": "Find Pareto-optimal flexure-and-shear-feasible beam designs balancing cost, weight, and governing utilization using an NSGA-II inspired algorithm.",
+        "description": "Screen single-layer proposals at fixed actions. Compare estimated span cost, weight and utilization of the tested rows.",
         "operationId": "optimize_beam_pareto_api_v1_optimization_beam_pareto_post",
         "requestBody": {
           "content": {

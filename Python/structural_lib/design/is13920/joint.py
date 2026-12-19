@@ -1,5 +1,6 @@
 """Check a regular beam–column joint under supplied design actions."""
 
+from structural_lib.services.beam_composition import measure_connected_beams_v1
 from structural_lib.services.connected_joints import review_connected_joints_v1
 from structural_lib.services.ductile_joint import (
     DuctileExteriorJointRequestV1,
@@ -21,6 +22,7 @@ __all__ = [
     "DuctileJointResultV1",
     "check_joint",
     "review_connected_joints_v1",
+    "measure_connected_beams_v1",
     "review_joint_routes_v1",
     "load_joint",
     "render_joint_html",
