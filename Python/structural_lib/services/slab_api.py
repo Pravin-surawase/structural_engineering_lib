@@ -96,7 +96,7 @@ _COMPLETE_ONE_WAY_FLEXURE_LIMITATIONS = (
     "patterns are not inferred.",
 )
 _COMPLETE_ONE_WAY_DETAILING_LIMITATIONS = (
-    "COMPOSED WORKFLOW: provided-bar detailing, reviewed span/depth serviceability, "
+    "COMPOSED WORKFLOW: supplied main-layer flexure, bar detailing, reviewed span/depth serviceability, "
     "and ordinary one-way shear are evaluated in this result.",
     "HOLD: direct deflection and crack-width calculations are not implemented.",
     "HOLD: automatic slab shear reinforcement is not designed.",
@@ -356,6 +356,8 @@ def _check_continuous_one_way_slab_strength(
     fy_n_per_mm2 = request.fy_n_per_mm2
     positive = check_slab_reinforcement_region(
         region_id="continuous_positive_midspan",
+        moment_knm_per_m=flexure.positive_midspan.factored_moment_knm_per_m,
+        fck_n_per_mm2=fck_n_per_mm2,
         required_for_moment_mm2_per_m=(flexure.positive_midspan.ast_required_mm2_per_m),
         bars=positive_bars,
         overall_depth_mm=thickness_mm,
@@ -364,6 +366,8 @@ def _check_continuous_one_way_slab_strength(
     )
     negative = check_slab_reinforcement_region(
         region_id="continuous_negative_support",
+        moment_knm_per_m=-flexure.negative_support.factored_moment_knm_per_m,
+        fck_n_per_mm2=fck_n_per_mm2,
         required_for_moment_mm2_per_m=(flexure.negative_support.ast_required_mm2_per_m),
         bars=negative_bars,
         overall_depth_mm=thickness_mm,

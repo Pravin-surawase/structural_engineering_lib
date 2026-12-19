@@ -216,6 +216,29 @@ def _bar_checks(
         spacing, value.maximum_spacing_mm, value.spacing_passed
     )
 
+    supplied = value.supplied_flexure
+    if supplied is not None:
+        checks[f"{region}.supplied_strain"] = _ratio(
+            supplied.minimum_tension_strain,
+            supplied.tension_strain,
+            supplied.strain_passed,
+        )
+        checks[f"{region}.supplied_resistance"] = (
+            _ratio(
+                abs(supplied.moment_knm_per_m),
+                supplied.resistance_knm_per_m,
+                supplied.moment_passed is True,
+            )
+            if supplied.resistance_knm_per_m is not None
+            else SlabActionCheckV1(
+                abs(supplied.moment_knm_per_m),
+                None,
+                None,
+                "HOLD",
+                "Resistance unavailable because the supplied layer failed the strain check.",
+            )
+        )
+
 
 def _shear_check(shear: SlabShearResult) -> SlabActionCheckV1:
     return _ratio(
@@ -707,6 +730,7 @@ def check_action_set(
         ),
         provenance=(
             "Existing IS 456 continuous strip and oriented panel slab checks.",
+            "IS 456:2000 Cl. 38.1(f), Figs 22-23, Annex G",
         ),
     )
     issues = [

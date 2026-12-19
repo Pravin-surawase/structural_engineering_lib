@@ -349,6 +349,7 @@ class OneWaySlabDetailingResponse(BaseModel):
     """Provided-bar checks and the serviceability review boundary."""
 
     input: OneWaySlabDetailingInputResponse
+    supplied_flexure: dict[str, Any]
     minimum_reinforcement_ratio: float
     minimum_reinforcement_mm2: float
     main_reinforcement_required_mm2: float

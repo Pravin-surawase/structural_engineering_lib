@@ -107,6 +107,34 @@ def test_one_way_slab_endpoint_validates_load_and_calls_workflow(client, load):
     assert data["detailing"]["review_requirement"] == "qualified_review_required"
 
 
+@pytest.mark.parametrize("spacing, passed", [(100, False), (125, True)])
+def test_slab_placed_layer_survives_http_projection(client, spacing, passed):
+    response = client.post(
+        "/api/v1/design/slab/one-way",
+        json={
+            "short_effective_span_mm": 2800,
+            "long_effective_span_mm": 7500,
+            "thickness_mm": 150,
+            "d_mm": 124,
+            "factored_area_load_kn_per_m2": 10,
+            "fck_n_per_mm2": 20,
+            "fy_n_per_mm2": 500,
+            "main_bar_diameter_mm": 12,
+            "main_bar_spacing_mm": spacing,
+            "distribution_bar_diameter_mm": 8,
+            "distribution_bar_spacing_mm": 250,
+        },
+    )
+    assert response.status_code == 200
+    detail = _unwrap(response)["detailing"]
+    assert (detail["detailing_adequacy"] == "adequate") is passed
+    section = detail["supplied_flexure"]
+    assert section["strain_passed"] is passed
+    assert (section["resistance_knm_per_m"] is not None) is passed
+    if not passed:
+        assert detail["result_envelope"]["engineering_status"] == "FAIL"
+
+
 def test_one_way_slab_endpoint_rejects_two_way_geometry(client):
     response = client.post(
         "/api/v1/design/slab/one-way",

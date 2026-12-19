@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-08
+last_updated: 2026-12-19
 doc_type: guide
 complexity: intermediate
 tags: [canonical-api, family-facades, lib-pro-012-r0]
@@ -163,6 +163,14 @@ The exact ratio is 1.5. The Table 27 positive coefficients are 0.104 and
 0.046. Multiplying each by the 10 kN/m² load and the square of the 4 m short
 span gives 16.64 and 7.36 kN·m/m. The typed result still requires qualified
 review.
+
+## Supplied reinforcement in source
+
+Recompute older requests. Inspect `supplied_flexure` on each active moment
+region for the actual tensile strain and usable resistance. Use the matching
+face and directional depth. Nominal distribution and zero-moment checks
+remain separate. See the [single-strip example](slab-one-way.md#supplied-strip-in-source)
+and [numerical evidence](../../verification/is456-slab-evidence.md#supplied-strip).
 
 ## Python API
 

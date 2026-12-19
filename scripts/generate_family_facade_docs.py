@@ -688,6 +688,51 @@ assert failed.calculation.qualified_review_required
         input_groups = _five_group_input_reference(workflow.request_type, alias)
         engineering_failure = _DEEP_BEAM_EXAMPLES
         transport_notes = _DEEP_BEAM_TRANSPORT
+    if workflow.journey_id.startswith("is456.slab."):
+        last_updated = "2026-12-19"
+        if workflow.journey_id == "is456.slab.one-way/v1":
+            related_workflow += """## Supplied strip in source
+
+Use a matching source build for this check. Recompute saved inputs from
+older builds. The published 0.33.0 package predates the correction.
+
+```python
+from structural_lib.design.is456 import slab
+
+for pitch in (100, 125):
+    checked = slab.check_strip(
+        bars=slab.ProvidedSlabBars(diameter_mm=12, spacing_mm=pitch),
+        thickness_mm=150, clear_cover_mm=20,
+        fck_n_per_mm2=20, fy_n_per_mm2=500,
+        moment_knm_per_m=9.8,
+    )
+    print(pitch, checked.strain_passed, checked.resistance_knm_per_m)
+```
+
+Ø12 at 100 mm fails the tensile strain check. Its usable resistance is
+`None`. At 125 mm it clears that check with 39.75 kN·m/m resistance.
+This is singly reinforced bending only. Supply the actual tension layer,
+measuring effective depth from the compression face. Alternatively, give
+clear distance to that layer from the tension face, including any crossing
+bars. A positive signed moment selects the bottom layer and a negative
+moment selects the top. Check the relevant minimum steel, spacing,
+support, anchorage, shear and service conditions separately.
+
+The family result retains `supplied_flexure` on the active bar check.
+The [worked comparison](../../verification/is456-slab-evidence.md#supplied-strip)
+explains equilibrium, force rounding and limits.
+
+"""
+        else:
+            related_workflow += """## Supplied reinforcement in source
+
+Recompute older requests. Inspect `supplied_flexure` on each active moment
+region for the actual tensile strain and usable resistance. Use the matching
+face and directional depth. Nominal distribution and zero-moment checks
+remain separate. See the [single-strip example](slab-one-way.md#supplied-strip-in-source)
+and [numerical evidence](../../verification/is456-slab-evidence.md#supplied-strip).
+
+"""
     return f'''---
 owner: Main Agent
 status: active

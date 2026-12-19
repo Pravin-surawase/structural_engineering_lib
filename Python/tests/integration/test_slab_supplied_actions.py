@@ -51,6 +51,13 @@ def _assert_governors(calculation, expected: dict[str, object]) -> None:
             if check_id.endswith(".torsion_area_per_layer") and row_id is not None
         },
     }
+    # The same placed layer is present for all rows. Strain is a tie.
+    # In these fixtures the maximum demand also governs actual resistance.
+    for key, row_id in list(expected.items()):
+        if key.endswith(".section_flexure"):
+            region = key.removesuffix(".section_flexure")
+            expected[f"{region}.supplied_strain"] = min(calculation.rows)
+            expected[f"{region}.supplied_resistance"] = row_id
     assert calculation.governing_ids == expected
     assert set(calculation.governing_rows) == set(expected)
     for check_id, row_id in expected.items():
@@ -94,8 +101,24 @@ def _assert_row(
         if check_id.endswith(".torsion_area_per_layer")
         and frozen["status"] != "NOT_APPLICABLE"
     }
+    placed_checks = set()
+    for region, moment in expected["actions"]["signed_moments_knm_per_m"].items():
+        strain = f"{region}.supplied_strain"
+        resistance = f"{region}.supplied_resistance"
+        placed_checks.update((strain, resistance))
+        assert row.checks[strain].status == "PASS"
+        assert row.checks[strain].demand == pytest.approx(0.002 + 415 / 230000)
+        assert row.checks[resistance].demand == pytest.approx(abs(moment))
+        # The two B04 support failures also lack resistance with the actual bars.
+        assert (
+            row.checks[resistance].status
+            == expected["checks"][f"{region}.area"]["status"]
+        )
     assert set(row.checks) == (
-        set(expected["checks"]) | added_corner_checks | physical_coverage_checks
+        set(expected["checks"])
+        | added_corner_checks
+        | physical_coverage_checks
+        | placed_checks
     )
     for check_id in added_corner_checks:
         actual = row.checks[check_id]
@@ -312,3 +335,37 @@ def test_missing_shared_service_basis_holds_service_without_losing_uls(
             specimen_name, frozen["expected"]["uls_status"]
         )
         assert _value(row.reviewed_service) == "HOLD"
+
+
+@pytest.mark.parametrize("route", ["builtin", "external"])
+@pytest.mark.parametrize(
+    "case, prefix, region",
+    [
+        ("B02", "positive", "positive_midspan"),
+        ("B02", "negative", "negative_support"),
+        ("B04", "x_positive", "x_positive"),
+        ("B04", "y_positive", "y_positive"),
+        ("B04", "x_negative", "x_negative"),
+        ("B04", "y_negative", "y_negative"),
+    ],
+)
+def test_strain_failure_survives_missing_rows_and_unchecked_coverage(
+    case, prefix, region, route
+):
+    payload = request_payload(FIXTURE, case, route, "missing_B")
+    payload["reinforcement"][prefix + "_bar_diameter_mm"] = 16
+    payload["reinforcement"][prefix + "_bar_spacing_mm"] = 100
+    out = slab.check_action_set(slab.load_action_set(payload))
+    assert out.engineering_status.value == "FAIL"
+    assert out.calculation.uls.value == "FAIL"
+    assert out.calculation.coverage == "HOLD"
+    row = out.calculation.rows["A"]
+    assert row.checks[f"{region}.area"].status == "PASS"
+    assert row.checks[f"{region}.supplied_strain"].status == "FAIL"
+    assert row.checks[f"{region}.supplied_resistance"].status == "HOLD"
+    assert row.checks[f"{region}.supplied_resistance"].limit is None
+    assert out.calculation.governing_ids[f"{region}.supplied_strain"] == "A"
+    assert out.calculation.governing_ids[f"{region}.supplied_resistance"] is None
+    assert any(
+        f"{region}.supplied_strain" in issue.path for issue in out.envelope.issues
+    )

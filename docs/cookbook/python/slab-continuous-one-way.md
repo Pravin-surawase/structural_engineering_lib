@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-08
+last_updated: 2026-12-19
 doc_type: guide
 complexity: intermediate
 tags: [canonical-api, family-facades, lib-pro-012-r0]
@@ -193,6 +193,14 @@ assert abs(capacity["factored_moment_knm"] - 45.0) < 1e-10
 assert capacity["limiting_moment_knm"] < capacity["factored_moment_knm"]
 assert capacity["governing_region"] == "continuous_negative_support"
 ```
+
+## Supplied reinforcement in source
+
+Recompute older requests. Inspect `supplied_flexure` on each active moment
+region for the actual tensile strain and usable resistance. Use the matching
+face and directional depth. Nominal distribution and zero-moment checks
+remain separate. See the [single-strip example](slab-one-way.md#supplied-strip-in-source)
+and [numerical evidence](../../verification/is456-slab-evidence.md#supplied-strip).
 
 ## Python API
 

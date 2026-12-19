@@ -804,6 +804,26 @@ def test_component_failure_remains_fail_while_other_missing_basis_holds_aggregat
     assert result.result_envelope["issues"]
 
 
+def test_dense_slab_layer_is_a_failed_component_in_the_building_summary() -> None:
+    request = _request(
+        _building_with_x_span(10_000), with_supported_component_bases=True
+    )
+    dense = request.slab_design_bases[0].model_copy(
+        update={"main_bar_diameter_mm": 18.0}
+    )
+    request = request.model_copy(update={"slab_design_bases": (dense,)})
+    bundle = run_gravity_workflow_with_book_v1(request)
+    panel = next(c for c in bundle.workflow_result.components if c.component_id == "P1")
+    assert panel.result is not None
+    assert panel.result_envelope["engineering_status"] == "FAIL"
+    assert not panel.result["reinforcement"]["detailing"]["supplied_flexure"][
+        "strain_passed"
+    ]
+    for record in (bundle.workflow_result, bundle.calculation_book):
+        summary = structural_lib.summarize_gravity_workflow_v1(request, record)
+        assert "P1" in summary["failed_ids"]
+
+
 def test_slab_capacity_failure_remains_structured_component_fail() -> None:
     request = _request(
         _building_with_x_span(10_000),
