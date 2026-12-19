@@ -63,11 +63,11 @@ retain two dowel holds and three failures on the five declarations.
 All 136 original trial mats can be detailed. The reviewed synthetic path is
 separate. The [developer guide](getting-started/python-quickstart.md#check-supplied-bars-in-the-development-source)
 covers direct sizing, checking supplied steel and reading scoped outcomes.
-Next connect one checked layout to measured schedules, quantities and selection
-in the 24 beams and three 100-option studies. Exclude stale and incomplete
-candidates. Retain the engineering evidence behind every cost comparison.
-D13D stays paused.
-Optimiser rankings stay preliminary.
+[Composition and selection](../Python/examples/README.md#beam-composition-and-selection)
+now traces 24 beams to schedules and dated prices. The three 100-proposal
+screens retain 23, 29 and 74. No connected option qualifies.
+Next simplify one maintained supplied-beam workflow end to end. Keep
+compatibility until caller migration and evidence agree. D13D stays paused.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
 or the [floor quickstart](getting-started/python-quickstart.md#review-one-floor-from-pypi).

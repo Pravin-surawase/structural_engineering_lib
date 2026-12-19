@@ -1752,15 +1752,21 @@ utilization.
 Raised when no candidate satisfies the explicit flexure, maximum-shear,
 supplied-stirrup-capacity, geometry, and utilization basis.
 
-### `optimize_pareto_front(span_mm, mu_knm, vu_kn, objectives=None, cost_profile=None, cover_mm=40, max_candidates=50, random_seed=None, asv_mm2=100.53) → ParetoOptimizationResult`
+### `optimize_pareto_front(span_mm, mu_knm, vu_kn, objectives=None, cost_profile=None, cover_mm=40, max_candidates=50, random_seed=None, asv_mm2=100.53, *, side_axis_mm=40, aggregate_mm=20) → ParetoOptimizationResult`
 
-NSGA-II-inspired multi-objective beam optimization. Objectives are exactly
-`cost`, `steel_weight`, and `utilization`; unknown names fail closed. Candidate
-feasibility uses the maintained IS 456 flexure and shear services plus the
-explicit supplied stirrup-leg area. `utilization` is the governing value across
-the separately reported flexural, maximum-shear-stress, and supplied-stirrup
-checks. Torsion, serviceability, stirrup cost, and global-analysis/action
-redistribution remain explicit holds. Returns `api.ParetoOptimizationResult`.
+The fixed-action screen minimizes `cost` and `steel_weight` and maximizes
+`utilization` when requested. Each section and grade gets one minimum-area
+row. `cover_mm` is the offset D − d. The two outer centres are `side_axis_mm`
+from the sides. The gap check uses the existing minimum spacing rule with
+`aggregate_mm`. A different bar layout requires a fresh section check.
+
+Flexure uses the supplied tension area, the 0.36/0.42 concrete block and
+strain-compatible steel stress. No opposite layer is credited. See
+[IS 456 section 38.1](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=82).
+The same provided area governs shear percentage, weight, congestion and
+span cost. `asv_mm2` supplies leg area for the shear screen. Span cost
+excludes links, anchorage, waste and laps. Serviceability, torsion, clear
+cover, connections and analysis changes require separate evidence.
 
 ```python
 result = api.optimize_pareto_front(
@@ -1773,16 +1779,22 @@ print(result.best_by_cost)
 
 ### `api.ParetoOptimizationResult`
 
-Frozen dataclass: `pareto_front: list[ParetoCandidate]`, `all_candidates`,
-`objectives_used`, `generations`, `computation_time_sec`, `best_by_cost`,
-`best_by_utilization`, `best_by_weight`, and `limitations`.
+The budget counts `tested_candidates` after sizing and shear. A rejected
+row consumes its slot. `all_candidates` contains the survivors.
+`rejected_candidates` contains excluded rows with their reasons.
+`grid_size - untested_sections - tested_candidates` counts earlier eliminations.
+When every tested row fails, `pareto_front` is empty and `best_by_cost`,
+`best_by_weight` and `best_by_utilization` are all `None`. If sizing and
+shear produce no proposal, the existing `ValueError` is retained.
+Winners are best observed. The first proposal wins an exact tie.
 
 ### `api.ParetoCandidate`
 
-Frozen dataclass with geometry/material/reinforcement/cost fields plus governing,
-flexural, shear, and stirrup utilization; nominal/design/maximum shear stresses;
-stirrup spacing and supplied leg area; safety, clauses, rank, and crowding
-distance. Stirrup quantity and cost are not implied by the supplied leg area.
+The one-based `candidate_id` identifies a proposal within its search inputs.
+The result gives gap, neutral axis, strain limit, resistance and shear
+evidence. `resistance_knm` is absent on a strain failure. In that case
+the equilibrium ratio is diagnostic only. `is_safe` describes this screen.
+For connected material quantities see the [two-span example](../../Python/examples/g1_reference/beam_takeoff.py).
 
 ---
 

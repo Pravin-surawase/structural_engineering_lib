@@ -64,9 +64,10 @@ class _Trial(_ThroughLine):
     schedule_sha256: _Digest
 
 
-def _evaluate(
-    frame: dict[str, Any], scope: dict[str, Any], trial: _ThroughLine
-) -> dict[str, Any]:
+def _line_geometry(
+    scope: dict[str, Any], trial: _ThroughLine
+) -> tuple[int, list[float], float, float]:
+    """Shared station datum and actual straight bar ends for both calculations and cuts."""
     a, b = trial.members
     first, second = (scope["members"][k] for k in trial.members)
     if (
@@ -86,6 +87,13 @@ def _evaluate(
     right = lengths[1] - scope["faces_mm"][b][1] - trial.end_cover_mm
     if min(left, right) < 0:
         raise ValueError("Trial cover outside the assumed support.")
+    return axis, lengths, left, right
+
+
+def _evaluate(
+    frame: dict[str, Any], scope: dict[str, Any], trial: _ThroughLine
+) -> dict[str, Any]:
+    axis, lengths, left, right = _line_geometry(scope, trial)
     cage = trial.cage()
     ld = calculate_development_length_unrounded(cage.diameter_mm, 25, 500)
     rows = {}

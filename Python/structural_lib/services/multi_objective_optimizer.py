@@ -10,7 +10,7 @@ Features:
 - Multi-objective optimization (cost vs utilization vs steel weight)
 - Pareto front generation
 - Pure Python implementation (no external dependencies)
-- IS 456:2000 compliant designs only
+- Preliminary, fixed-action single-layer screening
 
 Example:
     >>> from structural_lib.services.multi_objective_optimizer import optimize_pareto_front
@@ -28,13 +28,18 @@ from __future__ import annotations
 
 import logging
 import math
-import random
 import time
 from dataclasses import dataclass, field
+from itertools import product
 from typing import Any
 
-from structural_lib.codes.is456.beam import flexure, shear
-from structural_lib.services.costing import CostProfile, calculate_beam_cost
+from structural_lib.codes.is456.beam import detailing, flexure, shear
+from structural_lib.codes.is456.common.supplied_flexure import check_supplied_layer
+from structural_lib.services.costing import (
+    CostProfile,
+    calculate_beam_cost,
+    calculate_steel_weight,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +49,9 @@ _HIGH_UTILIZATION_THRESHOLD = 0.85
 _SUPPORTED_OBJECTIVES = frozenset({"cost", "steel_weight", "utilization"})
 _DEFAULT_ASV_MM2 = 100.53  # two-legged 8 mm stirrup
 _PARETO_LIMITATIONS = (
-    "Preliminary sizing only. is_safe covers sizing and shear. The selected bars, physical flexure and constructability require verification before use.",
-    "Cost uses required longitudinal area. Weight uses rounded bar area. The cost ranking is preliminary.",
+    "Preliminary sizing only. is_safe covers one tension row at D-d, minimum spacing and shear. The 0.36/0.42 block credits no opposite steel.",
+    "Cost and weight use the proposed longitudinal bars over the span. Cover, anchorage, laps, stock, waste and placement remain unverified.",
+    "Best observed within the tested proposals. One minimum-area row is tried per section and grade. Ties retain the first proposal.",
     "Torsion and torsion-shear interaction are not evaluated.",
     "Serviceability is not evaluated.",
     "Stirrup mass and cost are excluded because perimeter and anchorage inputs are absent.",
@@ -69,7 +75,7 @@ class ParetoCandidate:
         cost: Total cost (INR)
         steel_weight_kg: Steel weight (kg)
         utilization: Capacity utilization ratio (0.0 to 1.0)
-        flexural_utilization: Flexural limiting-capacity utilization
+        flexural_utilization: Demand divided by supplied-row resistance
         shear_utilization: Maximum concrete shear-stress utilization
         stirrup_utilization: Required-to-provided stirrup utilization
         is_safe: Whether preliminary sizing and shear checks pass
@@ -101,10 +107,22 @@ class ParetoCandidate:
     governing_clauses: list[str] = field(default_factory=list)
     rank: int = 0
     crowding_distance: float = 0.0
+    candidate_id: int = 0
+    clear_gap_mm: float = 0.0
+    neutral_axis_mm: float = 0.0
+    limiting_neutral_axis_mm: float = 0.0
+    resistance_knm: float | None = None
+    rejection_reasons: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for UI consumption."""
         return {
+            "candidate_id": self.candidate_id,
+            "clear_gap_mm": self.clear_gap_mm,
+            "neutral_axis_mm": self.neutral_axis_mm,
+            "limiting_neutral_axis_mm": self.limiting_neutral_axis_mm,
+            "resistance_knm": self.resistance_knm,
+            "rejection_reasons": list(self.rejection_reasons),
             "b_mm": self.b_mm,
             "D_mm": self.D_mm,
             "d_mm": self.d_mm,
@@ -127,7 +145,11 @@ class ParetoCandidate:
             "is_safe": self.is_safe,
             "governing_clauses": self.governing_clauses,
             "rank": self.rank,
-            "crowding_distance": round(self.crowding_distance, 4),
+            "crowding_distance": (
+                round(self.crowding_distance, 4)
+                if math.isfinite(self.crowding_distance)
+                else 9999.0
+            ),
         }
 
 
@@ -155,6 +177,17 @@ class ParetoOptimizationResult:
     best_by_utilization: ParetoCandidate | None
     best_by_weight: ParetoCandidate | None
     limitations: tuple[str, ...] = _PARETO_LIMITATIONS
+    rejected_candidates: list[ParetoCandidate] = field(default_factory=list)
+    grid_size: int = 0
+    untested_sections: int = 0
+    side_axis_mm: float = 40.0
+    aggregate_mm: float = 20.0
+    currency: str = "INR"
+
+    @property
+    def tested_candidates(self) -> int:
+        """Proposals after sizing and shear, including rejected physical rows."""
+        return len(self.all_candidates) + len(self.rejected_candidates)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for UI consumption."""
@@ -162,6 +195,13 @@ class ParetoOptimizationResult:
             "pareto_front": [c.to_dict() for c in self.pareto_front],
             "pareto_count": len(self.pareto_front),
             "total_candidates": len(self.all_candidates),
+            "tested_candidates": self.tested_candidates,
+            "rejected_candidates": [c.to_dict() for c in self.rejected_candidates],
+            "grid_size": self.grid_size,
+            "untested_sections": self.untested_sections,
+            "side_axis_mm": self.side_axis_mm,
+            "aggregate_mm": self.aggregate_mm,
+            "currency": self.currency,
             "objectives_used": self.objectives_used,
             "generations": self.generations,
             "computation_time_sec": round(self.computation_time_sec, 3),
@@ -211,44 +251,20 @@ GOVERNING_CLAUSES = {
 }
 
 
-def _get_bar_configuration(ast_required: float, b_mm: float) -> tuple[str, float]:
-    """Get practical bar configuration for required steel area.
-
-    Args:
-        ast_required: Required steel area (mm²)
-        b_mm: Beam width (mm)
-
-    Returns:
-        Tuple of (bar_config string, ast_provided)
-    """
-    bar_options = [12, 16, 20, 25]
-    if b_mm >= 400:
-        bar_options.append(32)
-
-    best_config = None
-    best_area = float("inf")
-
-    for dia in bar_options:
-        area_per_bar = math.pi * (dia**2) / 4
-        num_bars = math.ceil(ast_required / area_per_bar)
-        if num_bars < 2:
-            num_bars = 2
-        if num_bars > 8:
-            continue  # Skip impractical configurations
-
-        ast_provided = num_bars * area_per_bar
-        if ast_provided >= ast_required and ast_provided < best_area:
-            best_config = (f"{num_bars}-{dia}mm", ast_provided)
-            best_area = ast_provided
-
-    if best_config is None:
-        # Fallback to 20mm bars
-        dia = 20
-        area_per_bar = math.pi * (dia**2) / 4
-        num_bars = max(2, math.ceil(ast_required / area_per_bar))
-        best_config = (f"{num_bars}-{dia}mm", num_bars * area_per_bar)
-
-    return best_config
+def _get_bar_configuration(ast_required: float, b_mm: float) -> tuple[int, int, float]:
+    """Preserve proposal order. A fallback over eight bars is screened out."""
+    options = (12, 16, 20, 25, 32) if b_mm >= 400 else (12, 16, 20, 25)
+    rows = []
+    for diameter in options:
+        area = math.pi * diameter**2 / 4
+        count = max(2, math.ceil(ast_required / area))
+        if count <= 8 and count * area >= ast_required:
+            rows.append((count, diameter, count * area))
+    if rows:
+        return min(rows, key=lambda row: row[2])
+    area = math.pi * 20**2 / 4
+    count = math.ceil(ast_required / area)
+    return count, 20, count * area
 
 
 def _dominates(a: list[float], b: list[float]) -> bool:
@@ -264,6 +280,17 @@ def _dominates(a: list[float], b: list[float]) -> bool:
     all_less_equal = all(ai <= bi for ai, bi in zip(a, b, strict=True))
     any_less = any(ai < bi for ai, bi in zip(a, b, strict=True))
     return all_less_equal and any_less
+
+
+def _objective_value(candidate: ParetoCandidate, objective: str) -> float:
+    """One minimization convention for dominance and crowding."""
+    if objective == "cost":
+        return candidate.cost
+    if objective == "steel_weight":
+        return candidate.steel_weight_kg
+    if objective == "utilization":
+        return 1.0 - candidate.utilization
+    raise ValueError(f"Unsupported Pareto objective: {objective!r}")
 
 
 def _fast_non_dominated_sort(
@@ -284,21 +311,7 @@ def _fast_non_dominated_sort(
 
     n = len(candidates)
 
-    # Get objective values for each candidate
-    def get_objectives(c: ParetoCandidate) -> list[float]:
-        values = []
-        for obj in objectives:
-            if obj == "cost":
-                values.append(c.cost)
-            elif obj == "steel_weight":
-                values.append(c.steel_weight_kg)
-            elif obj == "utilization":
-                # For utilization, we want HIGH utilization (close to 1.0)
-                # So minimize (1 - utilization)
-                values.append(1.0 - c.utilization)
-            else:  # pragma: no cover - validated at the public boundary
-                raise ValueError(f"Unsupported Pareto objective: {obj!r}")
-        return values
+    scores = [[_objective_value(c, obj) for obj in objectives] for c in candidates]
 
     # Domination count and dominated set for each candidate
     domination_count = [0] * n
@@ -308,8 +321,7 @@ def _fast_non_dominated_sort(
         for j in range(n):
             if i == j:
                 continue
-            obj_i = get_objectives(candidates[i])
-            obj_j = get_objectives(candidates[j])
+            obj_i, obj_j = scores[i], scores[j]
             if _dominates(obj_i, obj_j):
                 dominated_by[i].append(j)
             elif _dominates(obj_j, obj_i):
@@ -357,88 +369,49 @@ def _crowding_distance(
     for c in front:
         c.crowding_distance = 0.0
 
-    def get_obj_value(c: ParetoCandidate, obj: str) -> float:
-        if obj == "cost":
-            return c.cost
-        elif obj == "steel_weight":
-            return c.steel_weight_kg
-        elif obj == "utilization":
-            return 1.0 - c.utilization
-        raise ValueError(f"Unsupported Pareto objective: {obj!r}")
-
     for obj in objectives:
         # Sort by objective
-        sorted_front = sorted(front, key=lambda c: get_obj_value(c, obj))
+        sorted_front = sorted(front, key=lambda c: _objective_value(c, obj))
 
         # Boundary points get infinite distance
         sorted_front[0].crowding_distance = float("inf")
         sorted_front[-1].crowding_distance = float("inf")
 
         # Calculate range
-        obj_min = get_obj_value(sorted_front[0], obj)
-        obj_max = get_obj_value(sorted_front[-1], obj)
+        obj_min = _objective_value(sorted_front[0], obj)
+        obj_max = _objective_value(sorted_front[-1], obj)
         obj_range = obj_max - obj_min if obj_max != obj_min else 1.0
 
         # Add normalized distance
         for i in range(1, len(sorted_front) - 1):
             if sorted_front[i].crowding_distance != float("inf"):
                 dist = (
-                    get_obj_value(sorted_front[i + 1], obj)
-                    - get_obj_value(sorted_front[i - 1], obj)
+                    _objective_value(sorted_front[i + 1], obj)
+                    - _objective_value(sorted_front[i - 1], obj)
                 ) / obj_range
                 sorted_front[i].crowding_distance += dist
 
 
 def _get_governing_clauses(
-    design: Any,
+    area: float,
     b: float,
     d: float,
-    fck: int,
     fy: int,
+    moment: float,
+    limit: float,
 ) -> list[str]:
-    """Determine which IS 456 clauses govern the design.
-
-    Args:
-        design: FlexureResult from flexure design
-        b: Beam width (mm)
-        d: Effective depth (mm)
-        fck: Concrete grade (N/mm²)
-        fy: Steel grade (N/mm²)
-
-    Returns:
-        List of governing clause references with descriptions
-    """
-    clauses: list[str] = []
-
-    if not design:
-        return clauses
-
-    ast_required = design.Ast_required
-    ast_min = _PT_MIN_COEFF * b * d / fy
-
-    # Check minimum steel governs
-    if ast_required <= ast_min * 1.1:  # Within 10% of minimum
-        clause_info = GOVERNING_CLAUSES["min_steel"]
-        clauses.append(f"Cl. {clause_info['clause']}: {clause_info['title']}")
-
-    # Check maximum steel limit
-    pt = 100 * ast_required / (b * d)
-    if pt > 3.5:  # Approaching 4% limit
-        clause_info = GOVERNING_CLAUSES["max_steel"]
-        clauses.append(f"Cl. {clause_info['clause']}: {clause_info['title']}")
-
-    # Flexure design always applies
-    clause_info = GOVERNING_CLAUSES["flexure_design"]
-    clauses.append(f"Cl. {clause_info['clause']}: {clause_info['title']}")
-
-    # Check if Mu limit governs (singly vs doubly reinforced)
-    mu_lim = flexure.calculate_mu_lim(b, d, fck, fy)
-    if hasattr(design, "mu_knm") and design.mu_knm:
-        if design.mu_knm > mu_lim * _MU_LIM_WARNING_RATIO:  # Close to limit
-            clause_info = GOVERNING_CLAUSES["mu_limit"]
-            clauses.append(f"Cl. {clause_info['clause']}: {clause_info['title']}")
-
-    return clauses
+    """Report the proposed row and the relevant sizing limit."""
+    keys = ["flexure_design", "shear_design"]
+    if area <= 1.1 * _PT_MIN_COEFF * b * d / fy:
+        keys.append("min_steel")
+    if 100 * area / (b * d) > 3.5:
+        keys.append("max_steel")
+    if moment > limit * _MU_LIM_WARNING_RATIO:
+        keys.append("mu_limit")
+    return [
+        f"Cl. {GOVERNING_CLAUSES[k]['clause']}: {GOVERNING_CLAUSES[k]['title']}"
+        for k in keys
+    ] + ["Cl. 26.3.2: Minimum clear spacing"]
 
 
 def optimize_pareto_front(
@@ -451,6 +424,9 @@ def optimize_pareto_front(
     max_candidates: int = 50,
     random_seed: int | None = None,
     asv_mm2: float = _DEFAULT_ASV_MM2,
+    *,
+    side_axis_mm: float = 40.0,
+    aggregate_mm: float = 20.0,
 ) -> ParetoOptimizationResult:
     """Find Pareto-optimal beam designs using NSGA-II inspired algorithm.
 
@@ -462,16 +438,20 @@ def optimize_pareto_front(
         mu_knm: Factored bending moment (kN·m)
         vu_kn: Factored shear force (kN)
         objectives: List of objectives to optimize. Options:
-            - 'cost': Total construction cost (minimize)
+            - 'cost': Span estimate using the proposed row (minimize)
             - 'steel_weight': Steel weight in kg (minimize)
             - 'utilization': Capacity utilization (maximize, i.e., less over-design)
             Default: ['cost', 'utilization']
-        cost_profile: Regional cost data (defaults to India CPWD 2023)
+        cost_profile: Rates for the preliminary span estimate
         cover_mm: Legacy effective-depth screening offset D-d (default 40 mm).
             This optimizer does not resolve physical clear cover, links, or bar
             centroid geometry separately.
-        max_candidates: Maximum number of candidates to generate
-        random_seed: Random seed for reproducibility
+        side_axis_mm: Distance from each side to the outer bar centre (mm).
+        aggregate_mm: Maximum aggregate size for clear spacing (mm).
+        max_candidates: Sizing and shear proposals to test. Failed rows consume
+            budget. The shortlist can be empty. Only grid exhaustion proves
+            coverage of the admitted proposals, never all possible layouts.
+        random_seed: Retained for compatibility. Enumeration is deterministic.
         asv_mm2: Area of the vertical stirrup legs used by the maintained
             IS 456 shear design (mm²). The default is two-legged 8 mm.
 
@@ -506,6 +486,8 @@ def optimize_pareto_front(
         "vu_kn": vu_kn,
         "cover_mm": cover_mm,
         "asv_mm2": asv_mm2,
+        "side_axis_mm": side_axis_mm,
+        "aggregate_mm": aggregate_mm,
     }
     for name, value in numeric_inputs.items():
         if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -520,8 +502,23 @@ def optimize_pareto_front(
     if cost_profile is None:
         cost_profile = CostProfile()
 
-    if random_seed is not None:
-        random.seed(random_seed)
+    rates = (
+        cost_profile.steel_cost_per_kg,
+        cost_profile.formwork_cost_per_m2,
+        cost_profile.location_factor,
+        cost_profile.congestion_threshold_pt,
+        cost_profile.congestion_multiplier,
+        *cost_profile.concrete_costs.values(),
+    )
+    if (
+        any(not math.isfinite(v) or v < 0 for v in rates)
+        or not cost_profile.currency.strip()
+    ):
+        raise ValueError("Expected a currency and finite non-negative cost profile")
+    if min(side_axis_mm, aggregate_mm) <= 0:
+        raise ValueError("side_axis_mm and aggregate_mm must be positive")
+    if type(max_candidates) is not int or max_candidates < 1:
+        raise ValueError("max_candidates must be a positive integer")
 
     # Design space
     width_options = [200, 230, 250, 300, 350, 400]
@@ -531,150 +528,167 @@ def optimize_pareto_front(
     depth_options = list(range(depth_min, depth_max + 1, depth_step))
     grade_options = [(25, 500), (30, 500), (25, 415), (30, 415)]
 
-    # Steel density for weight calculation
-    steel_density = 7850.0  # kg/m³
-
     candidates: list[ParetoCandidate] = []
+    rejected: list[ParetoCandidate] = []
+    grid_size = len(width_options) * len(depth_options) * len(grade_options)
+    visited = 0
+    for b, D, (fck, fy) in product(width_options, depth_options, grade_options):
+        proposal_id = len(candidates) + len(rejected) + 1
+        if proposal_id > max_candidates:
+            break
+        visited += 1
+        d = D - cover_mm
+        if d <= 100:
+            continue
+        # Quick feasibility check
+        mu_lim = flexure.calculate_mu_lim(b, d, fck, fy)
+        if mu_lim < mu_knm:
+            continue  # Would need doubly reinforced
 
-    # Generate candidates systematically
-    for b in width_options:
-        for D in depth_options:
-            d = D - cover_mm
-            if d <= 100:
-                continue
+        # Design beam
+        try:
+            design = flexure.design_singly_reinforced(
+                b=b, d=d, d_total=D, mu_knm=mu_knm, fck=fck, fy=fy
+            )
+        except (ValueError, TypeError, ArithmeticError) as exc:
+            logger.debug(
+                "Candidate %sx%s M%s Fe%s rejected by flexure design: %s",
+                b,
+                D,
+                fck,
+                fy,
+                exc,
+            )
+            continue
 
-            for fck, fy in grade_options:
-                if len(candidates) >= max_candidates:
-                    break
+        if not design.is_safe or design.Ast_required <= 0:
+            continue
 
-                # Quick feasibility check
-                mu_lim = flexure.calculate_mu_lim(b, d, fck, fy)
-                if mu_lim < mu_knm:
-                    continue  # Would need doubly reinforced
+        # Check compliance
+        pt = 100 * design.Ast_required / (b * d)
+        pt_min = 100 * _PT_MIN_COEFF / fy
+        pt_max = 4.0
+        if pt < pt_min or pt > pt_max:
+            continue
 
-                # Design beam
-                try:
-                    design = flexure.design_singly_reinforced(
-                        b=b, d=d, d_total=D, mu_knm=mu_knm, fck=fck, fy=fy
-                    )
-                except (ValueError, TypeError, ArithmeticError) as exc:
-                    logger.debug(
-                        "Candidate %sx%s M%s Fe%s rejected by flexure design: %s",
-                        b,
-                        D,
-                        fck,
-                        fy,
-                        exc,
-                    )
-                    continue
+        count, diameter, ast_provided = _get_bar_configuration(design.Ast_required, b)
 
-                if not design.is_safe or design.Ast_required <= 0:
-                    continue
+        # Evaluate the same provided longitudinal reinforcement through
+        # the maintained shear service.  A flexure-valid candidate is
+        # not feasible until both the maximum shear-stress check and
+        # the supplied stirrup-area check pass.
+        pt_provided = 100.0 * ast_provided / (b * d)
+        shear_design = shear.design_shear(
+            vu_kn=vu_kn,
+            b=b,
+            d=d,
+            fck=fck,
+            fy=fy,
+            asv=asv_mm2,
+            pt=pt_provided,
+        )
+        if not shear_design.is_safe:
+            continue
 
-                # Check compliance
-                pt = 100 * design.Ast_required / (b * d)
-                pt_min = 100 * _PT_MIN_COEFF / fy
-                pt_max = 4.0
-                if pt < pt_min or pt > pt_max:
-                    continue
+        provided_stirrup_capacity_kn = (
+            shear.shear_reinforcement_component_kn(
+                asv_mm2, fy, d, 90.0, shear_design.spacing
+            )
+            if shear_design.spacing > 0
+            else 0.0
+        )
+        stirrup_utilization = (
+            shear_design.Vus / provided_stirrup_capacity_kn
+            if shear_design.Vus > 0 and provided_stirrup_capacity_kn > 0
+            else 0.0
+        )
+        if stirrup_utilization > 1.0 + 1e-9:
+            continue
 
-                # Get bar configuration
-                bar_config, ast_provided = _get_bar_configuration(
-                    design.Ast_required, b
-                )
+        # The sizing equation alone cannot qualify its rounded reinforcement.
+        row = check_supplied_layer(
+            width_mm=b,
+            d_mm=d,
+            area_mm2=ast_provided,
+            moment_kn_m=mu_knm,
+            fck_n_per_mm2=fck,
+            fy_n_per_mm2=fy,
+        )
+        spacing = (b - 2 * side_axis_mm) / (count - 1)
+        reasons = []
+        if not row.strain_passed:
+            reasons.append("STRAIN")
+        elif not row.moment_passed:
+            reasons.append("MOMENT")
+        if not detailing.check_min_spacing(spacing, diameter, aggregate_mm)[0]:
+            reasons.append("SPACING")
+        if min(side_axis_mm, cover_mm) <= diameter / 2:
+            reasons.append("BAR_OUTSIDE_SECTION")
+        if count > 8:
+            reasons.append("BAR_COUNT")
 
-                # Calculate steel weight (kg)
-                steel_vol_m3 = ast_provided * span_mm / 1e9  # mm² * mm / 1e9 = m³
-                steel_weight_kg = steel_vol_m3 * steel_density
+        # The equilibrium ratio remains diagnostic when strain disallows resistance.
+        flexural_utilization = mu_knm / row.equilibrium_moment_kn_m
+        shear_utilization = (
+            shear_design.tau_v / shear_design.tau_c_max
+            if shear_design.tau_c_max > 0
+            else float("inf")
+        )
+        utilization = max(
+            flexural_utilization,
+            shear_utilization,
+            stirrup_utilization,
+        )
 
-                # Evaluate the same provided longitudinal reinforcement through
-                # the maintained shear service.  A flexure-valid candidate is
-                # not feasible until both the maximum shear-stress check and
-                # the supplied stirrup-area check pass.
-                pt_provided = 100.0 * ast_provided / (b * d)
-                shear_design = shear.design_shear(
-                    vu_kn=vu_kn,
-                    b=b,
-                    d=d,
-                    fck=fck,
-                    fy=fy,
-                    asv=asv_mm2,
-                    pt=pt_provided,
-                )
-                if not shear_design.is_safe:
-                    continue
+        steel_weight_kg = calculate_steel_weight(ast_provided, span_mm)
+        cost_breakdown = calculate_beam_cost(
+            b_mm=b,
+            D_mm=D,
+            span_mm=span_mm,
+            ast_mm2=ast_provided,
+            fck_nmm2=fck,
+            steel_percentage=pt_provided,
+            cost_profile=cost_profile,
+        )
 
-                provided_stirrup_capacity_kn = (
-                    shear.shear_reinforcement_component_kn(
-                        asv_mm2, fy, d, 90.0, shear_design.spacing
-                    )
-                    if shear_design.spacing > 0
-                    else 0.0
-                )
-                stirrup_utilization = (
-                    shear_design.Vus / provided_stirrup_capacity_kn
-                    if shear_design.Vus > 0 and provided_stirrup_capacity_kn > 0
-                    else 0.0
-                )
-                if stirrup_utilization > 1.0 + 1e-9:
-                    continue
+        # Get governing clauses
+        governing = _get_governing_clauses(ast_provided, b, d, fy, mu_knm, mu_lim)
+        candidate = ParetoCandidate(
+            b_mm=b,
+            D_mm=D,
+            d_mm=d,
+            fck_nmm2=fck,
+            fy_nmm2=fy,
+            ast_required=design.Ast_required,
+            ast_provided=ast_provided,
+            candidate_id=proposal_id,
+            bar_config=f"{count}-{diameter}mm",
+            clear_gap_mm=spacing - diameter,
+            neutral_axis_mm=row.neutral_axis_mm,
+            limiting_neutral_axis_mm=row.limiting_neutral_axis_mm,
+            resistance_knm=row.resistance_kn_m,
+            rejection_reasons=tuple(reasons),
+            cost=cost_breakdown.total_cost,
+            steel_weight_kg=steel_weight_kg,
+            utilization=utilization,
+            is_safe=not reasons,
+            flexural_utilization=flexural_utilization,
+            shear_utilization=shear_utilization,
+            stirrup_utilization=stirrup_utilization,
+            shear_tau_v_nmm2=shear_design.tau_v,
+            shear_tau_c_nmm2=shear_design.tau_c,
+            shear_tau_c_max_nmm2=shear_design.tau_c_max,
+            stirrup_spacing_mm=shear_design.spacing,
+            shear_reinforcement_area_mm2=asv_mm2,
+            governing_clauses=governing,
+        )
 
-                flexural_utilization = mu_knm / mu_lim if mu_lim > 0 else 0.0
-                flexural_utilization = min(flexural_utilization, 1.0)
-                shear_utilization = (
-                    shear_design.tau_v / shear_design.tau_c_max
-                    if shear_design.tau_c_max > 0
-                    else float("inf")
-                )
-                utilization = max(
-                    flexural_utilization,
-                    shear_utilization,
-                    stirrup_utilization,
-                )
+        if reasons:
+            rejected.append(candidate)
+        else:
+            candidates.append(candidate)
 
-                # Calculate cost
-                steel_pct = 100 * design.Ast_required / (b * d)
-                cost_breakdown = calculate_beam_cost(
-                    b_mm=b,
-                    D_mm=D,
-                    span_mm=span_mm,
-                    ast_mm2=design.Ast_required,
-                    fck_nmm2=fck,
-                    steel_percentage=steel_pct,
-                    cost_profile=cost_profile,
-                )
-
-                # Get governing clauses
-                governing = _get_governing_clauses(design, b, d, fck, fy)
-                governing.append("Cl. 40.1: Shear design")
-
-                candidate = ParetoCandidate(
-                    b_mm=b,
-                    D_mm=D,
-                    d_mm=d,
-                    fck_nmm2=fck,
-                    fy_nmm2=fy,
-                    ast_required=design.Ast_required,
-                    ast_provided=ast_provided,
-                    bar_config=bar_config,
-                    cost=cost_breakdown.total_cost,
-                    steel_weight_kg=steel_weight_kg,
-                    utilization=utilization,
-                    is_safe=True,
-                    flexural_utilization=flexural_utilization,
-                    shear_utilization=shear_utilization,
-                    stirrup_utilization=stirrup_utilization,
-                    shear_tau_v_nmm2=shear_design.tau_v,
-                    shear_tau_c_nmm2=shear_design.tau_c,
-                    shear_tau_c_max_nmm2=shear_design.tau_c_max,
-                    stirrup_spacing_mm=shear_design.spacing,
-                    shear_reinforcement_area_mm2=asv_mm2,
-                    governing_clauses=governing,
-                )
-
-                candidates.append(candidate)
-
-    if not candidates:
+    if not candidates and not rejected:
         raise ValueError("No valid designs found. Check inputs or loosen constraints.")
 
     # Non-dominated sorting
@@ -704,6 +718,12 @@ def optimize_pareto_front(
     return ParetoOptimizationResult(
         pareto_front=pareto_front,
         all_candidates=candidates,
+        rejected_candidates=rejected,
+        grid_size=grid_size,
+        untested_sections=grid_size - visited,
+        side_axis_mm=side_axis_mm,
+        aggregate_mm=aggregate_mm,
+        currency=cost_profile.currency,
         objectives_used=objectives,
         generations=1,  # Single pass algorithm
         computation_time_sec=computation_time,
@@ -726,7 +746,7 @@ def get_design_explanation(candidate: ParetoCandidate) -> str:
         f"## Design: {candidate.b_mm}×{candidate.D_mm}mm beam",
         "",
         f"**Bar Configuration:** {candidate.bar_config}",
-        f"**Total Cost:** ₹{candidate.cost:,.0f}",
+        f"**Preliminary span cost** {candidate.cost:,.2f}",
         f"**Steel Weight:** {candidate.steel_weight_kg:.2f} kg",
         f"**Capacity Utilization:** {candidate.utilization:.1%}",
         "",
@@ -741,6 +761,11 @@ def get_design_explanation(candidate: ParetoCandidate) -> str:
             lines.append(f"- {clause}")
         lines.append("")
 
+    if not candidate.is_safe:
+        lines.append(
+            "Excluded from comparison. " + ", ".join(candidate.rejection_reasons)
+        )
+        return "\n".join(lines)
     # Add optimization context
     lines.append("**Design Characteristics:**")
 

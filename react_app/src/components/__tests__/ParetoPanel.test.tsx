@@ -119,6 +119,8 @@ describe('ParetoPanel', () => {
         },
       ],
       pareto_count: 1,
+      tested_candidates: 50,
+      untested_sections: 94,
       total_candidates: 20,
       objectives_used: ['cost', 'utilization'],
       computation_time_sec: 0.42,
@@ -143,6 +145,7 @@ describe('ParetoPanel', () => {
     expect(screen.getByText(/1 Alternative Design/)).toBeInTheDocument();
     expect(screen.getByText('0.42s')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /alternative design/i }));
+    expect(screen.getByText(/20 of 50 proposals passed/)).toHaveTextContent('94 section and grade combinations remain untested');
     fireEvent.click(screen.getByRole('button', { name: 'Apply dimensions' }));
     expect(mockApplyParetoProposal).toHaveBeenCalledWith({
       width: 300,

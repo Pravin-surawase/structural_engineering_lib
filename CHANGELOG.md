@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Beam selection and measured quantities
+
+- Check the proposed tension row before ranking. Preserve rejected rows and
+  budget coverage, and price the steel used for resistance and mass.
+- [Measure connected beam trials](Python/examples/README.md#beam-composition-and-selection)
+  from signed actions and continuous bars. Separate scheduled and purchased
+  material, and withhold cost selection across incompatible measurement,
+  tax or overhead assumptions. The building remains on HOLD.
+
 ### Connected beam details
 
 [Check revised returns and through bars](Python/examples/README.md#d13c-connected-beam-and-slab-trials)

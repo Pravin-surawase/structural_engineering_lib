@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [Use the same checked layout for schedules, quantities and option comparison](#next-work). D13D is paused by the owner. The synthetic building stays on HOLD. |
+| **Next** | [Simplify the maintained supplied-beam workflow](#next-work). D13D is paused by the owner. The synthetic building stays on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -79,12 +79,18 @@ Keep the original inputs, outputs and failing controls for comparison.
    now distinguishes calculated area, supplied steel, engineering disposition
    and eligibility. Preserve native evidence, separate member and connected
    scope, explicit required rows and stale-input checks. Recompute saved inputs.
-   **Next** connect one verified layout to schedules and quantities in the 24
-   beams and three 100-option searches. Check each combination, connection,
-   changed revision and search limit. Exclude unresolved options, keep an empty
-   shortlist empty and report the best observed comparable cost. Retain older
-   callers through migration. Keep release and installation separate.
-10. Keep R1 F2 as a zero-torque reference. Reconcile the contact and
+10. [Composition and selection](../../Python/examples/README.md#beam-composition-and-selection)
+    now measures one through arrangement per line. All three layouts retain
+    144 straight failures each. Screened span estimates and connected cost
+    selection are separate. Keep the 300 proposals and original IDs.
+11. **Next** simplify the supplied-beam workflow using the maintained
+    candidate example. Follow a changed link through the centroid, section
+    checks, service inputs, schedule and comparison. Move repeated input
+    assembly behind one existing owner. Compare direct and saved-input
+    replays, failures, holds and quantities before migrating each caller.
+    Repeat for slab and footing workflows only where duplication affects
+    the result. Keep existing APIs through compatibility review.
+12. Keep R1 F2 as a zero-torque reference. Reconcile the contact and
    restraint assumptions with the accepted frame before any R2 extension.
    Resume D13D only on an explicit owner restart.
 

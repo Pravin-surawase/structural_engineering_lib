@@ -216,6 +216,8 @@ def _cost(
         decimal,
         "0.00",
         decimal,
+        overhead_percent_decimal="0",
+        tax_percent_decimal="0",
     )
 
 
@@ -290,6 +292,7 @@ def _evaluation(
     applicability_override: ApplicabilityState | None = None,
     steel_kg: float = 100,
     cost_total: float = 1000,
+    change_overlap: bool = False,
     utilization: float = 0.8,
     analysis_revision_id: str = "analysis-r1",
     reanalysis: CandidateReanalysisEvidence | None = None,
@@ -311,6 +314,8 @@ def _evaluation(
         ),
     )
     quantities = _quantities(candidate_id, steel_kg)
+    if change_overlap:
+        quantities = replace(quantities, concrete_overlap_policy_id="other")
     quantity_envelope = _envelope(
         quantities,
         "structural.construction_quantities.calculate/v1",
@@ -812,7 +817,13 @@ def test_cost_objective_requires_nonblank_currency() -> None:
 
 
 def _priced_formwork(
-    evaluation: CandidateEvaluation, *, currency: str, revision: str, rate: str
+    evaluation: CandidateEvaluation,
+    *,
+    currency: str,
+    revision: str,
+    rate: str,
+    tax: str = "0",
+    overhead: str = "0",
 ) -> CandidateEvaluation:
     quantities = evaluation.quantities
     basis = MeasuredRateProfile(
@@ -842,8 +853,8 @@ def _priced_formwork(
             ),
         ),
         waste_pricing_basis=WastePricingBasis.SCHEDULED_STEEL,
-        overhead_percent_decimal="0",
-        tax_percent_decimal="0",
+        overhead_percent_decimal=overhead,
+        tax_percent_decimal=tax,
     )
     result = estimate_construction_cost(
         ConstructionCostRequest(
@@ -865,15 +876,17 @@ def _priced_formwork(
 
 
 @pytest.mark.parametrize(
-    ("currency", "revision", "rate", "reason"),
+    ("currency", "revision", "rate", "tax", "overhead", "reason"),
     [
-        ("USD", "rates-r1", "12", "OBJECTIVE.COST_CURRENCY_MISMATCH"),
-        ("INR", "rates-r2", "1500", "OBJECTIVE.COST_BASIS_MISMATCH"),
-        ("INR", "rates-r1", "12", "OBJECTIVE.COST_BASIS_MISMATCH"),
+        ("USD", "rates-r1", "12", "0", "0", "OBJECTIVE.COST_CURRENCY_MISMATCH"),
+        ("INR", "rates-r1", "1500", "18", "0", "OBJECTIVE.COST_BASIS_MISMATCH"),
+        ("INR", "rates-r1", "1500", "0", "5", "OBJECTIVE.COST_BASIS_MISMATCH"),
+        ("INR", "rates-r2", "1500", "0", "0", "OBJECTIVE.COST_BASIS_MISMATCH"),
+        ("INR", "rates-r1", "12", "0", "0", "OBJECTIVE.COST_BASIS_MISMATCH"),
     ],
 )
 def test_cost_ranking_requires_comparable_estimates(
-    currency: str, revision: str, rate: str, reason: str
+    currency: str, revision: str, rate: str, tax: str, overhead: str, reason: str
 ) -> None:
     domain = _domain(longitudinal=_domain().longitudinal_choices[:2])
     first, second = build_candidate_domain(domain).candidates
@@ -889,6 +902,8 @@ def test_cost_ranking_requires_comparable_estimates(
             currency=currency,
             revision=revision,
             rate=rate,
+            tax=tax,
+            overhead=overhead,
         ),
     )
 
@@ -907,3 +922,21 @@ def test_cost_ranking_requires_comparable_estimates(
         domain, evaluations, profile=_profile(CandidateObjectiveKind.STEEL_MASS)
     ).outputs["ranking"]
     assert steel_ranking["terminal_state"] == "complete_enumeration"
+
+
+def test_alternative_concrete_ownership_invalidates_only_cost_comparison():
+    domain = _domain(longitudinal=_domain().longitudinal_choices[:2])
+    a, b = build_candidate_domain(domain).candidates
+    evaluations = (
+        _evaluation(a.candidate_id),
+        _evaluation(b.candidate_id, change_overlap=True),
+    )
+    ranking = _rank(domain, evaluations).outputs["ranking"]
+    assert ranking["selected_candidate_id"] is None
+    assert {tuple(x["reason_codes"]) for x in ranking["exclusions"]} == {
+        ("OBJECTIVE.QUANTITY_BASIS_MISMATCH",)
+    }
+    steel = _rank(
+        domain, evaluations, profile=_profile(CandidateObjectiveKind.STEEL_MASS)
+    ).outputs["ranking"]
+    assert steel["terminal_state"] == "complete_enumeration"

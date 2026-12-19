@@ -935,6 +935,11 @@ def _cost_metric(
     if not _text(cost.currency):
         reasons.append("OBJECTIVE.COST_MISSING")
         return None, reasons
+    if any(
+        value is None or not _NONNEGATIVE_DECIMAL.fullmatch(value)
+        for value in (cost.overhead_percent_decimal, cost.tax_percent_decimal)
+    ):
+        reasons.append("OBJECTIVE.COST_BASIS_MISSING")
     if not _NONNEGATIVE_DECIMAL.fullmatch(cost.total_decimal):
         reasons.append("COST.TOTAL_INVALID")
         return None, reasons
@@ -966,6 +971,16 @@ def _cost_comparison_issue(costs: list[ConstructionCostOutput]) -> str | None:
             cost.rate_profile_id,
             cost.rate_profile_revision_id,
             cost.valuation_date,
+            (
+                Decimal(cost.overhead_percent_decimal)
+                if cost.overhead_percent_decimal is not None
+                else None
+            ),
+            (
+                Decimal(cost.tax_percent_decimal)
+                if cost.tax_percent_decimal is not None
+                else None
+            ),
             cost.geography,
             cost.source,
             frozenset(cost.included_categories),
@@ -1280,6 +1295,15 @@ def _rank_output(request: CandidateRankingRequest) -> CandidateRankingOutput:
     if CandidateObjectiveKind.COST in request.objective_profile.objectives:
         costs = [evaluation.cost for _, evaluation, _ in feasible if evaluation.cost]
         comparison_issue = _cost_comparison_issue(costs)
+        measurement_rules = {
+            (
+                e.quantities.concrete_overlap_policy_id,
+                e.quantities.formwork_measurement_policy_id,
+            )
+            for _, e, _ in feasible
+        }
+        if comparison_issue is None and len(measurement_rules) > 1:
+            comparison_issue = "OBJECTIVE.QUANTITY_BASIS_MISMATCH"
         if comparison_issue is not None:
             incomparable = {candidate.candidate_id for candidate, _, _ in feasible}
             for index, record in enumerate(records):

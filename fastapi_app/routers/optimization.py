@@ -12,7 +12,7 @@ from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
 from structural_lib.services.optimization import OptimizationInfeasibleError
 
-from fastapi_app.error_utils import sanitize_error, sanitize_float
+from fastapi_app.error_utils import sanitize_error
 from fastapi_app.models.response import APIResponse, error_response, success_response
 from fastapi_app.models.optimization import (
     CostOptimizationRequest,
@@ -21,7 +21,6 @@ from fastapi_app.models.optimization import (
     CostBreakdown,
     ParetoRequest,
     ParetoResponse,
-    ParetoCandidateResponse,
 )
 from fastapi_app.models.metadata import CostRatesResponse
 
@@ -300,7 +299,7 @@ async def get_cost_rates():
     "/beam/pareto",
     response_model=APIResponse[ParetoResponse],
     summary="Pareto Multi-Objective Beam Optimization",
-    description="Find Pareto-optimal flexure-and-shear-feasible beam designs balancing cost, weight, and governing utilization using an NSGA-II inspired algorithm.",
+    description="Screen single-layer proposals at fixed actions. Compare estimated span cost, weight and utilization of the tested rows.",
 )
 async def optimize_beam_pareto(
     request: ParetoRequest,
@@ -328,38 +327,11 @@ async def optimize_beam_pareto(
             cover_mm=request.cover_mm,
             max_candidates=request.max_candidates,
             asv_mm2=request.asv_mm2,
+            side_axis_mm=request.side_axis_mm,
+            aggregate_mm=request.aggregate_mm,
         )
 
-        def _candidate_to_response(c) -> ParetoCandidateResponse:
-            d = c.to_dict()
-            d["crowding_distance"] = sanitize_float(d["crowding_distance"])
-            return ParetoCandidateResponse(**d)
-
-        pareto_front = [_candidate_to_response(c) for c in result.pareto_front]
-
-        response = ParetoResponse(
-            pareto_front=pareto_front,
-            pareto_count=len(result.pareto_front),
-            total_candidates=len(result.all_candidates),
-            objectives_used=result.objectives_used,
-            computation_time_sec=round(result.computation_time_sec, 3),
-            best_by_cost=(
-                _candidate_to_response(result.best_by_cost)
-                if result.best_by_cost
-                else None
-            ),
-            best_by_utilization=(
-                _candidate_to_response(result.best_by_utilization)
-                if result.best_by_utilization
-                else None
-            ),
-            best_by_weight=(
-                _candidate_to_response(result.best_by_weight)
-                if result.best_by_weight
-                else None
-            ),
-            limitations=list(result.limitations),
-        )
+        response = ParetoResponse(**result.to_dict())
 
         return success_response(response.model_dump())
 
