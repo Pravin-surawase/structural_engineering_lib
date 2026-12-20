@@ -2422,3 +2422,17 @@ Verify both downloads before integration. The public release remains
 staged downloads, before the merge, tag, PyPI upload and public release.
 
 [Retained archives](../verification/library-0340-release-artifacts.json) · [Independent review](../verification/library-0340-exact-candidate-review.json) · [Owner decision](../verification/release-publication-authorization.json)
+
+## v0.34.0 — Production release authorized (2026-12-20)
+
+The owner authorized merging [PR #1232](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232),
+tagging the verified merge and publishing the unchanged archives to
+PyPI and GitHub. The [TestPyPI files](https://test.pypi.org/project/structural-lib-is456/0.34.0/)
+from the [staging workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/50667657694) matched the [reviewed pair](../verification/library-0340-release-artifacts.json)
+on download. The clean installed wheel reported 0.34.0 and all 461
+packaged files matched.
+
+[Software review](../verification/library-0340-exact-candidate-review.json) · [Owner authorization](../verification/release-publication-authorization.json)
+
+Public availability and installation still require separate verification.
+D13D is paused and the building remains on HOLD.

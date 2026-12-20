@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-## [0.34.0] — TestPyPI authorization (2026-12-20)
+## [0.34.0] — 2026-12-20
 
 ### Upgrade from 0.33.0
 

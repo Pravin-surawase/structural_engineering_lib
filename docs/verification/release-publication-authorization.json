@@ -4,13 +4,15 @@
   "version": "0.34.0",
   "tag": "v0.34.0",
   "authorized_targets": [
-    "testpypi"
+    "testpypi",
+    "pypi",
+    "github-release"
   ],
   "authorized_by": "Pravin Surawase (repository owner)",
   "authorized_at_utc": "2026-12-20T18:54:20Z",
   "owner_instruction": "Yes, carry both approvals forward with those checks",
-  "owner_instruction_evidence": "After renewed independent review of the timing-only change, the owner approved the unpublished GitHub release draft and TestPyPI upload of the unchanged files from bd40db6c on PR #1232 once PR Validation and Weekly Verification passed. This record covers staging only. Apply the separate production instruction after verifying the staged downloads.",
-  "authorization_basis": "Use the qualified archives for staging only. Verify both TestPyPI downloads before applying the production decision.",
+  "owner_instruction_evidence": "After the independent review of bd40db6c, the owner explicitly confirmed both authorizations for the unchanged archives, including the merge of PR #1232, the v0.34.0 tag and public release. The staging instruction covered the unpublished draft and both TestPyPI uploads. Both downloaded archives matched the approved hashes and the clean staged install reported 0.34.0 before the production decision was applied.",
+  "authorization_basis": "Preserve the reviewed ancestry and Python tree. Tag the verified merge and publish only the exact TestPyPI-verified files to PyPI and GitHub. Verify both public downloads and the public installation.",
   "exact_candidate_review_receipt": "docs/verification/library-0340-exact-candidate-review.json",
   "exact_candidate_review_receipt_sha256": "f75e1daaa6912dc5ffd99e80d24a84de909efce5bb0fab17c48eb39a6ea2c636",
   "independent_review_waiver": null,
