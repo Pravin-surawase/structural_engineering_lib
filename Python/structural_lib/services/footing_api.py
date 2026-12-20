@@ -369,26 +369,30 @@ def _validate_request(request: ConcentricIsolatedFootingInput) -> None:
         )
 
 
+def _depth_grid(
+    minimum_mm: float, maximum_mm: float, step_mm: float
+) -> tuple[float, ...]:
+    """Use the same inclusive, on-increment trials for design and comparison."""
+    if maximum_mm < minimum_mm:
+        raise ValidationError("maximum thickness must not be below the minimum")
+    count = math.floor((maximum_mm - minimum_mm) / step_mm + 1e-12)
+    return tuple(minimum_mm + i * step_mm for i in range(count + 1))
+
+
 def _depth_values(
     request: ConcentricIsolatedFootingInput,
 ) -> tuple[tuple[float, float, float], ...]:
-    count = math.floor(
-        (request.maximum_overall_thickness_mm - request.minimum_overall_thickness_mm)
-        / request.thickness_increment_mm
-        + 1e-12
-    )
     return tuple(
         (
-            request.minimum_overall_thickness_mm
-            + index * request.thickness_increment_mm,
-            request.minimum_overall_thickness_mm
-            + index * request.thickness_increment_mm
-            - request.effective_depth_offset_L_mm,
-            request.minimum_overall_thickness_mm
-            + index * request.thickness_increment_mm
-            - request.effective_depth_offset_B_mm,
+            depth,
+            depth - request.effective_depth_offset_L_mm,
+            depth - request.effective_depth_offset_B_mm,
         )
-        for index in range(count + 1)
+        for depth in _depth_grid(
+            request.minimum_overall_thickness_mm,
+            request.maximum_overall_thickness_mm,
+            request.thickness_increment_mm,
+        )
     )
 
 

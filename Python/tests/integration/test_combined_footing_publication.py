@@ -164,8 +164,8 @@ def test_combined_footing_has_one_canonical_public_function_and_types() -> None:
 def test_public_composition_matches_frozen_benchmark_and_is_serializable() -> None:
     result = structural_lib.design_symmetric_combined_footing_is456(_request())
 
-    assert result.status is services_api.SymmetricCombinedFootingDesignStatus.PASS
-    assert result.strength.disposition is CombinedFootingDesignDisposition.PASS
+    assert result.status is services_api.SymmetricCombinedFootingDesignStatus.FAIL
+    assert result.strength.disposition is CombinedFootingDesignDisposition.FAIL
     assert result.strength.actions.gross_service_pressure_kn_per_m2 == pytest.approx(
         145.0
     )
@@ -182,7 +182,7 @@ def test_public_composition_matches_frozen_benchmark_and_is_serializable() -> No
     assert result.strength.load_transfer[0].provided_transfer_steel_area_mm2 == (
         pytest.approx(1256.6370614359173)
     )
-    assert result.is_safe_within_supported_scope is True
+    assert result.is_safe_within_supported_scope is False
     assert result.qualified_review_required is True
     assert result.complete_engineering_design_approved is False
     json.dumps(dataclasses.asdict(result))

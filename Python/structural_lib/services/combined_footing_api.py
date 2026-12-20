@@ -24,6 +24,7 @@ from structural_lib.codes.is456.combined_footing import (
     CombinedFootingTransferInput,
     check_symmetric_combined_footing_strength,
 )
+from structural_lib.codes.is456.combined_footing.placement import _uniform_rows
 
 __all__ = [
     "SymmetricCombinedFootingDesignInput",
@@ -148,11 +149,17 @@ def build_symmetric_combined_footing_design_input(
                 transfer_values["effective_supporting_area_basis"]
             )
         )
+        geometry = CombinedFootingGeometryInput(**geometry_values)
+        rows = _mapping(footing_values.pop("reinforcement"), "footing.reinforcement")
+        outer = rows.pop("bottom_outer_layer", None)
+        reinforcement = CombinedFootingReinforcementInput(**rows)
+        if outer is not None:
+            reinforcement = _uniform_rows(geometry, reinforcement, outer)
         return SymmetricCombinedFootingDesignInput(
             **values,
             footing=CombinedFootingDesignInput(
                 analysis=CombinedFootingInput(
-                    geometry=CombinedFootingGeometryInput(**geometry_values),
+                    geometry=geometry,
                     actions=CombinedFootingActionInput(
                         **_mapping(
                             analysis_values.pop("actions"),
@@ -164,12 +171,7 @@ def build_symmetric_combined_footing_design_input(
                 material=CombinedFootingMaterialInput(
                     **_mapping(footing_values.pop("material"), "footing.material")
                 ),
-                reinforcement=CombinedFootingReinforcementInput(
-                    **_mapping(
-                        footing_values.pop("reinforcement"),
-                        "footing.reinforcement",
-                    )
-                ),
+                reinforcement=reinforcement,
                 transfer=CombinedFootingTransferInput(**transfer_values),
                 **footing_values,
             ),

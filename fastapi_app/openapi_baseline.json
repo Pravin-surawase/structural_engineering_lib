@@ -12812,6 +12812,21 @@
             "title": "Bottom Longitudinal Spacing Mm",
             "type": "number"
           },
+          "bottom_outer_layer": {
+            "anyOf": [
+              {
+                "enum": [
+                  "longitudinal",
+                  "transverse"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom Outer Layer"
+          },
           "detailing_basis_reference": {
             "minLength": 1,
             "title": "Detailing Basis Reference",

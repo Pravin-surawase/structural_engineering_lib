@@ -107,7 +107,9 @@ def _payload() -> dict[str, object]:
     }
 
 
-def test_combined_footing_benchmark_returns_typed_pass_with_provenance() -> None:
+def test_combined_footing_benchmark_preserves_anchorage_failure_with_provenance() -> (
+    None
+):
     response = TestClient(_app()).post(
         "/api/v1/design/combined-footing/symmetric", json=_payload()
     )
@@ -115,7 +117,10 @@ def test_combined_footing_benchmark_returns_typed_pass_with_provenance() -> None
     assert response.status_code == 200
     data = response.json()["data"]
     strength = data["strength"]
-    assert data["status"] == "PASS"
+    assert data["status"] == "FAIL"
+    bottom = strength["bottom_longitudinal_flexure"]
+    assert bottom["available_straight_anchorage_each_end_mm"] == 700
+    assert bottom["required_tension_development_length_mm"] == pytest.approx(725)
     assert strength["actions"]["gross_service_pressure_kn_per_m2"] == 145.0
     assert strength["actions"][
         "net_factored_structural_pressure_kn_per_m2"
@@ -236,7 +241,7 @@ def test_combined_footing_is_mounted_in_main_app(client: TestClient) -> None:
     response = client.post("/api/v1/design/combined-footing/symmetric", json=_payload())
 
     assert response.status_code == 200
-    assert response.json()["data"]["status"] == "PASS"
+    assert response.json()["data"]["status"] == "FAIL"
 
 
 def test_combined_footing_preserves_placement_strain_and_missing_evidence() -> None:
@@ -277,8 +282,13 @@ def test_combined_footing_preserves_placement_strain_and_missing_evidence() -> N
     data = client.post(endpoint, json=payload).json()["data"]
     assert data["status"] == data["strength"]["disposition"] == "HOLD"
     geometry["effective_depth_mm"] = 450
+    bars["bottom_outer_layer"] = "longitudinal"
+    auto = client.post(endpoint, json=payload).json()["data"]
+    assert auto["status"] == "PASS"
+    assert auto["strength"]["transverse_flexure"]["provided_bar_count"] == 99
     bars["transverse_bar_count"] = 99
     assert client.post(endpoint, json=payload).status_code == 422
+    del bars["bottom_outer_layer"]
     bars.update(
         top_longitudinal_bar_count=19,
         bottom_longitudinal_bar_count=16,

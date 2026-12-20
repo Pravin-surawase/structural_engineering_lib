@@ -4,11 +4,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, replace
 
 from structural_lib.codes.is456.combined_footing.models import (
     CombinedFootingContractError,
     CombinedFootingDesignInput,
+    CombinedFootingGeometryInput,
+    CombinedFootingReinforcementInput,
 )
 
 
@@ -28,6 +31,54 @@ class CombinedFootingPlacement:
     transverse_outer_possible: bool
     depths_fit: bool
     order_required: bool
+
+
+def _covered_span_mm(width: float, cover: float, diameter: float) -> float:
+    span = width - 2 * cover - diameter
+    if span <= 0:
+        raise CombinedFootingContractError(
+            "no distance between covered edge bar centres"
+        )
+    return span
+
+
+def _uniform_rows(
+    g: CombinedFootingGeometryInput, r: CombinedFootingReinforcementInput, outer: str
+) -> CombinedFootingReinforcementInput:
+    """Lay out straight rows at cover from three maximum centre pitches."""
+    if (
+        outer not in ("longitudinal", "transverse")
+        or r.top_longitudinal_bar_count is not None
+    ):
+        raise CombinedFootingContractError(
+            "Choose a bottom outer layer or supply explicit counts and depths, never both"
+        )
+    cover = r.nominal_cover_mm
+
+    def count(width: float, phi: float, pitch: float) -> int:
+        return 1 + math.ceil(_covered_span_mm(width, cover, phi) / pitch)
+
+    t, x, y = (
+        r.top_longitudinal_diameter_mm,
+        r.bottom_longitudinal_diameter_mm,
+        r.transverse_diameter_mm,
+    )
+    h = g.overall_depth_mm - cover
+    return replace(
+        r,
+        top_longitudinal_bar_count=count(
+            g.footing_width_mm, t, r.top_longitudinal_spacing_mm
+        ),
+        bottom_longitudinal_bar_count=count(
+            g.footing_width_mm, x, r.bottom_longitudinal_spacing_mm
+        ),
+        transverse_bar_count=count(g.footing_length_mm, y, r.transverse_spacing_mm),
+        top_longitudinal_effective_depth_mm=h - t / 2,
+        bottom_longitudinal_effective_depth_mm=h
+        - x / 2
+        - (y if outer == "transverse" else 0),
+        transverse_effective_depth_mm=h - y / 2 - (x if outer == "longitudinal" else 0),
+    )
 
 
 def resolve_placement(footing: CombinedFootingDesignInput) -> CombinedFootingPlacement:

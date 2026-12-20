@@ -7,7 +7,7 @@
     "new_or_changed_deviations": "FAIL_UNLESS_EXPLICITLY_REVIEWED"
   },
   "claim_surface_matrix_schema_version": "claim-surface-matrix/v1",
-  "generated": "2026-12-19",
+  "generated": "2026-12-20",
   "package_version": "0.33.0",
   "release_channel": "normal",
   "classifications": {
@@ -11123,6 +11123,22 @@
                 "title": "Transverse Spacing Mm",
                 "type": "number"
               },
+              "bottom_outer_layer": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "longitudinal",
+                      "transverse"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bottom Outer Layer"
+              },
               "top_longitudinal_bar_count": {
                 "anyOf": [
                   {
@@ -11438,7 +11454,7 @@
         "title": "CombinedFootingInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "da7c80f8ad8be3abaca9cb3cf4629ff7575d8ba847b87fa8716bf3fb326993a6",
+      "request_schema_sha256": "6f191f5ef3bdf58f8221d8f90d3d683252ac41ee3da284802f7096cbe9933c29",
       "request_field_contracts": [
         {
           "path": "$",
@@ -12038,6 +12054,18 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.bottom_outer_layer",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.column_concrete_grade_nmm2",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -12327,7 +12355,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 78,
+      "request_field_count": 79,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",
@@ -23509,8 +23537,8 @@
     {
       "module": "structural_lib.design.is456.isolated_footing",
       "export_classification": "preview",
-      "declared_export_count": 15,
-      "classified_symbol_count": 26,
+      "declared_export_count": 20,
+      "classified_symbol_count": 31,
       "symbols": [
         {
           "name": "CanonicalFamilyResultV1",
@@ -23591,6 +23619,63 @@
           "classification": "preview",
           "declared_export": true,
           "defined_in": "structural_lib.services.canonical_family",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "FootingDepthComparison",
+          "qualified_name": "structural_lib.design.is456.isolated_footing.FootingDepthComparison",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.design.is456.isolated_footing",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "FootingRates",
+          "qualified_name": "structural_lib.design.is456.isolated_footing.FootingRates",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.services.footing_takeoff",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "FootingTakeoff",
+          "qualified_name": "structural_lib.design.is456.isolated_footing.FootingTakeoff",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.services.footing_takeoff",
           "claim_disposition": "canonical",
           "documentation": {
             "role": "CANONICAL_CONTRACT",
@@ -23824,6 +23909,35 @@
           }
         },
         {
+          "name": "compare_depths",
+          "qualified_name": "structural_lib.design.is456.isolated_footing.compare_depths",
+          "kind": "function",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.design.is456.isolated_footing",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_WORKFLOW_OPERATION",
+            "obligations": [
+              "EXACT_SIGNATURE",
+              "COMPLETE_DOCSTRING",
+              "GENERATED_REFERENCE",
+              "REGISTERED_EXECUTABLE_EXAMPLE"
+            ],
+            "signature": "(request: 'IsolatedFootingInputV1', *, rates: 'FootingRates') -> 'FootingDepthComparison'",
+            "docstring_sections": [
+              "examples",
+              "limitations",
+              "parameters",
+              "provenance",
+              "raises",
+              "returns"
+            ],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
           "name": "design",
           "qualified_name": "structural_lib.design.is456.isolated_footing.design",
           "kind": "function",
@@ -23957,6 +24071,35 @@
           }
         },
         {
+          "name": "measure",
+          "qualified_name": "structural_lib.design.is456.isolated_footing.measure",
+          "kind": "function",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.design.is456.isolated_footing",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_WORKFLOW_OPERATION",
+            "obligations": [
+              "EXACT_SIGNATURE",
+              "COMPLETE_DOCSTRING",
+              "GENERATED_REFERENCE",
+              "REGISTERED_EXECUTABLE_EXAMPLE"
+            ],
+            "signature": "(request: 'IsolatedFootingInputV1', *, rates: 'FootingRates | None' = None) -> 'FootingTakeoff'",
+            "docstring_sections": [
+              "examples",
+              "limitations",
+              "parameters",
+              "provenance",
+              "raises",
+              "returns"
+            ],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
           "name": "model_validate_json_or_error",
           "qualified_name": "structural_lib.design.is456.isolated_footing.model_validate_json_or_error",
           "kind": "function",
@@ -24029,8 +24172,8 @@
     {
       "module": "structural_lib.design.is456.combined_footing",
       "export_classification": "preview",
-      "declared_export_count": 15,
-      "classified_symbol_count": 25,
+      "declared_export_count": 18,
+      "classified_symbol_count": 28,
       "symbols": [
         {
           "name": "CanonicalFamilyResultV1",
@@ -24206,6 +24349,44 @@
           "classification": "preview",
           "declared_export": true,
           "defined_in": "structural_lib.services.canonical_family",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "FootingRates",
+          "qualified_name": "structural_lib.design.is456.combined_footing.FootingRates",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.services.footing_takeoff",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "FootingTakeoff",
+          "qualified_name": "structural_lib.design.is456.combined_footing.FootingTakeoff",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.services.footing_takeoff",
           "claim_disposition": "canonical",
           "documentation": {
             "role": "CANONICAL_CONTRACT",
@@ -24447,6 +24628,35 @@
               "REGISTERED_EXECUTABLE_EXAMPLE"
             ],
             "signature": "(value: 'str | bytes') -> 'CombinedFootingInputV1'",
+            "docstring_sections": [
+              "examples",
+              "limitations",
+              "parameters",
+              "provenance",
+              "raises",
+              "returns"
+            ],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "measure",
+          "qualified_name": "structural_lib.design.is456.combined_footing.measure",
+          "kind": "function",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.design.is456.combined_footing",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_WORKFLOW_OPERATION",
+            "obligations": [
+              "EXACT_SIGNATURE",
+              "COMPLETE_DOCSTRING",
+              "GENERATED_REFERENCE",
+              "REGISTERED_EXECUTABLE_EXAMPLE"
+            ],
+            "signature": "(request: 'CombinedFootingInputV1', *, rates: 'FootingRates | None' = None) -> 'FootingTakeoff'",
             "docstring_sections": [
               "examples",
               "limitations",

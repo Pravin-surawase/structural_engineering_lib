@@ -648,7 +648,7 @@ def _combined_recipe() -> Recipe:
         },
         ("actions", "column_moments_present"),
         True,
-        "PASS",
+        "FAIL",
     )
 
 

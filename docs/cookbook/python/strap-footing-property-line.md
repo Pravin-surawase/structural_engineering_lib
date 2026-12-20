@@ -181,7 +181,7 @@ except InputContractError as error:
 
 ## Gross bearing failure
 
-Starting from the passing example, reduce the allowable gross service bearing
+Starting from the original example, reduce the allowable gross service bearing
 pressure to 100 kN/m². The supplied geometry, loading and review basis are
 otherwise identical.
 

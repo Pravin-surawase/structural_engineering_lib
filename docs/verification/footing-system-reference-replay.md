@@ -57,6 +57,32 @@ The original supported geometry, load symmetry and uniform net pressure
 still apply. This calculation does not resolve horizontal forces, torsion,
 soil response or the paused D13D connection.
 
+### Supplied footing edits and anchorage
+
+The 6 m **F0** combined case differs from the 7.2 m reference above.
+From each exterior column face only 1000 − 500/2 − 50 = 700 mm fits.
+Under the full-stress straight-bar screen the required length is
+16 × 0.87 × 500 / (4 × 1.6 × 1.5) = 725 mm. The original declaration
+of 800 mm overstated the physical length. Preserve that request as FAIL.
+IS 456:2000 Cl. 34.2.4.3 and 26.2.1 govern the section and development
+check. No credit is taken for a reduced stress or a return.
+
+For each full-length row credit the lesser of the declaration and the run
+to the covered end from the checked plane. Use mid-length for inter-column
+top steel and the column face for transverse bars. Combined compression
+dowels are bounded by D minus cover into the footing. This is an upper
+bound. The column-side length is supplied. Paths, mat clearance and laps
+remain outside combined scope. The concentric isolated workflow checks
+the explicit path and uses the bend arc for mass and the applicable
+development credit for anchorage.
+
+[Run the comparison](../../Python/examples/README.md#supplied-footings-and-depth-comparisons).
+For CF1 case 80 the counted transverse row at d = 450 mm fails strain.
+The touching X-outer and Y-outer alternatives give 474 and 490 mm
+respectively and pass. These are distinct drawings. Keep the original
+failures. A transverse resistance per metre still has one physical count
+over all 6 m. Use 7850 kg/m³ with actual centreline lengths.
+
 ### Which layout is being checked?
 
 - With the original approved pitch and common effective depth, the result
@@ -64,7 +90,11 @@ soil response or the paused D13D connection.
   stack. If neither crossing order can attain it the result fails. If
   just one can, require the schedule and return HOLD unless another
   check already fails. A periodic PASS cannot establish installed positions.
-- Supply all three actual counts and effective depths for finite uniform
+- For touching bottom steel at cover, specify `bottom_outer_layer` alone
+  with the usual diameter and maximum pitch for each row. Count one more
+  bar than the ceiling of covered centre distance divided by maximum pitch.
+  Move the inner row inward by the full outer diameter.
+- Alternatively supply all three actual counts and effective depths for finite uniform
   rows. Partial input is outside the contract. Use the top and bottom
   longitudinal counts over footing width B. Distribute transverse bars
   over length L. End-bar centres are a cover plus one radius from each

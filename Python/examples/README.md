@@ -2057,6 +2057,23 @@ For an eligible member example, [rank measured candidates](candidate_ranking_wor
 A scope or rate mismatch blocks cost selection. The span estimates cannot enter
 that comparison.
 
+### Supplied footings and depth comparisons
+
+Run `./scripts/python_runtime.sh Python/examples/supplied_footing_workflow.py`
+from the source root. The [example](supplied_footing_workflow.py) keeps
+the CF1 loaded regions and F2 axial actions attached to the request. Inspect
+`pad.result`, `pad.rows` and `pad.cost` after changing the outer layer,
+diameter or maximum pitch. A drawing with explicit counts and depths takes
+the manual route. Periodic steel cannot produce a bar list.
+
+The F2 example uses one synthetic service envelope across 585 to 665 mm.
+At 4,000 INR/m³ and 80 INR/kg the lowest eligible cost occurs at 615 mm.
+Doubling only the concrete rate moves the choice to 585 mm. Each trial
+uses its own two selected layers. Price covers concrete and bottom steel
+only. A checked isolated dowel path supplies a separate mass. Prices
+exclude dowels, waste, labour, excavation and formwork. The full geometry
+and ground assumptions still require qualified review.
+
 ### Supplied slabs and crossing order
 
 Run `./scripts/python_runtime.sh Python/examples/supplied_slab_workflow.py`
