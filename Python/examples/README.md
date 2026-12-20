@@ -395,14 +395,16 @@ difference comes from the method. The D03 tolerances and targets are unchanged.
 
 #### Run outside the checkout
 
-From the repository root with the `v0.33.0` tag available, copy the
-verification scripts and extract only the tagged inputs. Use Python 3.11
-as in the original run. No external frame solver is needed for this replay.
+Use the repository root with the `v0.33.0` tag available. This historical
+replay requires the same version for both the archived inputs and the
+installed wheel. Keep it separate from the current installation above.
+Use Python 3.11 as in the original run. No external frame solver is needed.
 
 ```bash
 work="$(mktemp -d)"
+d04_version=0.33.0
 cp -R docs/verification/g1-d04 "$work/run"
-git archive v0.33.0 \
+git archive "v${d04_version}" \
   Python/examples/floor_review/etabs-paired Python/examples/g1_reference \
   Python/examples/tied_rectangular_column_member.py \
   docs/verification/g1-d03 docs/verification/check_g1_d03_reference.py \
@@ -413,7 +415,7 @@ git archive v0.33.0 \
 ./scripts/python_runtime.sh -m venv "$work/venv"
 py="$work/venv/bin/python"
 "$py" -I -m pip --isolated install --index-url https://pypi.org/simple/ \
-  --only-binary=:all: --no-cache-dir --report "$work/install.json" structural-lib-is456==0.33.0
+  --only-binary=:all: --no-cache-dir --report "$work/install.json" "structural-lib-is456==${d04_version}"
 "$py" -I -B "$work/run/replay.py" --output "$work/out"
 ```
 
