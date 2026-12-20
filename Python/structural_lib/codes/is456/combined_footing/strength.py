@@ -20,6 +20,7 @@ from structural_lib.codes.is456.combined_footing.models import (
 )
 from structural_lib.codes.is456.combined_footing.placement import (
     CombinedFootingPlacement,
+    _covered_span_mm,
     resolve_placement,
 )
 from structural_lib.codes.is456.common.stress_blocks import (
@@ -64,6 +65,7 @@ _LIMITATIONS = (
     "The common-depth calculation does not verify installed bar counts or positions.",
     "Finite schedules assume straight uniform rows between nominal edge covers.",
     "Punching uses the shallower bottom depth on a square perimeter.",
+    "Compression transfer caps footing credit at covered pad depth. Column length is caller supplied. Dowel paths, laps and mat clearance need separate verification.",
     "No shear or punching reinforcement is selected or designed.",
     "No coated, bundled, spliced, curtailed or automatically selected bars.",
     "Soil capacity, settlement, durability selection and construction approval remain external.",
@@ -302,11 +304,7 @@ def _check_flexure(
     if bar_count is None:
         provided_area = width_mm * bar_area / spacing_mm
     else:
-        clear_span = layout_width_mm - 2 * nominal_cover_mm - diameter_mm
-        if clear_span <= 0:
-            raise CombinedFootingContractError(
-                "no distance between covered edge bar centres"
-            )
+        clear_span = _covered_span_mm(layout_width_mm, nominal_cover_mm, diameter_mm)
         spacing_mm = clear_span / (bar_count - 1)
         provided_area = bar_area * bar_count * (width_mm / layout_width_mm)
     if not math.isfinite(provided_area) or provided_area <= 0:
@@ -533,9 +531,17 @@ def _check_load_transfer(
     area_is_safe = provided_area >= required_area
     count_is_safe = transfer.dowel_count_each >= _MINIMUM_TRANSFER_BAR_COUNT
     diameter_is_safe = transfer.dowel_diameter_mm <= maximum_dowel_diameter
-    footing_development_is_safe = (
-        transfer.available_dowel_development_into_footing_mm >= required_into_footing
+    # Vertical compression development cannot exceed the covered pad
+    # projection. This upper bound does not establish a detailed dowel path.
+    footing_available = min(
+        transfer.available_dowel_development_into_footing_mm,
+        max(
+            0.0,
+            design_input.analysis.geometry.overall_depth_mm
+            - design_input.reinforcement.nominal_cover_mm,
+        ),
     )
+    footing_development_is_safe = footing_available >= required_into_footing
     column_development_is_safe = (
         transfer.available_dowel_development_into_column_mm >= required_into_column
     )
@@ -574,9 +580,7 @@ def _check_load_transfer(
         column_compression_design_bond_stress_nmm2=column_compression_bond,
         required_development_into_footing_mm=required_into_footing,
         required_development_into_column_mm=required_into_column,
-        available_development_into_footing_mm=(
-            transfer.available_dowel_development_into_footing_mm
-        ),
+        available_development_into_footing_mm=footing_available,
         available_development_into_column_mm=(
             transfer.available_dowel_development_into_column_mm
         ),
@@ -656,6 +660,17 @@ def check_symmetric_combined_footing_strength(
             actions.right_outer_column_face,
         )
     ]
+    # Cl. 34.2.4.3. Bound each declaration by the straight run from
+    # its moment section to the covered end. No hook or splice credit.
+    cover = reinforcement.nominal_cover_mm
+    column_half = geometry.column_side_mm / 2
+    exterior = (
+        min(
+            geometry.left_column_center_x_mm,
+            geometry.footing_length_mm - geometry.right_column_center_x_mm,
+        )
+        - column_half
+    )
     top_flexure = _check_flexure(
         region="inter_column_top_full_width",
         width_mm=width_mm,
@@ -671,8 +686,9 @@ def check_symmetric_combined_footing_strength(
         spacing_mm=reinforcement.top_longitudinal_spacing_mm,
         aggregate_size_mm=reinforcement.aggregate_size_mm,
         nominal_cover_mm=reinforcement.nominal_cover_mm,
-        available_anchorage_mm=(
-            reinforcement.available_top_longitudinal_anchorage_each_end_mm
+        available_anchorage_mm=min(
+            reinforcement.available_top_longitudinal_anchorage_each_end_mm,
+            max(0.0, geometry.footing_length_mm / 2 - cover),
         ),
     )
     bottom_flexure = _check_flexure(
@@ -690,8 +706,9 @@ def check_symmetric_combined_footing_strength(
         spacing_mm=reinforcement.bottom_longitudinal_spacing_mm,
         aggregate_size_mm=reinforcement.aggregate_size_mm,
         nominal_cover_mm=reinforcement.nominal_cover_mm,
-        available_anchorage_mm=(
-            reinforcement.available_bottom_longitudinal_anchorage_each_end_mm
+        available_anchorage_mm=min(
+            reinforcement.available_bottom_longitudinal_anchorage_each_end_mm,
+            max(0.0, exterior - cover),
         ),
     )
     transverse_flexure = _check_flexure(
@@ -709,8 +726,9 @@ def check_symmetric_combined_footing_strength(
         spacing_mm=reinforcement.transverse_spacing_mm,
         aggregate_size_mm=reinforcement.aggregate_size_mm,
         nominal_cover_mm=reinforcement.nominal_cover_mm,
-        available_anchorage_mm=(
-            reinforcement.available_transverse_anchorage_each_edge_mm
+        available_anchorage_mm=min(
+            reinforcement.available_transverse_anchorage_each_edge_mm,
+            max(0.0, width_mm / 2 - column_half - cover),
         ),
     )
 
@@ -814,7 +832,11 @@ def check_symmetric_combined_footing_strength(
             reasons.append(
                 f"Supplied resistance is inadequate at {flexure_result.region}."
             )
-        if not flexure_result.is_safe:
+        if not flexure_result.anchorage_is_safe:
+            reasons.append(
+                f"Straight anchorage at {flexure_result.region} provides {flexure_result.available_straight_anchorage_each_end_mm:g} mm against {flexure_result.required_tension_development_length_mm:g} mm required."
+            )
+        elif not flexure_result.is_safe:
             reasons.append(
                 f"Reinforcement/detailing is inadequate at {flexure_result.region}."
             )
@@ -839,7 +861,7 @@ def check_symmetric_combined_footing_strength(
     failed = bool(reasons)
     if placement.order_required:
         reasons.append(
-            "Only one crossing order can provide the declared depth. Supply all three counts and depths."
+            "Only one crossing order can provide the declared depth. Choose the outer layer or supply all three counts and depths."
         )
     if failed:
         disposition = CombinedFootingDesignDisposition.FAIL

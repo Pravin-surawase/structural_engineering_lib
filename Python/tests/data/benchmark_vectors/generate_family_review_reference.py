@@ -71,7 +71,7 @@ def generate():
                 ).encode()
             ).hexdigest(),
             "expected_engineering_status": (
-                "FAIL" if index == 5 else "HOLD" if index in (7, 10) else "PASS"
+                "FAIL" if index in (5, 11) else "HOLD" if index in (7, 10) else "PASS"
             ),
             "source_clauses": clauses,
             "independent_method": method,
@@ -393,8 +393,8 @@ def generate():
 
     add = case(
         11,
-        ["34.2.3", "34.2.4", "31.6", "38.1"],
-        "Uniform-soil rigid-body equilibrium; signed midpoint moment; independent top steel and punching load subtraction.",
+        ["34.2.3", "34.2.4", "31.6", "38.1", "34.2.4.3", "26.2.1"],
+        "Uniform-soil rigid-body equilibrium; signed midpoint moment; independent top steel and punching load subtraction. Bottom straight bars end at cover, measured from the exterior column face under full design stress.",
     )
     for path, value, unit in [
         (
@@ -406,6 +406,16 @@ def generate():
             "strength.actions.net_factored_structural_pressure_kn_per_m2",
             2700 / 15,
             "kPa",
+        ),
+        (
+            "strength.bottom_longitudinal_flexure.available_straight_anchorage_each_end_mm",
+            1000 - 500 / 2 - 50,
+            "mm",
+        ),
+        (
+            "strength.bottom_longitudinal_flexure.required_tension_development_length_mm",
+            16 * 0.87 * 500 / (4 * 1.6 * 1.5),
+            "mm",
         ),
         ("strength.actions.upward_line_load_kn_per_m", 180 * 2.5, "kN/m"),
         (

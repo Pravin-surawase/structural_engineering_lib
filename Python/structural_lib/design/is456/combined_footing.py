@@ -31,8 +31,12 @@ from structural_lib.services.contracts.family_f3 import (
     CombinedIdentitySourceV1,
     CombinedMaterialsReinforcementV1,
 )
+from structural_lib.services.footing_takeoff import FootingRates, FootingTakeoff
 
 __all__ = [
+    "FootingRates",
+    "FootingTakeoff",
+    "measure",
     "CombinedActionsV1",
     "CombinedEvidenceReviewV1",
     "CombinedGeometryTopologyV1",
@@ -300,5 +304,48 @@ def design(
         engineering_status=EngineeringStatus(calculation.status.value),
         limitations=calculation.held_cases,
         assumptions=(calculation.supported_case,),
+        bind_artifact=True,
         provenance=calculation.provenance.source_refs,
     )
+
+
+def measure(
+    request: CombinedFootingInputV1, *, rates: FootingRates | None = None
+) -> FootingTakeoff:
+    """Check the current footing and measure concrete and scheduled steel.
+
+    Parameters
+    ----------
+    request : CombinedFootingInputV1
+        The same validated request as for design.
+    rates : FootingRates, optional
+        Named rates in a single currency per cubic metre and per kilogram.
+
+    Returns
+    -------
+    FootingTakeoff
+        Checked result, bar rows and quantities. Only eligible results with
+        rates have a cost. Failed and held checks remain visible.
+
+    Raises
+    ------
+    InputContractError
+        Invalid footing inputs.
+    TypeError
+        Rates supplied without a FootingRates record.
+
+    Examples
+    --------
+    Use ``measure(request, rates=rates).rows`` after each change.
+
+    Limitations
+    -----------
+    Material comparison covers concrete and the three counted rows only.
+    Excludes dowels, waste, excavation and labour. No construction approval.
+
+    Provenance
+    ----------
+    The family design result owns placement and eligibility. Steel density
+    is 7850 kg/m³. The caller owns quantities outside this scope and rates.
+    """
+    return FootingTakeoff(design(request), rates)

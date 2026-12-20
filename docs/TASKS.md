@@ -70,8 +70,11 @@ The [supplied beam example](../Python/examples/README.md#supplied-beams-and-link
 checks placed depths, rounded links and measured cost. The
 [supplied slab example](../Python/examples/README.md#supplied-slabs-and-crossing-order)
 checks crossing order and distinct support and span depths. Preserve the
-S1 and FS1 controls. Next simplify supplied footings with CF1 and F1–F2.
-Keep compatibility review separate.
+S1 and FS1 controls. The [supplied footing example](../Python/examples/README.md#supplied-footings-and-depth-comparisons)
+uses physical CF1 rows, distinguishes F1 paths and prices each eligible
+F2 trial from its own mat. Keep the original 700/725 mm F0 failure.
+Next review compatibility, maintained callers and saved inputs before
+any migration or removal.
 D13D stays paused.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)

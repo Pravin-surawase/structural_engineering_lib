@@ -794,14 +794,16 @@
     {
       "journey_id": "is456.combined-footing.symmetric/v1",
       "request_sha256": "9349d6b54b53d5e55cccfbfd177d65e2bc39122fae901c3e365870cb1fe5807e",
-      "expected_engineering_status": "PASS",
+      "expected_engineering_status": "FAIL",
       "source_clauses": [
         "34.2.3",
         "34.2.4",
         "31.6",
-        "38.1"
+        "38.1",
+        "34.2.4.3",
+        "26.2.1"
       ],
-      "independent_method": "Uniform-soil rigid-body equilibrium; signed midpoint moment; independent top steel and punching load subtraction.",
+      "independent_method": "Uniform-soil rigid-body equilibrium; signed midpoint moment; independent top steel and punching load subtraction. Bottom straight bars end at cover, measured from the exterior column face under full design stress.",
       "metrics": [
         {
           "path": "calculation.strength.actions.gross_service_pressure_kn_per_m2",
@@ -814,6 +816,20 @@
           "path": "calculation.strength.actions.net_factored_structural_pressure_kn_per_m2",
           "expected": 180.0,
           "unit": "kPa",
+          "absolute_tolerance": 1e-07,
+          "relative_tolerance": 1e-10
+        },
+        {
+          "path": "calculation.strength.bottom_longitudinal_flexure.available_straight_anchorage_each_end_mm",
+          "expected": 700.0,
+          "unit": "mm",
+          "absolute_tolerance": 1e-07,
+          "relative_tolerance": 1e-10
+        },
+        {
+          "path": "calculation.strength.bottom_longitudinal_flexure.required_tension_development_length_mm",
+          "expected": 724.9999999999999,
+          "unit": "mm",
           "absolute_tolerance": 1e-07,
           "relative_tolerance": 1e-10
         },

@@ -299,6 +299,38 @@ kN·m, including an explicit zero when applicable. Unsupported torsion stays
 on HOLD. For the example, changing only link diameter from 8 to 16 mm moves
 the bottom steel from 502 to 494 mm effective depth and changes PASS to FAIL.
 
+### Measure a footing and compare depths
+
+Use the [supplied footing example](../../Python/examples/README.md#supplied-footings-and-depth-comparisons)
+for both complete synthetic requests. In the combined request set
+`bottom_outer_layer` to `"longitudinal"` or `"transverse"` for straight,
+touching rows at cover. Omit that choice when the drawing already gives
+all three counts and depths. Changing a diameter or pitch rebuilds the
+uniform rows. Keep your approved common depth as the lower bound.
+
+```python
+from structural_lib.design.is456 import combined_footing, isolated_footing
+
+rates = isolated_footing.FootingRates(
+    reference="Synthetic A", currency="INR", concrete_per_m3=4000, steel_per_kg=80
+)
+pad = combined_footing.measure(combined_request, rates=rates)
+print(pad.result.engineering_status, pad.rows, pad.scope, pad.cost)
+comparison = isolated_footing.compare_depths(isolated_request, rates=rates)
+best = comparison.best
+if best is not None:
+    print(best.thickness_mm, best.mat_steel_kg, rates.currency, best.cost)
+```
+
+`measure` follows the existing design selection. `compare_depths` prices
+the selected mat at every requested depth. Inspect `comparison.trials`
+for rejections. No eligible trial means no winner. Only compare under a
+common load and ground basis valid across the grid. Rebuild requests if
+self-weight, overburden, soil or actions change. Costs cover concrete and
+scheduled mat steel. Dowels are excluded. For an isolated pad with verified
+path geometry, read `dowel_kg` separately. Save the typed request and rates
+together and recompute before reuse.
+
 ### Read a result or replay a request
 
 `summarize(result)` describes the original computation. Read `status` alongside

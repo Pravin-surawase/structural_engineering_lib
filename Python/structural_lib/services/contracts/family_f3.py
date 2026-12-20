@@ -148,6 +148,9 @@ class CombinedMaterialsReinforcementV1(StrictPublicModel):
     bottom_longitudinal_spacing_mm: float = Field(gt=0)
     transverse_diameter_mm: Literal[8, 10, 12, 16, 20, 25, 32, 36]
     transverse_spacing_mm: float = Field(gt=0)
+    bottom_outer_layer: Literal["longitudinal", "transverse"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     top_longitudinal_bar_count: int | None = Field(default=None, strict=True, ge=2)
     bottom_longitudinal_bar_count: int | None = Field(default=None, strict=True, ge=2)
     transverse_bar_count: int | None = Field(default=None, strict=True, ge=2)

@@ -138,16 +138,17 @@ def _design_input(**overrides: object) -> CombinedFootingDesignInput:
     return CombinedFootingDesignInput(**values)  # type: ignore[arg-type]
 
 
-def test_frozen_benchmark_passes_with_review_boundary() -> None:
+def test_frozen_benchmark_fails_at_exterior_column_face() -> None:
     result = check_symmetric_combined_footing_strength(_design_input())
 
-    assert result.disposition is CombinedFootingDesignDisposition.PASS
-    assert result.is_safe_within_supported_scope is True
+    assert result.disposition is CombinedFootingDesignDisposition.FAIL
+    assert result.is_safe_within_supported_scope is False
     assert result.qualified_review_required is True
     assert result.complete_engineering_approval is False
-    assert result.reasons == (
-        "Every represented service, strength and detailing check passes.",
-    )
+    bottom = result.bottom_longitudinal_flexure
+    assert bottom.available_straight_anchorage_each_end_mm == 1000 - 250 - 50
+    assert bottom.required_tension_development_length_mm == pytest.approx(725)
+    assert len(result.reasons) == 1 and "anchorage" in result.reasons[0]
 
 
 def test_exact_stress_block_minimum_and_provided_steel_benchmark() -> None:
@@ -169,7 +170,9 @@ def test_exact_stress_block_minimum_and_provided_steel_benchmark() -> None:
     assert transverse.flexural_steel_required_mm2 == pytest.approx(277.600242815144)
     assert transverse.minimum_steel_required_mm2 == pytest.approx(1020.0)
     assert transverse.provided_steel_area_mm2 == pytest.approx(1028.157595720296)
-    assert all(item.is_safe for item in (top, bottom, transverse))
+    assert top.is_safe and transverse.is_safe
+    assert bottom.reinforcement_area_is_safe and not bottom.anchorage_is_safe
+    assert not bottom.is_safe
 
 
 def test_spacing_cover_and_tension_anchorage_benchmark() -> None:
@@ -186,7 +189,9 @@ def test_spacing_cover_and_tension_anchorage_benchmark() -> None:
         assert item.bar_diameter_is_safe is True
         assert item.bar_spacing_is_safe is True
         assert item.clear_spacing_is_safe is True
-        assert item.anchorage_is_safe is True
+        assert item.anchorage_is_safe is (
+            item is not result.bottom_longitudinal_flexure
+        )
     assert result.top_longitudinal_flexure.required_tension_development_length_mm == (
         pytest.approx(725.0)
     )

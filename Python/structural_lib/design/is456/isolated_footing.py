@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+import math
 from collections.abc import Mapping
 
 from structural_lib.core.data_types import FootingType
@@ -29,10 +31,17 @@ from structural_lib.services.contracts.family_f3 import (
 from structural_lib.services.footing_api import (
     ConcentricIsolatedFootingInput,
     ConcentricIsolatedFootingResult,
+    _depth_grid,
     design_concentric_isolated_footing_is456,
 )
+from structural_lib.services.footing_takeoff import FootingRates, FootingTakeoff
 
 __all__ = [
+    "FootingRates",
+    "FootingTakeoff",
+    "measure",
+    "compare_depths",
+    "FootingDepthComparison",
     "FamilyIdentityV1",
     "IsolatedActionsV1",
     "IsolatedEvidenceReviewV1",
@@ -286,5 +295,133 @@ def design(
         engineering_status=status,
         limitations=calculation.exclusions,
         assumptions=(calculation.supported_case,),
+        bind_artifact=True,
         provenance=calculation.provenance.source_ids,
     )
+
+
+def measure(
+    request: IsolatedFootingInputV1, *, rates: FootingRates | None = None
+) -> FootingTakeoff:
+    """Check the current footing and measure concrete and scheduled steel.
+
+    Parameters
+    ----------
+    request : IsolatedFootingInputV1
+        The same validated request as for design.
+    rates : FootingRates, optional
+        Named rates in a single currency per cubic metre and per kilogram.
+
+    Returns
+    -------
+    FootingTakeoff
+        Checked result, bar rows and quantities. Only eligible results with
+        rates have a cost. Failed and held checks remain visible.
+
+    Raises
+    ------
+    InputContractError
+        Invalid footing inputs.
+    TypeError
+        Rates supplied without a FootingRates record.
+
+    Examples
+    --------
+    Use ``measure(request, rates=rates).rows`` after each change.
+
+    Limitations
+    -----------
+    Material comparison covers concrete and the selected two bottom layers only.
+    Excludes dowels, waste, excavation and labour. No construction approval.
+
+    Provenance
+    ----------
+    The family design result owns placement and eligibility. Steel density
+    is 7850 kg/m³. The caller owns quantities outside this scope and rates.
+    """
+    return FootingTakeoff(design(request), rates)
+
+
+@dataclasses.dataclass(frozen=True)
+class FootingDepthComparison:
+    """One submitted depth grid, including failed and held trials."""
+
+    request: IsolatedFootingInputV1
+    rates: FootingRates
+    trials: tuple[FootingTakeoff, ...] = dataclasses.field(init=False)
+
+    def __post_init__(self) -> None:
+        require_request_type(self.request, IsolatedFootingInputV1)
+        if not isinstance(self.rates, FootingRates):
+            raise TypeError("Comparison requires FootingRates")
+        g = self.request.geometry_topology
+        try:
+            grid = _depth_grid(
+                g.minimum_overall_thickness_mm,
+                g.maximum_overall_thickness_mm,
+                g.thickness_increment_mm,
+            )
+        except ValidationError as error:
+            translate_owner_input_error(error)
+        trials = []
+        for depth in grid:
+            geometry = g.model_copy(
+                update={
+                    "minimum_overall_thickness_mm": depth,
+                    "maximum_overall_thickness_mm": depth,
+                }
+            )
+            trial = self.request.model_copy(update={"geometry_topology": geometry})
+            trials.append(measure(trial, rates=self.rates))
+        object.__setattr__(self, "trials", tuple(trials))
+
+    @property
+    def best(self) -> FootingTakeoff | None:
+        """Least cost among eligible selected mats, shallower first on a tie."""
+        winner = None
+        least = math.inf
+        for trial in self.trials:
+            amount = trial.cost
+            if amount is not None and amount < least:
+                winner, least = trial, amount
+        return winner
+
+
+def compare_depths(
+    request: IsolatedFootingInputV1, *, rates: FootingRates
+) -> FootingDepthComparison:
+    """Measure each depth independently under one stated load and soil basis.
+
+    Parameters
+    ----------
+    request : IsolatedFootingInputV1
+        Validated grid with a common load envelope applicable at every depth.
+    rates : FootingRates
+        Explicit rates for concrete and bottom steel.
+
+    Returns
+    -------
+    FootingDepthComparison
+        All trials, including rejections, and the cheapest eligible one or None.
+
+    Raises
+    ------
+    InputContractError
+        Invalid grid or footing input.
+    TypeError
+        Rates missing or invalid.
+
+    Examples
+    --------
+    See ``Python/examples/supplied_footing_workflow.py`` for a 17-depth search.
+
+    Limitations
+    -----------
+    Ranks one selected mat per depth. Recalculate separate requests for
+    changing weight, overburden, support or loading. Excludes dowels and labour.
+
+    Provenance
+    ----------
+    Uses the concentric footing design grid and each trial's checked layout.
+    """
+    return FootingDepthComparison(request, rates)

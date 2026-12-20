@@ -27,7 +27,7 @@ result consumption.
 | `is456.deep-beam.simply-supported/v1` | [Deep Beam Simply Supported](deep-beam-simply-supported.md) | `PASS` |
 | `is456.flat-slab.regular-interior/v1` | [Flat Slab Regular Interior](flat-slab-regular-interior.md) | `PASS` |
 | `is456.isolated-footing.concentric/v1` | [Isolated Footing Concentric](isolated-footing-concentric.md) | `HOLD` |
-| `is456.combined-footing.symmetric/v1` | [Combined Footing Symmetric](combined-footing-symmetric.md) | `PASS` |
+| `is456.combined-footing.symmetric/v1` | [Combined Footing Symmetric](combined-footing-symmetric.md) | `FAIL` |
 | `is456.strap-footing.property-line/v1` | [Strap Footing Property Line](strap-footing-property-line.md) | `PASS` |
 
 The non-PASS recipes intentionally exercise engineering and review outcomes.

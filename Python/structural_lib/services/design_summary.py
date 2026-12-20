@@ -405,12 +405,41 @@ def _combined_checks(c: SymmetricCombinedFootingDesignResult) -> list[CheckSumma
                     unit="strain",
                 )
             )
+        checks.append(
+            replace(
+                check,
+                check=section.region + ".anchorage",
+                status=_outcome(section.anchorage_is_safe),
+                unit="mm",
+                value=section.available_straight_anchorage_each_end_mm,
+                limit=section.required_tension_development_length_mm,
+            )
+        )
+    for transfer in strength.load_transfer:
+        checks.append(
+            CheckSummary(
+                transfer.column + ".dowel.footing",
+                _outcome(transfer.footing_development_is_safe),
+                transfer.available_development_into_footing_mm,
+                "mm",
+                transfer.required_development_into_footing_mm,
+            )
+        )
+        checks.append(
+            CheckSummary(
+                transfer.column + ".dowel.column",
+                _outcome(transfer.column_development_is_safe),
+                transfer.available_development_into_column_mm,
+                "mm",
+                transfer.required_development_into_column_mm,
+            )
+        )
     if strength.placement.order_required:
         checks.append(
             CheckSummary(
                 "crossing_order",
                 "HOLD",
-                reason="Supply all three counts and depths.",
+                reason="Choose a uniform bottom outer layer or supply all three counts and depths.",
             )
         )
     if c.status == "FAIL":
@@ -431,26 +460,66 @@ def _pad_checks(c: footing_api.ConcentricIsolatedFootingResult) -> list[CheckSum
         for mat in (c.detailing.lower, c.detailing.upper):
             if mat:
                 layer = mat.supplied_flexure
+                check = CheckSummary(
+                    "bottom." + mat.direction,
+                    _outcome(layer.strain_passed and layer.moment_passed is True),
+                    mat.Mu_kNm,
+                    "kN·m",
+                    layer.resistance_kn_m,
+                    "bottom",
+                    mat.direction,
+                    mat.physical_effective_depth_mm,
+                    c.bearing.B_mm if mat.direction == "L" else c.bearing.L_mm,
+                )
+                checks.append(check)
                 checks.append(
-                    CheckSummary(
-                        "bottom." + mat.direction,
-                        _outcome(layer.strain_passed and layer.moment_passed is True),
-                        mat.Mu_kNm,
-                        "kN·m",
-                        layer.resistance_kn_m,
-                        "bottom",
-                        mat.direction,
-                        mat.physical_effective_depth_mm,
+                    replace(
+                        check,
+                        check=check.check + ".strain",
+                        status=_outcome(layer.strain_passed),
+                        unit="strain",
+                        value=layer.tension_strain,
+                        limit=layer.minimum_tension_strain,
                     )
                 )
-    if c.dowel_path_check and c.dowel_path_check.status != "HOLD":
+                checks.append(
+                    replace(
+                        check,
+                        check=check.check + ".anchorage",
+                        status=_outcome(mat.end_anchorage.anchorage_is_adequate),
+                        unit="mm",
+                        value=mat.end_anchorage.total_available_development_length_mm,
+                        limit=mat.development_length_unrounded_mm,
+                    )
+                )
+    path = c.dowel_path_check
+    if path:
         checks.append(
             CheckSummary(
                 "dowel_path",
-                c.dowel_path_check.status,
-                reason=", ".join(c.dowel_path_check.failures) or None,
+                path.status,
+                reason=", ".join((*path.failures, *path.holds)) or None,
             )
         )
+        for name, usable, required in (
+            (
+                "footing",
+                path.usable_footing_mm,
+                c.load_transfer.required_dowel_development_length_into_footing_mm,
+            ),
+            ("column", path.usable_column_mm, path.required_lap_mm),
+            ("mat_clearance", path.mat_clearance_mm, path.required_mat_clearance_mm),
+        ):
+            if usable is not None and required is not None:
+                checks.append(
+                    CheckSummary(
+                        "dowel_path." + name,
+                        _outcome(usable >= required),
+                        usable,
+                        "mm",
+                        required,
+                    )
+                )
     return checks
 
 
