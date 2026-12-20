@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-19
+last_updated: 2026-12-20
 doc_type: guide
 complexity: intermediate
 tags: []
@@ -311,16 +311,24 @@ uniform rows. Keep your approved common depth as the lower bound.
 ```python
 from structural_lib.design.is456 import combined_footing, isolated_footing
 
-rates = isolated_footing.FootingRates(
-    reference="Synthetic A", currency="INR", concrete_per_m3=4000, steel_per_kg=80
-)
-pad = combined_footing.measure(combined_request, rates=rates)
-print(pad.result.engineering_status, pad.rows, pad.scope, pad.cost)
-comparison = isolated_footing.compare_depths(isolated_request, rates=rates)
-best = comparison.best
-if best is not None:
-    print(best.thickness_mm, best.mat_steel_kg, rates.currency, best.cost)
+def measure_footings(combined_request, isolated_request):
+    rates = isolated_footing.FootingRates(
+        reference="Synthetic A", currency="INR", concrete_per_m3=4000, steel_per_kg=80
+    )
+    pad = combined_footing.measure(combined_request, rates=rates)
+    print(pad.result.engineering_status, pad.rows, pad.scope, pad.cost)
+    comparison = isolated_footing.compare_depths(isolated_request, rates=rates)
+    best = comparison.best
+    if best is not None:
+        print(best.thickness_mm, best.mat_steel_kg, rates.currency, best.cost)
+    return pad, comparison
 ```
+
+To try this with the example, place the function and imports above in
+`supplied_footing_workflow.py` after both request definitions. Call
+`pad, comparison = measure_footings(combined_request(), isolated_request())`.
+The two functions construct typed requests and supply the evidence for
+these synthetic cases.
 
 `measure` follows the existing design selection. `compare_depths` prices
 the selected mat at every requested depth. Inspect `comparison.trials`
@@ -350,16 +358,18 @@ unbound calculations such as `check_strip` directly. To reuse a saved family
 example, load its request and recalculate using the same operation.
 
 ```python
-# Continue from a combined-footing recipe with its original result.
 import json
 from structural_lib.design import summarize
 from structural_lib.design.is456 import combined_footing
 
-saved = result.to_dict()
-request = combined_footing.load_json(json.dumps(saved["request"]))
-rechecked = combined_footing.design(request)
-print(summarize(rechecked, current_request=request).status)
+def replay_combined(result):
+    saved = result.to_dict()
+    request = combined_footing.load_json(json.dumps(saved["request"]))
+    rechecked = combined_footing.design(request)
+    return summarize(rechecked, current_request=request)
 ```
+
+With the measured footing above, call `replay_combined(pad.result).status`.
 
 A saved output dictionary cannot enter a shortlist. If an older request
 lacks evidence, obtain the missing inputs before rerunning. Compare only
