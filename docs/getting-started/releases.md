@@ -2412,3 +2412,13 @@ G+1 example remains on HOLD and D13D stays paused.
 
 The [release checklist](../planning/pre-release-checklist.md) tracks
 qualification, review and the separate publication decisions.
+
+## v0.34.0 — TestPyPI release authorized (2026-12-20)
+
+The owner authorized an unpublished draft and TestPyPI upload of the
+reviewed wheel and source archive from [PR #1232](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232).
+Verify both downloads before integration. The public release remains
+0.33.0. Record the separate production decision after verifying the
+staged downloads, before the merge, tag, PyPI upload and public release.
+
+[Retained archives](../verification/library-0340-release-artifacts.json) · [Independent review](../verification/library-0340-exact-candidate-review.json) · [Owner decision](../verification/release-publication-authorization.json)
