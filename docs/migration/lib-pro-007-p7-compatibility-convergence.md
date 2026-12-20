@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-24
+last_updated: 2026-12-20
 doc_type: guide
 complexity: intermediate
 tags: [api, compatibility, migration, lib-pro-007]
@@ -15,8 +15,9 @@ version, authorize a release, or promote engineering suitability.
 
 ## Recommended imports
 
-For end-user workflows, use the package-root facade when it exports the
-required object:
+For new family designs, start with the [typed family guide](external-python-api-v1.md).
+For existing flat calls, the package root exposes the same objects as the
+service and legacy API modules. The following import keeps the flat contract.
 
 ```python
 from structural_lib import design_beam_is456
@@ -82,6 +83,10 @@ The ledger reconciles every root, service, and legacy facade projection with
 the live [API classification](../reference/api-classification.json). Archives,
 historical migration material, vendor content, fixtures/golden evidence, and
 foreign branches or worktrees remain preserved and out of scope.
+
+The [Python compatibility review](python-compatibility-review.md#repair-the-caller-inventory-first)
+found relative imports and CLI attribute uses missing from the caller
+records. A zero count cannot establish that an import is unused.
 
 No P7 item is authorized for deletion. A future retirement requires an exact
 caller census, canonical replacement, behavior difference, retention impact,
