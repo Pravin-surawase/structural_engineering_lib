@@ -11,21 +11,20 @@
 
 Current source metadata: 0.34.0.
 
-## 0.34.0 prepared candidate
+<a id="0340-prepared-candidate"></a>
 
-The [release scope](../getting-started/releases.md#v0340--prepared-candidate-unreleased-on-hold)
-covers all 43 merged changes since 0.33.0. Publication is on hold.
-The [upgrade guide](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
-covers recalculation and saved results.
+## 0.34.0 published and verified
 
-- [x] Verify the changed isolated footing files against the F1 and F2 controls.
-- [x] Qualify the [retained wheel and source archive](../verification/library-0340-release-artifacts.json) across all 23 installed profiles.
-- [ ] Pass the release preflight and installed test suite on the reviewed candidate.
-- [ ] Pass required PR checks and Weekly Verification on the same revision.
-- [ ] Obtain independent software review of both archives and the final candidate.
-- [ ] Record separate staging approval and compare both downloads from TestPyPI.
-- [ ] Record production approval, verify the merge and tag the reviewed tree.
-- [ ] Compare public artifacts on PyPI and GitHub and verify the installed version.
+The [release ledger](../getting-started/releases.md#v0340-published-and-verified)
+covers the 43 merged changes since 0.33.0. Read the [upgrade guide](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
+before reusing saved results.
+
+- [x] Verify the isolated footing changes against F1 and F2.
+- [x] Qualify the [retained archives](../verification/library-0340-release-artifacts.json) across all 23 installation profiles and pass local preflight.
+- [x] Complete [independent review](../verification/library-0340-exact-candidate-review.json), PR checks and Weekly Verification on the reviewed commit.
+- [x] Record staging approval and compare both downloaded TestPyPI archives.
+- [x] Record production approval, verify [PR #1232](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232) and tag its merge.
+- [x] Compare both files on PyPI and GitHub and [verify the public install](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.34.0/public-install-verification.json).
 
 <a id="0330-prepared-candidate"></a>
 

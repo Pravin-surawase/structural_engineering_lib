@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-10-29
+last_updated: 2026-12-20
 doc_type: guide
 complexity: intermediate
 tags: []
@@ -58,28 +58,28 @@ Run the commands from `structural_lib_demo`. They use the virtual environment's
 Python directly and install the [verified public version](release-status.md).
 
 ```bash
-./.venv/bin/python -m pip install "structural-lib-is456==0.33.0"
+./.venv/bin/python -m pip install "structural-lib-is456==0.34.0"
 ./.venv/bin/python -m structural_lib install-preflight
 ```
 
 On Windows:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install "structural-lib-is456==0.33.0"
+.\.venv\Scripts\python.exe -m pip install "structural-lib-is456==0.34.0"
 .\.venv\Scripts\python.exe -m structural_lib install-preflight
 ```
 
 For optional DXF drawings, use the same interpreter and install the
-`structural-lib-is456[dxf]==0.33.0` package extra.
+`structural-lib-is456[dxf]==0.34.0` package extra.
 
 ```bash
-./.venv/bin/python -m pip install "structural-lib-is456[dxf]==0.33.0"
+./.venv/bin/python -m pip install "structural-lib-is456[dxf]==0.34.0"
 ```
 
 On Windows:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install "structural-lib-is456[dxf]==0.33.0"
+.\.venv\Scripts\python.exe -m pip install "structural-lib-is456[dxf]==0.34.0"
 ```
 
 ### Step 4: Run a first check (no files yet)
@@ -190,7 +190,7 @@ remains a separate gate and is not established by this Python starter replay.
 ## Common fixes
 - "Module not found": run the interpreter from Step 3 and check its package origin with `install-preflight`.
 - "`py` not found" on Windows: check the Python installation and whether the Windows Python launcher is available.
-- DXF not working: install `structural-lib-is456[dxf]==0.33.0`.
+- DXF not working: install `structural-lib-is456[dxf]==0.34.0`.
 
 ---
 

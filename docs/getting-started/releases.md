@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-03-30
+last_updated: 2026-12-20
 doc_type: guide
 complexity: intermediate
 tags: []
@@ -15,7 +15,7 @@ tags: []
 **Importance:** Critical
 **Version:** 1.0.0
 **Created:** 2025-12-01
-**Last Updated:** 2026-03-29
+**Last Updated:** 2026-12-20
 
 ---
 
@@ -2436,3 +2436,18 @@ packaged files matched.
 
 Public availability and installation still require separate verification.
 D13D is paused and the building remains on HOLD.
+
+## v0.34.0 published and verified
+
+On 20 December 2026, [PR #1232](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232) delivered the changes
+through #1231. The [tagged source](https://github.com/Pravin-surawase/structural_engineering_lib/tree/v0.34.0) identifies
+`7ecb422cce2ded9823eecaaec7d9322197153509`.
+
+The two files downloaded from TestPyPI, [PyPI](https://pypi.org/project/structural-lib-is456/0.34.0/)
+and [GitHub](https://github.com/Pravin-surawase/structural_engineering_lib/releases/tag/v0.34.0) matched the [qualified archives](../verification/library-0340-release-artifacts.json).
+A clean install from PyPI reported 0.34.0.
+
+[Independent software review](../verification/library-0340-exact-candidate-review.json) · [Publication run](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/50668287176) · [Public verification receipt](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.34.0/public-install-verification.json) · [Migration advice](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
+
+Software verification covers the named cases. Engineering review remains
+required. The synthetic building stays on HOLD.

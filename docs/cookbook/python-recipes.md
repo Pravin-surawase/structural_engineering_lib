@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-27
+last_updated: 2026-12-20
 doc_type: guide
 complexity: intermediate
 tags: []
@@ -27,9 +27,9 @@ The pin follows the [verified public version](../getting-started/release-status.
 For a development checkout, use the [source-install route](../getting-started/installation-notes.md#run-the-current-repository-workbench).
 
 ```bash
-pip install "structural-lib-is456==0.33.0"
+pip install "structural-lib-is456==0.34.0"
 # For DXF support:
-pip install "structural-lib-is456[dxf]==0.33.0"
+pip install "structural-lib-is456[dxf]==0.34.0"
 ```
 
 ```python
