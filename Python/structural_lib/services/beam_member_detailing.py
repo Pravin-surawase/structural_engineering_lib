@@ -2870,6 +2870,8 @@ def _matches_input(
     result: CanonicalFamilyResultV1[dict[str, Any]],
     current: BeamContinuousDetailingInputV1 | None,
 ) -> bool:
+    if not result._matches_source():
+        return False
     if current is None:
         return True
     require_request_type(current, BeamContinuousDetailingInputV1)

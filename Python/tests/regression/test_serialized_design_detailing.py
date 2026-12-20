@@ -61,6 +61,22 @@ def test_round_trip_high_shear_design_uses_calculated_spacing_and_exports(tmp_pa
     assert saved["summary"]["total_weight_kg"] == schedule.summary.total_weight_kg
 
 
+@pytest.mark.parametrize("digest", [None, "a" * 64])
+def test_serialized_design_cannot_reuse_results_across_builds(digest):
+    document = json.loads(json.dumps(_document()))
+    identity = document["beams"][0]["result_envelope"]["result_identity"]
+    assert len(identity.pop("library_content_identity")) == 64
+    if digest:
+        identity["library_content_identity"] = digest
+    with pytest.raises(InputContractError) as error:
+        api.compute_detailing(document)
+    assert _codes(error) == {"DETAILING_DESIGN_BASIS_MISMATCH"}
+    assert (
+        error.value.issues[0].path
+        == "result_envelope.result_identity.library_content_identity"
+    )
+
+
 def test_adapter_copies_source_inputs_and_envelope():
     result = _design()
     document = api.build_detailing_input(result, d_mm=444)

@@ -11,6 +11,7 @@ from pydantic import Field, StrictBool, StrictInt, model_validator
 from structural_lib.services.canonical_family import FamilyIdentityV1
 from structural_lib.services.contracts.common import (
     StrictPublicModel,
+    _ExtendedReinforcementV1,
     complete_field_contracts_from_schema,
 )
 
@@ -202,17 +203,15 @@ class _PanelLayout(StrictPublicModel):
     top_outer_direction: Literal["x", "y"]
 
 
-class OneWaySlabGeometryV1(StrictPublicModel):
+class OneWaySlabGeometryV1(_ExtendedReinforcementV1):
+    _extensions = frozenset(["effective_depth_mm", "bar_layout"])
+
     short_effective_span_mm: float = Field(gt=0)
     long_effective_span_mm: float = Field(gt=0)
     thickness_mm: float = Field(gt=0)
-    effective_depth_mm: float | None = Field(
-        default=None, gt=0, exclude_if=lambda v: v is None
-    )
+    effective_depth_mm: float | None = Field(default=None, gt=0)
     strip_width_mm: float = Field(gt=0)
-    bar_layout: _OneWayLayout | None = Field(
-        default=None, exclude_if=lambda v: v is None
-    )
+    bar_layout: _OneWayLayout | None = None
 
     @model_validator(mode="after")
     def validate_depth_basis(self) -> Self:
@@ -243,9 +242,7 @@ class OneWaySlabInputV1(StrictPublicModel):
 
 
 class ContinuousOneWaySlabGeometryV1(OneWaySlabGeometryV1):
-    bar_layout: _ContinuousLayout | None = Field(
-        default=None, exclude_if=lambda v: v is None
-    )
+    bar_layout: _ContinuousLayout | None = None
     number_of_spans: StrictInt = Field(ge=3)
     maximum_span_variation_percent: float = Field(ge=0, le=15)
     uniform_cross_section_acknowledged: Literal[True]
@@ -289,15 +286,15 @@ class ContinuousOneWaySlabInputV1(StrictPublicModel):
     serviceability_evidence: SlabServiceabilityEvidenceV1
 
 
-class TwoWaySlabGeometryV1(StrictPublicModel):
+class TwoWaySlabGeometryV1(_ExtendedReinforcementV1):
+    _extensions = frozenset(["d_x_mm", "d_y_mm", "bar_layout"])
+
     x_effective_span_mm: float = Field(gt=0)
     y_effective_span_mm: float = Field(gt=0)
     thickness_mm: float = Field(gt=0)
-    d_x_mm: float | None = Field(default=None, gt=0, exclude_if=lambda v: v is None)
-    d_y_mm: float | None = Field(default=None, gt=0, exclude_if=lambda v: v is None)
-    bar_layout: _PanelLayout | None = Field(
-        default=None, exclude_if=lambda v: v is None
-    )
+    d_x_mm: float | None = Field(default=None, gt=0)
+    d_y_mm: float | None = Field(default=None, gt=0)
+    bar_layout: _PanelLayout | None = None
     x_min_edge: Literal["continuous", "discontinuous"]
     x_max_edge: Literal["continuous", "discontinuous"]
     y_min_edge: Literal["continuous", "discontinuous"]

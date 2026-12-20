@@ -11,7 +11,8 @@ tags: [python, compatibility, migration]
 
 **20 December 2026.** The caller inventory now resolves relative imports.
 Sixteen internal references have moved to their verified destinations.
-Keep the public imports. The next step is saved-input compatibility.
+Keep the public imports. [Saved requests](#saved-input-and-result-compatibility)
+now round-trip in both directions for the common 0.33.0 cases.
 No API retirement or release is scheduled.
 
 This review compares the [published 0.33.0 wheel](../getting-started/releases.md#v0330-published-and-verified)
@@ -113,6 +114,75 @@ target need not be a direct runtime delegate.
 
 ## Saved input and result compatibility
 
+### Verified in development after the caller migration
+
+The wheel and source both report 0.33.0. The published wheel is unchanged.
+The following comparisons use its actual saved requests, the preceding
+source at `8a7cabeb` and the revised writer. Each reader calculated its
+own fresh reference. A match means the full normalized result of reading
+the other writer's request equals that reference.
+
+| Inputs | Wheel to source | Source to wheel |
+|---|---|---|
+| 13 base family requests | 13 exact matches | 13 exact matches, including the five previously rejected families |
+| 338 additional requests | 333 exact matches and five expected rejections | 333 exact matches and the same five rejections with matching codes and paths |
+| Supplied stair landings, flat slab layout, isolated dowels, combined layers and strap rows | The newer reader preserves these five supplied layouts on reload | The wheel rejects all five. Keep the original data and use a compatible reader. |
+
+The old development writer expanded missing reinforcement into 13 null
+fields across five families. The same staircase error occurred in one of
+the 338 other cases. The revised writer omits absent additions only.
+An explicitly saved null stays present, including the combined footing
+layer order and the ordinary slab layouts. The six affected files from
+the previous writer reload with their explicit nulls intact. Their input
+hashes differ from the omitted-field cases. Existing nullable bend data
+and all supplied values remain part of the request.
+
+The current family outcomes are nine PASS, two FAIL and two HOLD.
+The other cases retain the distribution recorded below. The 52 malformed
+family inputs kept the same issue codes and paths. The original joint
+inputs still produce HOLD. The wheel exported zeros for missing orthogonal
+reactions in those two examples. Preserve those exports separately from
+the original requests. They have different identities and both lack
+complete evidence. The original combined footing still fails anchorage
+at 700 mm available against 725 mm required.
+
+### Read a saved request
+
+Keep the original output, build and input together. Use the family that
+owns the request, for example a combined footing in development.
+
+```python
+from structural_lib.design import summarize
+from structural_lib.design.is456 import combined_footing
+
+def recheck(saved_request_json: str):
+    request = combined_footing.load_json(saved_request_json)
+    result = combined_footing.design(request)
+    view = summarize(result, current_request=request)
+    return view, result.to_dict()
+```
+
+Store the new result separately. Its envelope identifies the contract,
+calculation, input hash, library version and `library_content_identity`
+(SHA-256 over package Python and JSON files). A missing or different
+build fingerprint makes a previous calculation stale for reuse. This
+applies even when the version, case ID and request hash match. The
+engineering outcome stays available for historical comparison. All 346
+accepted examples became ineligible when given either a missing fingerprint
+or the preceding build's fingerprint. The reader still requires the right
+request. A fingerprint alone cannot establish that a saved calculation is
+correct or that third-party data is trustworthy.
+
+Geometry, force and batch **input** files remain readable. Recompute an
+old batch result cache from its inputs. Regenerate design-derived detailing
+from a current calculation before producing a schedule. Old unbound result
+files remain readable as historical JSON. Reconstructing result objects
+from the older keyword lists still fails for 17 constructors. No default
+can safely invent the missing checks. The unchanged wheel cannot enforce
+the new build checks for its own callers.
+
+### Original review at `8f927524` before the repair
+
 | Evidence | Observed outcome |
 |---|---|
 | 415 published modules, 460 current modules | All imported in separate interpreters under Python 3.11. All 3,713 names explicitly declared by the released modules remain declared. Current count is 3,750. |
@@ -161,10 +231,11 @@ Do not drop unrecognized fields to make a request load in an older build.
 
 1. Completed the caller migration. Keep the new destinations and the
    existing external routes covered when changing the ledger.
-2. Define the saved-input reader and writer compatibility matrix. Distinguish
-   newly absent optional data from explicit values. Record the producing
-   build in saved evidence. Compare exact results and failures by family.
-3. Consolidate the repeated deprecated-argument resolver in beam and column
+2. Completed the two-way saved-input checks above. Next demonstrate a
+   small Python caller that reloads a shortlist, rechecks actual reinforcement
+   and reconciles the selected schedule, quantities, costs and connected
+   checks. Compare each choice with a fresh run. Retain failures and holds.
+3. When those workflows need edits, consolidate the repeated argument resolver in beam and column
    services, then the CLI and job CSV cell formatter. Check keyword spelling,
    warning locations and output bytes. Both argument resolvers still mention a
    past removal version. Reconcile the message with the actual supported policy.

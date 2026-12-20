@@ -27,11 +27,11 @@ from structural_lib.core.result_contract import (
     EngineeringStatus,
     FreshnessStatus,
     IntakeStatus,
+    OverallStatus,
     ResultIdentityV1,
     StructuralIssueV1,
     StructuralResultEnvelopeV2,
 )
-from structural_lib.core.version import get_runtime_version
 from structural_lib.services.canonical_family import _input_hash, require_request_type
 from structural_lib.services.contracts.common import (
     model_validate_or_error,
@@ -155,7 +155,9 @@ class DuctileJointResultV1:
     def artifacts_match(self, current: JointRequest | None) -> bool:
         """Require an explicit current request that matches the checked inputs."""
         return (
-            self.envelope.engineering_status is EngineeringStatus.PASS
+            self.envelope.overall_status is OverallStatus.PASS
+            and self.envelope.result_identity is not None
+            and self.envelope.result_identity.input_hash == self.input_hash
             and current is not None
             and type(current) is type(self._request)
             and _input_hash(current) == self.input_hash
@@ -233,9 +235,8 @@ def _result(
         engineering_status=status,
         issues=issues,
         freshness_status=FreshnessStatus.STALE if stale else FreshnessStatus.CURRENT,
-        result_identity=ResultIdentityV1(
+        result_identity=ResultIdentityV1.for_current_build(
             contract_version=request.schema_version,
-            library_version=get_runtime_version(),
             input_hash=digest,
             calculation_identity=(
                 _EXTERIOR_WORKFLOW

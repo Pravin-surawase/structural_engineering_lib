@@ -29022,6 +29022,17 @@
             ],
             "title": "Input Hash"
           },
+          "library_content_identity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Content Identity"
+          },
           "library_version": {
             "title": "Library Version",
             "type": "string"

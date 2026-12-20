@@ -23,6 +23,7 @@ from pydantic import (
 from structural_lib.beam.reinforcement import _has_single_hoop_geometry
 from structural_lib.beam.semantics import OperationResult
 from structural_lib.core.analysis_contracts import BeamActionRowV1
+from structural_lib.core.version import matches_current_build
 from structural_lib.services.beam_audit import canonical_beam_action_row_sha256_v1
 from structural_lib.services.beam_candidate_sources import (
     _zone_at,
@@ -659,7 +660,11 @@ def _flexure_status(supplied: dict[str, Any], face: str) -> CandidateVerdict:
     identity = supplied["result_envelope"].get("result_identity") or {}
     input_hash = _digest(request)
     if (
-        input_hash != identity.get("input_hash")
+        not matches_current_build(
+            identity.get("library_version"), identity.get("library_content_identity")
+        )
+        or supplied["result_envelope"].get("freshness_status") != "CURRENT"
+        or input_hash != identity.get("input_hash")
         or request["actions"]["primary_tension_face"] != face
     ):
         return "HOLD"

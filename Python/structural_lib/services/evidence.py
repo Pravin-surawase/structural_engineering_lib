@@ -13,8 +13,6 @@ import json
 import math
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from structural_lib.core.result_contract import (
@@ -26,6 +24,9 @@ from structural_lib.core.result_contract import (
     StructuralResultEnvelopeV2,
 )
 from structural_lib.core.validation import validate_units
+from structural_lib.core.version import (
+    get_library_content_identity as get_library_content_identity,
+)
 from structural_lib.services.capabilities import (
     IS456_CODE_EDITION,
     get_supported_is456_capabilities,
@@ -187,29 +188,6 @@ def _sha256_json(value: Mapping[str, Any]) -> str:
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
-@lru_cache(maxsize=1)
-def get_library_content_identity() -> str:
-    """Hash installed package code/data so evidence binds the executing library."""
-
-    package_root = Path(__file__).resolve().parents[1]
-    digest = hashlib.sha256()
-    paths = sorted(
-        path
-        for path in package_root.rglob("*")
-        if path.is_file()
-        and "__pycache__" not in path.parts
-        and path.suffix in {".py", ".json"}
-    )
-    for path in paths:
-        relative = path.relative_to(package_root).as_posix().encode("utf-8")
-        digest.update(len(relative).to_bytes(4, "big"))
-        digest.update(relative)
-        content = path.read_bytes()
-        digest.update(len(content).to_bytes(8, "big"))
-        digest.update(content)
-    return digest.hexdigest()
-
-
 def _normalize_provenance(value: Any) -> Any:
     """Canonicalize replay metadata without changing its string identity."""
 
@@ -293,6 +271,7 @@ def build_beam_result_envelope(
         result_identity=ResultIdentityV1(
             contract_version=BEAM_RESULT_CONTRACT_VERSION,
             library_version=str(evidence.get("library_version", "UNKNOWN")),
+            library_content_identity=evidence.get("library_content_identity"),
             input_hash=(
                 str(evidence["normalized_input_hash"])
                 if evidence.get("normalized_input_hash") is not None

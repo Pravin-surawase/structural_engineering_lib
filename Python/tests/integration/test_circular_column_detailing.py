@@ -26,6 +26,18 @@ def test_circular_artifact_rejects_changed_rows_and_withholds_stale_exports():
     request = column.load_circular_column_detailing(CASES["tied"]["request"])
     result = column.check_circular_column_detailing(request)
     assert column.render_circular_detailing_bbs_csv(result)
+    foreign = replace(
+        result,
+        envelope=replace(
+            result.envelope,
+            result_identity=replace(
+                result.envelope.result_identity, library_content_identity="b" * 64
+            ),
+        ),
+    )
+    assert foreign.to_dict()["envelope"]["overall_status"] == "STALE"
+    with pytest.raises(InputContractError, match="original checked request"):
+        column.render_circular_detailing_bbs_csv(foreign)
     modified = deepcopy(result.calculation)
     modified["bbs"]["rows"][0]["cut_length_mm"] += 100
     with pytest.raises(InputContractError) as error:

@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [Verify saved inputs across Python builds](#next-work). D13D is paused by the owner. The synthetic building stays on HOLD. |
+| **Next** | [Recheck a saved shortlist through the connected workflow](#next-work). D13D is paused by the owner. The synthetic building stays on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -97,18 +97,20 @@ Keep the original inputs, outputs and failing controls for comparison.
     as a 700/725 mm anchorage failure. Recompute F1 paths and every F2
     trial before ranking eligible concrete and mat costs under one basis.
     [Python compatibility review](../migration/python-compatibility-review.md)
-    covered all release modules and 338 additional saved cases. Retain
-    the same 250 exports on all three API paths. Five family encodings
-    cannot return to 0.33.0 unchanged. Recompute historical results.
-    The ledger now tracks relative imports and module attributes. The 16
-    internal references moved to the verified owners. Keep existing public
-    names. The 22 controls also ran with only Pydantic and its dependencies.
-    **Next** verify saved inputs across builds. Distinguish an omitted field,
-    a null and supplied values. Test both readers on the 13 family requests,
-    the five reverse incompatibilities and real reinforcement layouts.
-    Retain the original build and outcomes, rerun inputs and reject stale
-    reuse. Keep engineering corrections. Defer private helper consolidation,
-    new aliases, compiled search and release.
+    covered all release modules. Retain the same 250 exports on all three
+    API paths. The ledger tracks relative imports and module attributes.
+    The 16 internal references moved to verified owners. The 22 controls
+    also ran with only Pydantic and its dependencies.
+    [Saved input checks](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
+    matched all 13 base families and 333 further accepted requests in both
+    directions against the 0.33.0 wheel. The same five invalid controls
+    were rejected. Recheck older results from inputs. Keep explicit nulls,
+    real layouts and the producing build. Never discard unsupported data.
+    **Next** use a small Python example to reopen a saved shortlist. Compare
+    actual reinforcement, strength, service, schedules, quantities and cost
+    with fresh runs. Check applicable connected evidence before selection.
+    Include a failed option and an incomplete one. Defer new public aliases,
+    private helper cleanup, compiled search and release.
 12. Keep R1 F2 as a zero-torque reference. Reconcile the contact and
    restraint assumptions with the accepted frame before any R2 extension.
    Resume D13D only on an explicit owner restart.

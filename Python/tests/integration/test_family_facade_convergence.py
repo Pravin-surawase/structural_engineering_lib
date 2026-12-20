@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import sys
@@ -13,9 +14,11 @@ import pytest
 
 from structural_lib.core.errors import InputContractError
 from structural_lib.core.result_contract import FreshnessStatus, IntakeStatus
+from structural_lib.core.version import get_library_content_identity
 from structural_lib.design import summarize
 from structural_lib.services.capabilities import get_supported_is456_capabilities
 from structural_lib.services.family_facade_registry import FAMILY_FACADE_WORKFLOWS
+from structural_lib.services.serialization import to_transport_value
 
 pytestmark = pytest.mark.repo_only
 
@@ -31,12 +34,38 @@ sys.modules[_SPEC.name] = recipes
 _SPEC.loader.exec_module(recipes)
 
 
+# Canonical JSON of the 13 requests saved by the 0.33.0 wheel (SHA-256
+# a7ff26eb3ab892ac7b61722ece09ecff5465db31bd21ed1ef8690219a85d728b).
+# A round trip through the same writer and reader cannot catch wire drift.
+_RELEASE_REQUESTS = {
+    "is456.beam.design/v1": "b60f948bc0be9ce4eecac044bdfa5ce0be6355aeca0de95d4a5cc413b88333ea",
+    "is456.column.supplied-steel-check/v1": "1ac9594b002195d9d4bd23a21c59eff870dfff399cccd6a625759085e8340771",
+    "is456.combined-footing.symmetric/v1": "9494fcc108cf8d5fad7b44b5ffb7d6be338f7c32792180b4d9bb0636f83bc5ed",
+    "is456.deep-beam.simply-supported/v1": "b12b3ccde4d31a9dd5ca4ec72982a695d83595b2d5ebbc8bb8adcd05d7a78fa0",
+    "is456.flat-slab.regular-interior/v1": "bc15b0d2dac6d04b9dd297ae771fb761c3ed89d55dd1e0d814968f57e99273b0",
+    "is456.isolated-footing.concentric/v1": "bc840b06ccf1f0d32b388ffcdc56703edb39d074161bb38886c084a5abc1661d",
+    "is456.slab.continuous-one-way/v1": "8f1c898084123eab93c98c4b844ad2464dfe215defed17fac31c4df0b28fffdb",
+    "is456.slab.one-way/v1": "6a440885fe81023d0704c8470ecf754650fdfbaf0f07661651a03b0970d0986d",
+    "is456.slab.two-way/v1": "1da369569c15c8408ffa1fbc971bc535b0895a598dad9011217a018fd0be8b0b",
+    "is456.staircase.straight-flight/v1": "f999073f029c74617369db2bd86b35e0b3e11f2c5bd16a2e9633802e19a445f0",
+    "is456.strap-footing.property-line/v1": "c1676f8bc2a562ae3672a7c2013994320cd32c14b6cb7605ff6299f559f62f55",
+    "is456.torsion.design/v1": "efffbd91ada344c47947d8a08af10032cee505ba36365ca7bdc5ac7c4e03e4ec",
+    "is456.wall.braced-axial/v1": "799268807869260aae067f37ce8f612e597241a49836d452ce0447f7bfef7061",
+}
+
+
 @pytest.mark.parametrize("recipe", recipes.recipe_specs(), ids=lambda r: r.journey_id)
 def test_json_loaders_preserve_typed_requests_and_field_errors(recipe):
     module = __import__(recipe.module, fromlist=[recipe.loader])
     expected = getattr(module, recipe.loader)(recipe.payload)
     load_json = getattr(module, recipe.loader + "_json")
     text = expected.model_dump_json()
+    normalized = json.dumps(
+        json.loads(text), sort_keys=True, separators=(",", ":")
+    ).encode()
+    assert (
+        hashlib.sha256(normalized).hexdigest() == _RELEASE_REQUESTS[recipe.journey_id]
+    )
     assert load_json(text) == expected
     assert load_json(b"\xef\xbb\xbf" + text.encode("utf-8")) == expected
 
@@ -206,6 +235,89 @@ def test_evidence_heavy_schemas_expose_exactly_five_required_groups() -> None:
         }
 
 
+@pytest.mark.parametrize(
+    "recipe",
+    [r for r in recipes.recipe_specs() if r.module.endswith(".slab")],
+    ids=lambda r: r.journey_id,
+)
+def test_slab_layout_null_is_distinct_from_using_only_declared_depth(recipe):
+    module = __import__(recipe.module, fromlist=[recipe.loader])
+    load = getattr(module, recipe.loader + "_json")
+    request = load(json.dumps(recipe.payload))
+    saved = json.loads(request.model_dump_json())
+    assert saved["geometry"] == recipe.payload["geometry"]
+    saved["geometry"]["bar_layout"] = None
+    explicit = load(json.dumps(saved))
+    assert to_transport_value(explicit) == saved
+    result = getattr(module, recipe.operation)(explicit)
+    assert summarize(result, current_request=request).status == "STALE"
+
+
+_NEW_REINFORCEMENT = {
+    "staircase": {"lower_landing", "upper_landing"},
+    "flat_slab": {"bar_layout"},
+    "isolated_footing": {"dowel_path"},
+    "combined_footing": {
+        "bottom_outer_layer",
+        "top_longitudinal_bar_count",
+        "bottom_longitudinal_bar_count",
+        "transverse_bar_count",
+        "top_longitudinal_effective_depth_mm",
+        "bottom_longitudinal_effective_depth_mm",
+        "transverse_effective_depth_mm",
+    },
+    "strap_footing": {
+        "top_row_from_top_mm",
+        "bottom_row_from_top_mm",
+        "first_side_row_from_top_mm",
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "recipe",
+    [
+        r
+        for r in recipes.recipe_specs()
+        if r.module.split(".")[-1] in _NEW_REINFORCEMENT
+    ],
+    ids=lambda r: r.journey_id,
+)
+def test_released_reinforcement_fields_round_trip_without_losing_explicit_nulls(recipe):
+    module = __import__(recipe.module, fromlist=[recipe.loader])
+    load = getattr(module, recipe.loader + "_json")
+    run = getattr(module, recipe.operation)
+    request = load(json.dumps(recipe.payload))
+    group = "materials_reinforcement"
+    new = _NEW_REINFORCEMENT[recipe.module.split(".")[-1]]
+    expected = deepcopy(recipe.payload[group])
+    if "dowel_path" in new:
+        expected.update(bend_internal_radius_mm=None, extension_after_bend_mm=None)
+    saved = json.loads(request.model_dump_json())
+    assert saved[group] == expected
+    result = run(request)
+    assert saved == result.to_dict()["request"] == to_transport_value(request)
+    schema = type(request.materials_reinforcement).model_json_schema(
+        mode="serialization"
+    )
+    assert set(schema["properties"]) == set(expected) | new
+
+    for field in new:
+        original = deepcopy(saved)
+        original[group][field] = None
+        supplied = load(json.dumps(original))
+        assert json.loads(supplied.model_dump_json()) == original
+        assert to_transport_value(supplied) == original
+        checked = run(supplied)
+        assert checked.to_dict()["request"] == original
+        assert (
+            checked.envelope.result_identity.input_hash
+            != result.envelope.result_identity.input_hash
+        )
+        assert summarize(result, current_request=supplied).status == "STALE"
+        assert summarize(checked, current_request=request).status == "STALE"
+
+
 def test_schema_and_result_status_are_finite_and_orthogonal() -> None:
     for recipe in recipes.recipe_specs():
         module = __import__(recipe.module, fromlist=[recipe.loader])
@@ -224,15 +336,29 @@ def test_schema_and_result_status_are_finite_and_orthogonal() -> None:
         assert view.status != "FAIL" or view.failed_checks
         assert view.status != "HOLD" or view.open_checks
         original_identity = result.envelope.result_identity
-        expired = replace(
-            result,
-            envelope=replace(
-                result.envelope,
-                result_identity=replace(original_identity, input_hash="a" * 64),
-            ),
+        assert (
+            original_identity.library_content_identity == get_library_content_identity()
         )
-        assert not expired.is_ok and summarize(expired).status == "STALE"
-        assert expired.to_dict()["envelope"]["overall_status"] == "STALE"
+        for change in (
+            {"input_hash": "a" * 64},
+            {"library_version": "0.0.0-other"},
+            {"library_content_identity": "b" * 64},
+            {"library_content_identity": None},
+        ):
+            expired = replace(
+                result,
+                envelope=replace(
+                    result.envelope,
+                    result_identity=replace(original_identity, **change),
+                ),
+            )
+            stale = summarize(expired, current_request=request)
+            assert not expired.is_ok and not stale.eligible
+            assert (
+                stale.status == "STALE"
+                and stale.engineering_status == view.engineering_status
+            )
+            assert expired.to_dict()["envelope"]["overall_status"] == "STALE"
         for edit, expected in (
             ({"freshness_status": FreshnessStatus.STALE}, "STALE"),
             ({"intake_status": IntakeStatus.PARTIAL}, "HOLD"),

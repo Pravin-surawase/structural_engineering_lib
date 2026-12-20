@@ -19,7 +19,6 @@ from structural_lib.core.result_contract import (
     StructuralIssueV1,
     StructuralResultEnvelopeV2,
 )
-from structural_lib.core.version import get_runtime_version
 from structural_lib.services.beam_api import check_beam_is456
 from structural_lib.services.beam_reinforcement import (
     BeamReinforcementEvaluationV1,
@@ -549,9 +548,8 @@ def check_supplied_beam_v2(
         calculation_status=CalculationStatus.COMPLETED,
         engineering_status=engineering_status,
         issues=issues,
-        result_identity=ResultIdentityV1(
+        result_identity=ResultIdentityV1.for_current_build(
             contract_version=BEAM_SUPPLIED_CHECK_SCHEMA_VERSION,
-            library_version=get_runtime_version(),
             input_hash=input_hash,
             calculation_identity=_CALCULATION_ID,
         ),

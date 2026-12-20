@@ -300,6 +300,7 @@ class ProjectBeamMemberResultV1:
             ResultIdentityV1(
                 contract_version="canonical-beam-result/v1",
                 library_version=str(evidence.get("library_version", "UNKNOWN")),
+                library_content_identity=evidence.get("library_content_identity"),
                 input_hash=(
                     str(evidence["normalized_input_hash"])
                     if evidence.get("normalized_input_hash") is not None

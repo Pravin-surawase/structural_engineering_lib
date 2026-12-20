@@ -29,7 +29,6 @@ from structural_lib.core.result_contract import (
     StructuralIssueV1,
     StructuralResultEnvelopeV2,
 )
-from structural_lib.core.version import get_runtime_version
 from structural_lib.services import bbs as bbs_service
 from structural_lib.services.beam_detailing_binding import (
     _GeneratedDetailingCheck,
@@ -123,6 +122,18 @@ def _jsonable_dict(value: Any) -> dict[str, Any]:
     return result
 
 
+def _beam_identity(request: BeamDesignInputV1) -> ResultIdentityV1:
+    return ResultIdentityV1.for_current_build(
+        contract_version=BEAM_DESIGN_SCHEMA_VERSION,
+        input_hash=_input_hash(request),
+        calculation_identity=(
+            "is456-rectangular-beam-serviceability/v1"
+            if isinstance(request.serviceability, BeamServiceabilityChecksV1)
+            else "is456-rectangular-beam-strength/v2"
+        ),
+    )
+
+
 def _envelope(
     request: BeamDesignInputV1,
     *,
@@ -152,16 +163,7 @@ def _envelope(
         ),
         review_status=ReviewStatus.QUALIFIED_REVIEW_REQUIRED,
         issues=issues + (verification.issues if verification else ()),
-        result_identity=ResultIdentityV1(
-            contract_version=BEAM_DESIGN_SCHEMA_VERSION,
-            library_version=get_runtime_version(),
-            input_hash=_input_hash(request),
-            calculation_identity=(
-                "is456-rectangular-beam-serviceability/v1"
-                if isinstance(request.serviceability, BeamServiceabilityChecksV1)
-                else "is456-rectangular-beam-strength/v2"
-            ),
-        ),
+        result_identity=_beam_identity(request),
     )
 
 
@@ -213,12 +215,7 @@ class BeamDesignResultV1:
         return self.envelope.issues
 
     def _matches_source(self) -> bool:
-        identity = self.envelope.result_identity
-        return (
-            identity is not None
-            and identity.library_version == get_runtime_version()
-            and identity.input_hash == _input_hash(self.request)
-        )
+        return self.envelope.result_identity == _beam_identity(self.request)
 
     @property
     def is_ok(self) -> bool:
@@ -286,19 +283,18 @@ class BeamDetailingResultV1:
     def _current_envelope(
         self, envelope: StructuralResultEnvelopeV2
     ) -> StructuralResultEnvelopeV2:
-        if self.layout_sha256 is not None and self.layout_sha256 != _layout_hash(
-            self.detailing
+        if envelope.result_identity != _beam_identity(self.request) or (
+            self.layout_sha256 is not None
+            and self.layout_sha256 != _layout_hash(self.detailing)
         ):
             return replace(envelope, freshness_status=FreshnessStatus.STALE)
         return envelope
 
     @property
     def is_ok(self) -> bool:
-        identity = self.envelope.result_identity
         return (
             self.envelope.overall_status is OverallStatus.PASS
-            and identity is not None
-            and identity.input_hash == _input_hash(self.request)
+            and self.envelope.result_identity == _beam_identity(self.request)
             and self.detailing.is_valid
             and self.layout_sha256 is not None
             and self.layout_sha256 == self.detailing.verified_layout_sha256
@@ -728,12 +724,10 @@ def detail(
             )
         )
     request = design_result.request
-    identity = design_result.envelope.result_identity
     if (
         design_result.envelope.overall_status
         not in (OverallStatus.PASS, OverallStatus.FAIL)
-        or identity is None
-        or identity.input_hash != _input_hash(request)
+        or not design_result._matches_source()
     ):
         raise InputContractError(
             (

@@ -653,6 +653,29 @@ def test_force_intake_and_reload_reject_inconsistent_evidence(
         load_forces(path)
 
 
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("library_version", "0.0.0-other"),
+        ("library_content_identity", None),
+        ("library_content_identity", "a" * 64),
+    ],
+)
+def test_foreign_or_unidentified_result_caches_require_rerun(
+    tmp_path, sample_batch_result, field, value
+):
+    path = tmp_path / "cached.json"
+    save_batch_result(sample_batch_result, path)
+    stored = json.loads(path.read_text())
+    assert stored["metadata"].pop(field)
+    if value:
+        stored["metadata"][field] = value
+    path.write_text(json.dumps(stored))
+    with pytest.raises(ValueError, match="recalculate"):
+        load_batch_result(path)
+    assert json.loads(path.read_text()) == stored
+
+
 def test_batch_counts_follow_result_rows_through_construction_and_reload(
     tmp_path: Path, sample_batch_result: BeamBatchResult
 ):
