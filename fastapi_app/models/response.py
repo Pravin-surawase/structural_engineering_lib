@@ -25,6 +25,7 @@ class ResultIdentityResponse(BaseModel):
     input_hash: str | None = None
     calculation_identity: str | None = None
     artifact_sha256: str | None = None
+    library_content_identity: str | None = None
 
 
 class StructuralResultEnvelopeResponse(BaseModel):

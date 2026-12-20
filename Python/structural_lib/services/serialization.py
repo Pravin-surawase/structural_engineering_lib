@@ -55,6 +55,11 @@ from structural_lib.core.models import (
     DesignDefaults,
 )
 from structural_lib.core.result_contract import StructuralResultEnvelopeV2
+from structural_lib.core.version import (
+    get_library_content_identity,
+    get_runtime_version,
+    matches_current_build,
+)
 
 __all__ = [
     "to_transport_value",
@@ -408,7 +413,11 @@ def save_batch_result(
         r.model_dump(mode="json", exclude={"is_acceptable"}) for r in result.results
     ]
     data = {
-        "metadata": _create_metadata("BeamBatchResult", result.total_beams),
+        "metadata": {
+            **_create_metadata("BeamBatchResult", result.total_beams),
+            "library_version": get_runtime_version(),
+            "library_content_identity": get_library_content_identity(),
+        },
         "result": {
             "results": results_data,
             "total_beams": result.total_beams,
@@ -424,7 +433,7 @@ def save_batch_result(
 
 
 def load_batch_result(filepath: Path | str) -> BeamBatchResult:
-    """Load batch result from JSON file.
+    """Load a cached batch result only under the same library build.
 
     Args:
         filepath: Input file path
@@ -444,6 +453,14 @@ def load_batch_result(filepath: Path | str) -> BeamBatchResult:
         data = json.load(f)
 
     _validate_metadata(data, "BeamBatchResult", path)
+    metadata = data["metadata"]
+    if not matches_current_build(
+        metadata.get("library_version"), metadata.get("library_content_identity")
+    ):
+        raise ValueError(
+            "Stale batch result from an unknown or different library build. "
+            "Keep the original file and recalculate from the saved batch input."
+        )
 
     return BeamBatchResult.model_validate(data["result"])
 

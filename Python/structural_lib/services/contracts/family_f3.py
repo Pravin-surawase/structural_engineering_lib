@@ -12,6 +12,7 @@ from structural_lib.core.footing import FootingDowelPath
 from structural_lib.services.canonical_family import FamilyIdentityV1
 from structural_lib.services.contracts.common import (
     StrictPublicModel,
+    _ExtendedReinforcementV1,
     complete_field_contracts_from_schema,
 )
 
@@ -49,7 +50,9 @@ class IsolatedActionsV1(StrictPublicModel):
     allowable_soil_pressure_kpa: float = Field(gt=0)
 
 
-class IsolatedMaterialsReinforcementV1(StrictPublicModel):
+class IsolatedMaterialsReinforcementV1(_ExtendedReinforcementV1):
+    _extensions = frozenset(["dowel_path"])
+
     footing_concrete_fck_nmm2: float = Field(ge=15, le=40)
     column_concrete_fck_nmm2: float = Field(gt=0)
     steel_fy_nmm2: float = Field(gt=0)
@@ -137,7 +140,19 @@ class CombinedActionsV1(StrictPublicModel):
     uplift_or_load_reversal_present: Literal[False]
 
 
-class CombinedMaterialsReinforcementV1(StrictPublicModel):
+class CombinedMaterialsReinforcementV1(_ExtendedReinforcementV1):
+    _extensions = frozenset(
+        [
+            "bottom_outer_layer",
+            "top_longitudinal_bar_count",
+            "bottom_longitudinal_bar_count",
+            "transverse_bar_count",
+            "top_longitudinal_effective_depth_mm",
+            "bottom_longitudinal_effective_depth_mm",
+            "transverse_effective_depth_mm",
+        ]
+    )
+
     footing_concrete_grade_nmm2: Literal[20, 25, 30, 35, 40]
     column_concrete_grade_nmm2: Literal[20, 25, 30, 35, 40]
     steel_grade_nmm2: Literal[415, 500]
@@ -148,9 +163,7 @@ class CombinedMaterialsReinforcementV1(StrictPublicModel):
     bottom_longitudinal_spacing_mm: float = Field(gt=0)
     transverse_diameter_mm: Literal[8, 10, 12, 16, 20, 25, 32, 36]
     transverse_spacing_mm: float = Field(gt=0)
-    bottom_outer_layer: Literal["longitudinal", "transverse"] | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    bottom_outer_layer: Literal["longitudinal", "transverse"] | None = None
     top_longitudinal_bar_count: int | None = Field(default=None, strict=True, ge=2)
     bottom_longitudinal_bar_count: int | None = Field(default=None, strict=True, ge=2)
     transverse_bar_count: int | None = Field(default=None, strict=True, ge=2)
@@ -276,7 +289,11 @@ class StrapActionsV1(StrictPublicModel):
     independently_factored_or_patterned_actions_present: Literal[False]
 
 
-class StrapMaterialsReinforcementV1(StrictPublicModel):
+class StrapMaterialsReinforcementV1(_ExtendedReinforcementV1):
+    _extensions = frozenset(
+        ["top_row_from_top_mm", "bottom_row_from_top_mm", "first_side_row_from_top_mm"]
+    )
+
     strap_concrete_grade_nmm2: Literal[20, 25, 30, 35, 40]
     steel_grade_nmm2: Literal[415, 500]
     uncoated_deformed_bars: Literal[True]

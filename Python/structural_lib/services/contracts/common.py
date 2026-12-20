@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Any, ClassVar, Literal, TypeVar, get_args, get_origin
 
+import pydantic
 from pydantic import BaseModel, ConfigDict, model_validator
 from pydantic import ValidationError as PydanticValidationError
 
@@ -113,6 +114,25 @@ class StrictPublicModel(BaseModel):
                     f"{name} must be the exact boolean {str(expected[0]).lower()}"
                 )
         return value
+
+
+class _ExtendedReinforcementV1(StrictPublicModel):
+    """Preserve absence of optional additions to the original v1 wire format."""
+
+    _extensions: ClassVar[frozenset[str]]
+
+    @pydantic.model_serializer(mode="wrap")
+    # A runtime return annotation replaces the detailed output schema with a
+    # generic dictionary. Keep the wrapped model's field schema for readers.
+    def _serialize_reinforcement(self, handler):
+        # type: (pydantic.SerializerFunctionWrapHandler) -> dict[str, Any]
+        data: dict[str, Any] = handler(self)
+        # An explicit null is caller data. Never strip a supplied value or
+        # silently change the representation of an older nullable field.
+        for name in self._extensions - self.model_fields_set:
+            if data.get(name) is None:
+                data.pop(name, None)
+        return data
 
 
 def _resolve_schema_node(

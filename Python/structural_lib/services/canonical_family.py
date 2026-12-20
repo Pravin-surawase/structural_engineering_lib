@@ -33,7 +33,6 @@ from structural_lib.core.result_contract import (
     StructuralIssueV1,
     StructuralResultEnvelopeV2,
 )
-from structural_lib.core.version import get_runtime_version
 from structural_lib.services.contracts.common import StrictPublicModel, _input_hash
 from structural_lib.services.serialization import _column_transport_projection
 
@@ -138,7 +137,9 @@ class CanonicalFamilyResultV1(Generic[_CalculationT]):
         identity = self.envelope.result_identity
         return (
             identity is not None
-            and identity.library_version == get_runtime_version()
+            and identity.is_current_build
+            and identity.contract_version
+            == str(getattr(self.request, "schema_version", "family-input/v1"))
             and identity.calculation_identity == self.workflow_id
             and identity.input_hash == _input_hash(self.request)
             and (
@@ -206,11 +207,10 @@ def canonical_family_result(
             calculation_status=CalculationStatus.COMPLETED,
             engineering_status=engineering_status,
             review_status=ReviewStatus.QUALIFIED_REVIEW_REQUIRED,
-            result_identity=ResultIdentityV1(
+            result_identity=ResultIdentityV1.for_current_build(
                 contract_version=str(
                     getattr(request, "schema_version", "family-input/v1")
                 ),
-                library_version=get_runtime_version(),
                 input_hash=input_hash,
                 calculation_identity=workflow_id,
             ),

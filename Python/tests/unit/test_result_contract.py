@@ -28,6 +28,38 @@ def test_complete_explicit_axes_can_report_pass() -> None:
     assert result.to_dict()["freshness_status"] == "CURRENT"
 
 
+def test_restored_envelope_and_legacy_adapter_cannot_refresh_old_results(monkeypatch):
+    from structural_lib.core import version
+
+    identity = ResultIdentityV1.for_current_build(
+        contract_version="example/v1", input_hash="a" * 64, calculation_identity="test"
+    )
+    envelope = StructuralResultEnvelopeV2(
+        IntakeStatus.VALID,
+        CalculationStatus.COMPLETED,
+        EngineeringStatus.PASS,
+        result_identity=identity,
+    )
+    saved = envelope.to_dict()
+    restored = adapt_legacy_result_status(saved)
+    assert restored.overall_status == "PASS"
+    assert restored.result_identity == identity
+    assert (
+        adapt_legacy_result_status(dict(saved, freshness_status="STALE")).overall_status
+        == "STALE"
+    )
+    assert (
+        adapt_legacy_result_status(dict(saved, result_identity=None)).overall_status
+        == "STALE"
+    )
+
+    monkeypatch.setattr(version, "get_library_content_identity", lambda: "f" * 64)
+    assert envelope.overall_status == "STALE"
+    assert envelope.to_dict()["freshness_status"] == "STALE"
+    assert adapt_legacy_result_status(saved).overall_status == "STALE"
+    assert saved["overall_status"] == "PASS"
+
+
 def test_missing_axis_cannot_be_inferred_from_success_booleans() -> None:
     result = adapt_legacy_result_status(
         {"success": True, "is_safe": True, "engineering_status": "PASS"}

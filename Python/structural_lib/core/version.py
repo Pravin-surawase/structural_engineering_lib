@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import tomllib
 from dataclasses import dataclass
 from functools import lru_cache
@@ -152,3 +153,36 @@ def get_runtime_version(package_origin: str | Path | None = None) -> str:
     """Return the version authoritative for the imported code."""
 
     return get_runtime_version_identity(package_origin).package_version
+
+
+@lru_cache(maxsize=1)
+def get_library_content_identity() -> str:
+    """Hash installed package code/data so evidence binds the executing library."""
+
+    package_root = Path(__file__).resolve().parents[1]
+    digest = hashlib.sha256()
+    paths = sorted(
+        path
+        for path in package_root.rglob("*")
+        if path.is_file()
+        and "__pycache__" not in path.parts
+        and path.suffix in {".py", ".json"}
+    )
+    for path in paths:
+        relative = path.relative_to(package_root).as_posix().encode("utf-8")
+        digest.update(len(relative).to_bytes(4, "big"))
+        digest.update(relative)
+        content = path.read_bytes()
+        digest.update(len(content).to_bytes(8, "big"))
+        digest.update(content)
+    return digest.hexdigest()
+
+
+def matches_current_build(version: object, content_identity: object) -> bool:
+    """Only the producing version and package contents together authorize reuse."""
+    return (
+        isinstance(version, str)
+        and version == get_runtime_version()
+        and isinstance(content_identity, str)
+        and content_identity == get_library_content_identity()
+    )

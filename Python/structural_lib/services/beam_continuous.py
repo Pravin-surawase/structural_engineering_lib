@@ -48,7 +48,6 @@ from structural_lib.core.result_contract import (
     StructuralIssueV1,
     StructuralResultEnvelopeV2,
 )
-from structural_lib.core.version import get_runtime_version
 from structural_lib.services.contracts.beam_continuous import (
     BeamCantileverCheckRequestV1,
     BeamContinuousActionV1,
@@ -1012,11 +1011,12 @@ def _check_station_beam(
         engineering_status=EngineeringStatus(ultimate_status),
         freshness_status=FreshnessStatus.STALE if stale else FreshnessStatus.CURRENT,
         issues=tuple(failed + held + row_held + service),
-        result_identity=ResultIdentityV1(
-            request.schema_version,
-            get_runtime_version(),
-            _input_hash(request),
-            request.schema_version.replace("-check/", "-supplied-stations/"),
+        result_identity=ResultIdentityV1.for_current_build(
+            contract_version=request.schema_version,
+            input_hash=_input_hash(request),
+            calculation_identity=request.schema_version.replace(
+                "-check/", "-supplied-stations/"
+            ),
         ),
     )
     serviceability_status: Literal["HOLD", "NOT_EVALUATED"] = (

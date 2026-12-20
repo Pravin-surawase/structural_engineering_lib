@@ -21,6 +21,7 @@ from structural_lib.core.result_contract import (
     OverallStatus,
     StructuralIssueV1,
 )
+from structural_lib.core.version import matches_current_build
 from structural_lib.services.beam_reinforcement import (
     LongitudinalBarLayersV1,
     _evaluate_physical_flexure,
@@ -85,6 +86,10 @@ def _replay_accepted_beam(beam: dict[str, Any]) -> ComplianceCaseResult:
 
     if not isinstance(identity, dict):
         reject("result_envelope.result_identity")
+    if not matches_current_build(
+        identity.get("library_version"), identity.get("library_content_identity")
+    ):
+        reject("result_envelope.result_identity.library_content_identity")
     if "member_case_ids" in inputs:
         reject("design_inputs.member_case_ids")
     if identity.get("contract_version") != BEAM_RESULT_CONTRACT_VERSION or identity.get(

@@ -9,6 +9,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from structural_lib.core.version import (
+    get_library_content_identity,
+    get_runtime_version,
+    matches_current_build,
+)
+
 __all__ = [
     "RESULT_ENVELOPE_SCHEMA_VERSION",
     "CalculationStatus",
@@ -114,11 +120,32 @@ class ResultIdentityV1:
     input_hash: str | None = None
     calculation_identity: str | None = None
     artifact_sha256: str | None = None
+    library_content_identity: str | None = None
+
+    @classmethod
+    def for_current_build(
+        cls, *, contract_version: str, input_hash: str, calculation_identity: str
+    ) -> ResultIdentityV1:
+        """Stamp new calculations only. A missing saved identity stays missing."""
+        return cls(
+            contract_version=contract_version,
+            library_version=get_runtime_version(),
+            input_hash=input_hash,
+            calculation_identity=calculation_identity,
+            library_content_identity=get_library_content_identity(),
+        )
+
+    @property
+    def is_current_build(self) -> bool:
+        return matches_current_build(
+            self.library_version, self.library_content_identity
+        )
 
     def to_dict(self) -> dict[str, str | None]:
         return {
             "contract_version": self.contract_version,
             "library_version": self.library_version,
+            "library_content_identity": self.library_content_identity,
             "input_hash": self.input_hash,
             "calculation_identity": self.calculation_identity,
             "artifact_sha256": self.artifact_sha256,
@@ -163,6 +190,20 @@ class StructuralResultEnvelopeV2:
     review_status: ReviewStatus = ReviewStatus.QUALIFIED_REVIEW_REQUIRED
     freshness_status: FreshnessStatus = FreshnessStatus.CURRENT
 
+    def __post_init__(self) -> None:
+        # Reconstructing an old identity must never give it the reader's build.
+        if self._freshness() is FreshnessStatus.STALE:
+            object.__setattr__(self, "freshness_status", FreshnessStatus.STALE)
+
+    def _freshness(self) -> FreshnessStatus:
+        # Restored objects can bypass construction. Check again at consumption.
+        if (
+            self.result_identity is not None
+            and not self.result_identity.is_current_build
+        ):
+            return FreshnessStatus.STALE
+        return self.freshness_status
+
     @property
     def overall_status(self) -> OverallStatus:
         """Return the fail-closed aggregate for the supplied axes."""
@@ -171,7 +212,7 @@ class StructuralResultEnvelopeV2:
             self.intake_status,
             self.calculation_status,
             self.engineering_status,
-            self.freshness_status,
+            self._freshness(),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -185,7 +226,7 @@ class StructuralResultEnvelopeV2:
             "review_status": self.review_status.value,
             "qualified_review_required": self.review_status
             is ReviewStatus.QUALIFIED_REVIEW_REQUIRED,
-            "freshness_status": self.freshness_status.value,
+            "freshness_status": self._freshness().value,
             "serviceability_escalation": self.serviceability_escalation,
             "overall_status": self.overall_status.value,
             "issues": [issue.to_dict() for issue in self.issues],
@@ -257,7 +298,26 @@ def adapt_legacy_result_status(
                 message="Legacy result omitted one or more canonical status axes.",
             ),
         )
+    # Bare legacy status axes are still supported. A saved envelope cannot
+    # shed its stale flag or missing producer by passing through this adapter.
+    freshness = FreshnessStatus.CURRENT
+    if payload.get("freshness_status", "CURRENT") != "CURRENT":
+        freshness = FreshnessStatus.STALE
+    saved = payload.get("result_identity")
+    identity = None
+    if isinstance(saved, Mapping):
+        try:
+            identity = ResultIdentityV1(**saved)
+        except TypeError:
+            freshness = FreshnessStatus.STALE
+    elif (
+        "result_identity" in payload
+        or payload.get("schema_version") == RESULT_ENVELOPE_SCHEMA_VERSION
+    ):
+        freshness = FreshnessStatus.STALE
     return StructuralResultEnvelopeV2(
+        result_identity=identity,
+        freshness_status=freshness,
         intake_status=intake,
         calculation_status=calculation,
         engineering_status=engineering,

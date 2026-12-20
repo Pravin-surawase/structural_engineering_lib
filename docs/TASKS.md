@@ -75,9 +75,11 @@ uses physical CF1 rows, distinguishes F1 paths and prices each eligible
 F2 trial from its own mat. Keep the original 700/725 mm F0 failure.
 The [Python compatibility review](migration/python-compatibility-review.md)
 retains all public names. The repaired scanner tracks the 14 imports
-and two CLI attributes at their new destinations. Next verify saved
-inputs and build identity before reusing results. Defer helper cleanup
-and optional acceleration.
+and two CLI attributes at their new destinations. The [saved-input replay](migration/python-compatibility-review.md#saved-input-and-result-compatibility)
+matched 13 families and 333 additional requests in both directions, with
+five expected rejections. Old results need recalculation. Next recheck a
+saved shortlist and its connected evidence in ordinary Python. Defer
+helper cleanup and optional acceleration.
 D13D stays paused.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)

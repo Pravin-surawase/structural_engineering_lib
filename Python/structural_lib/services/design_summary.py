@@ -13,7 +13,7 @@ from structural_lib.core.result_contract import (
     ReviewStatus,
     StructuralIssueV1,
 )
-from structural_lib.core.version import get_runtime_version
+from structural_lib.core.version import get_library_content_identity
 from structural_lib.services import beam_continuous, footing_api
 from structural_lib.services.canonical_beam import (
     BeamDesignAndDetailResultV1,
@@ -699,10 +699,18 @@ def _local(
 ) -> DesignSummary:
     if isinstance(result, footing_api.ConcentricIsolatedFootingResult):
         checks = _pad_checks(result)
-        if current_request is not None and (
-            not isinstance(current_request, footing_api.ConcentricIsolatedFootingInput)
-            or footing_api._provenance(current_request, result.load_transfer)
-            != result.provenance
+        if (
+            result.provenance.library_content_identity != get_library_content_identity()
+            or (
+                current_request is not None
+                and (
+                    not isinstance(
+                        current_request, footing_api.ConcentricIsolatedFootingInput
+                    )
+                    or footing_api._provenance(current_request, result.load_transfer)
+                    != result.provenance
+                )
+            )
         ):
             checks.append(
                 CheckSummary(
@@ -777,6 +785,11 @@ def summarize(
         limits = getattr(result, "limitations", ())
         if isinstance(result, CanonicalFamilyResultV1):
             matched = result._matches_source()
+            # Pydantic equality alone cannot distinguish an omitted field from an explicit null.
+            if isinstance(current_request, type(request)):
+                matched = matched and _input_hash(current_request) == _input_hash(
+                    request
+                )
             checks = _family_checks(result.calculation, governing)
         elif isinstance(result, BeamDesignResultV1):
             matched = result._matches_source()
@@ -866,7 +879,7 @@ def summarize(
     if (
         not matched
         or identity is None
-        or identity.library_version != get_runtime_version()
+        or not identity.is_current_build
         or (current_request is not None and current_request != request)
     ):
         envelope = replace(envelope, freshness_status=FreshnessStatus.STALE)

@@ -11,6 +11,7 @@ from pydantic import BeforeValidator, Field, StrictBool, StrictInt, TypeAdapter
 from structural_lib.services.canonical_family import FamilyIdentityV1
 from structural_lib.services.contracts.common import (
     StrictPublicModel,
+    _ExtendedReinforcementV1,
     complete_field_contracts_from_schema,
 )
 
@@ -117,7 +118,9 @@ class StairLandingReinforcementV1(StrictPublicModel):
     available_development_length_mm: float | None = Field(default=None, ge=0)
 
 
-class StairMaterialsReinforcementV1(StrictPublicModel):
+class StairMaterialsReinforcementV1(_ExtendedReinforcementV1):
+    _extensions = frozenset(["lower_landing", "upper_landing"])
+
     effective_depth_mm: float = Field(gt=0)
     fck_nmm2: float = Field(ge=20, le=40)
     fy_nmm2: Literal[250, 415, 500]
@@ -276,7 +279,9 @@ class FlatBarLayoutV1(StrictPublicModel):
     )
 
 
-class FlatMaterialsReinforcementV1(StrictPublicModel):
+class FlatMaterialsReinforcementV1(_ExtendedReinforcementV1):
+    _extensions = frozenset(["bar_layout"])
+
     concrete_grade_nmm2: Literal[20, 25, 30, 35, 40, 45, 50, 55, 60]
     steel_grade_nmm2: Literal[415, 500]
     uncoated_deformed_bars: Literal[True]
