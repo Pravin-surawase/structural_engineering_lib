@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-24
+last_updated: 2026-12-20
 doc_type: reference
 complexity: intermediate
 tags: [api, beta, compatibility]
@@ -84,7 +84,7 @@ with no warning or removal version.
 Use exact release pins for reproducibility:
 
 ```bash
-python3 -m pip install "structural-lib-is456==0.33.0"
+python3 -m pip install "structural-lib-is456==0.34.0"
 python3 -c "import structural_lib; print(structural_lib.__version__, structural_lib.__file__)"
 ```
 

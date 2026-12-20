@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-10-29
+last_updated: 2026-12-20
 doc_type: guide
 complexity: beginner
 tags: [colab, python, cli, beam]
@@ -26,7 +26,7 @@ The registry command installs the [verified public version](release-status.md).
 Run this in the first cell:
 
 ```python
-%pip install -q "structural-lib-is456[dxf]==0.33.0"
+%pip install -q "structural-lib-is456[dxf]==0.34.0"
 ```
 
 Choose **Runtime → Restart session**, then verify the environment:
@@ -35,7 +35,7 @@ Choose **Runtime → Restart session**, then verify the environment:
 !python -m structural_lib install-preflight
 ```
 
-The output must show `structural_lib: 0.33.0` and a package origin under
+The output must show `structural_lib: 0.34.0` and a package origin under
 `site-packages`.
 
 ## 2. Run a canonical beam calculation

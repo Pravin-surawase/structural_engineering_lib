@@ -1,15 +1,15 @@
 # Python Examples
 
 Use a source tag that matches the installed package version. These commands
-pair the verified 0.33.0 wheel with the released example files. Run the examples
+pair the verified 0.34.0 wheel with the released example files. Run the examples
 from the repository root so the interpreter resolves the installed package.
 
 ```bash
-git clone --branch v0.33.0 --single-branch https://github.com/Pravin-surawase/structural_engineering_lib.git
+git clone --branch v0.34.0 --single-branch https://github.com/Pravin-surawase/structural_engineering_lib.git
 cd structural_engineering_lib
 python3 -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
-python3 -m pip install "structural-lib-is456==0.33.0"
+python3 -m pip install "structural-lib-is456==0.34.0"
 python3 -m structural_lib install-preflight
 ```
 
@@ -395,14 +395,16 @@ difference comes from the method. The D03 tolerances and targets are unchanged.
 
 #### Run outside the checkout
 
-From the repository root with the `v0.33.0` tag available, copy the
-verification scripts and extract only the tagged inputs. Use Python 3.11
-as in the original run. No external frame solver is needed for this replay.
+Use the repository root with the `v0.33.0` tag available. This historical
+replay requires the same version for both the archived inputs and the
+installed wheel. Keep it separate from the current installation above.
+Use Python 3.11 as in the original run. No external frame solver is needed.
 
 ```bash
 work="$(mktemp -d)"
+d04_version=0.33.0
 cp -R docs/verification/g1-d04 "$work/run"
-git archive v0.33.0 \
+git archive "v${d04_version}" \
   Python/examples/floor_review/etabs-paired Python/examples/g1_reference \
   Python/examples/tied_rectangular_column_member.py \
   docs/verification/g1-d03 docs/verification/check_g1_d03_reference.py \
@@ -413,7 +415,7 @@ git archive v0.33.0 \
 ./scripts/python_runtime.sh -m venv "$work/venv"
 py="$work/venv/bin/python"
 "$py" -I -m pip --isolated install --index-url https://pypi.org/simple/ \
-  --only-binary=:all: --no-cache-dir --report "$work/install.json" structural-lib-is456==0.33.0
+  --only-binary=:all: --no-cache-dir --report "$work/install.json" "structural-lib-is456==${d04_version}"
 "$py" -I -B "$work/run/replay.py" --output "$work/out"
 ```
 
@@ -426,7 +428,7 @@ holds. Independent engineering review remains open.
 
 ### D07 column end actions
 
-**Development source only.** Use the two B2 segments from the synthetic
+**Use the 0.34.0 source tag and wheel.** Use the two B2 segments from the synthetic
 G+1 frame. This example keeps the original D03 files and D04 replay intact.
 Run from the repository root.
 
@@ -483,7 +485,7 @@ strength and complete building acceptance remain unresolved.
 
 ### D08 slab loads and beam actions
 
-**Development source only.** From the repository root, run the
+**Use the 0.34.0 source tag and wheel.** From the repository root, run the
 [consumer](g1_reference/slab_beam_line.py) and the separate
 [checker](../../docs/verification/check_g1_d08_reference.py).
 
@@ -553,7 +555,7 @@ building acceptance follows from a reconciled trace.
 
 ### D09 B2 column stack
 
-**Development source only.** Run both trial cages on the same six signed cases
+**Use the 0.34.0 source tag and wheel.** Run both trial cages on the same six signed cases
 at the two ends of each B2 segment. From the repository root run
 
 ```bash
@@ -609,7 +611,7 @@ continuity. There is no new frame analysis or approval of a cage revision.
 
 ### D10 L1-B2 interior joint
 
-**Development source only.** Review one synthetic interior joint with
+**Use the 0.34.0 source tag and wheel.** Review one synthetic interior joint with
 [the example](g1_reference/interior_joint.py). Run from the repository root.
 
 ```bash
@@ -675,7 +677,7 @@ column-to-beam strength hierarchy remain unverified. See the
 
 ### D11 B0-B2 foundation transfer
 
-**Development source only.** [Replay the reactions](g1_reference/pad_transfer.py)
+**Use the 0.34.0 source tag and wheel.** [Replay the reactions](g1_reference/pad_transfer.py)
 from the repository root. The fixed pad is a synthetic trial.
 
 ```bash
@@ -740,7 +742,7 @@ site suitability.
 
 ### D12 Fixed pad and connected trace
 
-**Development source only.** [Run the connected example](g1_reference/connected_pad.py)
+**Use the 0.34.0 source tag and wheel.** [Run the connected example](g1_reference/connected_pad.py)
 from the repository root. It calls the installed library with the D07–D11
 source captures. It never adds the slab, end actions or footing weight back
 into the frame analysis.
@@ -832,7 +834,7 @@ building remain on HOLD.**
 
 ### D12D B2 column to footing connection
 
-**Development source only.** [Replay the connection](g1_reference/pad_connection.py)
+**Use the 0.34.0 source tag and wheel.** [Replay the connection](g1_reference/pad_connection.py)
 from the repository root. The D12C full-stress trial remains a failure.
 The new trial checks a different load path on the same F1 geometry.
 
@@ -918,11 +920,11 @@ absolute plus 1e−9 times the reference magnitude in the stated units.
 
 ### D12E synthetic B2 connection resistance
 
-**Development only.** The original F1 detail fails full development.
+**In 0.34.0** the original F1 detail fails full development.
 The [revised example](g1_reference/pad_resistance.py) evaluates a separate
 F2 footing under the same six D03 fixed-base reactions. The **ordinary
 B2 connection** passes within these assumptions. The foundation and
-building remain on HOLD. Public 0.33.0 does not include this workflow.
+building remain on HOLD. Use the 0.34.0 package with these examples.
 
 ```bash
 work="$(mktemp -d)"
@@ -1018,7 +1020,7 @@ settlement, overall stability or professional approval.
 
 ### D13 floor, roof and stair load paths
 
-Use a **matching development installation** with the repository examples.
+Use a **matching 0.34.0 installation** with the repository examples.
 Run from the root. Keep original R1 and revised R2 as separate inputs.
 
 ```bash
@@ -1090,7 +1092,7 @@ requirements have been checked under their own model revision.
 
 ### D13A automatic bottom-grid selection
 
-Use a matching development installation. The [search example](g1_reference/pad_search.py)
+Use a matching 0.34.0 installation. The [search example](g1_reference/pad_search.py)
 reuses the original R1 F2 connection inputs. The 3,000 mm square pad,
 1,150 mm thickness, 60 mm bottom and end cover, six signed cases, C2
 column extensions and all other reinforcement are fixed. R2 has torsion
@@ -1181,7 +1183,7 @@ original and replays the direct pad and connection reviews.
 
 ### D13B Concurrent actions on both L1-X-2 spans
 
-With the matching development build, run the [two-span example](g1_reference/concurrent_beams.py)
+With the 0.34.0 package, run the [two-span example](g1_reference/concurrent_beams.py)
 and its [independent comparator](../../docs/verification/check_g1_d13b_reference.py).
 
 ```bash
@@ -1258,8 +1260,8 @@ remain on HOLD. No reinforcement is ranked.**
 The current connected check includes both hands of each cross-tie hook.
 The two reopened options fail at B2. See [the independent witnesses](#se9b--joint-routes-and-column-terminations).
 
-Run the [development example](g1_reference/connected_beams.py) with the
-matching library. The [reference](../../docs/verification/check_g1_d13c_reference.py)
+Run the [connected beam example](g1_reference/connected_beams.py) with the
+matching 0.34.0 library. The [reference](../../docs/verification/check_g1_d13c_reference.py)
 uses far-end cuts, independent strain integration and the earlier D09 column
 calculations. It does not import the example or the library.
 
@@ -1735,7 +1737,7 @@ D13D remains paused.
 
 #### SE8A · One stirrup selection for shear and torsion
 
-**Source after 0.33.0.** The design uses the number of active legs times
+**Available in 0.34.0.** The design uses the number of active legs times
 πφ²/4. Physical diameter and leg count must agree with any explicit area.
 The area-only interface remains available when there is no link geometry.
 For shear and minimum steel the credited strength is at most 415 N/mm²
@@ -1775,7 +1777,7 @@ No building, cage or installation approval follows. Keep D13D paused.
 
 #### SE8B · One layout for every beam case
 
-**Source after 0.33.0.** The [reproducible controls](../tests/integration/test_beam_case_verification.py)
+**Available in 0.34.0.** The [reproducible controls](../tests/integration/test_beam_case_verification.py)
 use a 300 × 500 mm M25 section with d = 444 mm, five continuous Ø16 bars
 and two-legged Ø8 Fe500 links. M carries 150 kN·m and 60 kN. V carries
 45 kN·m and the shear below. Each pair applies to all three zones because
@@ -1812,7 +1814,7 @@ and D13D stay on HOLD.
 
 #### SE8C · Signed cracked-section equilibrium
 
-**Source after 0.33.0.** Recalculate affected service sections and regenerate
+**Available in 0.34.0.** Recalculate affected service sections and regenerate
 dependent reports. A previous numerical HOLD supplies no stress result.
 Both beam and column routes use the [same solver](../structural_lib/codes/is456/column/service_section.py).
 The model uses plane sections, compression-only elastic concrete and
@@ -1858,7 +1860,7 @@ the building stay on HOLD. D13D remains paused.
 
 #### SE9 · Column and joint equilibrium
 
-Development source after 0.33.0. Recalculate earlier designs. The
+Available in 0.34.0. Recalculate earlier designs. The
 [load audit](g1_reference/building_loads.py) retains upper-node weight
 for R1 and R2. For a separately solved uniform-weight model, replace
 column_top_kn with column_member_kn_m keyed by column and supply one
@@ -1901,8 +1903,8 @@ hooks. See SE9A for the updated roof study. D13D remains paused.
 
 #### SE9A · Connected roof joint screens
 
-In development source after 0.33.0, run the [two-level example](g1_reference/roof_joints.py)
-with the matching R2 inputs and the development package. It calls
+With the 0.34.0 package, run the [two-level example](g1_reference/roof_joints.py)
+with the matching R2 inputs and the 0.34.0 package. It calls
 `structural_lib.design.is13920.joint.review_connected_joints_v1`.
 Supply the independently retained scope, frame and trial digests. One
 schedule owns all 12 two-span lines and nine column stacks. Rebuild it
@@ -1946,7 +1948,7 @@ per node, plane and case if either is below one.
 
 #### SE9B · Joint routes and column terminations
 
-Run the [example](g1_reference/joint_routes.py) from development source after 0.33.0.
+Run the [example](g1_reference/joint_routes.py) from the matching 0.34.0 source tag.
 
 ```bash
 ./scripts/python_runtime.sh Python/examples/g1_reference/joint_routes.py
@@ -2012,8 +2014,8 @@ and project seismic applicability remain unresolved. D13D stays paused.
 
 ### Beam composition and selection
 
-Use [the fixed 24 beams](g1_reference/beam_takeoff.py) on the R2 frame in
-development source. Its roof repeats the original X1 and Y4 sections.
+Use [the fixed 24 beams](g1_reference/beam_takeoff.py) on the R2 frame from
+the 0.34.0 source tag. Its roof repeats the original X1 and Y4 sections.
 The separate SE9A main12 trial uses different roof bars and 45 mm pitch.
 Keep the six signed components in each case at both faces, the zero-shear
 cut and each load break. Independent right-end equilibrium and separate
@@ -2210,7 +2212,7 @@ python3 examples/full_pipeline_synthetic.py \
   --output-dir ./output/demo_50
 ```
 
-Install `structural-lib-is456[dxf]==0.33.0` and omit `--skip-dxf` to generate
+Install `structural-lib-is456[dxf]==0.34.0` and omit `--skip-dxf` to generate
 drawings. `sample_beam_design.csv` is strict CLI input;
 `sample_building_beams.csv` is an educational fixture for
 `complete_beam_design.py` and includes output-like columns that the strict CLI

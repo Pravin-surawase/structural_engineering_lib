@@ -2,11 +2,10 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated 2026-12-20.** [Qualify 0.34.0](planning/pre-release-checklist.md#0340-prepared-candidate)
-before continuing the saved shortlist. The candidate covers the integrated
-changes through #1231. D13D remains paused. [StructLib 0.33.0](getting-started/releases.md#v0330-published-and-verified)
-is the verified public release. [Session 5](cookbook/python/column-four-corner-member-check.md#reading-simultaneous-strength-and-restraint-results)
-preserves column strength failures alongside tie issues in development.
+**Updated 2026-12-20.** [0.34.0 is published and verified](getting-started/releases.md#v0340-published-and-verified).
+Next, recheck the saved shortlist against the installed release.
+D13D remains paused. The building stays on HOLD. [Session 5](cookbook/python/column-four-corner-member-check.md#reading-simultaneous-strength-and-restraint-results)
+preserves column strength failures alongside tie issues.
 [Session 6](guides/review-one-floor.md#check-a-supplied-column-separately)
 binds a separate column design to its verified paired source rows.
 [Session 7](planning/next-session-brief.md#next-work) reconciles both ends
@@ -220,10 +219,10 @@ is an unaccepted proposal. It does not select a subsequent package release.
 
 ## Current Release
 
-**StructLib 0.33.0** is the current public package. The
+**StructLib 0.34.0** is the current public package. The
 [current release guide](getting-started/release-status.md) has the exact install
 pin and rerun guidance for beams, footings and slabs. The
-[publication ledger](getting-started/releases.md#v0330-published-and-verified)
+[publication ledger](getting-started/releases.md#v0340-published-and-verified)
 records the matching wheel and source archive hashes and clean PyPI install.
 
 See the [session brief](planning/next-session-brief.md#current-boundary) for

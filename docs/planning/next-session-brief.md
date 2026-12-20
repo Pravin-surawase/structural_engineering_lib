@@ -4,8 +4,8 @@
 
 | State | Evidence and scope |
 |---|---|
-| **Current** | [StructLib 0.33.0 is published and verified](../getting-started/releases.md#v0330-published-and-verified). The tagged merge of [#1188](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) retains the reviewed Python tree. Both distributions match on TestPyPI, PyPI and GitHub. [Install and upgrade guidance](../getting-started/release-status.md) |
-| **Next** | [Qualify and review 0.34.0](pre-release-checklist.md#0340-prepared-candidate) before [rechecking a saved shortlist](#next-work). D13D is paused by the owner. The synthetic building stays on HOLD. |
+| **Current** | [StructLib 0.34.0 is published and verified](../getting-started/releases.md#v0340-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.34.0/public-install-verification.json) |
+| **Next** | [Recheck a saved shortlist](#next-work) using the published package. D13D stays paused. The synthetic building remains on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -14,11 +14,10 @@
 
 ## Next work
 
-Complete the [0.34.0 candidate checks](pre-release-checklist.md#0340-prepared-candidate)
-before the shortlist example. Retain all changes from #1189 through #1231,
-the exact tested archives, and the [upgrade guidance](../migration/python-compatibility-review.md#saved-input-and-result-compatibility).
-Keep staging and publication approvals separate. Use the last verified
-install for public instructions until the new package has been verified.
+Use the [verified 0.34.0 package](pre-release-checklist.md#0340-prepared-candidate)
+for the saved shortlist example. Start with the original proposals and
+recompute from saved inputs. Keep the [upgrade guidance](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
+with any comparison of older results.
 
 **D13D is on HOLD and has not started.** Eight engineering reviews of
 the D13C baseline at `f4523b8d` changed the order of work. See the
@@ -112,11 +111,11 @@ Keep the original inputs, outputs and failing controls for comparison.
     directions against the 0.33.0 wheel. The same five invalid controls
     were rejected. Recheck older results from inputs. Keep explicit nulls,
     real layouts and the producing build. Never discard unsupported data.
-    **After release** use a small Python example to reopen a saved shortlist. Compare
+    **Next** use the installed 0.34.0 package to reopen a saved shortlist. Compare
     actual reinforcement, strength, service, schedules, quantities and cost
     with fresh runs. Check applicable connected evidence before selection.
     Include a failed option and an incomplete one. Defer new public aliases,
-    private helper cleanup, compiled search and release.
+    private helper cleanup and compiled search.
 12. Keep R1 F2 as a zero-torque reference. Reconcile the contact and
    restraint assumptions with the accepted frame before any R2 extension.
    Resume D13D only on an explicit owner restart.
@@ -262,7 +261,7 @@ The [floor quickstart](../getting-started/python-quickstart.md#review-one-floor-
 covers prepared CSV and Excel inputs. The installed checks also rejected a
 workbook formula.
 
-1. The published 0.33.0 package description starts with installation and
+1. The published 0.34.0 package description starts with installation and
    an executable beam example. The rendered PyPI page and the clean
    installation were checked after publication.
 2. The public [first-use rehearsal](../guides/first-use-trial.md) produced a
@@ -283,15 +282,13 @@ when resuming an existing branch or starting a separate task.
 
 ## Next package verification
 
-0.33.0 completed the installed matrix, offline recovery, required PR checks
-and four-shard Weekly Verification. Public downloads matched and the clean
-install reproduced nine beam and gravity checks.
-[Publication receipt](../getting-started/releases.md#v0330-published-and-verified)
+[0.34.0 is published and verified](../getting-started/releases.md#v0340-published-and-verified).
+Both archives matched on TestPyPI, PyPI and GitHub. A clean PyPI install
+reported 0.34.0. The downloaded wheel reproduced the 770 mm² beam example,
+both footing layer orders and the PASS, FAIL and HOLD dowel controls.
 
 For the next version, qualify its own retained archives, preserve separate
 staging and production decisions, and verify public delivery again.
-
-The installed replay below follows the published release.
 
 ## Latest Handoff (auto)
 
