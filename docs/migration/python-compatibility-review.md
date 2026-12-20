@@ -114,9 +114,24 @@ target need not be a direct runtime delegate.
 
 ## Saved input and result compatibility
 
-### Verified in development after the caller migration
+### Upgrading from 0.33.0 to 0.34.0
 
-The wheel and source both report 0.33.0. The published wheel is unchanged.
+We installed the published 0.33.0 wheel and the [retained 0.34.0 wheel](../verification/library-0340-release-artifacts.json)
+in separate environments. Each version read the other version's saved
+requests. In each direction all 13 family requests and 333 of 338 other
+requests matched that reader's fresh calculation. Both readers rejected
+the same five invalid inputs with the same issue codes and paths.
+
+Two previously passing family examples changed outcome on recalculation.
+The combined footing failed with 700 mm available for straight anchorage
+and 725 mm required. The isolated footing went on HOLD because the dowel
+path was missing. Recheck these details in your own inputs before relying
+on a previous PASS. Keep a compatible reader for requests that use new
+fields such as supplied bar layouts.
+
+### Development comparison before the version change
+
+The wheel and source in this earlier comparison both reported 0.33.0.
 The following comparisons use its actual saved requests, the preceding
 source at `8a7cabeb` and the revised writer. Each reader calculated its
 own fresh reference. A match means the full normalized result of reading

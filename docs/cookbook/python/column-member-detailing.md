@@ -18,7 +18,7 @@ produce a BBS with the required transverse cut data.
 
 ## Run the worked example
 
-Use the audited source wheel, version `0.33.0`. Run `python -m structural_lib
+Use the audited source wheel, version `0.34.0`. Run `python -m structural_lib
 install-preflight --json` to confirm its version and origin. Copy the
 [example script](../../../Python/examples/column_member_detailing.py) and
 [frozen fixture](../../verification/library-029-col07-column-member.json)

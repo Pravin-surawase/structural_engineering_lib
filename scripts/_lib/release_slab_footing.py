@@ -213,6 +213,19 @@ def verify_flat_slab_controls(cases: dict[str, dict]) -> None:
     assert "panel_location" in cases["flat-exterior-refusal"]["rejection"]
 
 
+def _verify_missing_dowel_path(result: dict) -> None:
+    # Area and bearing can pass while the physical development path is unknown.
+    assert result["calculation_status"] == result["detailing_status"] == "PASS"
+    assert result["status"] == result["dowel_path_check"]["status"] == "HOLD"
+    assert (
+        result["hold_reasons"]
+        == result["dowel_path_check"]["holds"]
+        == ["DOWEL_PATH_MISSING"]
+    )
+    candidate = result["depth_candidates"][0]
+    assert candidate["status"] == candidate["dowel_path_status"] == "HOLD"
+
+
 def verify_footing(cases: dict[str, dict]) -> None:
     # INDIA-1C: service and factored concentric loads act on the same square.
     positive = cases["baseline"]
@@ -232,12 +245,7 @@ def verify_footing(cases: dict[str, dict]) -> None:
     # classification for this footing remains open in the amendment ledger.
     shear_capacity = 0.29 + (0.36 - 0.29) * (pt - 0.15) / (0.25 - 0.15)
 
-    assert (
-        result["status"]
-        == result["calculation_status"]
-        == result["detailing_status"]
-        == "PASS"
-    )
+    _verify_missing_dowel_path(result)
     near(result, "selected_overall_thickness_mm", 500.0)
     near(result, "selected_effective_depth_L_mm", depth)
     near(result, "selected_effective_depth_B_mm", depth)
@@ -304,22 +312,27 @@ def verify_footing(cases: dict[str, dict]) -> None:
         in held["hold_reasons"]
     )
     gross_minimum = cases["gross-minimum-steel"]["result"]
-    assert (
-        gross_minimum["status"]
-        == gross_minimum["calculation_status"]
-        == gross_minimum["detailing_status"]
-        == "PASS"
-    )
+    _verify_missing_dowel_path(gross_minimum)
     near(gross_minimum, "selected_overall_thickness_mm", 450.0)
     assert gross_minimum["screening_pt_passed_to_one_way_shear_percent"] == {
         "L": 0.18,
         "B": 0.18,
     }
-    near(
-        gross_minimum["depth_candidates"][0],
-        "one_way_shear_utilization",
-        0.31 / 0.311,
-    )
+    candidate = gross_minimum["depth_candidates"][0]
+    near(candidate, "screening_one_way_shear_utilization", 0.31 / 0.311)
+    # Recompute Table 19 capacity from the eight bars actually provided
+    # in each direction, separately from the preliminary 0.18% screen.
+    provided = 8 * math.pi * 12**2 / 4
+    demands = gross_minimum["reinforcement_demands"]
+    assert len(demands) == 2
+    for demand in demands:
+        near(demand, "required_steel_area_mm2", 0.0012 * 1500 * 450)
+        near(demand, "provided_steel_area_mm2", provided)
+        near(demand, "effective_depth_mm", 300.0)
+    pt = 100 * provided / (1500 * 300)
+    capacity = 0.29 + (0.36 - 0.29) * (pt - 0.15) / (0.25 - 0.15)
+    near(gross_minimum["one_way_shear"], "tau_c_nmm2", capacity)
+    near(candidate, "one_way_shear_utilization", 0.31 / capacity)
     assert gross_minimum["one_way_shear_basis"] == "actual_provided_pt_final"
 
 

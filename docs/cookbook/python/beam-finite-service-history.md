@@ -24,7 +24,7 @@ python beam_finite_service_history.py --reference library-029-serv02-beam-histor
 
 Use the [example script](../../../Python/examples/beam_finite_service_history.py)
 and the [frozen cases](../../verification/library-029-serv02-beam-history.json)
-with the wheel built from the matching 0.33.0 source candidate. For application code, pass a complete
+with the wheel built from the matching 0.34.0 source candidate. For application code, pass a complete
 request to the loader and send the checked result to
 `beam.render_finite_service_history_html`. The HTML and JSON carry the same
 input hash and retain qualified review status.

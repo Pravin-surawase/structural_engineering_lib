@@ -494,45 +494,38 @@ class TestSlendernessValidation:
                 d_prime_mm=-10,
             )
 
-    def test_high_slenderness_warning(self):
-        """Slenderness ratio approaching limit (40-60) emits warning."""
+    @pytest.mark.parametrize(
+        "lex_mm, ley_mm, label, ratio",
+        [(16800, 3600, "le_x/D", 42), (4800, 21000, "le_y/b", 70)],
+    )
+    def test_high_effective_slenderness_requires_separate_stability_review(
+        self, lex_mm, ley_mm, label, ratio
+    ):
+        """An effective length alone cannot establish an unsupported-length breach."""
         from structural_lib.codes.is456.column.slenderness import (
             calculate_additional_moment,
         )
 
-        # lex/D = 16800/400 = 42 → approaching limit
         result = calculate_additional_moment(
             Pu_kN=500,
             b_mm=300,
             D_mm=400,
-            lex_mm=16800,
-            ley_mm=3600,
+            lex_mm=lex_mm,
+            ley_mm=ley_mm,
             fck=25,
             fy=415,
             Asc_mm2=1200,
             d_prime_mm=50,
         )
-        assert any("approaching" in w or "exceeds" in w for w in result.warnings)
-
-    def test_exceeds_slenderness_limit_warning(self):
-        """Slenderness ratio exceeding 60 emits warning about Cl 25.3.1."""
-        from structural_lib.codes.is456.column.slenderness import (
-            calculate_additional_moment,
+        assert result.slenderness_ratio_x == pytest.approx(lex_mm / 400)
+        assert result.slenderness_ratio_y == pytest.approx(ley_mm / 300)
+        assert any(
+            f"{label} = {ratio:.1f}" in warning
+            and "stability" in warning
+            and "unsupported length" in warning
+            for warning in result.warnings
         )
-
-        # ley/b = 21000/300 = 70 > 60
-        result = calculate_additional_moment(
-            Pu_kN=500,
-            b_mm=300,
-            D_mm=400,
-            lex_mm=4800,
-            ley_mm=21000,
-            fck=25,
-            fy=415,
-            Asc_mm2=1200,
-            d_prime_mm=50,
-        )
-        assert any("exceeds" in w for w in result.warnings)
+        assert all("exceeds" not in warning for warning in result.warnings)
 
 
 # ============================================================================
@@ -1071,14 +1064,31 @@ class TestLongColumnValidation:
         with pytest.raises(DimensionError, match="d_prime_mm"):
             design_long_column(Pu_kN=500, **{**self._BASE, "d_prime_mm": 0})
 
-    def test_excessive_slenderness_raises(self):
-        """le/D > 60 should raise DimensionError per Cl 25.3.1."""
+    @pytest.mark.parametrize(
+        "axis, effective_mm, depth_mm", [("x", 30000, 400), ("y", 20000, 300)]
+    )
+    def test_physical_length_limit_and_axis_moment_are_independent(
+        self, axis, effective_mm, depth_mm
+    ):
+        """Use the least width for Cl. 25.3.1 and each effective length for moments."""
         from structural_lib.codes.is456.column.long_column import design_long_column
         from structural_lib.core.errors import DimensionError
 
-        # lex/D = 30000/400 = 75 > 60
-        with pytest.raises(DimensionError, match="exceeds"):
-            design_long_column(Pu_kN=500, **{**self._BASE, "lex_mm": 30000})
+        limit_mm = 60 * min(self._BASE["b_mm"], self._BASE["D_mm"])
+        args = {
+            **self._BASE,
+            f"le{axis}_mm": effective_mm,
+            "l_unsupported_mm": limit_mm,
+        }
+        result = design_long_column(Pu_kN=500, **args)
+        expected_knm = 500 * effective_mm**2 / (2000 * depth_mm) / 1000
+        assert getattr(result, f"Ma{axis}_kNm") == pytest.approx(
+            expected_knm, abs=0.005
+        )
+
+        # Change only the unsupported length across the boundary.
+        with pytest.raises(DimensionError, match=r"Unsupported length .*25\.3\.1"):
+            design_long_column(Pu_kN=500, **{**args, "l_unsupported_mm": limit_mm + 1})
 
     def test_short_on_both_axes_warning(self):
         """Short on both axes produces routing warning."""
@@ -2842,15 +2852,6 @@ class TestLongColumnUncoveredBranches:
         "d_prime_mm": 50,
         "l_unsupported_mm": 6000,
     }
-
-    def test_ley_excessive_slenderness_raises(self):
-        """Line 191: ley/b > 60 raises."""
-        from structural_lib.codes.is456.column.long_column import design_long_column
-        from structural_lib.core.errors import DimensionError
-
-        # ley/b = 20000/300 = 66.7 > 60
-        with pytest.raises(DimensionError, match="exceeds"):
-            design_long_column(Pu_kN=500, **{**self._BASE, "ley_mm": 20000})
 
     def test_pu_exceeds_puz_k_zero(self):
         """Line 263: Pu > Puz sets k=0."""

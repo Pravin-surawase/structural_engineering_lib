@@ -1,0 +1,59 @@
+{
+  "schema_version": "exact-candidate-review-receipt/v1",
+  "decision": "ACCEPT",
+  "review_scope": "Independent software review of the exact wheel and source archive for staging and unchanged production, subject to hosted checks, download verification and separate owner decisions.",
+  "reviewer": {
+    "identity": "Independent Codex software reviewer",
+    "independent": true,
+    "reviewed_at_utc": "2026-12-20T18:40:59Z"
+  },
+  "reviewed_candidate": {
+    "head_sha": "bd40db6c6478a0e1a0f4fea87e21a0d5501f649c",
+    "tree_sha": "836e9961e8ecb15cd54703e865341a8d21d4fb53",
+    "python_tree_sha": "01686e0d73378ae8aa34ca4220c23a9bb89e78b3",
+    "version": "0.34.0",
+    "tag": "v0.34.0",
+    "reviewed_targets": [
+      "testpypi",
+      "pypi",
+      "github-release"
+    ]
+  },
+  "hosted_checks_observed_at_utc": "2026-12-20T19:06:24Z",
+  "hosted_checks": {
+    "required_pr_checks": {
+      "status": "PASS",
+      "head_sha": "bd40db6c6478a0e1a0f4fea87e21a0d5501f649c",
+      "url": "https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/50664548822/job/156335393309"
+    },
+    "weekly_verification": {
+      "status": "PASS",
+      "head_sha": "bd40db6c6478a0e1a0f4fea87e21a0d5501f649c",
+      "url": "https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/50664544345"
+    }
+  },
+  "local_verification": {
+    "artifact_record": "docs/verification/library-0340-release-artifacts.json",
+    "artifact_record_sha256": "a2d365db400538c197d2d8e6c52392780e656babdb9daaddd3ad67a3f94c1ef3",
+    "build_head": "57ebc454d5cfd0b059e215d1aaf2f394ae806b21",
+    "qualification_receipt_sha256": "39d034b9b7ed376c5b436d3bd6bbcd06c5dbbe77698c3d4aa67fdb3adc046049",
+    "qualified_installed_profiles": 23,
+    "installed_wheel_acceptance_cases": 29,
+    "distribution_inputs_changed_after_build": false
+  },
+  "artifacts": [
+    {
+      "filename": "structural_lib_is456-0.34.0-py3-none-any.whl",
+      "size_bytes": 1859516,
+      "sha256": "f61eb26feb4fde00b33ddd6f3f08c6b1788fd12b458d99f3b58f575e3575ac4e"
+    },
+    {
+      "filename": "structural_lib_is456-0.34.0.tar.gz",
+      "size_bytes": 1601281,
+      "sha256": "4f74315c2ae60b2cc96a2151736d9a551b3892403b43fe9ac5b0bbac74778087"
+    }
+  ],
+  "professional_approval": false,
+  "qualified_structural_engineering_review": false,
+  "integration_requirement": "Preserve the reviewed ancestry, Python tree, build inputs and exact archives. Restrict subsequent changes to publication evidence."
+}

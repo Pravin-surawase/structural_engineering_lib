@@ -67,7 +67,19 @@ def _families(repo: Path, budgets: dict[str, float]) -> dict[str, Any]:
     contracts = run_recipes()
     comparisons = []
     timings = []
-    for recipe, frozen, reference in zip(recipes, inputs, references, strict=True):
+    # Minimum distinct measurements in each reviewed journey. Run every new
+    # measurement too, without letting one family hide omissions in another.
+    minimum_metrics = (4, 6, 7, 8, 6, 16, 7, 8, 7, 11, 9, 10, 9)
+    for recipe, frozen, reference, minimum in zip(
+        recipes, inputs, references, minimum_metrics, strict=True
+    ):
+        if not recipe.journey_id == frozen["journey_id"] == reference["journey_id"]:
+            raise AssertionError("Frozen family journey drift")
+        paths = {metric["path"] for metric in reference["metrics"]}
+        if len(paths) < minimum or len(paths) != len(reference["metrics"]):
+            raise AssertionError(
+                f"Independent numerical population drift: {recipe.journey_id}"
+            )
         if recipe.payload != frozen["request"]:
             raise AssertionError("Frozen family input drift")
         encoded = json.dumps(recipe.payload, sort_keys=True, separators=(",", ":"))
@@ -104,8 +116,8 @@ def _families(repo: Path, budgets: dict[str, float]) -> dict[str, Any]:
             comparisons.append(
                 {"journey": recipe.journey_id, **metric, "actual": value}
             )
-    if len(comparisons) != 106:
-        raise AssertionError("Independent numerical population drift")
+    if len(comparisons) != sum(len(case["metrics"]) for case in references):
+        raise AssertionError("Independent numerical comparison incomplete")
     return {
         "contracts": contracts,
         "numerical_metric_count": len(comparisons),
@@ -323,7 +335,11 @@ def run_probe(config: dict[str, Any]) -> dict[str, Any]:
     if profile in ("base", "sdist"):
         from structural_lib.release_uat import run
 
-        result["installed_uat"] = run()
+        result["installed_uat"] = run(require_installed_wheel=profile == "base")
+        if profile == "base":
+            digest = hashlib.sha256(Path(config["wheel"]).read_bytes()).hexdigest()
+            if result["installed_uat"]["installation"]["archive_sha256"] != digest:
+                raise AssertionError("UAT installed a different wheel")
         if result["installed_uat"]["status"] != "PASS":
             raise AssertionError("Installed release UAT failed")
         result["families"] = _families(repo, config["budgets"])

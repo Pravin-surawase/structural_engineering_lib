@@ -1,32 +1,32 @@
 {
   "schema_version": "release-publication-authorization/v1",
   "decision": "AUTHORIZED",
-  "version": "0.33.0",
-  "tag": "v0.33.0",
+  "version": "0.34.0",
+  "tag": "v0.34.0",
   "authorized_targets": [
     "testpypi",
     "pypi",
     "github-release"
   ],
   "authorized_by": "Pravin Surawase (repository owner)",
-  "authorized_at_utc": "2026-12-18T09:38:39Z",
-  "owner_instruction": "Merge PR #1188 after final checks, push the v0.33.0 tag and publish the same verified files to PyPI and GitHub.",
-  "owner_instruction_evidence": "After the two TestPyPI downloads matched and the staged wheel installed cleanly, the repository owner approved the verified merge, tag, PyPI publication and public GitHub Release. Verify public delivery before Session 4.",
-  "authorization_basis": "Preserve the reviewed ancestry, tag the verified merge, and use only the TestPyPI-verified 0.33.0 archives. Compare both public registries with the retained files and verify a clean install.",
-  "exact_candidate_review_receipt": "docs/verification/library-0330-exact-candidate-review.json",
-  "exact_candidate_review_receipt_sha256": "f723495a432a10531e989e8b296ba241965b966b159af773c48e14b5a21b0cc4",
+  "authorized_at_utc": "2026-12-20T18:54:20Z",
+  "owner_instruction": "Yes, carry both approvals forward with those checks",
+  "owner_instruction_evidence": "After the independent review of bd40db6c, the owner explicitly confirmed both authorizations for the unchanged archives, including the merge of PR #1232, the v0.34.0 tag and public release. The staging instruction covered the unpublished draft and both TestPyPI uploads. Both downloaded archives matched the approved hashes and the clean staged install reported 0.34.0 before the production decision was applied.",
+  "authorization_basis": "Preserve the reviewed ancestry and Python tree. Tag the verified merge and publish only the exact TestPyPI-verified files to PyPI and GitHub. Verify both public downloads and the public installation.",
+  "exact_candidate_review_receipt": "docs/verification/library-0340-exact-candidate-review.json",
+  "exact_candidate_review_receipt_sha256": "f75e1daaa6912dc5ffd99e80d24a84de909efce5bb0fab17c48eb39a6ea2c636",
   "independent_review_waiver": null,
-  "qualified_artifact_record": "docs/verification/library-0330-release-artifacts.json",
+  "qualified_artifact_record": "docs/verification/library-0340-release-artifacts.json",
   "qualified_artifacts": [
     {
-      "filename": "structural_lib_is456-0.33.0-py3-none-any.whl",
-      "size_bytes": 1680050,
-      "sha256": "a7ff26eb3ab892ac7b61722ece09ecff5465db31bd21ed1ef8690219a85d728b"
+      "filename": "structural_lib_is456-0.34.0-py3-none-any.whl",
+      "size_bytes": 1859516,
+      "sha256": "f61eb26feb4fde00b33ddd6f3f08c6b1788fd12b458d99f3b58f575e3575ac4e"
     },
     {
-      "filename": "structural_lib_is456-0.33.0.tar.gz",
-      "size_bytes": 1437465,
-      "sha256": "cf9323e91f52997a52c41efa54fa317deef07257ef895db7fcb13a655379afdf"
+      "filename": "structural_lib_is456-0.34.0.tar.gz",
+      "size_bytes": 1601281,
+      "sha256": "4f74315c2ae60b2cc96a2151736d9a551b3892403b43fe9ac5b0bbac74778087"
     }
   ],
   "professional_approval": false,

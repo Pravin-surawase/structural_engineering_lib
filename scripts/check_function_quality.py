@@ -82,6 +82,7 @@ UNIT_SUFFIXES = {
     "_mm4",
     "_kn",
     "_knm",
+    "_knm_per_m",
     "_kpa",
     "_mpa",
     "_MPa",

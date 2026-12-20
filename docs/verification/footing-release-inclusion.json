@@ -12,8 +12,8 @@
   ],
   "scope": "FOOT-ISO-RC-V1 phases A-D1 plus reviewed exact-arithmetic, canonical transport, public-domain validation, LIB-PRO-002-E assumption/provenance, and LIB-PRO-007-P3 supported end-anchorage changes: concentric isolated-footing service, detailing, FastAPI route, and React workbench. The 0.32 refresh covers the gross-section minimum steel screen and punching applicability for a full interior perimeter.",
   "scope_boundary": "Report/export and catalogue closeout were not implemented in D1 and are not claimed by this receipt. The end-anchorage refresh is limited to straight bars, 90-degree bends, and standard 180-degree U-hooks with explicit approved geometry; other arrangements, mechanical anchorage, curtailment, laps, coordinates, and complete bar-bending schedules remain held. Edge and corner punching remain outside the full-interior method.",
-  "latest_reviewed_head": "3734e0219f305f295abf353003a10f7dc919dce1",
-  "latest_reviewed_tree": "d50a76891167946da32761fa0aea66cbce15d84c",
+  "latest_reviewed_head": "771db22b515d8a12cad7449b88be9cdba624c0a1",
+  "latest_reviewed_tree": "75e188c48de880be05243c6906bbd0364ff6d2a3",
   "reviewed_refreshes": [
     {
       "task": "INDIA-2-CLOSEOUT",
@@ -59,16 +59,21 @@
       "task": "RELEASE-0330-FOOTING",
       "commit": "f4a5d6a70f44cd9b3e89dc0c4eb8fb9e4f45c870",
       "basis": "PR #1173 preserves known bearing and transfer failures alongside unresolved checks and rejects coerced numeric inputs and approvals at the HTTP boundary. The same four files passed 43 isolated-footing service and API tests. Scope is unchanged."
+    },
+    {
+      "task": "RELEASE-0340-FOOTING",
+      "commit": "771db22b515d8a12cad7449b88be9cdba624c0a1",
+      "basis": "PRs #1223 and #1228 check the supplied footing mats, path, depth, one-way shear, anchorage and measured quantities. Missing dowel evidence holds the result and known failures remain visible. The six changed files passed 256 Python and 16 HTTP tests. The frozen F1 and F2 controls reproduced 25,805 comparisons and the supplied footing workflow reproduced 41,244. The release scope excludes R2 foundation acceptance."
     }
   ],
   "required_owned_file_sha256": {
-    "Python/structural_lib/codes/is456/footing/detailing.py": "a85e4fd602918adee4fbef9a573cd8b814cf0e0999f185140a11c77e42cb9551",
-    "Python/structural_lib/services/footing_api.py": "fbfe3591c9ba0bb902ef87c9f70ec1d60d6b0f9ab86349afddeb32e59979ad93",
-    "Python/tests/test_footing_api.py": "27f306b4a3a721fc761ede1a23ac203edb17f7f04ad7d04aad3c7a571ced81fe",
+    "Python/structural_lib/codes/is456/footing/detailing.py": "8715ce2e6f2e42c7f63c4d8532f05075147eec1d7faa9e4f376ab2f9fcd6531c",
+    "Python/structural_lib/services/footing_api.py": "8f41ee93512f2ff971aebe532c5b99e6a50dbab7d1a0a45c6267a29676a8e65f",
+    "Python/tests/test_footing_api.py": "58ad1a0db568f31ee88bd97f9c37757a75f23a10ad85c3b87b50ba3601fc7ba1",
     "Python/tests/test_footing_detailing.py": "d0975e751bf176122e83b91e8469439f269aab1785e3b2950d151cc75418f851",
-    "fastapi_app/models/footing.py": "23dc13e338361aee309e3d86eb9a04b5eb587e835af7ea938d37461176f86ac7",
-    "fastapi_app/routers/footing.py": "b141176f189ceccc9591a37b2743042e2a4be65c25ccff6dd88e3b58f1d4320f",
-    "fastapi_app/tests/test_footing.py": "eed374cc3b722ea67f39e933c89d462376659c65f1d165ab83cd665cfb782d83",
+    "fastapi_app/models/footing.py": "17073604399093b03bbf1152dff1fe3586267176ea8118b8e41cbb5f0509651d",
+    "fastapi_app/routers/footing.py": "f59b04e13f147def807f47553ebf1ea5bea6ad10a35ba5b8f2df2e27931de956",
+    "fastapi_app/tests/test_footing.py": "4d16e0bd8f1270039797648b9d4ef5ba7155203c028e22330b7972077b4b6300",
     "react_app/src/features/footing/ConcentricIsolatedFootingPage.tsx": "7065be7cb39be4dd0008cadbcb05ba708d31ba13a65b530608f0f527f042d1a6",
     "react_app/src/features/footing/FootingInputForm.tsx": "d6144c17ad02c1d2d7c23bb6c5fc7299f529dd0fd4c1f1cd6ebf92497ce6270a",
     "react_app/src/features/footing/FootingResults.tsx": "37aef3eb3e90101251c17b16c09022bfa2db49882f38edbb8e112a0be35fce97",

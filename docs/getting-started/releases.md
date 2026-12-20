@@ -2387,3 +2387,52 @@ files matched their tagged sources.
 [Recheck saved beam results](release-status.md#recheck-saved-beam-results).
 Software verification leaves the synthetic G+1 building on HOLD. Independent
 verification and qualified professional review remain necessary for engineering use.
+
+## v0.34.0 — Prepared candidate (unreleased; on hold)
+
+Prepared from all 43 merged changes since `v0.33.0` through `771db22b`.
+Version 0.34.0 is not tagged or published at this stage. The public
+installation guide stays on the last verified distribution.
+
+| Integrated changes | Candidate scope |
+|---|---|
+| #1189–#1197 | Public release readback, installed reference controls, column failures, signed member actions, slab load ownership, joint equilibrium and base reaction checks |
+| #1198–#1205 | Footing checks, synthetic connection assumptions, floor and stair loads, candidate selection, connected beam trials and the pause before D13D |
+| #1206–#1215 | Independent review of slabs and service response, beam links, concurrent actions, cracked sections, column restraints and joint details |
+| #1216–#1223 | Strap faces and placement, landing design, maintenance, supplied slab and footing reinforcement, strain and dowel paths |
+| #1224–#1231 | Python summaries, composition, supplied reinforcement and quantities, internal caller migration and saved input compatibility |
+
+Review the [migration advice](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
+before reusing inputs from older builds. Recompute prior passes from
+the corresponding requests. Keep unresolved checks and failed layouts.
+The wheel and source archive distribute the Python package. Repository
+examples and application integrations have separate execution requirements.
+No building approval follows from software verification. The synthetic
+G+1 example remains on HOLD and D13D stays paused.
+
+The [release checklist](../planning/pre-release-checklist.md) tracks
+qualification, review and the separate publication decisions.
+
+## v0.34.0 — TestPyPI release authorized (2026-12-20)
+
+The owner authorized an unpublished draft and TestPyPI upload of the
+reviewed wheel and source archive from [PR #1232](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232).
+Verify both downloads before integration. The public release remains
+0.33.0. Record the separate production decision after verifying the
+staged downloads, before the merge, tag, PyPI upload and public release.
+
+[Retained archives](../verification/library-0340-release-artifacts.json) · [Independent review](../verification/library-0340-exact-candidate-review.json) · [Owner decision](../verification/release-publication-authorization.json)
+
+## v0.34.0 — Production release authorized (2026-12-20)
+
+The owner authorized merging [PR #1232](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232),
+tagging the verified merge and publishing the unchanged archives to
+PyPI and GitHub. The [TestPyPI files](https://test.pypi.org/project/structural-lib-is456/0.34.0/)
+from the [staging workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/50667657694) matched the [reviewed pair](../verification/library-0340-release-artifacts.json)
+on download. The clean installed wheel reported 0.34.0 and all 461
+packaged files matched.
+
+[Software review](../verification/library-0340-exact-candidate-review.json) · [Owner authorization](../verification/release-publication-authorization.json)
+
+Public availability and installation still require separate verification.
+D13D is paused and the building remains on HOLD.

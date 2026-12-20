@@ -9,7 +9,7 @@ tags: [etabs, floor-review, field-contracts]
 
 # ETABS floor review input fields
 
-Source package version `0.33.0`. Use `_SnapshotPacket` for the
+Source package version `0.34.0`. Use `_SnapshotPacket` for the
 `etabs-snapshot` manifest and `_PairedPacket` for `etabs-paired`. The names
 identify nested validation schemas in this reference. The manifest file uses
 JSON. Optional values show their exact JSON defaults.
