@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-28
+last_updated: 2026-12-20
 doc_type: guide
 complexity: intermediate
 tags: [canonical-api, family-facades, lib-pro-012-r0]
@@ -9,7 +9,9 @@ tags: [canonical-api, family-facades, lib-pro-012-r0]
 
 # External Python API Migration: Family Facades v1
 
-The canonical beginner namespace is:
+The [compatibility review](python-compatibility-review.md) covers supported
+imports, saved results, and the migration order. Start a new beam design
+with the typed family namespace.
 
 ```python
 from structural_lib.design.is456 import beam
@@ -21,7 +23,9 @@ Existing `structural_lib.design_beam_is456`,
 Alpha migration. They now delegate to the same canonical service/calculation
 owner and have no removal schedule.
 
-R0 extends this construction/delegation pattern to every advertised family.
+Each advertised family offers a typed workflow. Its service migration
+target may use shared lower-level checks directly. The continuous and
+two-way slab workflows are examples.
 The compatibility owners remain callable with no removal schedule; new code
 should use grouped `input(...)` or nested-mapping `load(...)` constructors so
 units, identities, evidence, and topology decisions remain explicit.
@@ -63,7 +67,10 @@ units, enums, structured issue codes, and result/review status guidance.
 Safety corrections are immediate: negative magnitude actions, booleans or
 numeric strings in numeric fields, non-finite values, blank identities,
 unknown fields, incomplete effective-depth bases, and invalid downstream
-result types reject. Valid golden calculations remain numerically unchanged.
+result types reject. Recalculate saved requests after upgrades. The
+[saved-input comparison](python-compatibility-review.md#preserve-corrections-when-upgrading)
+documents intentional changes to valid outcomes. Keep old results as
+historical evidence and preserve missing data as unknown.
 
 Do not convert `InputContractError` into an engineering `FAIL`, and do not
 treat a valid engineering `FAIL` as invalid intake. BBS generation is

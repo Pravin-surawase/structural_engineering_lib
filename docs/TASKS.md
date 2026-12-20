@@ -73,8 +73,9 @@ checks crossing order and distinct support and span depths. Preserve the
 S1 and FS1 controls. The [supplied footing example](../Python/examples/README.md#supplied-footings-and-depth-comparisons)
 uses physical CF1 rows, distinguishes F1 paths and prices each eligible
 F2 trial from its own mat. Keep the original 700/725 mm F0 failure.
-Next review compatibility, maintained callers and saved inputs before
-any migration or removal.
+The [Python compatibility review](migration/python-compatibility-review.md)
+keeps all public names. Next correct relative-import tracking in the ledger
+and migrate the verified internal callers. Keep saved-input changes separate.
 D13D stays paused.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
