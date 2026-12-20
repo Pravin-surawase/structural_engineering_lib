@@ -41,8 +41,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..beam_pipeline import BeamDesignOutput
-from ..costing import CostProfile
+from ..services.beam_pipeline import BeamDesignOutput
+from ..services.costing import CostProfile
 from ..services.optimization import OptimizationInfeasibleError
 from . import cost_optimization, design_suggestions, sensitivity
 
@@ -330,7 +330,7 @@ class SmartDesigner:
         import time
         from datetime import datetime
 
-        from ..api import get_library_version
+        from ..services.api import get_library_version
 
         # Validate inputs
         if not design:
@@ -447,7 +447,7 @@ class SmartDesigner:
         if include_sensitivity:
             from inspect import signature
 
-            from ..api import design_beam_is456
+            from ..services.api import design_beam_is456
 
             parameters = signature(design_beam_is456).parameters
             base_params = {

@@ -74,8 +74,10 @@ S1 and FS1 controls. The [supplied footing example](../Python/examples/README.md
 uses physical CF1 rows, distinguishes F1 paths and prices each eligible
 F2 trial from its own mat. Keep the original 700/725 mm F0 failure.
 The [Python compatibility review](migration/python-compatibility-review.md)
-keeps all public names. Next correct relative-import tracking in the ledger
-and migrate the verified internal callers. Keep saved-input changes separate.
+retains all public names. The repaired scanner tracks the 14 imports
+and two CLI attributes at their new destinations. Next verify saved
+inputs and build identity before reusing results. Defer helper cleanup
+and optional acceleration.
 D13D stays paused.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)

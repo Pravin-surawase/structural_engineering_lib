@@ -14,6 +14,7 @@ import argparse
 import ast
 import hashlib
 import importlib
+import importlib.util
 import inspect
 import io
 import json
@@ -716,8 +717,9 @@ def _attribute_chain(node: ast.AST) -> tuple[str, ...]:
     while isinstance(current, ast.Attribute):
         values.append(current.attr)
         current = current.value
-    if isinstance(current, ast.Name):
-        values.append(current.id)
+    if not isinstance(current, ast.Name):
+        return ()
+    values.append(current.id)
     return tuple(reversed(values))
 
 
@@ -799,18 +801,25 @@ def _path_scope(relative: str, *, compatibility_module: bool) -> str:
             if compatibility_module
             else "INTENTIONAL_PUBLIC_FACADE"
         )
-    if relative.startswith("Python/structural_lib/") and Path(relative).parent == Path(
-        "Python/structural_lib"
-    ):
-        return (
-            "DELEGATING_COMPATIBILITY_SHIM"
-            if compatibility_module
-            else "MAINTAINED_CALLER_MIGRATED"
-        )
+    # A CLI at the package root is still a maintained consumer.
     return (
         "BLOCKED_AMBIGUOUS_OWNER"
         if compatibility_module
         else "MAINTAINED_CALLER_MIGRATED"
+    )
+
+
+def _import_source(relative: str, node: ast.ImportFrom) -> str | None:
+    """Resolve a source import without loading the caller or executing its package."""
+    if not node.level:
+        return node.module
+    parent = Path(relative).parent
+    if parent.parts[:1] == ("Python",):
+        parent = parent.relative_to("Python")
+    if node.level > len(parent.parts):
+        return None
+    return importlib.util.resolve_name(
+        "." * node.level + (node.module or ""), ".".join(parent.parts)
     )
 
 
@@ -828,14 +837,15 @@ def _discover_root_stubs() -> dict[str, dict[str, Any]]:
         module_name = f"structural_lib.{path.stem}"
         imported: list[tuple[str, str, str]] = []
         for node in tree.body:
-            if not isinstance(node, ast.ImportFrom) or not node.module:
+            if not isinstance(node, ast.ImportFrom):
                 continue
-            if not node.module.startswith("structural_lib"):
+            source = _import_source(path.relative_to(REPO_ROOT).as_posix(), node)
+            if not source or not source.startswith("structural_lib"):
                 continue
             for alias in node.names:
                 if alias.name == "__all__":
                     continue
-                imported.append((node.module, alias.name, alias.asname or alias.name))
+                imported.append((source, alias.name, alias.asname or alias.name))
         stubs[module_name] = {
             "path": path.relative_to(REPO_ROOT).as_posix(),
             "documented_replacement": match.group(1).rstrip("."),
@@ -855,11 +865,16 @@ def _known_symbols(
     for module_name, stub in stubs.items():
         names: set[str] = set()
         for owner_module, owner_name, exposed_name in stub["imports"]:
+            # Track the import destination too, without declaring another facade.
+            targets = known.setdefault(owner_module, set())
             if owner_name == "*":
                 owner = importlib.import_module(owner_module)
-                names.update(getattr(owner, "__all__", ()))
+                exports = getattr(owner, "__all__", ())
+                names.update(exports)
+                targets.update(exports)
             else:
                 names.add(exposed_name)
+                targets.add(owner_name)
         known[module_name] = names
     api_hub = importlib.import_module("structural_lib.services.api_hub")
     known[api_hub.__name__] = set(getattr(api_hub, "__all__", ()))
@@ -883,6 +898,115 @@ def _import_compatibility_module(module_name: str) -> ModuleType:
         return importlib.import_module(module_name)
 
 
+class _PythonReferences(ast.NodeVisitor):
+    """Collect static Python bindings and their uses, keeping local imports local."""
+
+    def __init__(
+        self,
+        relative: str,
+        tree: ast.Module,
+        known: dict[str, set[str]],
+        compatibility_modules: set[str],
+    ) -> None:
+        self.relative = relative
+        self.known = known
+        self.bindings: dict[str, str] = {}
+        self.modules: set[str] = set()
+        self.references: set[tuple[str, str, str]] = set()
+        self.calls: set[ast.AST] = set()
+        self.annotations: set[ast.AST] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                self.calls.add(node.func)
+            elif isinstance(node, (ast.AnnAssign, ast.arg)) and node.annotation:
+                self.annotations.update(ast.walk(node.annotation))
+            elif (
+                isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.returns
+            ):
+                self.annotations.update(ast.walk(node.returns))
+        source = Path(relative).with_suffix("")
+        if source.name == "__init__":
+            source = source.parent
+        module = ".".join(source.parts).removeprefix("Python.")
+        self.exports = (
+            set(known.get(module, ())) if module in compatibility_modules else set()
+        )
+        for statement in tree.body:
+            if isinstance(statement, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "__all__" for t in statement.targets
+            ):
+                self.exports.update(
+                    x.value
+                    for x in ast.walk(statement.value)
+                    if isinstance(x, ast.Constant) and isinstance(x.value, str)
+                )
+        self.visit(tree)
+
+    def _scope(self, node: ast.AST) -> None:
+        outer, exports = self.bindings, self.exports
+        self.bindings, self.exports = outer.copy(), set()
+        self.generic_visit(node)
+        self.bindings, self.exports = outer, exports
+
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = visit_Lambda = _scope
+
+    def visit_arg(self, node: ast.arg) -> None:
+        self.generic_visit(node)
+        self.bindings.pop(node.arg, None)
+
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            # A dotted import binds its root unless it has an explicit alias.
+            root = alias.name.split(".")[0]
+            self.bindings[alias.asname or root] = alias.name if alias.asname else root
+            self.modules.add(alias.name)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        module = _import_source(self.relative, node)
+        if not module:
+            return
+        self.modules.add(module)
+        for alias in node.names:
+            names = self.known.get(module, ()) if alias.name == "*" else (alias.name,)
+            for name in names:
+                local = alias.asname or name
+                path = f"{module}.{name}"
+                self.bindings[local] = path
+                if path in self.known:
+                    self.modules.add(path)
+                if module in self.known and (
+                    path not in self.known or name in self.known[module]
+                ):
+                    kind = "reexport" if local in self.exports else "import"
+                    self.references.add((module, name, kind))
+
+    def _use(self, node: ast.AST, path: str, kind: str) -> None:
+        module, _, name = path.rpartition(".")
+        if module not in self.known or (
+            path in self.known and name not in self.known[module]
+        ):
+            return
+        if node in self.calls:
+            kind = "call"
+        elif node in self.annotations:
+            kind = "annotation"
+        self.references.add((module, name, kind))
+
+    def visit_Name(self, node: ast.Name) -> None:
+        if not isinstance(node.ctx, ast.Load):
+            self.bindings.pop(node.id, None)
+        elif node.id in self.bindings:
+            self._use(node, self.bindings[node.id], "reference")
+
+    def visit_Attribute(self, node: ast.Attribute) -> None:
+        chain = _attribute_chain(node)
+        if chain and (chain[0] in self.bindings or chain[0] == "structural_lib"):
+            path = ".".join((self.bindings.get(chain[0], chain[0]), *chain[1:]))
+            self._use(node, path, "attribute")
+        self.generic_visit(node)
+
+
 def _scan_callers(
     known: dict[str, set[str]], compatibility_modules: set[str]
 ) -> tuple[dict[tuple[str, str], set[str]], dict[str, set[str]], list[dict[str, Any]]]:
@@ -891,13 +1015,20 @@ def _scan_callers(
     }
     module_paths: dict[str, set[str]] = {module: set() for module in known}
     caller_records: set[tuple[str, str, str, str]] = set()
+    kinds: dict[tuple[str, str, str], set[str]] = {}
     unknown_compatibility_callers: set[tuple[str, str, str]] = set()
 
     def record(
-        relative: str, module: str, name: str, *, unknown_is_error: bool = False
+        relative: str,
+        module: str,
+        name: str,
+        *,
+        kind: str = "text",
+        unknown_is_error: bool = False,
     ) -> None:
         if module not in known:
             return
+        kinds.setdefault((relative, module, name), set()).add(kind)
         if name not in known[module]:
             if unknown_is_error and module in compatibility_modules:
                 unknown_compatibility_callers.add((relative, module, name))
@@ -928,51 +1059,11 @@ def _scan_callers(
             except SyntaxError:
                 tree = None
             if tree is not None:
-                aliases: dict[str, str] = {}
-                for node in ast.walk(tree):
-                    if isinstance(node, ast.Import):
-                        for alias in node.names:
-                            if alias.name in known:
-                                local = alias.asname or alias.name.split(".")[0]
-                                aliases[local] = alias.name
-                                record_module(relative, alias.name)
-                    elif isinstance(node, ast.ImportFrom) and node.module:
-                        if node.module in known:
-                            record_module(relative, node.module)
-                            for alias in node.names:
-                                if alias.name == "*":
-                                    for name in known[node.module]:
-                                        record(relative, node.module, name)
-                                else:
-                                    record(
-                                        relative,
-                                        node.module,
-                                        alias.name,
-                                        unknown_is_error=True,
-                                    )
-                        for alias in node.names:
-                            candidate = f"{node.module}.{alias.name}"
-                            if candidate in known:
-                                local = alias.asname or alias.name
-                                aliases[local] = candidate
-                                record_module(relative, candidate)
-                    elif isinstance(node, ast.Attribute):
-                        chain = _attribute_chain(node)
-                        if len(chain) < 2:
-                            continue
-                        module = aliases.get(chain[0])
-                        if module and len(chain) == 2:
-                            record(
-                                relative,
-                                module,
-                                chain[1],
-                                unknown_is_error=True,
-                            )
-                        else:
-                            for split in range(1, len(chain)):
-                                candidate = ".".join(chain[:split])
-                                if candidate in known and split < len(chain):
-                                    record(relative, candidate, chain[split])
+                scan = _PythonReferences(relative, tree, known, compatibility_modules)
+                for module in scan.modules:
+                    record_module(relative, module)
+                for module, name, kind in scan.references:
+                    record(relative, module, name, kind=kind, unknown_is_error=True)
                 continue
 
         # A short Python alias is meaningful inside executable Markdown code,
@@ -1039,6 +1130,7 @@ def _scan_callers(
             "target": f"{module}.{name}",
             "module": module,
             "public_name": name,
+            "reference_kinds": sorted(kinds[(path, module, name)]),
             "disposition": disposition,
         }
         for path, module, name, disposition in sorted(caller_records)
@@ -1049,6 +1141,7 @@ def _scan_callers(
             "target": f"{module}.{name}",
             "module": module,
             "public_name": name,
+            "reference_kinds": sorted(kinds[(path, module, name)]),
             "disposition": _path_scope(path, compatibility_module=True),
             "reason": "Compatibility caller references a symbol not exported by the live module.",
         }

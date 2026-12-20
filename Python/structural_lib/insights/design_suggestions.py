@@ -18,12 +18,12 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
-from ..beam_pipeline import BeamDesignOutput
-from ..costing import CostProfile
-from ..detailing import BeamDetailingResult
+from ..codes.is456.beam.detailing import BeamDetailingResult
 from ..services import beam_pipeline
 from ..services.api_results import DesignSuggestionsResult, Suggestion
+from ..services.beam_pipeline import BeamDesignOutput
 from ..services.common_api import _require_is456_units
+from ..services.costing import CostProfile
 
 
 class SuggestionCategory(Enum):

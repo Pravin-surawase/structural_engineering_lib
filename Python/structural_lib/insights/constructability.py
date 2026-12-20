@@ -17,8 +17,8 @@ Scoring factors:
 
 from __future__ import annotations
 
-from ..detailing import BeamDetailingResult
-from ..types import ComplianceCaseResult
+from ..codes.is456.beam.detailing import BeamDetailingResult
+from ..core.data_types import ComplianceCaseResult
 from .data_types import ConstructabilityFactor, ConstructabilityScore
 
 

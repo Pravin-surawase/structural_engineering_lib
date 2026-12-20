@@ -84,9 +84,11 @@ the live [API classification](../reference/api-classification.json). Archives,
 historical migration material, vendor content, fixtures/golden evidence, and
 foreign branches or worktrees remain preserved and out of scope.
 
-The [Python compatibility review](python-compatibility-review.md#repair-the-caller-inventory-first)
-found relative imports and CLI attribute uses missing from the caller
-records. A zero count cannot establish that an import is unused.
+The [caller migration](python-compatibility-review.md#repair-the-caller-inventory-first)
+moved 14 relative imports and two CLI attribute reads to verified owners.
+The ledger distinguishes calls, imports, annotations, re-exports, attribute
+reads, other references and text. A zero count cannot establish that an
+external application no longer uses an import.
 
 No P7 item is authorized for deletion. A future retirement requires an exact
 caller census, canonical replacement, behavior difference, retention impact,
