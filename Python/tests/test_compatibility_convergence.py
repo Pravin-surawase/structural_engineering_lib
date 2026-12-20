@@ -335,6 +335,122 @@ def test_maintained_callers_have_no_ambiguous_legacy_route(
     )
 
 
+def test_relative_bindings_and_cli_attributes_are_maintained_callers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Use source text, including local aliases, without importing the fixtures."""
+    package = tmp_path / "Python/structural_lib"
+    (package / "insights").mkdir(parents=True)
+    cli = package / "__main__.py"
+    cli.write_text(
+        "from . import beam_pipeline as pipeline\n"
+        "version = pipeline.SCHEMA_VERSION\n"
+        "def shadow(pipeline): return pipeline.unrelated\n"
+        "def local():\n"
+        "    from .services import beam_pipeline as pipeline\n"
+        "    return pipeline.SCHEMA_VERSION\n"
+        "error = pipeline.UnitsValidationError\n",
+        encoding="utf-8",
+    )
+    consumer = package / "insights/smart_designer.py"
+    consumer.write_text(
+        "from ..types import SupportCondition as Support\n"
+        "from .. import serviceability as checks\n"
+        "def check(value: Support):\n"
+        "    from ..api import get_library_version as version\n"
+        "    return checks.limit(value), version()\n"
+        "from ...api import unreachable\n",
+        encoding="utf-8",
+    )
+    exports = package / "insights/__init__.py"
+    exports.write_text(
+        "from ..types import SupportCondition as Support\n" "__all__ = ['Support']\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(classification, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(
+        classification, "_iter_text_files", lambda: [cli, consumer, exports]
+    )
+    legacy = "structural_lib.beam_pipeline"
+    owner = "structural_lib.services.beam_pipeline"
+    known = {
+        legacy: {"SCHEMA_VERSION", "UnitsValidationError"},
+        owner: {"SCHEMA_VERSION"},
+        "structural_lib.api": {"get_library_version"},
+        "structural_lib.types": {"SupportCondition"},
+        "structural_lib.serviceability": {"limit"},
+        "api": {"unreachable"},
+    }
+    symbols, modules, records = classification._scan_callers(
+        known, set(known) - {owner}
+    )
+    assert modules[legacy] == {"Python/structural_lib/__main__.py"}
+    assert symbols[(owner, "SCHEMA_VERSION")] == modules[legacy]
+    assert {
+        (Path(row["path"]).name, row["target"]): row["reference_kinds"]
+        for row in records
+    } == {
+        ("__main__.py", f"{legacy}.SCHEMA_VERSION"): ["attribute"],
+        ("__main__.py", f"{legacy}.UnitsValidationError"): ["attribute"],
+        ("__main__.py", f"{owner}.SCHEMA_VERSION"): ["attribute"],
+        ("__init__.py", "structural_lib.types.SupportCondition"): ["reexport"],
+        ("smart_designer.py", "structural_lib.types.SupportCondition"): [
+            "annotation",
+            "import",
+        ],
+        ("smart_designer.py", "structural_lib.api.get_library_version"): [
+            "call",
+            "import",
+        ],
+        ("smart_designer.py", "structural_lib.serviceability.limit"): ["call"],
+    }
+    for row in records:
+        if row["module"] == legacy:
+            assert row["disposition"] == "BLOCKED_AMBIGUOUS_OWNER"
+
+
+def test_migrated_insights_and_cli_bindings_remain_visible(
+    ledger: dict[str, Any],
+) -> None:
+    """Freeze the 14 named imports and two module attributes at their destinations."""
+    usages = {
+        (row["path"], row["target"]): row["reference_kinds"]
+        for row in ledger["caller_records"]
+    }
+    case = "core.data_types.ComplianceCaseResult"
+    detailing = "codes.is456.beam.detailing.BeamDetailingResult"
+    design = "services.beam_pipeline.BeamDesignOutput"
+    cost = "services.costing.CostProfile"
+    severity = "core.errors.Severity"
+    expected = {
+        "comparison": [case],
+        "constructability": [detailing, case],
+        "design_suggestions": [design, cost, detailing],
+        "precheck": [
+            severity,
+            "codes.is456.beam.serviceability.check_deflection_span_depth",
+            "core.data_types.SupportCondition",
+        ],
+        "smart_designer": [
+            design,
+            cost,
+            "services.api.get_library_version",
+            "services.api.design_beam_is456",
+        ],
+        "types": [severity],
+    }
+    for source, symbols in expected.items():
+        for symbol in symbols:
+            path = f"Python/structural_lib/insights/{source}.py"
+            assert "import" in usages[path, f"structural_lib.{symbol}"]
+    for name in ("SCHEMA_VERSION", "UnitsValidationError"):
+        path = "Python/structural_lib/__main__.py"
+        assert usages[path, f"structural_lib.services.beam_pipeline.{name}"] == [
+            "attribute"
+        ]
+        assert (path, f"structural_lib.beam_pipeline.{name}") not in usages
+
+
 def test_caller_scan_uses_tracked_allowlist_and_excludes_generated_site(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

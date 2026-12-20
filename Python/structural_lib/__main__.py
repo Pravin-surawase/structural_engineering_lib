@@ -37,9 +37,8 @@ import sys
 from pathlib import Path
 from typing import cast
 
-from . import beam_pipeline
 from .core.data_types import CrackWidthParams, ValidationReport
-from .services import api, cli_design, job_runner, report
+from .services import api, beam_pipeline, cli_design, job_runner, report
 from .services.cli_install import (
     format_install_command as _format_preflight_repair_command,
 )

@@ -9,7 +9,7 @@ All dataclasses provide `.to_dict()` methods for JSON serialization.
 from dataclasses import dataclass
 from typing import Any
 
-from ..errors import Severity
+from ..core.errors import Severity
 
 
 @dataclass(frozen=True)

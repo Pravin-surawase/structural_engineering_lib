@@ -526,6 +526,38 @@ def test_design_missing_args_exit_code():
     assert exc.value.code == 2
 
 
+def test_cli_catches_pipeline_unit_errors(
+    sample_csv_file, tmp_path, monkeypatch, capsys
+):
+    from structural_lib.core.validation import validate_units
+
+    def reject_units(*args, **kwargs):
+        validate_units("invalid-units")
+
+    monkeypatch.setattr(cli_main.cli_design, "design_cli_project_v1", reject_units)
+    output = tmp_path / "rejected.json"
+    assert cli_main.main(["design", str(sample_csv_file), "-o", str(output)]) == 1
+    err = capsys.readouterr().err
+    assert "Units error:" in err and "invalid-units" in err
+    assert "Traceback" not in err
+    assert not output.exists()
+
+
+def test_cli_detail_uses_pipeline_schema_default(tmp_path, monkeypatch):
+    from structural_lib.services.beam_pipeline import SCHEMA_VERSION
+
+    source = tmp_path / "input.json"
+    source.write_text("{}", encoding="utf-8")
+    output = tmp_path / "details.json"
+    # Isolate the CLI writer from the calculation's separate input contract.
+    monkeypatch.setattr(cli_main.api, "compute_detailing", lambda _: [])
+    assert cli_main.main(["detail", str(source), "-o", str(output)]) == 0
+    assert (
+        json.loads(output.read_text(encoding="utf-8"))["schema_version"]
+        == SCHEMA_VERSION
+    )
+
+
 def test_design_from_csv(sample_csv_file, tmp_path):
     """Test design command with CSV input."""
     output_file = tmp_path / "results.json"

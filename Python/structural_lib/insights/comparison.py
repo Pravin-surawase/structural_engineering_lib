@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..data_types import ComplianceCaseResult
+from ..core.data_types import ComplianceCaseResult
 from .cost_optimization import CostProfile
 from .sensitivity import sensitivity_analysis
 

@@ -9,10 +9,10 @@ tags: [python, compatibility, migration]
 
 # Python compatibility review
 
-**Decision for 20 December 2026.** Keep the public imports. First correct the
-caller inventory, then migrate the verified internal imports. Keep old
-requests readable and recalculate results before use. No API retirement or
-release is scheduled.
+**20 December 2026.** The caller inventory now resolves relative imports.
+Sixteen internal references have moved to their verified destinations.
+Keep the public imports. The next step is saved-input compatibility.
+No API retirement or release is scheduled.
 
 This review compares the [published 0.33.0 wheel](../getting-started/releases.md#v0330-published-and-verified)
 with [source 8f927524](https://github.com/Pravin-surawase/structural_engineering_lib/tree/8f92752430e39690f1b593c3c6323dac6ecf10fc).
@@ -45,13 +45,15 @@ It provides no evidence that outside consumers have stopped using the old path.
 
 ## Repair the caller inventory first
 
-The scanner in [generate_api_classification.py](https://github.com/Pravin-surawase/structural_engineering_lib/blob/8f92752430e39690f1b593c3c6323dac6ecf10fc/scripts/generate_api_classification.py)
-checks an imported module name against known full names. Relative imports
-need the enclosing package and the import level. In the module-less form,
-the name following `import` can itself be a module. The current ledger
-missed all the following source-to-symbol relationships.
+The [original scanner](https://github.com/Pravin-surawase/structural_engineering_lib/blob/8f92752430e39690f1b593c3c6323dac6ecf10fc/scripts/generate_api_classification.py)
+compared incomplete relative names with fully qualified modules and skipped
+imports with no source module. It also treated any package-root file as a
+compatibility shim, including the CLI. The old ledger listed none of the 16
+relationships below. Before migration the repaired scanner found and flagged
+all 16. Each pair resolved to the same object in source and, separately,
+in the published wheel.
 
-| Maintained caller | Current references to migrate | Destination under the package |
+| Maintained caller | Migrated references | Destination under the package |
 |---|---|---|
 | `insights/comparison.py` | `ComplianceCaseResult` | `core.data_types` |
 | `insights/constructability.py` | `BeamDetailingResult`, `ComplianceCaseResult` | `codes.is456.beam.detailing`, `core.data_types` |
@@ -61,11 +63,45 @@ missed all the following source-to-symbol relationships.
 | `insights/types.py` | `Severity` | `core.errors` |
 | `__main__.py` | `UnitsValidationError`, `SCHEMA_VERSION` through the relative pipeline module | `services.beam_pipeline` |
 
-Verify the 14 named imports and two CLI attribute uses **before** moving
-callers. All 16 target objects matched in the current interpreter. Then
-check the CLI schema and unit errors, prechecks, suggestions, representative
-designs and generated ledger after migration. Do not count an import,
-a type annotation, a module re-export and a runtime call as equivalent.
+After migration the [caller ledger](../reference/api-compatibility-ledger.json)
+records all 14 named imports and both CLI attribute reads at their destinations.
+The seven files no longer use the old routes for those references. The scanner
+also follows the import targets of compatibility stubs. This adds internal
+destinations to the census without changing the public export lists.
+
+Each file and symbol pair has a list of `reference_kinds`. An import may
+also appear in a type annotation, direct call or other reference. Module
+attribute reads, explicit re-exports and textual mentions are identified
+separately. A direct call here means syntax in source. Dynamic dispatch
+and consumers outside the repository are beyond this scan.
+
+The [regression checks](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/tests/test_compatibility_convergence.py)
+exercise relative levels, module aliases, local bindings, CLI classification
+and the migrated references. A separate comparison of Python bytecode
+and runtime identities confirmed the original and final destinations.
+
+### What the library needs now
+
+A Python 3.11 replay with only Pydantic 2.13.4 and its required dependencies
+available matched the development environment for 22 controls. They covered
+the 13 family inputs, two prechecks, beam design, suggestions, the dashboard,
+CLI design and detailing, unit errors and the schema fallback. The last two
+isolate CLI error and output handling. The comparison recomputed the
+build-dependent beam and footing identifiers against both source trees.
+Changing imports changed the package digest. Calculation values and decisions
+were preserved.
+
+Keep the typed calls, physical reinforcement checks, explicit units and
+saved request readers usable on this path. Use ordinary Python to compose
+sizing, candidate selection and verification. A generic building controller,
+a second set of public function names and a compiled solver can wait.
+Rendering and application integrations keep their own dependencies.
+If large searches become necessary, first compare grouped evaluations
+with full recalculation on current source. Changing link diameter can change
+depth. Even a pitch-only edit requires new checks wherever spacing matters.
+Recheck connected candidates before accepting a ranking.
+
+### Slab migration boundary
 
 A second inventory issue concerns the continuous and two-way slab routes.
 The two built-in service entries named in the migration guide were not
@@ -123,8 +159,8 @@ Do not drop unrecognized fields to make a request load in an older build.
 
 ## Recommended order
 
-1. Fix relative imports and module attributes in the ledger. Migrate the
-   verified internal callers and keep both old and new import routes covered.
+1. Completed the caller migration. Keep the new destinations and the
+   existing external routes covered when changing the ledger.
 2. Define the saved-input reader and writer compatibility matrix. Distinguish
    newly absent optional data from explicit values. Record the producing
    build in saved evidence. Compare exact results and failures by family.
