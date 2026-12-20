@@ -19,7 +19,8 @@ The [upgrade guide](../migration/python-compatibility-review.md#saved-input-and-
 covers recalculation and saved results.
 
 - [x] Verify the changed isolated footing files against the F1 and F2 controls.
-- [ ] Qualify the exact wheel and source archive, installed examples and source gates.
+- [x] Qualify the [retained wheel and source archive](../verification/library-0340-release-artifacts.json) across all 23 installed profiles.
+- [ ] Pass the release preflight and installed test suite on the reviewed candidate.
 - [ ] Pass required PR checks and Weekly Verification on the same revision.
 - [ ] Obtain independent software review of both archives and the final candidate.
 - [ ] Record separate staging approval and compare both downloads from TestPyPI.
