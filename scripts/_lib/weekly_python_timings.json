@@ -2,6 +2,30 @@
   "source": "https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/46234084842",
   "source_commit": "447efbc07c6c069bd426f33713f732dd1b534630",
   "unmeasured_test_seconds": 0.159,
+  "timing_updates": [
+    {
+      "source": "https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/50661360333",
+      "source_commit": "687af06bf4a8c4f46f32d1f4a00c2ac909668952",
+      "method": "Added unmeasured groups over five seconds from completed shard reports. For the three dominant groups on interrupted workers, use conservative elapsed progress windows as scheduling estimates. Local focused timings identified each dominant group. These windows include neighbouring tests.",
+      "progress_windows": [
+        {
+          "job": 156324665474,
+          "group": "tests/integration/test_joint_routes.py",
+          "progress": "13% to 15%"
+        },
+        {
+          "job": 156324665541,
+          "group": "tests/integration/test_beam_composition.py",
+          "progress": "19% to 21%"
+        },
+        {
+          "job": 156324665541,
+          "group": "tests/integration/test_connected_joints.py",
+          "progress": "27% to 29%"
+        }
+      ]
+    }
+  ],
   "group_elapsed_seconds": {
     "tests/codes/is13920/test_beam.py": 0.026,
     "tests/codes/is13920/test_column.py": 0.028,
@@ -43,6 +67,7 @@
     "tests/integration/test_bbs.py": 0.037,
     "tests/integration/test_bbs_dxf_consistency.py": 0.517,
     "tests/integration/test_beam_comparator_example.py": 1.406,
+    "tests/integration/test_beam_composition.py": 710.426,
     "tests/integration/test_beam_continuous_detailing.py": 11.843,
     "tests/integration/test_beam_edge_torsion.py": 15.17,
     "tests/integration/test_beam_finite_service_history.py": 0.213,
@@ -85,8 +110,12 @@
     "tests/integration/test_column_result_transport.py": 0.021,
     "tests/integration/test_column_service_section.py": 0.038,
     "tests/integration/test_column_slender_contact_splice.py": 10.012,
+    "tests/integration/test_column_stack.py": 13.953,
     "tests/integration/test_combined_footing_publication.py": 0.011,
     "tests/integration/test_complete_member_workflow.py": 39.637,
+    "tests/integration/test_concurrent_beams.py": 67.646,
+    "tests/integration/test_connected_beams.py": 99.477,
+    "tests/integration/test_connected_joints.py": 386.654,
     "tests/integration/test_continuous_beam_check.py": 4.949,
     "tests/integration/test_continuous_slab_strip_width.py": 0.015,
     "tests/integration/test_contracts.py": 0.028,
@@ -127,12 +156,15 @@
     "tests/integration/test_insights_precheck.py": 0.002,
     "tests/integration/test_insights_sensitivity.py": 0.068,
     "tests/integration/test_insights_verification_pack.py": 0.028,
+    "tests/integration/test_interior_joint.py": 10.91,
     "tests/integration/test_job_cli.py": 0.009,
     "tests/integration/test_job_runner_is456.py": 0.121,
+    "tests/integration/test_joint_routes.py": 903.074,
     "tests/integration/test_layered_column_section.py": 1.413,
     "tests/integration/test_material_profile_equilibrium.py": 0.097,
     "tests/integration/test_materials_tables_edges.py": 0.006,
     "tests/integration/test_member_readiness_example.py": 3.255,
+    "tests/integration/test_pad_candidate_search.py": 6.335,
     "tests/integration/test_physical_beam_dxf.py": 8.937,
     "tests/integration/test_physical_torsion_member.py": 32.489,
     "tests/integration/test_positioned_rectangular_column_member.py": 12.065,
