@@ -351,6 +351,6 @@ checks both column punching perimeters and both bearing and dowel transfers.
 - Exact signatures, units, enums, field decisions, and status guidance:
   [family facade contracts](../../reference/family-facade-contracts.md)
 
-Replay this recipe with a local build of source package version `0.33.0`.
+Replay this recipe with a local build of source package version `0.34.0`.
 Use the [release guide](../../getting-started/release-status.md) for the public
 package. Results require qualified review.

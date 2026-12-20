@@ -25,7 +25,7 @@ python -I Python/examples/physical_torsion_member.py --output-dir torsion-d2
 
 From an installed wheel outside the checkout, copy only
 [physical_torsion_member.py](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/examples/physical_torsion_member.py)
-and run it with the interpreter that installed the matching 0.33.0 source-built wheel.
+and run it with the interpreter that installed the matching 0.34.0 source-built wheel.
 
 | Command option | Effect |
 | --- | --- |

@@ -15,7 +15,7 @@ and ordinary nonseismic restraint.
 
 ## Run the worked example
 
-Use the audited source wheel, version `0.33.0`, and check its origin with
+Use the audited source wheel, version `0.34.0`, and check its origin with
 `python -m structural_lib install-preflight --json`. The catalogue profile
 appears in `python -m structural_lib capabilities --json`. Copy the
 [example script](../../../Python/examples/column_catalogue_selection.py) and

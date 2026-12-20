@@ -9,7 +9,7 @@ tags: [is13920, joint, ductile-frame, field-contracts]
 
 # IS 13920 joint and frame request fields
 
-Source package version `0.33.0`. The tables come from the strict
+Source package version `0.34.0`. The tables come from the strict
 request models used by `joint.load_joint` and `frame.load_frame`. A type
 name in a table identifies a nested request model on this page. Numeric
 units are given by the field suffix. The cross-field rules also check the

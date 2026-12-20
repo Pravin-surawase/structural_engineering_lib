@@ -4,6 +4,43 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.34.0] — Prepared candidate (unreleased; on hold)
+
+### Upgrade from 0.33.0
+
+Recalculate saved requests before relying on a previous PASS. Keep the old
+inputs and outputs for comparison. Repeat the checks on the actual layout
+and all affected members, then regenerate schedules, quantities and prices.
+A missing dowel path, landing design or joint action can leave a result on
+HOLD. Keep known strength failures visible alongside missing evidence.
+
+This minor version adds Python design workflows and changes result contracts.
+The [migration guide](docs/migration/python-compatibility-review.md#saved-input-and-result-compatibility)
+covers 17 result and detailing constructors that now require extra evidence.
+Reload the request using its family API. An old batch result cache or saved
+design-derived schedule requires recalculation. Keep supplied values and
+explicit nulls. Older readers can reject new reinforcement data.
+
+### Changes to design checks
+
+- Check all beam load cases with the same placed bars and links. Recompute
+  effective depth, shear, torsion, serviceability and stress applicability.
+  Solve cracked sections against both force and moment equilibrium.
+- Carry concurrent column actions, restraint information and independent
+  joint evidence through the checks. Keep unsupported seismic assumptions,
+  routing clashes and missing evidence visible.
+- Check actual reinforcement, depth and strain at the relevant faces,
+  layers and strips of slabs, flat slabs and footing sections. Check the
+  flight and both stair landings separately.
+- Check both signs of strap bending. Recompute combined footing anchorage
+  and isolated footing dowel paths, bottom mats and depth alternatives.
+- Add scoped Python summaries, sizing and supplied reinforcement checks.
+  Bind saved calculations and downstream reuse to the producing build.
+  Preserve the established import paths while moving internal callers.
+- Extend the synthetic G+1 examples through the connected beam checks.
+  The building remains on HOLD. Revised foundation torsion stays outside
+  the demonstrated scope.
+
 ### Beam selection and measured quantities
 
 - Check the proposed tension row before ranking. Preserve rejected rows and

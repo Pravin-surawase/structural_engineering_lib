@@ -16,7 +16,7 @@ concrete stress limit for the linear model.
 
 ## Run the worked example
 
-Use the audited source wheel, version `0.33.0`, and confirm the package
+Use the audited source wheel, version `0.34.0`, and confirm the package
 origin with `python -m structural_lib install-preflight --json`. Copy the
 [example script](../../../Python/examples/column_service_section.py)
 and [frozen reference](../../verification/library-029-sec03-column-service.json)

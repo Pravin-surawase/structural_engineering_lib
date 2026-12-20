@@ -74,7 +74,7 @@ revisions for reuse in the BBS and member report.
 | `BarPathSeed` | Give `bar_id`, `bar_mark`, a typed `BarPathRole`, integer `layer`, `diameter_mm`, `steel_grade_n_per_mm2` and ordered `nodes`. `closed` defaults to `False`, `bundle_size` to 1, and `anchorage_requirement_ids` and `splice_ids` to empty tuples. |
 | `PathNode` and `PathPoint` | Each node takes `node_id` and a point with `station_x_mm`, `section_x_from_left_mm` and `section_y_from_top_mm`. `bend_radius_mm` and `bend_kind` default to null. At a direction change, give a positive centreline radius and a typed `BendKind`. |
 
-Use the matching 0.33.0 source-built wheel for this example.
+Use the matching 0.34.0 source-built wheel for this example.
 
 ```python
 from dataclasses import replace

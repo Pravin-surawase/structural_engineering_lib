@@ -2,7 +2,9 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated 2026-12-19.** [StructLib 0.33.0](getting-started/releases.md#v0330-published-and-verified)
+**Updated 2026-12-20.** [Qualify 0.34.0](planning/pre-release-checklist.md#0340-prepared-candidate)
+before continuing the saved shortlist. The candidate covers the integrated
+changes through #1231. D13D remains paused. [StructLib 0.33.0](getting-started/releases.md#v0330-published-and-verified)
 is the verified public release. [Session 5](cookbook/python/column-four-corner-member-check.md#reading-simultaneous-strength-and-restraint-results)
 preserves column strength failures alongside tie issues in development.
 [Session 6](guides/review-one-floor.md#check-a-supplied-column-separately)
@@ -77,7 +79,7 @@ The [Python compatibility review](migration/python-compatibility-review.md)
 retains all public names. The repaired scanner tracks the 14 imports
 and two CLI attributes at their new destinations. The [saved-input replay](migration/python-compatibility-review.md#saved-input-and-result-compatibility)
 matched 13 families and 333 additional requests in both directions, with
-five expected rejections. Old results need recalculation. Next recheck a
+five expected rejections. Old results need recalculation. After release recheck a
 saved shortlist and its connected evidence in ordinary Python. Defer
 helper cleanup and optional acceleration.
 D13D stays paused.

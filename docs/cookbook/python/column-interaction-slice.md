@@ -20,7 +20,7 @@ angle and depth, the signed moments, and axial and transverse residuals.
 Copy the [script](../../../Python/examples/column_interaction_slice.py) and
 [frozen reference](../../verification/library-029-sec02-column-interaction.json)
 to a working directory. Run them with the audited source wheel, version
-`0.33.0`, and confirm the environment with
+`0.34.0`, and confirm the environment with
 `python -m structural_lib install-preflight` before comparing results.
 
 ```bash

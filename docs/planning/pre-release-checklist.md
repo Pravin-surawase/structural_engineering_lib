@@ -5,11 +5,26 @@
 **Status:** Review
 **Importance:** High
 **Created:** 2026-03-31
-**Last Updated:** 2026-12-18
+**Last Updated:** 2026-12-20
 
 ## Current State
 
-Current source metadata: 0.33.0.
+Current source metadata: 0.34.0.
+
+## 0.34.0 prepared candidate
+
+The [release scope](../getting-started/releases.md#v0340--prepared-candidate-unreleased-on-hold)
+covers all 43 merged changes since 0.33.0. Publication is on hold.
+The [upgrade guide](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
+covers recalculation and saved results.
+
+- [x] Verify the changed isolated footing files against the F1 and F2 controls.
+- [ ] Qualify the exact wheel and source archive, installed examples and source gates.
+- [ ] Pass required PR checks and Weekly Verification on the same revision.
+- [ ] Obtain independent software review of both archives and the final candidate.
+- [ ] Record separate staging approval and compare both downloads from TestPyPI.
+- [ ] Record production approval, verify the merge and tag the reviewed tree.
+- [ ] Compare public artifacts on PyPI and GitHub and verify the installed version.
 
 <a id="0330-prepared-candidate"></a>
 

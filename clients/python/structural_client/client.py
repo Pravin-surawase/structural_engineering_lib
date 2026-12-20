@@ -11,7 +11,7 @@ from typing import Any, Optional
 
 import httpx
 
-API_VERSION = "0.33.0"
+API_VERSION = "0.34.0"
 
 
 @dataclass

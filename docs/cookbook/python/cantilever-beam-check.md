@@ -16,7 +16,7 @@ the fixed face.
 
 ## Run the worked example
 
-Use the **StructLib 0.33.0** wheel built from the same source revision as this guide.
+Use the **StructLib 0.34.0** wheel built from the same source revision as this guide.
 Copy the [script](../../../Python/examples/cantilever_beam_check.py)
 and [frozen reference](../../verification/library-029-beam02-cantilever.json)
 into your working directory. Each run writes `result.json` and `report.html`

@@ -13,7 +13,7 @@ tags: [python, cli, beam, external-user]
 **Audience:** Users
 **Status:** Active
 **Importance:** High
-**Version:** 0.33.0
+**Version:** 0.34.0
 **Last Updated:** 2026-11-29
 
 This guide takes a new user from a clean installation to design results, a bar

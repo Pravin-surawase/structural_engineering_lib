@@ -2,7 +2,7 @@
 
 IS 456 reinforced-concrete design library (Python package).
 
-**Version:** 0.33.0 (normal/final version format; publication state is in the release ledger)
+**Version:** 0.34.0 (normal/final version format; publication state is in the release ledger)
 **Status:** [![Weekly Verification](https://github.com/Pravin-surawase/structural_engineering_lib/actions/workflows/nightly.yml/badge.svg)](https://github.com/Pravin-surawase/structural_engineering_lib/actions/workflows/nightly.yml)
 
 > ⚠️ **Pre-1.0 API:** APIs may change until v1.0. For reproducible results, pin to an exact release.
@@ -57,6 +57,26 @@ print("Ast required (mm²):", round(result.calculation.flexure.Ast_required))
 
 Expect engineering status `PASS` and required tension steel of `770 mm²`
 for this supplied example.
+
+## Upgrading from 0.33.0 to 0.34.0
+
+Rerun saved requests before relying on a previous design. Keep the original
+inputs, units, load cases, reinforcement, results and producing build together.
+Use the owning family loader and repeat the check. The new result identity
+includes a fingerprint of the library code and data. Old result caches and
+design-derived schedules need recalculation, even if the input hash matches.
+Preserve supplied nulls and layouts. Older readers can reject new evidence.
+
+Recheck the placed bars, link geometry, strength and serviceability together.
+Column strength failures remain visible alongside restraint issues. Provide
+the landing reinforcement for stairs and the actual dowel path for isolated
+footings. Missing evidence can leave a design on HOLD. Recheck all dependent
+drawings, quantities, prices and connected members before using a ranking.
+
+The 0.34.0 minor version includes new sizing and supplied-steel workflows
+and changed result contracts. Seventeen result or detailing constructors
+need additional information. Rebuild from requests rather than filling in
+missing result fields. Existing public import routes remain available.
 
 ## Corrections and intake migration in v0.31.0
 
