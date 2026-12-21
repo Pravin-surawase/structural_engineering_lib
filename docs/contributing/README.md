@@ -32,8 +32,9 @@ Guides for developers and maintainers of the structural engineering library.
 |-------|----------|
 | [Development Guide](development-guide.md) | Coding standards, PR workflow |
 | [Naming Conventions](naming-conventions.md) | File, module, branch naming |
-| [Learning Paths](learning-paths.md) | Reading paths by task complexity |
-| [Solo Maintainer Operating System](solo-maintainer-operating-system.md) | Solo maintainer workflow |
+| [Professional practice](repo-professionalism.md) | Starting a capability, quality evidence and support |
+| [Learning paths](learning-paths.md) | Software skills practiced through F01–F14 |
+| [Solo maintainer guide](solo-maintainer-operating-system.md) | Triage, ownership, released corrections and continuity |
 
 ---
 

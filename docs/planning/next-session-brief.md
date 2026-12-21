@@ -21,6 +21,12 @@ trace one rectangular section from declared assumptions through the actual
 bars and consumer decision. Recheck the [worked example](engineering-verification.md#one-worked-example)
 before simplifying a function. Keep the 102 footing cases for F06.
 
+Use the [professional review questions](engineering-verification.md#professional-practice-during-the-review)
+within F01. Trace the per-bar path even though the boundary scan omits it.
+Practise [reading, debugging and explaining the result](../contributing/learning-paths.md#first-practical-exercise)
+on the same case. Record what the caller can rely on and which outputs a
+correction would invalidate.
+
 The saved shortlist was checked on [0.34.0](pre-release-checklist.md#0340-prepared-candidate).
 The [seismic correction](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234)
 is in later source. Keep the [upgrade guidance](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
@@ -59,14 +65,14 @@ Keep the original inputs, outputs and failing controls for comparison.
    Both reopened D13C options now fail. Before selection, coordinate a
    new cage, credible anchorage and erection sequence. Reanalyse any
    stiffness or load change. Keep joint shear and service holds visible.
-6. **ST1 implemented in source.** [Signed strap regions](../verification/footing-system-reference-replay.md#st1--both-tension-faces)
+6. **ST1 implemented in source.** [Signed strap regions](https://github.com/Pravin-surawase/structural_engineering_lib/blob/df137c1ddfbd48d28790983ff86039567c3affe8/docs/verification/footing-system-reference-replay.md#st1--both-tension-faces)
    check each tension face and both shear limits at a change of sign.
    Recompute older decisions. The placed comparison cannot override the
    conservative single-row decision. **ST2 implemented in source.**
-   [Supplied row centres](../verification/footing-system-reference-replay.md#st2--strap-row-placement)
+   [Supplied row centres](https://github.com/Pravin-surawase/structural_engineering_lib/blob/df137c1ddfbd48d28790983ff86039567c3affe8/docs/verification/footing-system-reference-replay.md#st2--strap-row-placement)
    determine bending and regional shear depths. With no positions,
    preserve the declared-depth calculation and reject impossible geometry.
-   [SC1](../verification/wall-staircase-reference-replay.md#sc1--landing-sections)
+   [SC1](https://github.com/Pravin-surawase/structural_engineering_lib/blob/df137c1ddfbd48d28790983ff86039567c3affe8/docs/verification/wall-staircase-reference-replay.md#sc1--landing-sections)
    checks the flight and both landing sections. Missing end evidence holds.
    [S1 supplied slab flexure](../verification/is456-slab-evidence.md#supplied-strip)
    checks every active ordinary strip on its own depth and signed moment.
@@ -91,20 +97,20 @@ Keep the original inputs, outputs and failing controls for comparison.
    now distinguishes calculated area, supplied steel, engineering disposition
    and eligibility. Preserve native evidence, separate member and connected
    scope, explicit required rows and stale-input checks. Recompute saved inputs.
-10. [Composition and selection](../../Python/examples/README.md#beam-composition-and-selection)
+10. [Composition and selection](https://github.com/Pravin-surawase/structural_engineering_lib/blob/df137c1ddfbd48d28790983ff86039567c3affe8/Python/examples/README.md#beam-composition-and-selection)
     now measures one through arrangement per line. All three layouts retain
     144 straight failures each. Screened span estimates and connected cost
     selection are separate. Keep the 300 proposals and original IDs.
-11. [Supplied beam edits](../../Python/examples/README.md#supplied-beams-and-link-edits)
+11. [Supplied beam edits](https://github.com/Pravin-surawase/structural_engineering_lib/blob/df137c1ddfbd48d28790983ff86039567c3affe8/Python/examples/README.md#supplied-beams-and-link-edits)
     now follow actual layers through strength, service and measured cost.
     At fixed centres recheck cover and corners. Preserve the 404 kN shear
     failure at 434 mm, the original Ø20 teaching selection and incomplete
     comparisons when pricing comes from a different arrangement.
-    [Supplied slabs](../../Python/examples/README.md#supplied-slabs-and-crossing-order)
+    [Supplied slabs](https://github.com/Pravin-surawase/structural_engineering_lib/blob/df137c1ddfbd48d28790983ff86039567c3affe8/Python/examples/README.md#supplied-slabs-and-crossing-order)
     resolve both faces from one schedule in single and action-set checks.
     Keep the S1 and FS1 originals separate from the placement variants.
     The 117 mm support row fails strain even when the 134 mm span passes.
-    [Supplied footings](../../Python/examples/README.md#supplied-footings-and-depth-comparisons)
+    [Supplied footings](https://github.com/Pravin-surawase/structural_engineering_lib/blob/df137c1ddfbd48d28790983ff86039567c3affe8/Python/examples/README.md#supplied-footings-and-depth-comparisons)
     now rebuild uniform CF1 rows or preserve explicit drawings. Keep F0
     as a 700/725 mm anchorage failure. Recompute F1 paths and every F2
     trial before ranking eligible concrete and mat costs under one basis.

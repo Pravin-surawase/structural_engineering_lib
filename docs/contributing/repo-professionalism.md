@@ -1,223 +1,132 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-03-30
+last_updated: 2026-12-21
 doc_type: guide
 complexity: intermediate
-tags: []
+tags: [architecture, quality, maintenance]
 ---
 
-# Repo Professionalism Playbook
+# Professional practice for a calculation library
 
 **Type:** Guide
-**Audience:** All Agents
-**Status:** Approved
+**Audience:** Developers
+**Status:** Active
 **Importance:** High
-**Version:** 1.0.0
 **Created:** 2026-01-08
-**Last Updated:** 2026-03-29
+**Last Updated:** 2026-12-21
 
----
+A new maintainer should be able to answer three questions about a result.
+What was calculated? Which evidence supports that decision? If the decision
+changes, which users and saved outputs need another check?
 
-**Purpose:** Keep the repo reliable, predictable, and safe to publish even when work is fast or done by multiple agents.
+Start with [one public workflow](../planning/engineering-verification.md#first-session).
+Use the parts below that apply to the decision. Keep the answer in the
+existing example, PR or review record. A separate form per function would
+obscure the important decisions.
 
-This doc does not replace existing rules. It links to the canonical sources and adds a practical "what to do next" map.
+## Starting a library or adding a capability
 
----
+| Decide early | Smallest useful evidence | Revisit when |
+|---|---|---|
+| Who will use it and what they may conclude | A short runnable call, its exact result scope, one exclusion and a realistic failure | Promoting an expert helper into a supported workflow |
+| Which requirements govern | One source and edition, applicable assumptions, units, signs, accepted domain and the engineer responsible for project inputs | A standard, amendment, load convention or interpretation changes |
+| Where each decision belongs | Trace one input to its public outcome using the [four layers](../architecture/unified-architecture-v1.md#current-python-architecture). Identify the formula owner and the caller deciding eligibility | Another family or adapter repeats a calculation |
+| Which interfaces are promises | Typed inputs, explicit defaults, result and error meanings, documented import path, example and [compatibility class](../reference/api-stability.md#machine-readable-classification) | Changing a signature, default, unit, status, schema or numerical meaning |
+| What distinguishes correct from plausible | Freeze an independent target, uncertainty or rounding basis, pass and fail cases and a missing-input control | A physical model, solver or library dependency changes |
+| How to distribute and maintain it | Project license, permitted source material, minimal package requirements, a clean-install example, support contact and an owner for corrections | Adding a dependency, data table, supported environment or delivery channel |
 
-## 0) First-time setup
+In StructLib the [supported-scope evidence](../verification/library-supported-scope-completion.md),
+[API classification](../reference/api-stability.md) and
+[Python workflow plan](../planning/python-library-workflow-improvement-plan.md)
+already cover much of this. Check the actual operation before expanding a
+claim. Keep released behaviour, later source work and research separate.
 
-```bash
-cd Python && python -m venv ../.venv && source ../.venv/bin/activate
-pip install -e ".[dev]"
-./scripts/python_runtime.sh -m pre_commit install
-```
+## Quality by consequence
 
-After this, always use `./scripts/python_runtime.sh` (not bare `python`).
+| Change | What to demonstrate | What would stop this change |
+|---|---|---|
+| Internal simplification | Replay matched inputs through old and new implementations. Compare values, exceptions, diagnostics and public decisions. Inspect downstream callers | A changed verdict, lost explanation or unexplained numerical difference |
+| Formula, input domain or physical model | Derive expected answers independently. Test boundary neighbours, invalid input, a known failure and a relevant physical invariant. Trace the first divergent intermediate value | Unresolved applicability, no justified tolerance, unbalanced forces or a false pass |
+| Public or saved contract | Replay maintained calls and saved requests in the supported directions. Explain any intentional correction and show a migration example | A silent change of units, failure semantics or reuse of a result from another build |
+| Performance or optimisation | Compare time and peak memory on identical workloads. Preserve the feasible set, ranking under the declared tie rule, IDs and exclusions | Faster selection loses an eligible option, resurrects a failed one or hides an empty result |
+| Dependency or distribution | Identify runtime, optional, development and research requirements. Check installation, imports and an affected example in the environments claimed | A required dependency is undeclared, a core workflow now needs an optional tool, or the installed result differs without explanation |
 
----
+A regression fixture protects behaviour. An independently derived value tests
+the calculation. A comparison with a second tool is meaningful only after
+matching assumptions, axes, units and applicability. Agreement on a single
+example cannot validate an entire method. Keep hand precision, numerical
+tolerance and a design limit distinct. Do not round a failing result into a
+pass. The [worked comparison](../planning/engineering-verification.md#one-worked-example)
+shows why these distinctions matter.
 
-## 1) Non-negotiables (read first)
+## A practical design review
 
-- Beam-only scope until v1.0. Do not expand scope in the core without PM approval.
-- Determinism and units are mandatory (see `docs/reference/known-pitfalls.md`).
-- No direct commits to `main`. All changes go through PRs.
-- Every change links to a TASK or Issue and updates docs with code.
+For F01 the smallest useful question is whether a caller can mistake a
+required area for proof that the supplied bars work. Follow the actual route
+to one consumer and record the answer even if the current code is correct.
 
-Canonical sources:
-- Git rules: `docs/_internal/git-governance.md`
-- Dev standards: `docs/contributing/development-guide.md`
-- Test strategy: `docs/contributing/testing-strategy.md`
-- Agent workflow: `docs/_internal/agent-workflow.md`
+1. **Understand the contract.** Identify the caller's observable decision,
+   inputs and missing evidence. Name the single owner for each physical rule.
+2. **Read in full.** Include imports, adapters, default branches, fallbacks and
+   all return paths. Trace direct and relative imports, exported aliases,
+   attribute access and persisted names. A successful import says nothing
+   about whether the dependency points in the right direction.
+3. **Compare alternatives.** Keep a clear, correct function. Share a smaller
+   calculation only when assumptions, dimensions and failure behaviour agree.
+   Split unrelated responsibilities when a real caller needs them separately.
+   Retain a wrapper while a supported caller depends on it.
+4. **Prove the outcome.** Record the original failure or protected behaviour,
+   independent result, candidate result and downstream effect. A successful
+   solve can coexist with failed strength or unresolved placement.
+5. **Explain the change to users.** A recommended public operation needs
+   a copyable example, documented units and exclusions, and a failed or
+   incomplete result with a recovery action. Re-run the example on the
+   artifact about which the claim is made.
 
----
+Use an [architecture decision record](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/docs/adr/README.md) for lasting choices
+such as a new dependency, numerical convention or public contract. State
+the alternatives, evidence, trade-off and condition for reconsideration.
+Routine fixes fit in the PR. Prefer one reviewed formula and small adapters
+over a parallel API, framework or rewrite.
 
-## 2) GitHub hygiene and governance
+## Support and longevity
 
-### Branching and PRs
-- Use short-lived branches: `feat/task-XXX-...`, `fix/task-XXX-...`.
-- Squash merge after CI passes; branch deletion remains a separately authorized
-  operation.
-- Local guardrail: pre-commit blocks conflict markers, oversized additions, and
-  unsafe Git operations (see `.pre-commit-config.yaml`).
-- CI guardrail: the active ruleset requires an up-to-date PR and strict
-  `PR Gate`; comprehensive validation is not repeated on the merge push.
+- **Support window.** Compare [package metadata](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/pyproject.toml)
+  with the environments actually exercised. Record the oldest claimed
+  combination, normal development environment and latest tested combination
+  separately. Mark unexercised combinations unknown. Review the minimum before
+  increasing it and document the migration. The [minimal dependency replay](../migration/python-compatibility-review.md#what-the-library-needs-now)
+  covers a specific set of calls.
+- **Dependencies and data.** Before adoption check purpose, maintenance,
+  transitive cost, license, distribution rights, security updates and an exit
+  path. Keep optional rendering, host integration and reference solvers outside
+  the default calculation path when possible. Preserve upstream data identity,
+  permitted provenance and reviewed amendments.
+- **Reproducibility.** Keep the exact request, source or artifact identity,
+  dependency versions, reference method, expected values and comparison rules
+  together. Retain failing controls. Distinguish build identity from numerical
+  equality. Preserve previous results and recompute from inputs after a change.
+- **Privacy and diagnostics.** Prefer small synthetic reproducers. Report the
+  affected field, unit, operation, version and reason. Keep proprietary models,
+  personal data, credentials and protected pages out of shared fixtures,
+  logs and issues. Use [private security reporting](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/SECURITY.md) when
+  appropriate. A library caller should control logging and external I/O.
+- **Maintenance and succession.** Use the [maintainer guide](solo-maintainer-operating-system.md)
+  for prioritisation, continuity and correction of released results. The
+  [maintenance playbook](../governance/maintenance-playbook.md) owns recurring
+  checks. Learn the relevant [software skills](learning-paths.md) during the work.
 
-### Task hygiene
-- TASKS format is enforced in PR Validation: `scripts/check_tasks_format.py`.
-- Keep WIP=1 and move tasks between sections (no duplicates).
-- For phased initiatives, use a single umbrella task and list included TASK IDs in its description; track the included tasks in Recently Done.
+## Further reading
 
-### Docs hygiene
-- Docs index structure is enforced in CI: `scripts/check_docs.py --index`.
-- Release docs consistency is enforced in CI: `scripts/release.py check-docs`.
-- Session docs consistency is enforced in CI: `scripts/session.py check`.
-- Handoff brief is derived from SESSION_LOG: `scripts/session.py handoff` or
-  preparation-only `scripts/session.py end --fix`. Run either before the
-  candidate freeze; plain `session.py end` supplies the read-only verdict.
-- API docs sync is enforced in CI: `scripts/check_api.py --sync`.
-- Pre-release checklist structure is enforced in CI: `scripts/release.py checklist`.
-- API doc signatures are enforced in CI: `scripts/check_api.py --docs`.
-- Next-session brief integrity is checked in CI without an arbitrary
-  line cap: `scripts/check_next_session_brief_length.py`. Session structure and
-  freshness remain owned by `scripts/session.py check`.
-- CLI reference completeness is enforced in CI: `scripts/check_cli_reference.py`.
-- Docs index links are enforced in CI: `scripts/check_docs.py --index-links`.
-- Repo hygiene artifacts are blocked in CI: `scripts/check_repo_hygiene.py`.
-
-### PR discipline
-- Use the PR template in `.github/pull_request_template.md`.
-- Link a TASK ID in the PR body.
-- Wait for CI: `gh pr checks <PR> --watch`.
-
-### Issues and labels (keep small)
-Recommended minimal labels:
-- `type/bug`, `type/feature`, `type/docs`
-- `prio/P0`, `prio/P1`, `prio/P2`
-- `area/core`, `area/dxf`, `area/bbs`, `area/vba`, `area/docs`
-- `agent/DEV`, `agent/TESTER`, `agent/DOCS`
-
-### Releases
-- Append to `docs/releases.md` and `CHANGELOG.md`.
-- Tag after merge: `git tag -a vX.Y.Z -m "vX.Y.Z"`.
-- Publish via Actions (Trusted Publishing).
-
----
-
-## 3) Quality gates and checks
-
-| Stage | Command | Why it matters |
-| --- | --- | --- |
-| Docs-only | `./scripts/python_runtime.sh scripts/check_doc_versions.py` | Prevent version drift |
-| Links touched | `./scripts/python_runtime.sh scripts/check_links.py` | Avoid broken docs |
-| Fast code check | `./scripts/quick_check.sh` | Catch basic issues early |
-| Full local CI | `./scripts/ci_local.sh` | CI parity before PR |
-| External CLI test | `./scripts/python_runtime.sh scripts/external_cli_test.py` | S-007 cold-start validation |
-| Release verify | `./scripts/python_runtime.sh scripts/release.py verify --version X.Y.Z --source pypi` | Confirm PyPI artifact |
-
-If any check modifies files, re-stage and re-commit.
-
----
-
-## 4) Automation map (what is automated vs manual)
-
-### Automated now
-- Python CI tests + lint + typecheck + CodeQL
-- Doc version drift check in CI
-- Pre-commit formatting and whitespace fixes
-- Release tagging and PyPI publishing workflow
-
-### Manual now
-- VBA test runs and parity checks
-- External CLI cold-start test (S-007)
-
-### Next automation candidates
-- VBA build automation (.xlam)
-- Python <-> VBA parity harness
-- Release notes draft from PR labels
-
----
-
-## 5) Learn from professional libraries
-
-### What they do right
-- Stable API contracts and explicit deprecation policy
-- Strict versioning and release notes
-- Deterministic outputs and golden tests
-- Clear docs with examples that run
-
-### Common mistakes to avoid
-- Silent breaking changes in schemas
-- Unit ambiguity or mixed conventions
-- Tests that are brittle or too strict
-- Docs that drift from code
-
-### How we apply it here
-- Schema versioning and library contract docs
-- Golden examples in `Python/examples/`
-- CI gates + pre-release checklist
-- API stability labels in `docs/reference/api-stability.md`
-
----
-
-## 6) Repo structure rules
-
-- Keep the 3-layer architecture intact (core/app/io).
-- Do not refactor the core structure pre-v1.0.
-- Put public contracts in `docs/reference/`.
-- Put plans and research in `docs/planning/`.
-- Put maintainer workflows in `docs/contributing/`.
-
----
-
-## 7) AI agents usage (do this, avoid that)
-
-### Do
-- **Read `.github/copilot-instructions.md` first** — it's the single source of truth for agent rules.
-- Pick a role (DEV/TESTER/DOCS/DEVOPS) before acting.
-- Read only the docs you need, then summarize.
-- Use the handoff template in `docs/_internal/agent-workflow.md`.
-
-### Avoid
-- Editing without reading current file content.
-- Large context dumps that obscure the task.
-- Making assumptions about schema or units.
-
-### Scope boundary (do NOT add until post-v1.0)
-- Frame/slab/foundation checks
-- 3D analysis or FEA
-- PDF report generation
-- ETABS API (COM/OAPI) — CSV-only until v1.0
-
----
-
-## 8) Confidence loop (minimal but effective)
-
-**Per-session checklist**
-1) Run `scripts/session.py start`.
-2) Pick one TASK and finish it.
-3) Run the relevant checks (docs or code).
-4) Update `docs/SESSION_LOG.md` and `docs/TASKS.md`.
-5) Run `scripts/session.py handoff` or preparation-only `session.py end --fix`.
-6) Freeze all logs/tasks/receipts, validate live repository context, and commit.
-7) Run plain `scripts/session.py end` read-only, then push unchanged.
-8) Stop; keep later hosted/merge facts external.
-
-**Release checklist (high level)**
-- CI green
-- Doc drift clean
-- Verification pack still passes
-- External CLI test done (S-007)
-- `docs/releases.md` and `CHANGELOG.md` updated
-
-Full checklist: `docs/_archive/planning-completed-2026-03/pre-release-checklist.md`.
-
----
-
-## 9) Quick links
-
-- Git governance: `docs/_internal/git-governance.md`
-- Development guide: `docs/contributing/development-guide.md`
-- Testing strategy: `docs/contributing/testing-strategy.md`
-- Pre-release checklist: `docs/_archive/planning-completed-2026-03/pre-release-checklist.md`
-- Agent workflow: `docs/_internal/agent-workflow.md`
+The [IEEE Computer Society SWEBOK topics](https://www.computer.org/education/bodies-of-knowledge/software-engineering/topics)
+help identify gaps across development and maintenance. [NASA's model and
+simulation standard](https://standards.nasa.gov/standard/nasa/nasa-std-7009)
+is a useful reference for specifying intended use and acceptance evidence.
+Use [PEP 387](https://peps.python.org/pep-0387/) to reason about observable
+compatibility, [Scientific Python SPEC 0](https://scientific-python.org/specs/spec-0000/)
+when considering dependency lifetimes, and the
+[NIST Secure Software Development Framework](https://csrc.nist.gov/pubs/sp/800/218/final)
+for handling risks throughout development. These inform the review. StructLib
+retains its own support, versioning and release rules. No certification or
+external compliance claim follows.

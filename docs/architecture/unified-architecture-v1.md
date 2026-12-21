@@ -1,14 +1,101 @@
-# Unified Architecture — structural_engineering_lib v1.0
+# StructLib architecture
 
 **Type:** Architecture
 **Audience:** All Agents
 **Status:** Active
 **Importance:** Critical
 **Created:** 2026-04-06
-**Last Updated:** 2026-07-09
+**Last Updated:** 2026-12-21
 
-> THE single source of truth for architecture decisions, quality gates, and safety guarantees.
-> Every agent, every session, every change must comply with this document.
+## Current Python architecture
+
+**Decision for the F01–F14 review.** Keep one installable Python library.
+A caller can compose calculations from a script. Keep optional applications,
+spreadsheets and external analysis software outside the basic calculation
+path. Start from the [supported workflow](../planning/engineering-verification.md)
+and the [package dependencies](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/Python/pyproject.toml). Run experimental
+reference implementations independently of the production formula.
+
+| Layer | Owns | Boundary to check |
+|---|---|---|
+| 1. Core types | Shared values, general validation, errors and result identity in `core/` | No design-code mathematics, services or applications |
+| 2. Design codes | Code-specific material laws, tables, limits and pure calculations under `codes/` | Use core types and explicit units. Keep file access and application state outside the calculations. |
+| 3. Services | Orchestration, request binding, adapters and workflows in `services/` | Delegate formulas. Preserve physical layout, complete load-case identity and the scope of each result. |
+| 4. Applications and I/O | HTTP, workbooks, files, presentation and user interaction | Call supported public operations. Preserve failures, missing evidence and exclusions. Keep engineering decisions out of presentation code. |
+
+Dependencies point inward. An adapter translates a declared convention once.
+The calculation returns a value with its assumptions. The workflow knows
+which checks were requested and which apply. A downstream schedule, estimate
+or report must preserve what was actually checked.
+
+**Where to look before moving code.** Public entry points can delegate to
+different calculation owners. Trace the object behind a facade. For example,
+`codes/is456/beam/flexure.py` sizes reinforcement,
+`codes/is456/common/supplied_flexure.py` checks idealised layers and
+`beam/flexure.py` evaluates individual bars. An identical area does not
+establish identical bar positions. Keep the separate responsibilities.
+When two paths truly share a rule, compare both sets of callers and the
+failure behaviour before extracting that rule. Use the
+[compatibility ledger](../reference/api-compatibility-ledger.json) before
+retiring an import. Preserve the [API classifications](../reference/api-stability.md).
+
+### What the architecture checks establish
+
+A read-only check at [`df137c1d`](https://github.com/Pravin-surawase/structural_engineering_lib/tree/df137c1ddfbd48d28790983ff86039567c3affe8/Python/structural_lib)
+found no reported boundary violations and no unresolved imports in the
+library scan. The two tools answer different questions.
+
+| Tool | Observed scope | Limit |
+|---|---|---|
+| [Boundary checker](https://github.com/Pravin-surawase/structural_engineering_lib/blob/df137c1ddfbd48d28790983ff86039567c3affe8/scripts/check_architecture_boundaries.py) | 33 core, 113 IS 456 and 173 service files, plus 63 application Python files | Its total of 382 includes application files. It examines 319 of the 461 tracked library files. |
+| [Import validator](https://github.com/Pravin-surawase/structural_engineering_lib/blob/df137c1ddfbd48d28790983ff86039567c3affe8/scripts/validate_imports.py) | 461 library files | Resolution alone cannot establish correct layer direction, architectural ownership or physical correctness. |
+
+To reproduce the scope, compare tracked Python paths under
+`Python/structural_lib` with the boundary checker's `LAYERS` paths and
+`EXCLUDE_PATTERNS`. At this revision 140 fell outside those paths, including
+`beam/flexure.py` and `codes/is13920/joint_paths.py`. Two more were excluded,
+`codes/is456/traceability.py` and `services/job_cli.py`. These counts describe
+the scan boundary. They do not identify 142 defects.
+
+For a touched path inspect relative imports, aliases, module attributes,
+legacy exceptions and callers outside the scan. The boundary checker reads
+the module part of a Python `from` import without resolving its relative
+level. Verify the resolved target in context. For a future change to that
+checker, compare its file list against the tracked inventory, distinguish
+unclassified files from exclusions and verify both allowed and forbidden
+dependencies with absolute and relative spellings. Preserve deliberate
+exceptions individually. Do not move working public modules to improve
+a coverage number.
+
+**F01 example.** At this revision `beam/flexure.py` imports
+`validate_finite_real` from core, `_maximum_longitudinal_area_mm2` from
+the IS 456 sizing module and `BarPosition` from `.reinforcement`. Inspect
+these dependencies together. A private helper can still have a maintained
+caller outside its folder. Compare that caller before changing the helper.
+
+### Evidence and decisions
+
+Use [AGENTS.md](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/AGENTS.md) for the layer and execution rules,
+[the maintenance playbook](../governance/maintenance-playbook.md) for
+verification and delivery, and the [review programme](../planning/engineering-verification.md#review-sequence)
+for engineering evidence. A reference tolerance belongs to a specific
+method, input set and precision. A blanket percentage, green check or
+clause tag cannot establish a correct formula or authorize an unverified
+use. Preserve a known failure alongside an incomplete check. Leave unresolved
+applicability on HOLD.
+
+Record a durable boundary choice in an [ADR](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/docs/adr/README.md). Include
+the consumer impact, alternatives, failure case, compatibility path and
+what would trigger reconsideration. Assess a new package or service only
+when an actual caller needs independent installation, isolation or a
+different dependency lifetime.
+
+## Earlier architecture and proposals
+
+The following numbered sections preserve the earlier design and forecasts.
+Use them for rationale, including the original application and visualisation
+design. Their snapshots, thresholds, release instructions and illustrative
+APIs are historical. Check current behaviour against the owners above.
 
 **Codebase snapshot (v0.21.6):**
 - 168 Python source files in `structural_lib/`, 132 exports in `__all__`
@@ -64,6 +151,10 @@ Build the **definitive, professional-grade** open-source structural engineering 
 ```
 
 ### Import Rules (ENFORCED)
+
+> Historical rules. Use the [current boundaries](#current-python-architecture)
+> and [actual scan scope](#what-the-architecture-checks-establish) for changes.
+
 - Layer 1 (Core) → imports NOTHING from Layers 2-4
 - Layer 2 (Codes) → imports Core only. NO I/O, NO services, NO UI
 - Layer 3 (Services) → imports Core + Codes. NO UI
@@ -82,6 +173,10 @@ Build the **definitive, professional-grade** open-source structural engineering 
 ## 3. Quality Assurance Framework
 
 ### 3.1 Structural Accuracy Guarantees
+
+> These were comparison targets for the earlier design. For current
+> decisions [justify each tolerance](../planning/engineering-verification.md#first-session)
+> and check the governing limit separately.
 
 | Check | Tolerance | Verified Against | Tool |
 |-------|-----------|-----------------|------|
@@ -317,7 +412,7 @@ class BeamDesignRequest(BaseModel):
 
 Result dataclasses provide structured output. Most are **frozen** (`@dataclass(frozen=True)`), but `FlexureResult` is currently **mutable** pending refactor (TODO SM-6).
 
-> **Note:** The schema below shows the **target v0.24** design (frozen, unit-suffix field names). The current `FlexureResult` in [core/data_types.py](../../Python/structural_lib/core/data_types.py) is **not frozen** (TODO SM-6) and uses different field names (`Mu_lim`, `Ast_required`, `xu`, `xu_max`, `is_safe`, `Asc_required`, `errors`, `Ast_min`, `Ast_max`, `clause_refs`). See migration notes in §15.1.
+> **Note:** The schema below shows the **target v0.24** design (frozen, unit-suffix field names). The current `FlexureResult` in [core/data_types.py](https://github.com/Pravin-surawase/structural_engineering_lib/blob/df137c1ddfbd48d28790983ff86039567c3affe8/Python/structural_lib/core/data_types.py) is **not frozen** (TODO SM-6) and uses different field names (`Mu_lim`, `Ast_required`, `xu`, `xu_max`, `is_safe`, `Asc_required`, `errors`, `Ast_min`, `Ast_max`, `clause_refs`). See migration notes in §15.1.
 
 ```python
 @dataclass(frozen=True)  # TARGET — current FlexureResult is NOT frozen (TODO SM-6)
@@ -368,6 +463,10 @@ No separate schema definition language (like Protocol Buffers or GraphQL) is nee
 ---
 
 ## 6. Safety Guarantees
+
+> Historical design objectives. Current decisions require
+> [scoped evidence](#evidence-and-decisions). The controls listed below
+> do not certify a formula, a release or a design.
 
 ### 6.1 Structural Safety
 
@@ -1334,6 +1433,9 @@ def test_design_beam_returns_required_keys():
 ---
 
 ## 19. Governance & Release Process
+
+> Historical procedure. Follow the [current Git workflow](../git-automation/git-workflow-single-source.md)
+> and [release checklist](../planning/pre-release-checklist.md).
 
 Inspired by NumPy's NEP process and pandas' release engineering. Adapted for a structural engineering library where **incorrect releases can cause building failures**.
 

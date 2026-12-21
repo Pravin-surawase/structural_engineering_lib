@@ -14,7 +14,8 @@ material inputs, units and conventions. Follow one decision to a public
 caller. Read each participating file completely. Keep the old failing
 cases throughout. The [first session](#first-session) gives the entry points
 and a worked example. The [file register](../verification/python-file-review.csv)
-tracks where to resume.
+tracks where to resume. Apply the [professional review questions](#professional-practice-during-the-review)
+to the same calculation as you work.
 
 [0.34.0](../getting-started/releases.md#v0340-published-and-verified) is the
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
@@ -64,7 +65,7 @@ Keep the [original library plan](is456-library-first-master-plan.md),
 The older [50-day proposal](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1019) was a conditional
 forecast. Reconcile its old queue against the current brief before reuse.
 The [ETABS optimisation programme](beam-design-optimization-master-plan.md)
-and [XLL work](xll-product/README.md) retain their own installation and
+and [XLL work](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/docs/planning/xll-product/README.md) retain their own installation and
 evidence requirements. The Python review does not qualify them.
 
 ### Parked building sequence
@@ -219,6 +220,53 @@ arrangement, a physical recheck and the applicable member checks.
    code verification and solution accuracy also follows the useful review
    practice in [NASA's modelling guidance](https://standards.nasa.gov/sites/default/files/standards/NASA/B/1/NASA-STD-7009B-Final-3-5-2024.pdf#page=67).
    It imposes no additional structural design requirements.
+
+## Professional practice during the review
+
+Work through one real calculation at a time. For each change record the
+decision that matters to a user, its owner, the strongest reason it might be
+wrong and the evidence that would resolve it. Use the same PR or linked
+review for both engineering and software evidence. These questions fit
+inside F01–F14 and add no preliminary phase.
+
+| When | Engineering and software question | Evidence in the existing work |
+|---|---|---|
+| F01 | Can a new developer reproduce the public decision and point to its owner? | Trace one typed call, one rejection and one incomplete input. Record the actual package, imports, units and the public meaning of the result. |
+| F02–F04 | Does a proposed simplification preserve the model and numerical decision? | Derive independent targets first. Include force and moment residuals, strain boundaries and the effect of precision. Separate intentional corrections from refactoring. |
+| F05–F07 | Which derived values become stale after a geometry edit? | Change one diameter, layer or path. Follow the actual dependencies through depth, check results and outputs. Preserve a failed original and an unaffected control. |
+| F08–F12 | Can the same evidence travel safely between functions and models? | Trace a concurrent case, source revision and convention. Try a mismatched case or revision. Confirm that a consumer preserves failure or missing evidence. |
+| F13 | Is a faster or simpler search equivalent where equivalence is promised? | Compare with bounded exhaustive results. Retain option identities, reasons, ties, price basis and an empty outcome. Measure time and memory on the same workload. |
+| F14 and every affected public change | Can an existing user upgrade, reproduce and recover? | Check supported saved inputs, errors, exports and runnable examples. Identify which historical outputs to regenerate. Reserve installed and release claims for the matching artifacts. |
+
+### How to prioritise the next improvement
+
+1. **First protect decisions.** Investigate a credible incorrect acceptance,
+   lost governing failure or stale result before optimising the affected
+   workflow. Trace shared callers before estimating the impact.
+2. **Then improve the design.** Simplify a complete function when the
+   review reveals repeated logic, a confusing contract or needless work.
+   Keep a clear implementation when no improvement is demonstrated.
+   Defer a broad reorganisation, a new abstraction or an extra dependency
+   until a user need justifies the cost.
+3. **Check maintainability.** A second reader should be able to reproduce
+   the result and identify what to rerun from the record alone. When a
+   finding remains open, record the affected use, owner, consequence,
+   next evidence and trigger to resume. Keep the existing priority queue.
+
+For F01, the [architecture check](../architecture/unified-architecture-v1.md#what-the-architecture-checks-establish)
+does not scan the per-bar module. Follow that import path manually with
+the sizing and supplied-layer owners. The first question is whether any
+supported caller treats a sizing result as verification of installed bars.
+Record a protected route if it already preserves that distinction. A
+change to the checker itself can be assessed separately without delaying
+the calculation review.
+
+Use the [library design and quality guide](../contributing/repo-professionalism.md)
+for the applicable comparisons, the [software exercises](../contributing/learning-paths.md#software-skills-through-the-engineering-sequence)
+for skills to practise, and the [maintainer guide](../contributing/solo-maintainer-operating-system.md)
+for ownership, support and recovery. Reuse the [earlier API renewal work](lib-pro-015-professional-api-and-documentation-renewal-plan.md)
+when changing an actual caller. Keep earlier estimates and proposed
+interfaces subordinate to the current [API classification](../reference/api-stability.md).
 
 ## Review sequence
 
