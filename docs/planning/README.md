@@ -5,7 +5,7 @@
 **Status:** Production Ready
 **Importance:** High
 **Created:** 2025-01-01
-**Last Updated:** 2026-11-12
+**Last Updated:** 2026-12-21
 
 ---
 
@@ -18,6 +18,7 @@ Internal planning documents and research notes.
 | Document | Purpose |
 |----------|---------|
 | [Next Session Brief](next-session-brief.md) | What to work on next |
+| [Python engineering verification](engineering-verification.md) | Programme history, first section study, F01–F14 sequence and [file register](../verification/python-file-review.csv) |
 | [TASKS.md](../TASKS.md) | Canonical task backlog |
 | [0.27 Beam and Column Release Preparation](library-usability-improvement.md#027-beam-and-column-release-preparation) | Measured comparison, ordered work, and candidate gates |
 | [0.29 Beam, Column and Slab Parity Plan](library-usability-improvement.md#029-beam-column-and-slab-parity-plan) | S0–S5 scope, comparator claims and exact acceptance cases |

@@ -1,8 +1,16 @@
 {
   "_comment": "Canonical document registry - prevents duplication by mapping topics to single source of truth",
-  "_updated": "2026-10-29",
+  "_updated": "2026-12-21",
   "_usage": "Before creating a new document, check if a canonical doc exists for that topic",
   "topics": {
+    "python-engineering-verification": {
+      "canonical": "docs/planning/engineering-verification.md",
+      "description": "Python engineering review sequence, previous work, assumptions and independent comparison criteria",
+      "also_see": [
+        "docs/planning/next-session-brief.md",
+        "docs/verification/python-file-review.csv"
+      ]
+    },
     "etabs-api": {
       "canonical": "docs/guides/etabs-api-integration.md",
       "description": "Version-bound ETABS method discovery, workflow lookup, refresh and integration boundaries",
