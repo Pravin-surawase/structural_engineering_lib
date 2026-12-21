@@ -23,6 +23,7 @@ from structural_lib.codes.is456.beam.shear import (
     enhanced_shear_strength,
 )
 from structural_lib.codes.is13920 import beam as ductile
+from structural_lib.codes.is13920.beam_detailing import SeismicBeamDetailing
 from structural_lib.core.data_types import (
     BeamType,
     ComplianceCaseResult,
@@ -323,6 +324,16 @@ def _detailing_result_to_dict(
         "lap_length_mm": result.lap_length,
         "is_valid": result.is_valid,
         "remarks": result.remarks,
+        **(
+            {
+                "seismic": asdict(result.seismic),
+                "stirrup_stations_by_zone_mm": result.stirrup_stations_by_zone_mm,
+                "design_accepted": result.design_accepted,
+                "verified_layout_sha256": result.verified_layout_sha256,
+            }
+            if isinstance(result, SeismicBeamDetailing)
+            else {}
+        ),
     }
 
 
@@ -489,6 +500,7 @@ def compute_detailing(
         raise ValueError("No beams found in design results.")
 
     cfg = config or {}
+    is_seismic = require_strict_bool(cfg.get("is_seismic", False), "is_seismic")
     spacing_default = cfg.get("stirrup_spacing_mm")
 
     detailing_list: list[detailing.BeamDetailingResult] = []
@@ -540,12 +552,13 @@ def compute_detailing(
             if spacing_end is None and len(stirrups) > 2:
                 spacing_end = stirrups[2].get("spacing")
 
+        default_support = 70.0 if is_seismic else 150.0
         if spacing_start is None:
-            spacing_start = min(150.0, basis[1]) if basis else 150.0
+            spacing_start = min(default_support, basis[1]) if basis else default_support
         if spacing_mid is None:
             spacing_mid = min(200.0, basis[1]) if basis else 200.0
         if spacing_end is None:
-            spacing_end = min(150.0, basis[1]) if basis else 150.0
+            spacing_end = min(default_support, basis[1]) if basis else default_support
 
         depth_resolution = beam.get("effective_depth_resolution") or {}
         bar_basis = depth_resolution.get("effective_depth_basis") or {}
@@ -576,7 +589,7 @@ def compute_detailing(
             stirrup_spacing_start=float(spacing_start),
             stirrup_spacing_mid=float(spacing_mid),
             stirrup_spacing_end=float(spacing_end),
-            is_seismic=bool(cfg.get("is_seismic", False)),
+            is_seismic=is_seismic,
         )
 
         if basis is not None:
@@ -591,6 +604,7 @@ def compute_detailing(
                 maximum_spacing_mm=maximum_spacing,
                 flexural_ast_mm2=params["ast"],
                 moment_knm=inputs["mu_knm"],
+                shear_kn=inputs["vu_kn"],
                 fck_nmm2=params["fck"],
                 fy_nmm2=params["fy"],
                 pt_percent=inputs.get("pt_percent"),
@@ -2663,6 +2677,7 @@ def _design_and_detail_beam_is456_calculation(
             maximum_spacing_mm=design_result.shear.spacing,
             flexural_ast_mm2=ast_required,
             moment_knm=mu_knm,
+            shear_kn=vu_kn,
             fck_nmm2=fck_nmm2,
             fy_nmm2=fy_nmm2,
             primary_tension_face=primary_tension_face,

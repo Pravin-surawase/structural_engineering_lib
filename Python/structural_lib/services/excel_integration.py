@@ -272,6 +272,8 @@ def process_single_beam(
             stirrup_spacing_end=beam.stirrup_spacing,
             is_seismic=is_seismic,
         )
+        if not detailing.is_valid:
+            raise ValueError(detailing.remarks)
 
         dxf_path = None
 

@@ -33,6 +33,30 @@ def _request(result: DuctileJointResultV1) -> Mapping[str, Any]:
     return result.request.model_dump(mode="json")
 
 
+def beam_face_table(data: Mapping[str, Any]) -> str:
+    """Project the verified symmetric rows from either regular joint profile."""
+    rows = []
+    for plane, section in data.get("beam_section_by_plane", {}).items():
+        face = section.get("steel_per_face")
+        if not face:
+            continue
+        status = "PASS" if face["minimum_ok"] and face["maximum_ok"] else "FAIL"
+        rows.append(
+            f"<tr><th>{_text(plane)}</th><td>{face['gross_area_mm2']:g}</td>"
+            f"<td>{face['provided_mm2']:.2f}</td><td>{face['minimum_mm2']:.2f}</td>"
+            f"<td>{face['maximum_mm2']:.2f}</td><td>{status}</td></tr>"
+        )
+    if not rows:
+        return "<p>Beam face steel unverified.</p>"
+    return (
+        "<h2>Beam steel per face (mm²)</h2><table><thead><tr><th>Plane</th>"
+        "<th>Gross b × D</th><th>Top and bottom, each</th><th>Minimum</th>"
+        "<th>Maximum</th><th>Area check</th></tr></thead><tbody>"
+        + "".join(rows)
+        + "</tbody></table>"
+    )
+
+
 def render_exterior_joint_report_html(result: DuctileJointResultV1) -> str:
     """Return a complete diagnostic document for every exterior-joint result."""
     data = result.calculation
@@ -51,6 +75,7 @@ def render_exterior_joint_report_html(result: DuctileJointResultV1) -> str:
         f"<p>Status <strong>{_text(result.status)}</strong> · input <code>{_text(result.input_hash)}</code> · "
         f"action <code>{_text(request['action_revision'])}</code> · cage <code>{_text(request['cage_action_revision'])}</code>.</p>"
     )
+    heading += beam_face_table(data)
     if result.status != "PASS":
         checks = (
             "".join(

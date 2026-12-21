@@ -29,6 +29,7 @@ from structural_lib.codes.is456.beam.detailing import (
     BeamDetailingResult,
     BeamDetailingWithStirrupStations,
 )
+from structural_lib.codes.is13920.beam_detailing import SeismicBeamDetailing
 from structural_lib.core.data_types import CuttingAssignment, CuttingPlan
 from structural_lib.core.errors import InputContractError, InputIssueV1
 from structural_lib.core.validation import (
@@ -403,7 +404,14 @@ def _require_zone_output_geometry(detailing: BeamDetailingResult) -> None:
     A leg count specifies shear area, but cannot distinguish nested hoops,
     overlapping hoops or separate ties, each with different bends and lengths.
     """
-    if not detailing.is_valid or detailing.design_accepted is False:
+    if (
+        not detailing.is_valid
+        or detailing.design_accepted is False
+        or (
+            isinstance(detailing, SeismicBeamDetailing)
+            and (detailing.design_accepted is not True or detailing.seismic.issues)
+        )
+    ):
         raise InputContractError(
             (
                 InputIssueV1(
@@ -718,7 +726,8 @@ def generate_bbs_from_detailing(
 
     zones = ["start", "mid", "end"]
     top_ld_mm = detailing.ld_tension
-    if detailing.torsion is not None:
+    seismic = isinstance(detailing, SeismicBeamDetailing)
+    if detailing.torsion is not None or seismic:
         bottom_schedule = [
             (max(detailing.bottom_bars, key=lambda item: item.count), "full")
         ]
@@ -845,11 +854,18 @@ def generate_bbs_from_detailing(
                 else int(stirrup.zone_length / stirrup.spacing) + 1
             )
 
+            if not no_of_stirrups:
+                continue
             cut_length = calculate_stirrup_cut_length(
                 b_mm=detailing.b,
                 D_mm=detailing.D,
                 cover_mm=detailing.cover,
                 stirrup_dia_mm=stirrup.diameter,
+                hook_length_mm=(
+                    detailing.seismic.link_tail_mm
+                    if isinstance(detailing, SeismicBeamDetailing)
+                    else 0
+                ),
             )
 
             unit_wt = calculate_bar_weight(stirrup.diameter, cut_length)
@@ -878,6 +894,15 @@ def generate_bbs_from_detailing(
                 )
             )
 
+    if isinstance(detailing, SeismicBeamDetailing):
+        for item in items:
+            item.remarks += " | IS 13920 detailing estimate only"
+            if item.location == "stirrup":
+                item.bend_angle = 135
+                item.hook_length_mm = detailing.seismic.link_tail_mm
+                item.remarks += (
+                    f", 135° hooks, {detailing.seismic.link_tail_mm:g} mm tails"
+                )
     return assign_bar_marks(items)
 
 

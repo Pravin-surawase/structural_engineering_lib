@@ -10,6 +10,7 @@ from typing import Any
 from structural_lib.codes.is456.beam.detailing import (
     calculate_development_length_unrounded,
 )
+from structural_lib.codes.is13920.beam import link_tail_mm
 from structural_lib.codes.is13920.column import (
     calculate_ash_required,
     calculate_special_confining_spacing,
@@ -175,7 +176,7 @@ def exterior_beam_link_sections(data: Mapping[str, Any]) -> dict[str, Any]:
             "cover": cover >= data["required_beam_cover_mm"],
             "row_clear": spacing >= max(phi, data["aggregate_max_mm"] + 5),
             "nested_hoops_clear": phase_clearance > 0,
-            "closed_hoop_hooks": data["beam_link_hook_tail_mm"] >= max(8 * tie, 75),
+            "closed_hoop_hooks": data["beam_link_hook_tail_mm"] >= link_tail_mm(tie),
         }
         sections[plane] = {
             "outer_across_bounds_mm": [axes[0] - inset, axes[-1] + inset],

@@ -744,13 +744,38 @@ def detail_beam_is456(
 | `asc_start_mm2`, `asc_mid_mm2`, `asc_end_mm2`, `nominal_top_steel_ratio` | Opposite-face steel areas in mm². At a section with zero Asc, the selector uses the drafting ratio times Ast. |
 | `stirrup_dia_mm`, `stirrup_spacing_start_mm`, `stirrup_spacing_mid_mm`, `stirrup_spacing_end_mm`, `stirrup_legs` | Link diameter and section spacings in mm. Omit the leg count or pass `None` to use the width-based selection. |
 | `preferred_tension_bar_dia_mm`, `preferred_compression_bar_dia_mm` | Preferred standard diameters on the selected and opposite faces. `None` lets the ordinary selector choose. |
-| `is_seismic` | Selects the compatibility route's seismic lap treatment. |
+| `is_seismic` | Selects IS 13920 beam detailing on the actual rows and links. Use the clear span between joint faces. |
 | `primary_tension_face` | Physical face carrying the Ast demand. |
 | `torsion_primary_required_mm2`, `torsion_opposite_required_mm2`, `torsion_max_stirrup_spacing_mm`, `side_face_bar_dia_mm` | Primary and opposite torsion areas in mm², link spacing limit in mm, and optional side-bar diameter in mm. A supplied primary area activates the torsion route. This route requires the explicit corner diameters and link limit, and a side-bar diameter when the depth exceeds 450 mm. |
 
 The returned `BeamDetailingResult` includes bar and link selections,
 `is_valid`, and the separate tension, compression and lap lengths. See the
 [worked development-length and schedule example](../cookbook/python/ordinary-beam-member.md#read-development-lengths-and-schedule-allowances).
+
+#### Seismic beam detailing and schedule scope
+
+For the typed beam workflow, select `DetailingStandard.IS13920` in
+`BeamDetailingOptionsV1`. The selected standard stays attached to the physical
+layout. A preliminary strength pass alone cannot authorize the bar schedule.
+Recheck both faces, the link-only resistance for the supplied action, the end
+and middle pitches and the actual link positions. A standalone draft has no
+strength acceptance. Changed rows or stations require a fresh check.
+
+For example, a 300 × 550 mm M25/Fe500 section needs 396 mm² per face under
+the IS 13920 minimum. Two Ø16 bars supply 402.12 mm². With 40 mm cover,
+Ø8 links, three Ø20 bottom bars and two Ø16 top bars, the two effective
+depths are 492 and 494 mm. The supported continuous-row model uses the
+tighter pitch limit (96 mm at the ends) over the longer end zone (988 mm).
+At 5,000 mm clear span, 96 mm end and 125 mm middle pitches give 46 links
+including the two zone boundaries once each. Changing an end pitch to
+97 mm fails. The two legs of a single closed hoop have 135° hooks.
+
+The estimate covers a continuous row on each face and one closed hoop per
+station. Multiple layers or additional link paths need explicit placement.
+Seismic capacity design, seismic load selection, extra yielding regions,
+anchorage in the adjacent columns, laps and fabrication require separate
+evidence. Reports on ordinary IS 456 designs show the gross-area comparison
+as an advisory. A joint check needs its own applicability and actions.
 
 ### 1A.4 Combined Design + Detailing (`design_and_detail_beam_is456`)
 
@@ -2817,7 +2842,8 @@ The result type is also available as `api.TorsionResult`.
 ## 4. Ductile Detailing Module (`M10_Ductile` / `ductile.py`)
 
 ### 4.1 Check Beam Ductility
-Performs comprehensive checks for IS 13920:2016 compliance (geometry, min/max steel, confinement spacing).
+Checks section geometry and returns IS 13920:2016 reinforcement requirements.
+This helper receives no installed reinforcement and cannot verify compliance.
 
 **Python:**
 ```python
@@ -2834,9 +2860,9 @@ def check_beam_ductility(
 **Return Type (`DuctileBeamResult`):**
 | Field | Type | Description |
 |-------|------|-------------|
-| `is_geometry_valid` | bool | True if b >= 200 and b/D >= 0.3 |
-| `min_pt` | float | Min tension steel % (Cl 6.2.1) |
-| `max_pt` | float | Max tension steel % (2.5%) |
+| `is_geometry_valid` | bool | The supported geometry requires b >= 200 mm and b/D > 0.3 |
+| `min_pt` | float | Minimum steel per face as a percentage of bD (Cl 6.2.1) |
+| `max_pt` | float | Maximum steel per face as a percentage of bD (2.5%) |
 | `confinement_spacing` | float | Max hoop spacing in plastic hinge zone (mm) |
 | `remarks` | str | Compliance status or error details |
 
@@ -3343,9 +3369,9 @@ print(f"Required tension steel {result.Ast_required:.2f} mm²")
 ### 8.1 Geometry Check
 **Python:**
 ```python
-check_geometry(b: float, D: float) -> Tuple[bool, str]
+check_geometry(b: float, D: float) -> tuple[bool, str, list[DesignError]]
 ```
-- Valid if b ≥ 200 mm and b/D ≥ 0.3.
+- The Python profile requires b ≥ 200 mm and b/D > 0.3.
 
 **VBA:**
 ```vba
@@ -3370,7 +3396,11 @@ Public Function Get_Max_Tension_Steel_Percentage() As Double
 ```python
 calculate_confinement_spacing(d: float, min_long_bar_dia: float) -> float  # mm
 ```
-Spacing = min(d/4, 8*db_min, 100 mm).
+The Python end limit is `min(d/4, 6 × db_min, 100 mm)` under IS 13920:2016
+Cl. 6.3.5 with Amendment 1. Use the smallest actual longitudinal diameter.
+The first link is within 50 mm of the joint face. The middle pitch is
+limited to d/2. Cl. 6.3.1 with Amendment 1 requires a straight hook tail
+of at least the larger of 8 link diameters and 75 mm.
 
 **VBA:**
 ```vba

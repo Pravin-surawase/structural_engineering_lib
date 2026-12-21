@@ -257,14 +257,14 @@ class TestDetailingConfigInput:
         config = DetailingConfigInput.seismic(zone=3)
 
         assert config.is_seismic is True
-        assert config.stirrup_spacing_start_mm == 125.0
+        assert config.stirrup_spacing_start_mm == 70.0  # trial within 6 × 12 mm
 
     def test_seismic_zone_4_stricter(self) -> None:
         """Test that zone 4 has stricter requirements."""
         config = DetailingConfigInput.seismic(zone=4)
 
         assert config.stirrup_dia_mm == 10.0
-        assert config.stirrup_spacing_start_mm == 100.0
+        assert config.stirrup_spacing_start_mm == 70.0
 
     def test_gravity_only_preset(self) -> None:
         """Test gravity-only configuration preset."""

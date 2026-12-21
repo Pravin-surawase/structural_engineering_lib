@@ -19,6 +19,7 @@ from structural_lib.services.contracts.ductile_joint import (
     DuctileExteriorJointRequestV1,
 )
 from structural_lib.services.ductile_exterior_joint_outputs import (
+    beam_face_table,
     render_exterior_joint_bbs_csv,
     render_exterior_joint_report_html,
     render_exterior_joint_svg,
@@ -475,6 +476,7 @@ def render_joint_html(
         f"<code>{_text(request.get('cage_action_revision', '—'))}</code>.</p>"
         f"<p>IS 13920:2016 with Amendments 1 and 2. {_text(request.get('applicability_reference') or '')}</p>"
         f"<h2>Governing checks</h2>{checks_table}"
+        f"{beam_face_table(data)}"
         f"<h2>Signed directions</h2><ul>{signed}</ul>"
         f"<h2>Anchorage and confinement</h2><p>Development {_g(anchor, 'adjacent_member_development_provided_mm_each_side')} / "
         f"{_g(anchor, 'adjacent_member_development_required_mm')} mm each side; joint length "

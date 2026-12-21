@@ -764,12 +764,13 @@ class TestStirrupAnchorage:
         assert result["extension"] == 75  # max(8×8=64, 75) = 75
 
     def test_seismic_stirrup(self):
-        """Seismic stirrup: 135° hook, 6d ≥ 75mm."""
+        """IS 13920 Amendment 1, 6.3.1. The straight tail is at least 8d and 75 mm."""
         from structural_lib.detailing import calculate_stirrup_anchorage
 
         result = calculate_stirrup_anchorage(10, is_seismic=True)
         assert result["hook_type"] == "135"
-        assert result["extension"] == 75  # max(6×10=60, 75) = 75
+        assert result["extension"] == 80
+        assert calculate_stirrup_anchorage(8, is_seismic=True)["extension"] == 75
         assert "IS 13920" in result["remarks"]
 
     def test_invalid_diameter(self):

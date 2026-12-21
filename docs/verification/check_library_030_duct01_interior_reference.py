@@ -411,7 +411,13 @@ def evaluate(request):
         "confinement": all(placement["confinement_checks"].values()),
         "continuous_bar_anchorage": anchorage["pass"],
         "beam_flexural_prerequisite": all(
-            item["tension_ductile"] for item in beams.values()
+            item["tension_ductile"]
+            and 0.24
+            * math.sqrt(request["beam_fck_mpa"])
+            / request["longitudinal_fy_mpa"]
+            <= math.pi * phi**2 / (request["beam_width_mm"] * request["joint_depth_mm"])
+            <= 0.025
+            for item in beams.values()
         ),
         "scwb": all(item["scwb"]["pass"] for item in directions.values()),
         "joint_shear": all(item["joint_shear"]["pass"] for item in directions.values()),

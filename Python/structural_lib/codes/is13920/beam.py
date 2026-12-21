@@ -107,7 +107,7 @@ def check_geometry(b: float, D: float) -> tuple[bool, str, list[DesignError]]:
 @clause("6.2.1(b)", standard="IS 13920")
 def get_min_tension_steel_percentage(fck: float, fy: float) -> float:
     """
-    Clause 6.2.1 (b): Min tension steel ratio
+    Clause 6.2.1 (b): Minimum face steel as a percentage of gross b × D.
     rho_min = 0.24 * sqrt(fck) / fy
     Returns percentage (0-100)
 
@@ -128,6 +128,50 @@ def get_max_tension_steel_percentage() -> float:
     Clause 6.2.2: Max tension steel ratio = 2.5%
     """
     return 2.5
+
+
+@dataclass(frozen=True)
+class BeamFaceSteel:
+    """Area comparison for one face at one section, independent of bending sign."""
+
+    gross_area_mm2: float
+    provided_mm2: float
+    minimum_mm2: float
+    maximum_mm2: float
+    minimum_ok: bool
+    maximum_ok: bool
+
+
+@clause("6.2.1(b)", "6.2.2", standard="IS 13920")
+def check_face_steel(
+    *, b_mm: float, D_mm: float, fck: float, fy: float, provided_mm2: float
+) -> BeamFaceSteel:
+    """IS 13920:2016 notation defines both limits on gross cross section."""
+    if (
+        validate_finite_reals(b_mm=b_mm, D_mm=D_mm, provided_mm2=provided_mm2)
+        or min(b_mm, D_mm) <= 0
+        or provided_mm2 < 0
+    ):
+        raise ValueError("Face steel needs positive dimensions and nonnegative area.")
+    gross = b_mm * D_mm
+    minimum = get_min_tension_steel_percentage(fck, fy) * gross / 100
+    maximum = get_max_tension_steel_percentage() * gross / 100
+    return BeamFaceSteel(
+        gross,
+        provided_mm2,
+        minimum,
+        maximum,
+        provided_mm2 >= minimum,
+        provided_mm2 <= maximum,
+    )
+
+
+@clause("6.3.1", standard="IS 13920")
+def link_tail_mm(diameter_mm: float) -> float:
+    """Straight extension beyond each 135° bend, Amendment 1."""
+    if validate_finite_reals(diameter_mm=diameter_mm) or diameter_mm <= 0:
+        raise ValueError("Link diameter must be positive and finite.")
+    return max(8 * diameter_mm, 75.0)
 
 
 @clause("6.3.5", standard="IS 13920")

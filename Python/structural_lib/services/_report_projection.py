@@ -14,6 +14,7 @@ from structural_lib.codes.is456.beam.shear import shear_reinforcement_component_
 from structural_lib.core.data_types import ComplianceCaseResult
 from structural_lib.services.api_results import DesignAndDetailResult
 from structural_lib.services.beam_api import _detailing_result_to_dict
+from structural_lib.services.beam_detailing_binding import _layout_hash
 
 
 @runtime_checkable
@@ -220,6 +221,23 @@ def project_beam_report(result: Any) -> dict[str, Any]:
             "remarks": detail.remarks,
         }
 
+    # A rejected draft remains reportable for diagnosis. Never attach an
+    # earlier pass to changed bars, stations or calculation inputs.
+    if (
+        isinstance(result, BeamDesignAndDetailResultV1)
+        and result.envelope.engineering_status.value == "PASS"
+        and not result.is_ok
+    ) or (
+        isinstance(result, DesignAndDetailResult)
+        and result.is_ok
+        and detail is not None
+        and detail.verified_layout_sha256 is not None
+        and detail.verified_layout_sha256 != _layout_hash(detail)
+    ):
+        raise ValueError(
+            "Reinforcement changed after verification. Rerun design before reporting."
+        )
+
     serviceability = {
         name: _plain(value)
         for name in ("deflection", "crack_width")
@@ -347,6 +365,15 @@ def report_evidence_rows(projection: dict[str, Any]) -> list[tuple[str, str]]:
     provided = {
         key: detail[key] for key in ("status", "reason", "is_valid") if key in detail
     }
+    if "seismic" in detail:
+        for key in (
+            "seismic",
+            "stirrups",
+            "stirrup_stations_by_zone_mm",
+            "design_accepted",
+            "verified_layout_sha256",
+        ):
+            provided[key] = detail[key]
     for face in ("top_bars", "bottom_bars"):
         if face in detail:
             provided[face] = [

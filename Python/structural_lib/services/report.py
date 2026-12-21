@@ -846,6 +846,78 @@ def _select_governing_case(data: ReportData) -> tuple[dict[str, Any] | None, int
     return cases_data[best_idx], best_idx
 
 
+def _face_steel_advisories(
+    data: ReportData, case_idx: int, has_percentage: bool
+) -> list[ScorecardItem]:
+    """Screen installed rows without changing an ordinary IS 456 verdict.
+
+    pt_provided is an effective-depth percentage. A percentage alone cannot
+    establish the area on both physical faces of all three drafting zones.
+    """
+    checks: list[tuple[str, ductile.BeamFaceSteel]] = []
+    b = _safe_float(data.beam.get("b_mm"))
+    depth = _safe_float(data.beam.get("D_mm"))
+    fck = _safe_float(data.beam.get("fck_nmm2"))
+    fy = _safe_float(data.beam.get("fy_nmm2"))
+    if (
+        data.detailing_status == "ACCEPTED"
+        and b
+        and depth
+        and fck
+        and fy
+        and all(math.isfinite(v) and v > 0 for v in (b, depth, fck, fy))
+    ):
+        for zone in data.steel_zones:
+            for name, area in (
+                ("bottom", zone.tension_provided_mm2),
+                ("top", zone.compression_provided_mm2),
+            ):
+                if area is None or not math.isfinite(area) or area < 0:
+                    continue
+                checks.append(
+                    (
+                        f"{zone.name} {name}",
+                        ductile.check_face_steel(
+                            b_mm=b, D_mm=depth, fck=fck, fy=fy, provided_mm2=area
+                        ),
+                    )
+                )
+    result = []
+    for minimum in (True, False):
+        key = "min_ductility" if minimum else "max_ductility"
+        if not checks:
+            message = (
+                "IS 13920 face areas unverified. Need an accepted layout and gross section."
+                if data.steel_zones or has_percentage
+                else "missing pt_provided/fck/fy"
+            )
+            result.append(
+                ScorecardItem(
+                    key, "INFO", message, f"cases[{case_idx}].flexure.pt_provided"
+                )
+            )
+            continue
+        issues = [
+            f"{name} {face.provided_mm2:.2f} mm²"
+            for name, face in checks
+            if not (face.minimum_ok if minimum else face.maximum_ok)
+        ]
+        label = "minimum" if minimum else "maximum"
+        limit = checks[0][1].minimum_mm2 if minimum else checks[0][1].maximum_mm2
+        message = f"IS 13920 advisory, gross b × D face {label} {limit:.2f} mm². "
+        if issues:
+            status = "WARN"
+            message += "Outside limit at " + ", ".join(issues)
+        elif len(checks) != 6:
+            status = "INFO"
+            message += "Incomplete face areas."
+        else:
+            status = "OK"
+            message += "Both faces within this limit in all three zones."
+        result.append(ScorecardItem(key, status, message, "steel_zones"))
+    return result
+
+
 def get_stability_scorecard(data: ReportData) -> list[ScorecardItem]:
     """Generate stability scorecard flags from governing case results."""
     case, case_idx = _select_governing_case(data)
@@ -928,69 +1000,9 @@ def get_stability_scorecard(data: ReportData) -> list[ScorecardItem]:
             )
         )
 
-    pt_provided = _safe_float(flexure.get("pt_provided"))
-    fck_nmm2 = _safe_float(data.beam.get("fck_nmm2"))
-    fy_nmm2 = _safe_float(data.beam.get("fy_nmm2"))
-    pt_path = f"cases[{case_idx}].flexure.pt_provided"
-
-    if pt_provided is None or fck_nmm2 is None or fy_nmm2 is None:
-        items.append(
-            ScorecardItem(
-                "min_ductility",
-                "INFO",
-                "missing pt_provided/fck/fy",
-                pt_path,
-            )
-        )
-        items.append(
-            ScorecardItem(
-                "max_ductility",
-                "INFO",
-                "missing pt_provided/fck/fy",
-                pt_path,
-            )
-        )
-    else:
-        min_pt = ductile.get_min_tension_steel_percentage(fck_nmm2, fy_nmm2)
-        max_pt = ductile.get_max_tension_steel_percentage()
-
-        if pt_provided < min_pt:
-            items.append(
-                ScorecardItem(
-                    "min_ductility",
-                    "WARN",
-                    f"pt_provided {pt_provided:.2f}% < min {min_pt:.2f}%",
-                    pt_path,
-                )
-            )
-        else:
-            items.append(
-                ScorecardItem(
-                    "min_ductility",
-                    "OK",
-                    "min ductility OK",
-                    pt_path,
-                )
-            )
-
-        if pt_provided > max_pt:
-            items.append(
-                ScorecardItem(
-                    "max_ductility",
-                    "WARN",
-                    f"pt_provided {pt_provided:.2f}% > max {max_pt:.2f}%",
-                    pt_path,
-                )
-            )
-        else:
-            items.append(
-                ScorecardItem(
-                    "max_ductility",
-                    "OK",
-                    "max ductility OK",
-                    pt_path,
-                )
-            )
+    items.extend(
+        _face_steel_advisories(data, case_idx, flexure.get("pt_provided") is not None)
+    )
 
     shear_path = f"cases[{case_idx}].shear.is_safe"
     shear_safe = shear.get("is_safe")

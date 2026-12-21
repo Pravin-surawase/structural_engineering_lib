@@ -20,6 +20,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Literal
 
+from structural_lib.codes.is13920.beam import check_face_steel, link_tail_mm
 from structural_lib.core.error_messages import positive_value_required
 from structural_lib.core.errors import (
     ComplianceError,
@@ -560,7 +561,8 @@ def calculate_standard_hook(
     if hook_type == "180":
         extension = max(4 * bar_dia, 65)  # Min 4φ or 65mm
     elif hook_type == "135":
-        extension = 6 * bar_dia  # Min 6φ (seismic requirement)
+        # Generic hook geometry. Seismic links use link_tail_mm.
+        extension = 6 * bar_dia
     else:  # 90°
         extension = 12 * bar_dia  # Min 12φ
 
@@ -760,7 +762,7 @@ def calculate_stirrup_anchorage(
 
     Reference:
         IS 456:2000, Clause 26.2.2.2 (stirrup bends)
-        IS 13920:2016, Clause 6.3.5 (seismic stirrups)
+        IS 13920:2016, Clause 6.3.1 with Amendment 1 (seismic stirrups)
     """
     if stirrup_dia <= 0:
         raise MaterialError(
@@ -774,8 +776,8 @@ def calculate_stirrup_anchorage(
 
     if is_seismic:
         hook_type = "135"
-        extension = max(6 * stirrup_dia, 75)  # IS 13920: 6d ≥ 75mm
-        remarks = "IS 13920 Cl 6.3.5: 135° hook, 6d ≥ 75mm extension"
+        extension = link_tail_mm(stirrup_dia)
+        remarks = "IS 13920 Cl 6.3.1 amended, 135° hook, 8d ≥ 75mm extension"
     else:
         hook_type = "90"
         extension = max(8 * stirrup_dia, 75)  # IS 456: 8d for 90° stirrup hook
@@ -784,7 +786,7 @@ def calculate_stirrup_anchorage(
     return {
         "hook_type": hook_type,
         "internal_radius": round(internal_radius, 0),
-        "extension": round(extension, 0),
+        "extension": extension if is_seismic else round(extension, 0),
         "remarks": remarks,
     }
 
@@ -1626,6 +1628,8 @@ def create_beam_detailing(
         asc_mid if asc_mid > 0 else ast_mid * nominal_top_steel_ratio,
         asc_end if asc_end > 0 else ast_end * nominal_top_steel_ratio,
     )
+    bottom_demands: tuple[float, ...]
+    top_demands: tuple[float, ...]
     if primary_tension_face == "BOTTOM":
         bottom_demands, top_demands = primary_demands, opposite_demands
         bottom_dia, top_dia = (
@@ -1638,6 +1642,16 @@ def create_beam_detailing(
             preferred_compression_bar_dia,
             preferred_tension_bar_dia,
         )
+    if is_seismic and (top_dia is None or bottom_dia is None):
+        # Size automatic rows to the applicable minimum. Explicitly selected
+        # bar trials are checked as supplied, without changing the proposal.
+        minimum = check_face_steel(
+            b_mm=b, D_mm=D, fck=fck, fy=fy, provided_mm2=0.0
+        ).minimum_mm2
+        if top_dia is None:
+            top_demands = tuple(max(a, minimum) for a in top_demands)
+        if bottom_dia is None:
+            bottom_demands = tuple(max(a, minimum) for a in bottom_demands)
     top_start, top_mid, top_end = (
         select_bar_arrangement(required, b, cover, stirrup_dia, preferred_dia=top_dia)
         for required in top_demands
@@ -1721,13 +1735,15 @@ def create_beam_detailing(
     is_valid = len(spacing_violations) == 0
     remarks_parts: list[str] = []
     if is_valid:
-        remarks_parts.append("Detailing complete")
+        remarks_parts.append(
+            "Row spacing checked" if is_seismic else "Detailing complete"
+        )
     else:
         remarks_parts.append("Detailing has spacing violations")
         remarks_parts.extend(spacing_violations)
     remarks_parts.extend(assumption_notes)
 
-    return BeamDetailingResult(
+    result = BeamDetailingResult(
         beam_id=beam_id,
         story=story,
         b=b,
@@ -1744,3 +1760,8 @@ def create_beam_detailing(
         remarks="; ".join(remarks_parts),
         torsion=torsion_detailing,
     )
+    if is_seismic:
+        from structural_lib.codes.is13920.beam_detailing import apply_seismic_detailing
+
+        return apply_seismic_detailing(result, fck=fck, fy=fy)
+    return result
