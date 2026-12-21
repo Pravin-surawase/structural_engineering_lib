@@ -5,6 +5,37 @@
 
 ---
 
+## 2026-12-21 — Session: Python calculation review roadmap
+
+**Task:** STRUCTLIB-FOUNDATIONS-ROADMAP
+**Agent:** MAIN
+**Branch:** `codex/engineering-review-roadmap`
+**Focus:** Preserve the previous cases and start the next engineering review at the inputs to a section calculation.
+
+### Completed
+
+- Consolidated the [roadmap and previous work](planning/engineering-verification.md). Indexed 461 library files and recorded 20 full readings separately from numerical verification.
+- Replayed 1,090 material samples and 1,980 sizing rows. The independent layer calculation and the supplied-layer check agreed on the applicable decisions. Preliminary sizing still needs review.
+
+### Issues encountered
+
+- The saved shortlist had already been checked. Its old position at the front of the queue obscured the next calculation to review.
+- Documentation validation found the new handoff date had no corresponding session entry.
+
+### Root causes and resolutions
+
+The roadmap now links the earlier work, the current source and the open decisions. For a dated handoff, validate the brief and decision record together with `scripts/session.py check`. The brief length check alone missed the date mismatch.
+
+### Rework and recurrence
+
+- RR-004 occurrences=39 minutes=unknown. Paired the dated handoff with its session record.
+
+### What next
+
+Begin [F01](planning/engineering-verification.md#first-session) in a new chat. Preserve the 102 footing cases for F06. D13D stays paused and the building remains on HOLD.
+
+---
+
 ## 2026-12-19 — Session: SE8B beam verification and saved results
 
 **Task:** STRUCTLIB-SE8B
