@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.34.0 is published and verified](../getting-started/releases.md#v0340-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.34.0/public-install-verification.json) |
-| **Next** | [Recheck a saved shortlist](#next-work) using the published package. D13D stays paused. The synthetic building remains on HOLD. |
+| **Next** | [F01 · Review the rectangular section calculation basis](engineering-verification.md#first-session). D13D stays paused. The synthetic building remains on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -14,10 +14,17 @@
 
 ## Next work
 
-Use the [verified 0.34.0 package](pre-release-checklist.md#0340-prepared-candidate)
-for the saved shortlist example. Start with the original proposals and
-recompute from saved inputs. Keep the [upgrade guidance](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
-with any comparison of older results.
+Begin with the [engineering roadmap](engineering-verification.md) and
+[file register](../verification/python-file-review.csv). The first 20 files
+were read in full at `e2378554`. Read the remaining input validators and
+trace one rectangular section from declared assumptions through the actual
+bars and consumer decision. Recheck the [worked example](engineering-verification.md#one-worked-example)
+before simplifying a function. Keep the 102 footing cases for F06.
+
+The saved shortlist was checked on [0.34.0](pre-release-checklist.md#0340-prepared-candidate).
+The [seismic correction](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234)
+is in later source. Keep the [upgrade guidance](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
+with comparisons across builds.
 
 **D13D is on HOLD and has not started.** Eight engineering reviews of
 the D13C baseline at `f4523b8d` changed the order of work. See the
@@ -111,11 +118,10 @@ Keep the original inputs, outputs and failing controls for comparison.
     directions against the 0.33.0 wheel. The same five invalid controls
     were rejected. Recheck older results from inputs. Keep explicit nulls,
     real layouts and the producing build. Never discard unsupported data.
-    **Next** use the installed 0.34.0 package to reopen a saved shortlist. Compare
-    actual reinforcement, strength, service, schedules, quantities and cost
-    with fresh runs. Check applicable connected evidence before selection.
-    Include a failed option and an incomplete one. Defer new public aliases,
-    private helper cleanup and compiled search.
+    **Installed replay complete.** All 22 saved requests reproduced on
+    0.34.0. None of the three connected layouts qualified. Retain the
+    service limits, costs and rejection reasons with the actual proposal.
+    Defer new public aliases, unrelated helper cleanup and compiled search.
 12. Keep R1 F2 as a zero-torque reference. Reconcile the contact and
    restraint assumptions with the accepted frame before any R2 extension.
    Resume D13D only on an explicit owner restart.
@@ -293,8 +299,8 @@ staging and production decisions, and verify public delivery again.
 ## Latest Handoff (auto)
 
 <!-- HANDOFF:START -->
-- Date: 2026-12-19
-- D13D is paused. SE9 reconciles column weight and transfer. SE9A screens connected schedules. SE9B rejects the tested bar paths. ST1 and ST2 check signed strap regions and placement. SC1 checks each stair section. S1 checks supplied ordinary slab strips. CF1 verifies combined footing rows. FS1 verifies supplied flat slab strips. F1 and F2 verify dowel paths and actual mats. The caller migration is complete. Verify saved requests across builds next.
+- Date: 2026-12-21
+- Begin [F01](engineering-verification.md#first-session). Saved inputs and the installed shortlist have been checked. BM01, JT01 and RP01 are verified in source. D13D stays paused.
 - The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both connected options and the building remain on HOLD.
 <!-- HANDOFF:END -->
 

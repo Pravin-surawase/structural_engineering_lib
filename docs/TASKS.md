@@ -2,8 +2,8 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated 2026-12-20.** [0.34.0 is published and verified](getting-started/releases.md#v0340-published-and-verified).
-Next, recheck the saved shortlist against the installed release.
+**Updated 2026-12-21.** [0.34.0 is published and verified](getting-started/releases.md#v0340-published-and-verified).
+Begin [F01, the rectangular section calculation basis](planning/engineering-verification.md#first-session).
 D13D remains paused. The building stays on HOLD. [Session 5](cookbook/python/column-four-corner-member-check.md#reading-simultaneous-strength-and-restraint-results)
 preserves column strength failures alongside tie issues.
 [Session 6](guides/review-one-floor.md#check-a-supplied-column-separately)
@@ -78,9 +78,13 @@ The [Python compatibility review](migration/python-compatibility-review.md)
 retains all public names. The repaired scanner tracks the 14 imports
 and two CLI attributes at their new destinations. The [saved-input replay](migration/python-compatibility-review.md#saved-input-and-result-compatibility)
 matched 13 families and 333 additional requests in both directions, with
-five expected rejections. Old results need recalculation. After release recheck a
-saved shortlist and its connected evidence in ordinary Python. Defer
-helper cleanup and optional acceleration.
+five expected rejections. Old results need recalculation. All 22 saved
+trials reproduced on 0.34.0. None of three connected layouts qualified.
+[PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234)
+corrected BM01, JT01 and RP01 after publication. The
+[engineering review](planning/engineering-verification.md) now starts
+with material laws and section equilibrium. Keep the 102 footing controls
+for F06. Defer unrelated helper cleanup and optional acceleration.
 D13D stays paused.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
@@ -661,6 +665,7 @@ write-back/nightly work remain outside E1.
 
 | ID | Task | Agent | Est | Priority | Status |
 |----|------|-------|-----|----------|--------|
+| F01 | [Trace the rectangular section basis](planning/engineering-verification.md#first-session) | Python library | First review | P0 | 📋 Planned. Preserve the published build, research controls and D13D pause. |
 | APP-01 | Batch interruption and polling repair | Mac maintenance | Completed | P1 | ✅ Merged in [#1135](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1135). |
 | SETUP-01 / SETUP-02 / DOC-02 | Partial extras, spaced interpreter paths, and dependency guidance | Mac maintenance | Completed | P1 | ✅ Merged in [#1136](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1136). |
 | RELEASE-READY-032 | Excel setup, installed floor quickstart, footing rerun guidance, supplied reinforcement safeguards and floor result traceability | Release integration | Completed | P1 | [#1139 merged](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1139) after #1137 and #1138. [Scope and sequence](planning/next-session-brief.md#next-work) |

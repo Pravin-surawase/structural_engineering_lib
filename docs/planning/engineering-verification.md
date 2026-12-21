@@ -1,0 +1,346 @@
+# Engineering verification of the Python library
+
+**Type:** Research
+**Audience:** Developers
+**Status:** Active
+**Importance:** High
+**Created:** 2026-12-21
+**Last Updated:** 2026-12-21
+
+## Start here
+
+**Next is F01, the basis of a rectangular section calculation.** Start at the
+material inputs, units and conventions. Follow one decision to a public
+caller. Read each participating file completely. Keep the old failing
+cases throughout. The [first session](#first-session) gives the entry points
+and a worked example. The [file register](../verification/python-file-review.csv)
+tracks where to resume.
+
+[0.34.0](../getting-started/releases.md#v0340-published-and-verified) is the
+published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
+`e2378554` after that release. Rebuild results from requests on the chosen
+build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
+restarts it.** This review changes the development order only.
+
+Use this page for the engineering sequence and review decisions, the
+[task board](../TASKS.md#up-next) for the queue and the
+[session brief](next-session-brief.md#next-work) for detailed historical
+evidence. The implementation unit is a calculation and its affected callers.
+The inventory tracks reading coverage. A file count cannot establish
+engineering correctness.
+
+## Earlier work and outstanding evidence
+
+The original **S** numbers describe subjects. **D** numbers record how
+development proceeded. **SE** was the structural review after D13C. Earlier
+**F1** and **F2** refer to footing work. **F01–F14** below are the new
+review phases. Preserve the original identifiers in old evidence.
+
+| Work | What to keep | What remains open or must continue to fail |
+|---|---|---|
+| S00–S03, D01 | The 0.32.1 baseline, physical bar check, consistent consumer decisions and clean installs. See [beam decision](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1183) and [physical verification](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1185). | Preserve the four-bar diameter change that invalidated the original strength verdict. Keep signed faces and strain checks. |
+| S04–S06, D02–D03 | [Gravity and supports](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1184), [building inventory](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1186) and [independent references](../verification/g1-d03/basis.json). Two models covered 3,348 components. | The two halls remain on HOLD. Preserve simultaneous failure and missing evidence, support changes and the original P2 failure. |
+| 0.33.0, D04–D06 | [Integrated release](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1188) included the Python, spreadsheet and native audit work. Retain [installed column controls](../verification/g1-d04/results/summary.json) and paired member, revision and force checks. | The C1 trial is separate from the imported floor. A failed longitudinal check survives failed or missing ties. |
+| D07–D10 | [Signed end actions](next-session-brief.md#evidence-through-d13c), slab-to-beam load ownership, two B2 segments and six incident ends at L1-B2. | Preserve the sign, axis, station and concurrent case on both sides. Force balance and straight-leg continuity alone cannot establish cage fit. |
+| D11–D12E | [Base method](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1197), [two footing axes](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1198), [continuous bars](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1199) and [synthetic resistance](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1200). | Keep the straight anchorage failure. The R1 F2 case depends on its declared contact, sliding, joint, restraint and development assumptions. It cannot qualify R2. |
+| D13–D13C | [R2 inventory](../verification/g1-d13/inputs.json), [signed actions](../verification/g1-d13/actions.json), stair bearings, five F2 grids, concurrent two-span checks, returns and side-bar alternatives. | Keep both tied minimum-volume grids, original 410 mm anchorage failures and connected HOLD cases. Revised base actions include torsion. |
+| SE1–SE8 | [Engineering review](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1205), [support alternatives](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1206), [deflections](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1207), [clashes](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1208) and [signed torque](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1209). | Preserve the 4 m P1/P3 final deflection failures, separate post-finish checks and the failed B2 hook placements. Keep the alternative support model separate. |
+| SE8A–C | [Stirrups](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1210), [multiple cases and saved results](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1211) and [cracked sections](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1212). | Retain actual link grade, legs, pitch and depth. Check all 432 R2 trials against force and both moment residuals. Solver convergence cannot override service failures. |
+| SE9, SE9A–B | [Column actions](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1213), [roof checks](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1214) and [connected paths](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1215). | Keep self-weight, restraint, effective length, biaxial and applicability controls. The 36 roof flags span nine locations. Preserve rejected paths and missing placement evidence. |
+| ST1–2, SC1, maintenance | [Both strap faces](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1216), [placed depths](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1217), [local stair sections](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1218) and [maintenance](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1219). | Keep opposite moments, actual row depths and separate landing thickness. Recompute downstream checks after a placement change. |
+| S1, CF1, FS1, F1–F2 | [Slab layers](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1220), [combined footings](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1221), [flat slabs](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1222) and [isolated footings](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1223). | Keep the 168 combined and 63 flat-slab trials, five dowel controls and F0 shortfall of 700 versus 725 mm. Local end fit leaves whole-mat interference unresolved. |
+| Developer interface, composition and supplied workflows | [Family interface](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1224), [24 beams and three searches](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1225), [beam](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1226), [slab](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1227) and [footing](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1228) edits. | Preserve the distinction between a proposal, supplied verification, a scoped measurement and an eligible selection. Keep a valid empty selection. |
+| Python compatibility and saved inputs | [Compatibility review](../migration/python-compatibility-review.md), [16 migrated references](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1230) and [saved inputs](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1231). | Retain 13 families, 333 additional accepted requests and five rejected controls. Check relative imports, attributes, aliases, explicit nulls and build identity before removing an API. |
+| 0.34.0 and saved shortlist | [Published release](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232) and [install receipt](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.34.0/public-install-verification.json). The three searches retained 23, 29 and 74 proposals. All 22 saved requests reproduced. | The additional cage comparison left 11 immediate service passes at 0.30 mm and two at 0.20 mm. Long-term evidence remains incomplete. None of three connected layouts qualified. |
+| BM01, JT01, RP01 | [Seismic decisions in source](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) and [regression cases](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/tests/integration/test_seismic_beam_decisions.py). The source retained 50 of 180 schedule estimates and 89 of 270 joint passes. All 36 ordinary reports warned. | Preserve the 96/97 mm boundary, Ø6 exclusion, 560 × 900 mm failure and all earlier failures. Project applicability, capacity actions and connected anchorage still require evidence. |
+
+### Other programmes
+
+Keep the [original library plan](is456-library-first-master-plan.md),
+[slab plan](is456-solid-slabs-master-plan.md),
+[Python workflow plan](python-library-workflow-improvement-plan.md),
+[beam and column qualification](beam-column-programme-delivery.md) and
+[usability research](library-usability-improvement.md) as their own records.
+The older [50-day proposal](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1019) was a conditional
+forecast. Reconcile its old queue against the current brief before reuse.
+The [ETABS optimisation programme](beam-design-optimization-master-plan.md)
+and [XLL work](xll-product/README.md) retain their own installation and
+evidence requirements. The Python review does not qualify them.
+
+### Parked building sequence
+
+Keep [the exact D13D restart instructions](next-session-brief.md#deferred-d13d-restart).
+The six signed reactions at B0-B2, common origin, simultaneous shear,
+torsion and contact need a separate independent reference. Never inherit
+R1 resistance from a different load path. D14 covers perimeter, lateral
+actions, stability and service. D15 assembles G1-A with original failures,
+a separate proposed G1-B and deliberately incomplete G1-C. D16 repeats them
+from an installed package. D17 onward adds buildings by capability. None
+of these steps starts automatically at the end of this review.
+
+## What the first full reads showed
+
+The baseline is [the package at e2378554](https://github.com/Pravin-surawase/structural_engineering_lib/tree/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib).
+It contains 461 tracked Python files, including 133 under `codes/`.
+A syntax scan counted 3,647 named definitions including methods, nested
+functions and async definitions. The earlier audit counted a different
+revision and included FastAPI. Comparisons between those totals do not
+measure progress.
+
+The pilot read all 3,404 lines of 20 files containing 66 definitions.
+The register records each file and its scope. This includes compatibility
+exports and files containing only constants. Numerical comparisons below
+cover specific calculations. No whole module has engineering sign-off.
+
+### Ownership and simplification
+
+Paths here are relative to `Python/structural_lib/`.
+
+| Read together | Consequence for the next review |
+|---|---|
+| `core/constants.py`, `core/numerics.py`, `codes/is456/common/constants.py`, `codes/is456/__init__.py` | Separate mathematical constants, code coefficients, user choices and tolerances. Trace equality at boundaries. A rounded design coefficient can be deliberate. Check the reason before combining two numbers. |
+| `core/materials.py`, `codes/is456/materials.py`, `codes/is456/section_materials.py` | The core material factory already chooses code-specific defaults. The public stress wrapper validates and delegates. Preserve constructor and override behaviour. First check whether moving a default changes an actual call. |
+| `codes/is456/_validation.py`, `codes/is456/common/validation.py` and their callers | A finite real in a supported range, a positive scalar and a typed input error serve different purposes. Preserve the public response when sharing a predicate. Read `core/validation.py` next. |
+| `common/reinforcement.py` and `common/stress_blocks.py` under IS 456 | The latter hosts a rectangular sizing root, force helpers and two earlier steel approximations. Search found no direct maintained package calls to the bilinear or five-point helpers. Retain compatibility until dynamic, external and saved usage is addressed. Avoid a new material abstraction. |
+| [Section laws](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/codes/is456/section_materials.py) and [supplied layers](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/codes/is456/common/supplied_flexure.py) | Nine package modules import the signed steel function, including column and joint calculations. Four import the layer checker directly. A steel-law change has a larger impact than changing one beam proposal. |
+| [Required reinforcement](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/codes/is456/beam/flexure.py) and [per-bar capacity](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/beam/flexure.py) | Sizing uses a limiting state. A physical check resolves each bar from the active compression face. A centroid can reproduce a single layer but need not preserve extreme strain for multiple layers. Keep the two responsibilities explicit. |
+| Package roots, `materials.py`, `constants.py`, `flexure.py` and the old IS 456 flexure path | Preserve the small import shims and deprecation behaviour. Review calculations at their owners. Check the [compatibility evidence](../migration/python-compatibility-review.md) before changing an export. |
+
+**Where to simplify first.** Trace the repeated limiting-moment and steel-area
+calculations through singly and doubly reinforced sizing. Compare the
+treated width at the flange transition and the area limits in both sizing
+and supplied paths. Retain separate flange and web branches until the
+assumptions and residuals agree. The layer solver and the per-bar solver use
+different convergence logic. Try sharing a proven force calculation first.
+Avoid replacing them both with one generic solver without a demonstrated
+advantage. These are questions for F01–F04, with no production edits yet.
+
+### One worked example
+
+The revised load in [IIT Kharagpur Lesson 6, section 3.6.4.10](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l6.pdf#page=11)
+gives a useful hand-to-software comparison. Use b = 250 mm, D = 500 mm,
+d = 450 mm, M20, Fe415 and a factored moment of 121.5 kN·m. Keep the
+stated centroid fixed. The following are separate questions.
+
+| Calculation | Result | Interpretation |
+|---|---:|---|
+| Compact equation in the lesson | 895.84 mm² | Reproduces the printed answer at its displayed precision. |
+| Rectangular force and lever arm with the retained block coefficients | 899.185524 mm² | Independent decimal calculation and current sizing agree. |
+| Same continuous sizing area rechecked by the signed material law | 121.451565 kN·m | Slightly below the demand. Regenerate a proposal before declaring a verified resistance. |
+| 2Ø20 plus 2Ø14 at that depth | 936.194611 mm² and 125.397509 kN·m | Passes the idealised bending comparison. Fit, detailing, shear, anchorage and service remain separate. |
+
+To reproduce the distinction, solve the smaller root of
+`M = 0.87 fy A (d − k fy A / (fck b))` in N·mm. The compact equation uses
+`k = 1`. Eliminating the neutral axis from the retained block gives
+`k = 0.42 × 0.87 / 0.36 = 1.015`. A separate supplied check uses the
+signed material curve, whose plateau is `fy / 1.15`. The area difference
+has a mathematical explanation. Rounding every bar area up by one unit
+does not settle the governing strain or establish a buildable cage.
+
+### Rectangular study
+
+For the source baseline, 685 steel and 405 concrete stress samples matched
+the independent interpolation and concrete expressions within
+6 × 10⁻¹⁴ N/mm². These references share the declared material assumptions.
+They establish arithmetic agreement within this sample, leaving selection
+of the applicable curve and code basis to the engineering review.
+
+The following study reproduces the archived input grid. Use the Cartesian
+product of these values. Reuse the archived demand when comparing revisions
+so the target cannot move with a changed implementation.
+
+- (b, D, d) in mm of (230, 400, 350), (250, 500, 450), (300, 500, 450),
+  (300, 600, 540) and (400, 750, 680).
+- Opposite row depth 40, 50 or 65 mm. Concrete strength 20, 25, 30 or 40
+  and steel strength 250, 415 or 500 N/mm².
+- Fractions 0, 0.05, 0.2, 0.5, 0.9, 0.99, 0.995, 1, 1.01, 1.2 and 1.5
+  of the original limiting moment. At baseline obtain it in kN·m from
+  `0.36 fck b x (d − 0.42 x) / 10⁶` using x/d of 0.53, 0.48 and 0.46
+  for those three grades respectively.
+
+For each raw result of `design_doubly_reinforced`, take the returned
+tension and opposite areas without converting them to whole bars.
+Independently solve axial equilibrium with steel stresses interpolated
+from strain and subtract displaced concrete. Sum moments about the
+compression face. Check area, minimum tensile strain, the retained
+tabular limit and demand in that order. Retain all component results even
+when reporting a first reason. Compare the same layer positions through
+`check_supplied_layer` in its supported domain.
+
+| First result | Requests | Distinct section and demand combinations |
+|---|---:|---:|
+| Outside area limits and already rejected | 15 | 15 |
+| Sizing accepted, strain shortfall | 540 | 420 |
+| Sizing accepted, strain met, moment shortfall | 990 | 440 |
+| Passed this comparison | 435 | 145 |
+| Total | 1,980 | 1,020 |
+
+The last column ignores the specified opposite depth **only when the
+opposite steel area is zero**. Do not interpret the grid as 1,980
+independent real beams. All 1,980 original sizing outputs reproduced.
+Moment shortfalls in the 990 rows range from 0.010054 to 0.458778 kN·m.
+The section checker and the independent calculation agreed on strain and
+every applicable moment decision. Maximum absolute differences were
+3.59 × 10⁻¹⁰ mm in neutral-axis depth and 3.73 × 10⁻¹⁰ kN·m in moment.
+The largest absolute residual was below 2.07 × 10⁻⁶ N. Reducing solver
+tolerance will not reconcile the two sizing conventions.
+
+The earlier experiment on 1,965 proposals within the area limit retained
+681 after rounding alone and 1,965 after experimental rebalancing.
+Those prototype figures are historical. The new comparison reran the
+original proposals only. A rebalanced numeric area still needs an available
+arrangement, a physical recheck and the applicable member checks.
+
+### Reference hierarchy
+
+1. Record the actual edition, clauses, amendments and supported material
+   family. Start with the [BIS catalogue](https://standards.bis.gov.in/website/standard-details?encryptedId=eyJpdiI6IjdlRW95NVoyRkJHZzQ0NWxPbDUxalE9PSIsInZhbHVlIjoiZ25wYXpScGZUMGwwOVg3YjgyQi9IZz09IiwibWFjIjoiYmRiNzc1ZDRlYTU1NWRkNjk0YTkyMmI1ZTllODA5Y2ZmMGFmNTIxZTlkYWZkMzA2NTcxOGY3NjYyNTk4ZjgyMiIsInRhZyI6IiJ9)
+   and the [project source inventory](../verification/is456-official-source-inventory.json).
+   Full amendment qualification remains open. For this pilot the code paths
+   cite IS 456:2000 clauses 26.5, 36.4.2 and 38.1, Figures 21–23 and Annex G.
+2. Reconstruct the physics independently. [Lesson 4](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l4.pdf),
+   [Lesson 5](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l5.pdf)
+   and [Lesson 8](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m4l8.pdf)
+   cover equilibrium, resistance and doubly reinforced sections. Separate
+   printed precision from a change of model. Use clause identifiers and
+   derived checks. Keep source scans and copyrighted prose out of the tree.
+3. Use an implementation with independent equations and inputs. The pilot
+   reference used NumPy interpolation and [Brent's method](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.brentq.html)
+   with a sign-changing bracket, while the production layer calculation
+   bisects the equilibrium residual. Check forces and moments separately.
+   The existing [decimal reference](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/tests/data/benchmark_vectors/generate_material_profile_reference.py)
+   is another starting point. Avoid importing production helpers to set
+   reference answers.
+4. Treat [concreteproperties](https://concrete-properties.readthedocs.io/en/stable/user_guide/analysis.html)
+   as a possible independent section comparator. Match stress laws, axes,
+   grade, reductions, displaced concrete and the point about which moments
+   are taken first. Its general bending calculation is code agnostic. No
+   comparison with this package was executed here. The distinction between
+   code verification and solution accuracy also follows the useful review
+   practice in [NASA's modelling guidance](https://standards.nasa.gov/sites/default/files/standards/NASA/B/1/NASA-STD-7009B-Final-3-5-2024.pdf#page=67).
+   It imposes no additional structural design requirements.
+
+## Review sequence
+
+Follow a dependency through to a caller before moving on. The phases
+organise topics, so an F02 helper and its F11 caller can be inspected in
+one session. Avoid a long pause while every unrelated support file is read.
+Keep other member and building cases as regression evidence.
+
+| Phase | Start with | Evidence needed to move forward |
+|---|---|---|
+| F01 · Units, contracts and conventions | One signed rectangular section from inputs to result | Identify the owners of units, sign, width, effective depth, grade, rounding, unsupported cases and missing evidence. Trace the same request through the public and lower-level paths. |
+| F02 · Materials | Steel and concrete curves, elastic properties and grade limits | Check both signs, knots and neighbouring values, plateaux, caller-selected profiles and disallowed inputs. Separate rounded force coefficients from the signed response. |
+| F03 · Equilibrium | Stress blocks, resultants and the opposite layer | Recover forces and moments about two origins. Include zero steel on the opposite face, a row crossing the neutral axis, displaced concrete and a non-equilibrating case. |
+| F04 · Flexure | Required areas, supplied layers, physical bars, rectangular then flanged sections | Reconcile the 1,980-row baseline, strain boundaries, minimum and maximum areas, opposite signs, flange transitions and rejected proposals. Confirm how the public decision changes. |
+| F05 · Placed geometry | Bar area, centroids, layer order, cover and actual depths | Rebuild positions independently. Reverse layer order and change link diameter. Compare depth, extreme strain and dependent bending and shear for beam, S1, CF1 and FS1. |
+| F06 · Whole cages | Finite straight segments, arcs, return tails, surface gaps and tolerances | Run the [102 footing controls](#footing-controls), then the SE7 and SE9B connected examples. Preserve intended contact. Demonstrate a non-clashing bent alternative before generalising. |
+| F07 · Development and bond | Bends, hooks, laps, confinement and dowels | Trace straight segments, credited bends and physical extensions without double counting. Recheck F1–F2 and the D12D/E synthetic controls, including the original failure. |
+| F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | Retain SE8A controls. Compare footing cuts with and without the support exception. The 113 combined and 72 fixed-pad reversals require a physical applicability decision at each cut. |
+| F09 · Service | Cracking, creep, shrinkage and support movement | Recover P1/P3 immediate, final and post-finish checks. Keep the seven-panel alternative separate until support and load ownership are justified. Preserve both Y-span failures at 0.20 mm in that study. |
+| F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | Recheck SE9 with signed concurrent forces. For CL01/CL02 compare rectangular restraint and spiral diameter, pitch and grade independently. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | Close the path from demand to placed section for each maintained workflow. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
+| F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
+| F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
+| F14 · Outputs and regression | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity through consumers. Repeat original, corrected, stale and incomplete examples on a clean install before making a release claim. |
+
+### Footing controls
+
+The previous priority moves to F06. Keep the limitation visible now.
+[Footing detailing](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/codes/is456/footing/detailing.py)
+checks local end fit and explicitly excludes bar-to-bar collision modelling.
+The [takeoff](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/services/footing_takeoff.py) covers a
+limited material scope. Neither establishes a collision-free cage.
+
+The previous screen used 17 thicknesses from 585 through 665 mm in 5 mm
+steps, both L/B layer orders and three end shapes. The bent trials used
+80 mm internal radius and 200 mm extension. It reported 34 right-angle and
+34 U-hook corner intrusions alongside 34 straight contact controls.
+**The independent whole-cage replay remains pending.**
+
+Rebuild the full centreline and steel envelope, including all corners,
+adjacent bars and the dowel region. Check segment ends, arc interiors and
+return tips. Compare nominal surface distance, required clearance and
+placement reserve separately. Declare which movements are shared and
+which are independent. Use the actual project tolerance when supplied.
+Unknown tolerance or unresolved geometric bounds leave the relevant check
+on HOLD. A proven overlap remains a failure. Never infer that every bent
+arrangement clashes from this symmetric sample.
+
+Read [joint paths](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/codes/is13920/joint_paths.py) and
+its geometry dependencies first. Test reuse of distances and error bounds.
+Keep intended crossing contact and required clearances local to the
+appropriate member. Regenerate depth, strength, anchorage, takeoff and
+eligibility if a bar moves. Preserve the original failed layout separately.
+
+## First session
+
+**Begin F01 with a complete file review of the rectangular calculation.**
+F01 establishes the calculation basis and the smallest justified change.
+It does not require rewriting everything in a phase.
+
+1. Record the current commit, package origin and differences from
+   `e2378554`. Review the [file register](../verification/python-file-review.csv).
+   Read `core/validation.py` and the relevant input and result types fully.
+   Follow them into the already mapped constants, material wrappers, signed
+   laws, sizing root, supplied layers and per-bar check. Read every line of
+   each file under review, including imports, defaults, early exits, fallback
+   paths and exports. A search result only identifies the next file.
+2. Write down what each function promises, its dimensions, signs, grade
+   limits, law, caller responsibilities and authoritative source. Distinguish
+   a raw area estimate, a successful calculation, a verified section and a
+   connected member. Map at least one direct Python call, one supplied
+   layout and one downstream consumer. Look for relative imports, aliases,
+   attributes, wrappers and saved requests in the compatibility ledger.
+3. Freeze expectations before evaluating a change. Start with the
+   [worked example](#one-worked-example) and the [rectangular study](#rectangular-study).
+   Include one control on each side of the strain boundary, a reversed face,
+   unavailable input, and a rejected area. Report the signed force residual
+   in N and independent moment residual in kN·m. In the archived smooth
+   section study the comparison bounds were 10⁻⁴ N, 10⁻⁶ mm and
+   10⁻⁶ kN·m. Re-establish tolerances from the precision of each new
+   reference. Preserve the exact decision at a boundary.
+4. Decide **keep, correct, merge, separate, investigate or retire** for
+   the affected function. Explain the observed decision and why the
+   proposed change improves it. Share calculations only for equivalent
+   inputs, assumptions and outputs. Retain public callers and saved inputs.
+   Preserve failure even when another check lacks evidence.
+5. If a rewrite is justified, derive the smaller function independently.
+   Compare original and proposed answers on the identical inputs, including
+   every rejected case. Measure time over matched repeated runs before
+   claiming a speedup. Keep the clearer implementation if the evidence
+   supports it. Avoid a new solver, framework, public alias or dependency
+   without an identified need.
+6. Exercise the relevant public route as part of the same work. Start with
+   [the existing material checks](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/tests/integration/test_material_profile_equilibrium.py)
+   and [signed section checks](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/tests/integration/test_signed_beam_section_check.py).
+   Select additional tests by actual callers. Batch related changes in one
+   reviewed PR. Report unresolved assumptions and the next file.
+
+### Maintaining the record
+
+The [register](../verification/python-file-review.csv) has one row per
+tracked `.py` under `Python/structural_lib`. `first_review` is an initial
+routing suggestion. Follow real dependencies even when a file spans several
+topics. `lines` and `definitions` describe the baseline. `full_text` means
+the complete file was read at `read_at`. A blank decision or evidence cell
+means no complete engineering disposition has been recorded. Older testing
+of the same file remains valid only for its stated scope. The library
+inventory excludes FastAPI, UI code, tests and generated clients. Trace
+affected consumers whenever an outcome changes.
+
+For each session, update only affected rows and link to a compact review
+record with the function names, revision, retained assumptions, independent
+targets, actual values and affected routes. Use a mixed decision for files
+with different function outcomes. Preserve earlier evidence when an
+implementation changes. Mark changed files for re-reading, add new paths
+and account for moved or retired files. Check the inventory against
+`git ls-files 'Python/structural_lib/*.py'`. The existing caller ledger
+remains the compatibility authority. Keep this register free of a second
+API catalogue.
+
+At closeout compare the next dependency against what actually happened.
+Update the brief when the order, scope or outstanding evidence changes.
+Keep a separate record of source verification, installed-package behaviour
+and engineering acceptance. Defer helper cleanup and performance experiments
+that do not change a verified workflow.
