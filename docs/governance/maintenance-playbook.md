@@ -5,12 +5,17 @@
 **Status:** Active
 **Importance:** High
 **Created:** 2026-04-02
-**Last Updated:** 2026-12-19
+**Last Updated:** 2026-12-21
 
-This is the canonical maintenance guide. [AGENTS.md](../../AGENTS.md), the
+This is the canonical maintenance guide. [AGENTS.md](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/AGENTS.md), the
 [Git workflow](../git-automation/git-workflow-single-source.md#routine-integration)
 and [token-efficiency policy](../guidelines/ai-token-efficiency.md) own execution
 rules. Maintenance fixes confirmed drift and preserves unfinished work.
+
+For a new workflow, start with the [library design and quality guide](../contributing/repo-professionalism.md).
+For an incoming problem, use [triage and ownership](../contributing/solo-maintainer-operating-system.md#triage-by-impact).
+Apply the [software exercises](../contributing/learning-paths.md) to current
+work. Keep one backlog and one record of each consequential decision.
 
 ## 1. Per-Session Checklist
 
@@ -71,10 +76,27 @@ checks; do not stack quick, default and full runs on an unchanged candidate.
 Branch/worktree classification is read-only. Missing remote evidence remains
 unknown; age, a green score or a merged branch does not authorize deletion.
 
+### Review the outcomes
+
+Use existing issue, PR and verification records. Choose measures that can
+change the next decision. Report the period, scope, numerator and denominator.
+Mark missing evidence unknown.
+
+| Signal | Inspect | Response |
+|---|---|---|
+| Correctness | Confirmed incorrect acceptances among reviewed decisions, with affected builds and open high-impact cases | Bound exposure and prioritise the shared cause. A synthetic sample cannot establish field prevalence. |
+| Reproducibility | Independent reference cases reproduced out of those attempted, keeping failures and blocked cases separate | Resolve the first differing assumption, input or revision before updating a target. |
+| Compatibility | Maintained callers and saved inputs exercised out of the affected inventory | Record missing consumers. Retain a migration path until its replacement is demonstrated. |
+| Maintenance cost | Repeated causes, longest unresolved consequential hold and representative verification time | Choose one correction or retire a duplicated step after checking equivalent evidence. |
+
+When ownership changes, have the incoming maintainer reproduce a representative
+request, locate its expected values and explain the recovery path. Preserve
+the original input and evidence outside an individual chat.
+
 ## 4. Quality Gate Enforcement (Per PR)
 
 For new engineering calculations, use the maintained
-[function-quality workflow](../../.github/skills/function-quality-pipeline/SKILL.md)
+[function-quality workflow](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/.github/skills/function-quality-pipeline/SKILL.md)
 and approved feature scope. Preserve explicit units, source provenance and
 independent arithmetic evidence. Named quality roles do not require separate
 agents. Routine maintenance does not rerun unchanged engineering suites.
@@ -132,6 +154,10 @@ Use the [release checklist](../planning/pre-release-checklist.md) when a release
 is actually selected.
 
 ## 10. Incident Response
+
+For a possible defect in a distributed result, use the
+[release impact and recovery procedure](../contributing/solo-maintainer-operating-system.md#when-a-released-result-may-be-wrong).
+Keep private security reports on the [designated route](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/SECURITY.md).
 
 Reproduce the main-process failure, trace the responsible boundary, fix its
 owner, and rerun the affected evidence. Record symptom, confirmed root cause,

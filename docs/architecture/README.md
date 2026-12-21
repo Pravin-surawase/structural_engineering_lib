@@ -2,27 +2,25 @@
 
 Deep dives into project structure, design decisions, and system architecture.
 
-**Files:** 8 | **Updated:** 2026-01-11
+**Updated:** 2026-12-21
 
 ---
 
 ## 🏗️ Quick Architecture Summary
 
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                         IS 456 DESIGN PIPELINE                          │
-├─────────────────────────────────────────────────────────────────────────┤
-│   CSV/JSON ──► Design ──► Compliance ──► Detailing ──► DXF/Schedule    │
-└─────────────────────────────────────────────────────────────────────────┘
-```
+Start with the [current four-layer design](unified-architecture-v1.md#current-python-architecture)
+and [what the checks cover](unified-architecture-v1.md#what-the-architecture-checks-establish).
+Trace a request through the supported API, the calculations and the supplied
+layout to the decision consumed by a report or application.
 
 ### Layer Architecture
 
 | Layer | Modules | Rules |
 |-------|---------|-------|
-| **Core** | flexure, shear, detailing, tables | Pure functions, no I/O |
-| **Application** | api, job_runner, bbs | Orchestrates core |
-| **UI/I-O** | excel_integration, dxf_export, job_cli | External data |
+| **Core types** | `core/` | Shared contracts and code-independent validation |
+| **Design codes** | `codes/` | Pure engineering rules, explicit units and no I/O |
+| **Services** | `services/` | Compose checked results through supported operations |
+| **Applications and I/O** | FastAPI, React and external applications | Translate inputs and present scoped decisions |
 
 ---
 
@@ -32,7 +30,8 @@ Deep dives into project structure, design decisions, and system architecture.
 
 | Document | Description |
 |----------|-------------|
-| [project-overview.md](project-overview.md) | High-level scope, layers, and workflows |
+| [Engineering roadmap](../planning/engineering-verification.md) | Current review order, preserved cases and scope |
+| [Project overview](project-overview.md) | Original beam and workbook scope |
 | [mission-and-principles.md](mission-and-principles.md) | Core principles and non-negotiables |
 
 ### Detailed Architecture
@@ -58,9 +57,9 @@ Deep dives into project structure, design decisions, and system architecture.
 |----------|-----------|
 | **Deterministic outputs** | Same input → same output (testable, predictable) |
 | **Explicit units** | No hidden conversions (mm, N, N/mm²) |
-| **Python/VBA parity** | Matching behavior across platforms |
-| **Layer separation** | Core has no I/O dependencies (pure calculations) |
-| **IS 456 compliance** | Every calculation traceable to code clause |
+| **Cross-platform comparison** | State the matched operation, inputs, builds and limits |
+| **Layer separation** | Code-specific calculations remain independent of host applications |
+| **Traceability** | Link each reviewed decision to its basis and evidence |
 
 ---
 

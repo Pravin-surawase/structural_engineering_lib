@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-03-30
+last_updated: 2026-12-21
 doc_type: guide
 complexity: intermediate
 tags: []
@@ -10,8 +10,13 @@ tags: []
 # ADR 0001: 3-Layer Architecture
 
 **Date:** 2026-01-24
-**Status:** Accepted
+**Status:** Accepted in January 2026, subsequently expanded to four layers
 **Owners:** AI Agent Team
+
+The table below preserves the original decision. For current work the
+[four-layer design](../architecture/unified-architecture-v1.md#current-python-architecture)
+separates code-independent types from design-code calculations. See the
+[scope of the boundary checks](../architecture/unified-architecture-v1.md#what-the-architecture-checks-establish).
 
 ## Context
 
@@ -63,4 +68,4 @@ Adopt a strict **3-layer architecture** (now expanded to 4 layers in V3):
 
 - Tasks: TASK-CI-AUDIT
 - Docs: [architecture/project-overview.md](../architecture/project-overview.md)
-- Code: [scripts/check_architecture_boundaries.py](../../scripts/check_architecture_boundaries.py)
+- Code: [scripts/check_architecture_boundaries.py](https://github.com/Pravin-surawase/structural_engineering_lib/blob/df137c1ddfbd48d28790983ff86039567c3affe8/scripts/check_architecture_boundaries.py)

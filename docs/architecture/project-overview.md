@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-03-30
+last_updated: 2026-12-21
 doc_type: guide
 complexity: intermediate
 tags: []
@@ -11,19 +11,22 @@ tags: []
 
 **Type:** Architecture
 **Audience:** All Agents
-**Status:** Production Ready
+**Status:** Active
+**Scope:** Historical beam and workbook proposal
 **Importance:** Critical
 **Version:** 0.16.6
 **Created:** 2025-01-01
-**Last Updated:** 2026-03-29
+**Last Updated:** 2026-12-21
 
 ---
 
-**Purpose:** Give a concise, layer-aware guide so any contributor (human or AI) knows what we are building, why, and how.
-**Use:** Treat this as shared context for VS Code AI or other tooling. No code here — just goals and approach.
-**See also:**
+This page preserves the original beam and workbook design for version 0.16.6.
+For current work use the [four-layer design](unified-architecture-v1.md#current-python-architecture),
+[supported workflows](../verification/library-supported-scope-completion.md)
+and [engineering roadmap](../planning/engineering-verification.md).
+
 - [mission-and-principles.md](mission-and-principles.md) for the deeper "why" and product philosophy.
-- [docs/_internal/git-governance.md](../_internal/git-governance.md) for version control and contribution rules.
+- [Git workflow](../git-automation/git-workflow-single-source.md) for current contribution rules.
 
 ---
 

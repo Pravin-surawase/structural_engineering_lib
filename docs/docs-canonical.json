@@ -5,10 +5,12 @@
   "topics": {
     "python-engineering-verification": {
       "canonical": "docs/planning/engineering-verification.md",
-      "description": "Python engineering review sequence, previous work, assumptions and independent comparison criteria",
+      "description": "Python engineering sequence, previous work, independent comparisons and professional review by phase",
       "also_see": [
         "docs/planning/next-session-brief.md",
-        "docs/verification/python-file-review.csv"
+        "docs/verification/python-file-review.csv",
+        "docs/contributing/repo-professionalism.md",
+        "docs/contributing/learning-paths.md"
       ]
     },
     "etabs-api": {
@@ -96,17 +98,18 @@
     },
     "architecture": {
       "canonical": "docs/architecture/unified-architecture-v1.md",
-      "description": "Comprehensive system architecture \u2014 4-layer design, API principles, provenance, security, testing, observability (1,108 lines, 9-agent reviewed)",
+      "description": "Current four-layer design, calculation ownership and scope of the import and boundary checks",
       "also_see": [
-        "docs/architecture/project-overview.md",
+        "docs/architecture/README.md",
+        "docs/adr/README.md",
         "docs/architecture/mission-and-principles.md"
       ]
     },
     "unified-architecture": {
       "canonical": "docs/architecture/unified-architecture-v1.md",
-      "description": "Single source of truth for architecture decisions, quality gates, safety guarantees, and development workflow \u2014 enhanced to 1,108 lines with 8 new sections (API Design, Provenance, Security, Client SDK, Testing, Backward Compat, Observability, Library Comparison) via 9-agent review",
+      "description": "Current Python architecture, dependency direction and the earlier design proposals",
       "also_see": [
-        "docs/architecture/project-overview.md",
+        "docs/planning/engineering-verification.md",
         "docs/architecture/mission-and-principles.md",
         "docs/planning/library-expansion-blueprint-v5.md"
       ]
@@ -182,7 +185,11 @@
     },
     "governance": {
       "canonical": "docs/governance/maintenance-playbook.md",
-      "description": "Project governance, maintenance schedules, quality gates, incident response",
+      "description": "Maintenance schedules, quality evidence, issue triage, continuity and correction of released results",
+      "also_see": [
+        "docs/contributing/solo-maintainer-operating-system.md",
+        "docs/contributing/repo-professionalism.md"
+      ],
       "aliases": [
         "maintenance",
         "playbook",

@@ -146,10 +146,16 @@ nav:
     - Error Codes: reference/error-codes.md
     - Troubleshooting: reference/troubleshooting.md
   - Architecture:
-    - Overview: architecture/project-overview.md
+    - Current Python Architecture: architecture/unified-architecture-v1.md
+    - Engineering Review Roadmap: planning/engineering-verification.md
+    - Original Beam and Workbook Design: architecture/project-overview.md
     - Data Flow: architecture/data-flow-diagrams.md
     - Dependencies: architecture/dependencies.md
   - Contributing:
+    - Professional Practice: contributing/repo-professionalism.md
+    - Software Skills: contributing/learning-paths.md
+    - Solo Maintainer Guide: contributing/solo-maintainer-operating-system.md
+    - Maintenance Playbook: governance/maintenance-playbook.md
     - Agent Bootstrap: getting-started/agent-bootstrap.md
     - Copilot Agents: guides/copilot-agents-usage-guide.md
     - Development Guide: contributing/development-guide.md
