@@ -11,6 +11,7 @@ from structural_lib.beam.reinforcement import Face
 from structural_lib.codes.is456 import compliance
 from structural_lib.codes.is456.beam import shear
 from structural_lib.codes.is456.beam.detailing import BeamDetailingResult
+from structural_lib.codes.is13920.beam_detailing import SeismicBeamDetailing
 from structural_lib.core.data_types import ComplianceCaseResult, ComplianceReport
 from structural_lib.core.errors import InputContractError, InputIssueV1
 from structural_lib.core.result_contract import (
@@ -588,6 +589,7 @@ def _verify_generated_detailing(
     maximum_spacing_mm: float,
     flexural_ast_mm2: float,
     moment_knm: float,
+    shear_kn: float | None = None,
     fck_nmm2: float,
     fy_nmm2: float,
     primary_tension_face: Literal["TOP", "BOTTOM"] = "BOTTOM",
@@ -612,6 +614,80 @@ def _verify_generated_detailing(
         if strength_passed
         else []
     )
+    if isinstance(detailing, SeismicBeamDetailing):
+        # A failed seismic prerequisite must not hide an independently
+        # measurable strength failure (or turn it into a missing-input hold).
+        check = detailing.seismic
+        seismic_issues = [
+            StructuralIssueV1(
+                code=item.code, path=f"detailing.{item.path}", message=item.message
+            )
+            for item in check.issues
+        ]
+        failed_detail = any(not item.missing for item in check.issues)
+        if shear_kn is None:
+            seismic_issues.append(
+                StructuralIssueV1(
+                    code="SEISMIC_SHEAR_REQUIRED",
+                    path="actions.vu_kn",
+                    message="Recheck the submitted shear against the installed links.",
+                )
+            )
+        else:
+            for i, resistance in enumerate(check.link_resistance_kn):
+                if resistance < abs(shear_kn):
+                    failed_detail = True
+                    seismic_issues.append(
+                        StructuralIssueV1(
+                            code="SEISMIC_LINK_SHEAR",
+                            path=f"detailing.stirrups[{i}]",
+                            message=f"Links alone provide {resistance:g} kN against {abs(shear_kn):g} kN (IS 13920 Cl. 6.3.4).",
+                        )
+                    )
+        if seismic_issues:
+            measured, diagnostics, _ = _physical_flexure_evidence(
+                detailing,
+                moment_knm=moment_knm,
+                fck_nmm2=fck_nmm2,
+                fy_nmm2=fy_nmm2,
+                primary_tension_face=primary_tension_face,
+                opposite_moment_knm=opposite_moment_knm,
+            )
+            links = _generated_stirrup_issues(
+                detailing, assumed_asv_mm2, maximum_spacing_mm
+            )
+            seismic_issues.extend(
+                StructuralIssueV1(code=x.code, path=x.path, message=x.message)
+                for x in [*depth_issues, *links]
+            )
+            seismic_issues.extend(diagnostics)
+            failure = (
+                not strength_passed
+                or failed_detail
+                or bool(links)
+                or any(row["status"] == "FAIL" for row in measured)
+            )
+            return _GeneratedDetailingCheck(
+                replace(
+                    detailing,
+                    design_accepted=False,
+                    is_valid=False,
+                    remarks=" ".join(
+                        [
+                            detailing.remarks,
+                            *(
+                                issue.message
+                                for issue in seismic_issues
+                                if issue.message not in detailing.remarks
+                            ),
+                        ]
+                    ),
+                ),
+                EngineeringStatus.FAIL if failure else EngineeringStatus.HOLD,
+                tuple(measured),
+                tuple(seismic_issues),
+                held=not failure,
+            )
     # Missing row positions make the basis unknowable. A measurable depth
     # discrepancy can be reported alongside an already failed spacing check.
     if depth_issues and (
@@ -739,6 +815,13 @@ def _check_case_layout(
                     area, fy_nmm2, d_mm, 90, link.spacing
                 ),
             )
+            if (
+                isinstance(detailing, SeismicBeamDetailing)
+                and detailing.seismic.link_resistance_kn
+            ):
+                resistance = min(
+                    resistance, detailing.seismic.link_resistance_kn[len(zones)]
+                )
             pitches.append(result.spacing)
             zones.append(
                 {
@@ -771,6 +854,7 @@ def _check_case_layout(
             maximum_spacing_mm=min(pitches),
             flexural_ast_mm2=row.flexure.Ast_required,
             moment_knm=row.Mu_knm,
+            shear_kn=row.Vu_kn,
             fck_nmm2=fck_nmm2,
             fy_nmm2=fy_nmm2,
         )

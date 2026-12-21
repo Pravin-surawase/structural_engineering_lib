@@ -8,6 +8,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from structural_lib.codes.is456.beam.detailing import BeamDetailingResult
+from structural_lib.codes.is13920.beam_detailing import SeismicBeamDetailing
 from structural_lib.core.data_types import (
     ComplianceCaseResult,
     CrackWidthParams,
@@ -283,17 +284,29 @@ class BeamDetailingResultV1:
     def _current_envelope(
         self, envelope: StructuralResultEnvelopeV2
     ) -> StructuralResultEnvelopeV2:
-        if envelope.result_identity != _beam_identity(self.request) or (
-            self.layout_sha256 is not None
-            and self.layout_sha256 != _layout_hash(self.detailing)
+        if (
+            not self._matches_standard()
+            or envelope.result_identity != _beam_identity(self.request)
+            or (
+                self.layout_sha256 is not None
+                and self.layout_sha256 != _layout_hash(self.detailing)
+            )
         ):
             return replace(envelope, freshness_status=FreshnessStatus.STALE)
         return envelope
+
+    def _matches_standard(self) -> bool:
+        options = self.request.detailing
+        return options is not None and (
+            (options.standard is DetailingStandard.IS13920)
+            == isinstance(self.detailing, SeismicBeamDetailing)
+        )
 
     @property
     def is_ok(self) -> bool:
         return (
             self.envelope.overall_status is OverallStatus.PASS
+            and self._matches_standard()
             and self.envelope.result_identity == _beam_identity(self.request)
             and self.detailing.is_valid
             and self.layout_sha256 is not None
@@ -900,6 +913,7 @@ def detail(
         maximum_spacing_mm=calculation.shear.spacing,
         flexural_ast_mm2=calculation.flexure.Ast_required,
         moment_knm=(torsion.Me_knm if torsion is not None else request.actions.mu_knm),
+        shear_kn=torsion.Ve_kn if torsion is not None else request.actions.vu_kn,
         opposite_moment_knm=torsion.Me_opposite_knm if torsion is not None else 0.0,
         fck_nmm2=request.materials.fck_nmm2,
         fy_nmm2=request.materials.fy_nmm2,

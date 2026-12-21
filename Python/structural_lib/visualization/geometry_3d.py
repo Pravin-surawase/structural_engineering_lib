@@ -54,6 +54,7 @@ from typing import TYPE_CHECKING
 
 from structural_lib.beam.reinforcement import _has_single_hoop_geometry
 from structural_lib.codes.is456.beam.detailing import BeamDetailingWithStirrupStations
+from structural_lib.codes.is13920.beam_detailing import SeismicBeamDetailing
 
 if TYPE_CHECKING:
     from structural_lib.codes.is456.beam.detailing import BeamDetailingResult
@@ -942,6 +943,8 @@ def beam_to_3d_geometry(
     add_zone_rebars(detailing.bottom_bars, bar_type="bottom", is_top=False)
     add_zone_rebars(detailing.top_bars, bar_type="top", is_top=True)
 
+    # A seismic layout already specifies its hook type.
+    is_seismic = is_seismic or isinstance(detailing, SeismicBeamDetailing)
     # Generate stirrups
     if isinstance(detailing, BeamDetailingWithStirrupStations):
         stirrup_positions = [
@@ -989,7 +992,7 @@ def beam_to_3d_geometry(
         "ldCompression": detailing.ld_compression,
         "lapLength": detailing.lap_length,
         "isSeismic": is_seismic,
-        "isValid": detailing.is_valid,
+        "isValid": detailing.is_valid and detailing.design_accepted is not False,
         "remarks": detailing.remarks,
     }
 

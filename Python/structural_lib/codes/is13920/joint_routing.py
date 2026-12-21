@@ -20,6 +20,7 @@ from structural_lib.codes.is456.beam.detailing import (
     get_min_bend_radius,
 )
 
+from .beam import link_tail_mm
 from .column import calculate_ash_required, calculate_special_confining_spacing
 from .exterior_joint_cage import _Path
 from .exterior_joint_detail import required_return_mm
@@ -607,7 +608,7 @@ def route_joint(
             "inner_radius_mm": 25 - a.cage.link_mm / 2,
             "tail_mm": 100,
             "tail_after_shortening_ok": 100 - budget.cut_short_mm
-            >= max(75, 8 * a.cage.link_mm),
+            >= link_tail_mm(a.cage.link_mm),
             "adverse_cover_mm": min(a.cage.x_mm[0], a.cage.top_mm)
             - a.cage.diameter_mm / 2
             - a.cage.link_mm

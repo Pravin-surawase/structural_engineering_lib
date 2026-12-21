@@ -43,7 +43,7 @@ class TestBeamTo3DGeometryIntegration:
             stirrup_spacing_start=100,
             stirrup_spacing_mid=150,
             stirrup_spacing_end=100,
-            is_seismic=True,
+            is_seismic=False,  # ordinary preview exercises both hook labels below
         )
 
     def test_basic_conversion(self, sample_detailing):

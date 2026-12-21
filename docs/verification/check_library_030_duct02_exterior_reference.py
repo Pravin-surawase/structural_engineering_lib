@@ -561,10 +561,7 @@ def evaluate(request):
         plane: 100
         * len(request["beam_axes_mm"][plane])
         * area_mm2(request["beam_bar_mm"][plane])
-        / (
-            request["beam_width_mm"][plane]
-            * (request["joint_depth_mm"] - request["beam_top_z_mm"][plane])
-        )
+        / (request["beam_width_mm"][plane] * request["joint_depth_mm"])
         for plane in ("X", "Y")
     }
     min_steel_ratio = 100 * 0.24 * math.sqrt(30) / request["longitudinal_fy_mpa"]

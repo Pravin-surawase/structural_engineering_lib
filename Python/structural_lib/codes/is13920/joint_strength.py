@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 from structural_lib.codes.is456 import tables
@@ -22,9 +22,8 @@ from structural_lib.codes.is456.section_materials import (
 )
 from structural_lib.codes.is13920.beam import (
     calculate_confinement_spacing,
+    check_face_steel,
     check_geometry,
-    get_max_tension_steel_percentage,
-    get_min_tension_steel_percentage,
 )
 from structural_lib.codes.is13920.joint import (
     ColumnCapacityBasis,
@@ -320,6 +319,7 @@ def _direction_strength(
                 "pitch_limit_mm": beam_limit,
                 "utilization": demand / beam_capacity,
                 "pass": demand <= beam_capacity
+                and request["beam_link_mm"] >= 8
                 and beam_pitch <= beam_limit
                 and first_link <= 50,
             }
@@ -418,8 +418,6 @@ def check_regular_joint_strength(
     fy = request["longitudinal_fy_mpa"]
     beams = {}
     mechanisms = {}
-    minimum_steel = get_min_tension_steel_percentage(request["beam_fck_mpa"], fy)
-    maximum_steel = get_max_tension_steel_percentage()
     beam_flexure_pass = True
     for plane, level in request["beam_row_depth_from_top_mm"].items():
         beam_width = request["beam_width_mm"][plane]
@@ -432,12 +430,23 @@ def check_regular_joint_strength(
             ((level, 4, beam_phi), (effective_depth, 4, beam_phi))
         )
         mechanisms[plane] = beam.capacity_mechanism(level, beam_area)
-        ratio = 100 * beam_area / (beam_width * effective_depth)
+        # Both regular profiles have four identical bars on each face. Only
+        # the section response and shear use the plane-specific layer depth.
+        face = check_face_steel(
+            b_mm=beam_width,
+            D_mm=depth,
+            fck=request["beam_fck_mpa"],
+            fy=fy,
+            provided_mm2=beam_area,
+        )
+        beams[plane]["steel_per_face"] = asdict(face)
         beam_flexure_pass &= (
             check_geometry(beam_width, depth)[0]
             and depth <= minimum_span / 4
+            and beam_phi >= 12
             and beams[plane]["tension_ductile"]
-            and minimum_steel <= ratio <= maximum_steel
+            and face.minimum_ok
+            and face.maximum_ok
         )
 
     col_phi = request["column_bar_mm"]

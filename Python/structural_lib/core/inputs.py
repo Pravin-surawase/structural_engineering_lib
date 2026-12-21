@@ -466,7 +466,10 @@ class DetailingConfigInput:
 
     @classmethod
     def seismic(cls, zone: int = 3) -> DetailingConfigInput:
-        """Create seismic detailing configuration.
+        """Propose link sizes and pitches for a seismic detailing check.
+
+        End spacing is a trial value. The final limit depends on the
+        installed longitudinal bars and effective depth in both directions.
 
         Args:
             zone: Seismic zone (1-5). Zones 4-5 use stricter requirements.
@@ -474,13 +477,13 @@ class DetailingConfigInput:
         if zone >= 4:
             return cls(
                 stirrup_dia_mm=10.0,
-                stirrup_spacing_start_mm=100.0,
+                stirrup_spacing_start_mm=70.0,
                 stirrup_spacing_mid_mm=150.0,
                 is_seismic=True,
             )
         return cls(
             stirrup_dia_mm=8.0,
-            stirrup_spacing_start_mm=125.0,
+            stirrup_spacing_start_mm=70.0,
             stirrup_spacing_mid_mm=175.0,
             is_seismic=True,
         )
