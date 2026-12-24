@@ -23,15 +23,18 @@ import math
 from structural_lib.codes.is456.column._common import (
     _calculate_puz,
     _material_warnings,
-    _require_column_steel_ratio,
     _require_finite_column_value,
 )
 from structural_lib.codes.is456.column.axial import (
     classify_column,
     min_eccentricity,
     require_unsupported_length,
+    short_axial_capacity,
 )
-from structural_lib.codes.is456.column.uniaxial import pm_interaction_curve
+from structural_lib.codes.is456.column.uniaxial import (
+    _RATIO_ROUNDOFF,
+    _equilibrium_capacity,
+)
 from structural_lib.codes.is456.common.validation import validate_material_grades
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import (
@@ -85,20 +88,7 @@ def _calculate_alpha_n(Pu_kN: float, Puz_kN: float) -> float:
 
 
 def _moment_at_axial_load(pm_result: PMInteractionResult, Pu_kN: float) -> float:
-    """Interpolate P-M interaction curve to find moment capacity at given Pu.
-
-    Scans the P-M envelope points to find all segments that bracket
-    Pu_kN, then linearly interpolates and returns the maximum moment
-    capacity (outer envelope).
-
-    Args:
-        pm_result: P-M interaction curve result.
-        Pu_kN: Axial load at which to find moment capacity (kN).
-
-    Returns:
-        Moment capacity (kNm) at the given axial load.
-        Returns 0.0 if Pu exceeds the pure axial capacity.
-    """
+    """Interpolate display points only. This estimate must not govern strength."""
     points = pm_result.points
 
     if not points:
@@ -164,7 +154,8 @@ def biaxial_bending_check(
         (Mux / Mux1)^alpha_n + (Muy / Muy1)^alpha_n <= 1.0
 
     where Mux1, Muy1 are the uniaxial moment capacities at the applied
-    axial load Pu, obtained from P-M interaction curves.
+    axial load Pu, solved from strain compatibility. Loads above the nominal
+    axial ceiling of the section envelope fail even at zero bending.
 
     Reinforcement is assumed symmetrical: Asc_mm2 / 2 on each face,
     placed at d_prime_mm from the nearest face.
@@ -287,7 +278,7 @@ def biaxial_bending_check(
             details={"Asc_mm2": Asc_mm2},
             clause_ref="Cl. 26.5.3.1",
         )
-    _require_column_steel_ratio(b_mm * D_mm, Asc_mm2)
+    limit_kn = short_axial_capacity(fck, fy, b_mm * D_mm, Asc_mm2).Pu_kN
 
     # ===========================================================
     # 2. Column classification
@@ -358,8 +349,19 @@ def biaxial_bending_check(
             clause_ref="Cl. 39.6a",
         )
 
-    # Check if axial load exceeds crush capacity
-    if Pu_kN >= Puz_kN:
+    # Puz sets the exponent. The existing design envelope ends earlier at
+    # its nominal axial ceiling, including when neither axis has bending.
+    if Pu_kN > limit_kn:
+        if Pu_kN >= Puz_kN:
+            reason = "Applied axial load reaches or exceeds axial crush capacity."
+            warnings.append(
+                f"Pu ({Pu_kN:.1f} kN) >= Puz ({Puz_kN:.1f} kN). Axial capacity exceeded."
+            )
+        else:
+            reason = "Applied axial load exceeds the nominal P-M envelope capacity."
+            warnings.append(
+                f"Pu ({Pu_kN:.1f} kN) > Pu_0 ({limit_kn:.1f} kN). Axial capacity exceeded."
+            )
         return ColumnBiaxialResult(
             Pu_kN=Pu_kN,
             Mux_kNm=Mux_kNm,
@@ -369,17 +371,11 @@ def biaxial_bending_check(
             Puz_kN=round(Puz_kN, 2),
             alpha_n=_ALPHA_N_MAX,
             interaction_ratio=float("inf"),
-            _interaction_ratio_unavailable_reason="Applied axial load reaches or exceeds axial crush capacity.",
+            _interaction_ratio_unavailable_reason=reason,
             is_safe=False,
             classification=classification,
             clause_ref="Cl. 39.6",
-            warnings=tuple(
-                [
-                    *warnings,
-                    f"Pu ({Pu_kN:.1f} kN) >= Puz ({Puz_kN:.1f} kN). "
-                    "Axial capacity exceeded.",
-                ]
-            ),
+            warnings=tuple(warnings),
         )
 
     # ===========================================================
@@ -389,105 +385,16 @@ def biaxial_bending_check(
     alpha_n = _calculate_alpha_n(Pu_kN, Puz_kN)
 
     # ===========================================================
-    # 5. Get Mux1 from P-M curve (bending about x-axis)
+    # 5. Solve both axes at the same applied axial force.
     # ===========================================================
-    # Bending about x-axis: D_mm is depth in bending direction, b_mm is width
-    pm_x = pm_interaction_curve(
-        b_mm=b_mm,
-        D_mm=D_mm,
-        fck=fck,
-        fy=fy,
-        Asc_mm2=Asc_mm2,
-        d_prime_mm=d_prime_mm,
+    _, Mux1_kNm = _equilibrium_capacity(
+        b_mm, D_mm, fck, fy, Asc_mm2, d_prime_mm, axial_kn=Pu_kN, limit_kn=limit_kn
     )
-    Mux1_kNm = _moment_at_axial_load(pm_x, Pu_kN)
-
-    # ===========================================================
-    # 6. Get Muy1 from P-M curve (bending about y-axis)
-    # ===========================================================
-    # CRITICAL: bending about y-axis — swap b and D
-    # b_mm becomes depth in bending direction, D_mm becomes width
-    pm_y = pm_interaction_curve(
-        b_mm=D_mm,  # Width perpendicular to y-axis bending
-        D_mm=b_mm,  # Depth in y-axis bending direction
-        fck=fck,
-        fy=fy,
-        Asc_mm2=Asc_mm2,
-        d_prime_mm=d_prime_mm,
+    _, Muy1_kNm = _equilibrium_capacity(
+        D_mm, b_mm, fck, fy, Asc_mm2, d_prime_mm, axial_kn=Pu_kN, limit_kn=limit_kn
     )
-    Muy1_kNm = _moment_at_axial_load(pm_y, Pu_kN)
-
-    # ===========================================================
-    # 7. Handle degenerate cases
-    # ===========================================================
-    # If both applied moments are zero, the check trivially passes
-    if abs(Mux_kNm) < _CAPACITY_TOL and abs(Muy_kNm) < _CAPACITY_TOL:
-        return ColumnBiaxialResult(
-            Pu_kN=Pu_kN,
-            Mux_kNm=Mux_kNm,
-            Muy_kNm=Muy_kNm,
-            Mux1_kNm=round(Mux1_kNm, 2),
-            Muy1_kNm=round(Muy1_kNm, 2),
-            Puz_kN=round(Puz_kN, 2),
-            alpha_n=round(alpha_n, 4),
-            interaction_ratio=0.0,
-            is_safe=True,
-            classification=classification,
-            clause_ref="Cl. 39.6",
-            warnings=tuple(warnings),
-        )
-
-    # If uniaxial capacities are zero or very small, section has no capacity
-    if Mux1_kNm < _CAPACITY_TOL:
-        warnings.append(
-            f"Mux1 capacity is near zero ({Mux1_kNm:.4f} kNm) at "
-            f"Pu={Pu_kN:.1f} kN. Section cannot resist x-axis bending."
-        )
-        if abs(Mux_kNm) > _CAPACITY_TOL:
-            return ColumnBiaxialResult(
-                Pu_kN=Pu_kN,
-                Mux_kNm=Mux_kNm,
-                Muy_kNm=Muy_kNm,
-                Mux1_kNm=round(Mux1_kNm, 2),
-                Muy1_kNm=round(Muy1_kNm, 2),
-                Puz_kN=round(Puz_kN, 2),
-                alpha_n=round(alpha_n, 4),
-                interaction_ratio=float("inf"),
-                _interaction_ratio_unavailable_reason="The section has no usable x-axis moment capacity at the applied axial load.",
-                is_safe=False,
-                classification=classification,
-                clause_ref="Cl. 39.6",
-                warnings=tuple(warnings),
-            )
-
-    if Muy1_kNm < _CAPACITY_TOL:
-        warnings.append(
-            f"Muy1 capacity is near zero ({Muy1_kNm:.4f} kNm) at "
-            f"Pu={Pu_kN:.1f} kN. Section cannot resist y-axis bending."
-        )
-        if abs(Muy_kNm) > _CAPACITY_TOL:
-            return ColumnBiaxialResult(
-                Pu_kN=Pu_kN,
-                Mux_kNm=Mux_kNm,
-                Muy_kNm=Muy_kNm,
-                Mux1_kNm=round(Mux1_kNm, 2),
-                Muy1_kNm=round(Muy1_kNm, 2),
-                Puz_kN=round(Puz_kN, 2),
-                alpha_n=round(alpha_n, 4),
-                interaction_ratio=float("inf"),
-                _interaction_ratio_unavailable_reason="The section has no usable y-axis moment capacity at the applied axial load.",
-                is_safe=False,
-                classification=classification,
-                clause_ref="Cl. 39.6",
-                warnings=tuple(warnings),
-            )
-
-    # ===========================================================
-    # 8. Compute interaction ratio (Bresler load contour)
-    # ===========================================================
-    # IS 456 Cl 39.6: (Mux/Mux1)^alpha_n + (Muy/Muy1)^alpha_n <= 1.0
-    ratio_x = safe_divide(Mux_kNm, Mux1_kNm, default=0.0)
-    ratio_y = safe_divide(Muy_kNm, Muy1_kNm, default=0.0)
+    ratio_x = Mux_kNm / Mux1_kNm
+    ratio_y = Muy_kNm / Muy1_kNm
 
     # IS 456 Cl 39.6: Bresler formula
     interaction_ratio = ratio_x**alpha_n + ratio_y**alpha_n
@@ -507,7 +414,7 @@ def biaxial_bending_check(
             clause_ref="Cl. 39.6",
         )
 
-    is_safe = interaction_ratio <= 1.0
+    is_safe = interaction_ratio <= 1.0 + _RATIO_ROUNDOFF
 
     return ColumnBiaxialResult(
         Pu_kN=Pu_kN,

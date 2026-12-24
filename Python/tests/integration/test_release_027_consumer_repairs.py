@@ -273,15 +273,32 @@ def test_report_adapter_rejects_unrecognized_result_without_shape_guess():
         generator.generate_html_report(beam.design(canonical_request()).to_dict())
 
 
-@pytest.mark.parametrize("legacy_flag", [False, True])
-def test_invalid_legacy_detailing_cannot_export_a_pass_envelope(legacy_flag):
+@pytest.mark.parametrize(
+    ("legacy_flag", "verified"), [(False, True), (True, False), (True, True)]
+)
+def test_invalid_legacy_detailing_cannot_export_a_pass_envelope(legacy_flag, verified):
     source = api.design_and_detail_beam_is456(
         **BEAM, beam_id="B12", story="L2", span_mm=6000, cover_mm=40
     )
+    assert source.detailing.verified_layout_sha256
     invalid = replace(
-        source.detailing, is_valid=False, remarks="Recorded spacing failure"
+        source.detailing,
+        is_valid=False,
+        remarks="Recorded spacing failure",
+        verified_layout_sha256=(
+            source.detailing.verified_layout_sha256 if verified else None
+        ),
     )
     result = replace(source, detailing=invalid, is_ok=legacy_flag)
+    if legacy_flag and verified:
+        # A previous pass cannot accompany a changed verified layout.
+        for render in (api.generate_calculation_report, generator.generate_html_report):
+            with pytest.raises(
+                ValueError, match="Reinforcement changed after verification"
+            ):
+                render(result)
+        return
+    # Rejected drafts and pre-binding records still export an explicit FAIL.
     report = api.generate_calculation_report(result)
     data = json.loads(report.to_json())
     assert data["source"]["calculation_envelope"] == source.design.result_envelope

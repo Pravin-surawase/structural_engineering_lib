@@ -329,12 +329,18 @@ class TestUniaxialErrors:
         with pytest.raises((DimensionError, MaterialError), match=field):
             design_short_column_uniaxial(**kwargs)
 
-    def test_unrounded_utilization_controls_safety_at_display_boundary(self):
-        # Independent 200-interval Fig.21 reference in column_strain_compatibility.json.
-        # The load exceeds capacity slightly even though displayed utilization is 1.0.
+    @pytest.mark.parametrize(
+        ("moment", "safe"),
+        [(240.87336217183497, True), (240.88108185103243 * 1.00001, False)],
+    )
+    def test_unrounded_utilization_controls_safety_at_display_boundary(
+        self, moment, safe
+    ):
+        # The original sampled failure lies below the independent fixed-P
+        # intercept in column_strain_compatibility.json. Both ratios show 1.0.
         result = design_short_column_uniaxial(
             Pu_kN=500.0,
-            Mu_kNm=240.87336217183497,
+            Mu_kNm=moment,
             b_mm=400.0,
             D_mm=400.0,
             le_mm=1950.0,
@@ -345,8 +351,8 @@ class TestUniaxialErrors:
         )
 
         assert result.utilization_ratio == 1.0
-        assert result.is_safe is False
-        assert "exceeded" in result.governing_check
+        assert result.is_safe is safe
+        assert ("exceeded" in result.governing_check) is not safe
 
     def test_b_mm_zero_raises(self):
         """b_mm = 0 -> DimensionError."""

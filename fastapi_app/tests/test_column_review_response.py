@@ -223,7 +223,7 @@ def test_inadequate_column_remains_an_explicit_failed_check():
 
 @pytest.mark.parametrize(
     ("moment", "expected_design", "expected_ratio"),
-    ((170.0, 206.17, 1.0504), (-170.0, 206.17, 1.0504), (165.0, 201.17, 1.0185)),
+    ((170.0, 206.17, 1.0501), (-170.0, 206.17, 1.0501), (165.0, 201.17, 1.0182)),
 )
 def test_long_column_http_preserves_independent_safety_reversals(
     moment, expected_design, expected_ratio
@@ -365,6 +365,15 @@ def test_pure_bending_and_axial_overload_preserve_json_status():
             "PURE_BENDING_ECCENTRICITY_UNDEFINED",
             "ok",
             True,
+        ),
+        (
+            "biaxial-check",
+            # Above the 1628.88 kN nominal cap but below Puz.
+            {"Pu_kN": 1700, "Mux_kNm": 0, "Muy_kNm": 0, "le_mm": 2400},
+            "interaction_ratio",
+            "UTILIZATION_NOT_EVALUATED",
+            "is_safe",
+            False,
         ),
         (
             "biaxial-check",
