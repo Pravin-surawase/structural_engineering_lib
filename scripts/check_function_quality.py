@@ -173,6 +173,10 @@ LEGACY_PARAMETER_UNITS: dict[str, dict[str, str]] = {
 }
 
 EXACT_FLOAT_COMPARISON_CONTRACTS: dict[str, dict[str, str]] = {
+    "column/uniaxial.py:design_short_column_uniaxial": {
+        "rationale": "The unloaded origin and pure bending require exactly zero axial load. A positive load must retain its eccentricity check.",
+        "test": "Python/tests/integration/test_section_equilibrium.py::test_zero_force_intercept_is_independent_of_plot_resolution",
+    },
     "column/uniaxial.py:pm_interaction_curve": {
         "rationale": "Deduplicate the analytically assigned pure-axial endpoint; this is not a safety threshold.",
         "test": "Python/tests/codes/is456/column/test_pm_interaction.py::test_pu_0_cap_last_point_is_pu_0",

@@ -2424,11 +2424,11 @@
         }
       ],
       "registration_summary": {
-        "known_references": 22,
-        "registered_known_references": 10,
-        "metadata_only_references": 12,
+        "known_references": 27,
+        "registered_known_references": 16,
+        "metadata_only_references": 11,
         "registration_only_references": 0,
-        "registration_pct": 45.5
+        "registration_pct": 59.3
       },
       "references": [
         {
@@ -2479,8 +2479,10 @@
           "reference_type": "clause",
           "title": "Beam Longitudinal Reinforcement",
           "category": "seismic",
-          "registration_status": "METADATA_ONLY",
-          "functions": []
+          "registration_status": "REGISTERED",
+          "functions": [
+            "structural_lib.codes.is13920.beam_detailing.apply_seismic_detailing"
+          ]
         },
         {
           "reference_id": "IS13920:2016:6.2.1(b)",
@@ -2491,6 +2493,7 @@
           "registration_status": "REGISTERED",
           "functions": [
             "structural_lib.codes.is13920.beam.check_beam_ductility",
+            "structural_lib.codes.is13920.beam.check_face_steel",
             "structural_lib.codes.is13920.beam.get_min_tension_steel_percentage"
           ]
         },
@@ -2503,7 +2506,31 @@
           "registration_status": "REGISTERED",
           "functions": [
             "structural_lib.codes.is13920.beam.check_beam_ductility",
-            "structural_lib.codes.is13920.beam.get_max_tension_steel_percentage"
+            "structural_lib.codes.is13920.beam.check_face_steel",
+            "structural_lib.codes.is13920.beam.get_max_tension_steel_percentage",
+            "structural_lib.codes.is13920.beam_detailing.apply_seismic_detailing"
+          ]
+        },
+        {
+          "reference_id": "IS13920:2016:6.2.3",
+          "reference": "6.2.3",
+          "reference_type": "clause",
+          "title": "Beam Face Steel at Column Support",
+          "category": "seismic",
+          "registration_status": "REGISTERED",
+          "functions": [
+            "structural_lib.codes.is13920.beam_detailing.apply_seismic_detailing"
+          ]
+        },
+        {
+          "reference_id": "IS13920:2016:6.2.4",
+          "reference": "6.2.4",
+          "reference_type": "clause",
+          "title": "Beam Longitudinal Steel Continuity",
+          "category": "seismic",
+          "registration_status": "REGISTERED",
+          "functions": [
+            "structural_lib.codes.is13920.beam_detailing.apply_seismic_detailing"
           ]
         },
         {
@@ -2516,6 +2543,40 @@
           "functions": []
         },
         {
+          "reference_id": "IS13920:2016:6.3.1",
+          "reference": "6.3.1",
+          "reference_type": "clause",
+          "title": "Beam Link Arrangement and Closure",
+          "category": "seismic",
+          "registration_status": "REGISTERED",
+          "functions": [
+            "structural_lib.codes.is13920.beam.link_tail_mm",
+            "structural_lib.codes.is13920.beam_detailing.apply_seismic_detailing"
+          ]
+        },
+        {
+          "reference_id": "IS13920:2016:6.3.2",
+          "reference": "6.3.2",
+          "reference_type": "clause",
+          "title": "Beam Minimum Link Diameter",
+          "category": "seismic",
+          "registration_status": "REGISTERED",
+          "functions": [
+            "structural_lib.codes.is13920.beam_detailing.apply_seismic_detailing"
+          ]
+        },
+        {
+          "reference_id": "IS13920:2016:6.3.4",
+          "reference": "6.3.4",
+          "reference_type": "clause",
+          "title": "Beam Shear Resistance Exclusions",
+          "category": "seismic",
+          "registration_status": "REGISTERED",
+          "functions": [
+            "structural_lib.codes.is13920.beam_detailing.apply_seismic_detailing"
+          ]
+        },
+        {
           "reference_id": "IS13920:2016:6.3.5",
           "reference": "6.3.5",
           "reference_type": "clause",
@@ -2524,7 +2585,8 @@
           "registration_status": "REGISTERED",
           "functions": [
             "structural_lib.codes.is13920.beam.calculate_confinement_spacing",
-            "structural_lib.codes.is13920.beam.check_beam_ductility"
+            "structural_lib.codes.is13920.beam.check_beam_ductility",
+            "structural_lib.codes.is13920.beam_detailing.apply_seismic_detailing"
           ]
         },
         {

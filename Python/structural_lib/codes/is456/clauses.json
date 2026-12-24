@@ -5,8 +5,8 @@
     "title": "Plain and Reinforced Concrete - Code of Practice",
     "version": "2000 (Reaffirmed 2021)",
     "source": "Bureau of Indian Standards",
-    "last_updated": "2026-12-19",
-    "total_clauses": 182,
+    "last_updated": "2026-12-25",
+    "total_clauses": 187,
     "includes_references": [
       "IS 13920:2016"
     ],
@@ -1753,6 +1753,51 @@
         "seismic beam",
         "maximum longitudinal reinforcement",
         "each face"
+      ]
+    },
+    "IS13920_6.2.3": {
+      "title": "Beam Face Steel at Column Support",
+      "section": "IS 13920:2016 - Beams",
+      "category": "seismic",
+      "keywords": [
+        "seismic beam",
+        "bottom and top steel"
+      ]
+    },
+    "IS13920_6.2.4": {
+      "title": "Beam Longitudinal Steel Continuity",
+      "section": "IS 13920:2016 - Beams",
+      "category": "seismic",
+      "keywords": [
+        "seismic beam",
+        "support top area"
+      ]
+    },
+    "IS13920_6.3.1": {
+      "title": "Beam Link Arrangement and Closure",
+      "section": "IS 13920:2016 - Beams",
+      "category": "seismic",
+      "keywords": [
+        "seismic beam",
+        "vertical links"
+      ]
+    },
+    "IS13920_6.3.2": {
+      "title": "Beam Minimum Link Diameter",
+      "section": "IS 13920:2016 - Beams",
+      "category": "seismic",
+      "keywords": [
+        "seismic beam",
+        "minimum link diameter"
+      ]
+    },
+    "IS13920_6.3.4": {
+      "title": "Beam Shear Resistance Exclusions",
+      "section": "IS 13920:2016 - Beams",
+      "category": "seismic",
+      "keywords": [
+        "seismic beam",
+        "link resistance"
       ]
     },
     "IS13920_6.3.5": {
