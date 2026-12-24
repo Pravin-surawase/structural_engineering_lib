@@ -5,7 +5,7 @@
 **Status:** Active
 **Importance:** Critical
 **Created:** 2026-04-06
-**Last Updated:** 2026-12-21
+**Last Updated:** 2026-12-24
 
 ## Current Python architecture
 
@@ -67,11 +67,13 @@ dependencies with absolute and relative spellings. Preserve deliberate
 exceptions individually. Do not move working public modules to improve
 a coverage number.
 
-**F01 example.** At this revision `beam/flexure.py` imports
-`validate_finite_real` from core, `_maximum_longitudinal_area_mm2` from
-the IS 456 sizing module and `BarPosition` from `.reinforcement`. Inspect
-these dependencies together. A private helper can still have a maintained
-caller outside its folder. Compare that caller before changing the helper.
+**[F01 example](../planning/engineering-verification.md#f01-results).**
+At `8b8e1ec7` the per-bar and supplied-reinforcement paths imported
+`_maximum_longitudinal_area_mm2` from the sizing module. Both now share
+`codes/is456/common/reinforcement.py` with sizing. The per-bar module
+also consumes core validation and local bar geometry. Keep the caller's
+choice of width, depth and active face explicit. Sizing and signed
+equilibrium retain different material assumptions and decisions.
 
 ### Evidence and decisions
 
