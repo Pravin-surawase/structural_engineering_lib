@@ -5,6 +5,38 @@
 
 ---
 
+## 2026-12-24 — Session: F03 section equilibrium
+
+**Task:** STRUCTLIB-F03
+**Agent:** MAIN
+**Branch:** `codex/f03-section-equilibrium`
+**Focus:** Verify concrete and bar forces about two origins and recover capacity at the applied loads.
+
+### Completed
+
+- [F03 evidence](planning/engineering-verification.md#f03-results) covers 52 prescribed planes, 64 supplied layouts, 128 physical bar checks, 27 strips, 286 fixed loads and 176 rays. Replayed all 1,980 F01 proposals and the F02 controls.
+- Focused verification covered 2,414 distinct Python and 140 FastAPI tests including the targeted report rerun. Saved column requests and HTML retained the corrected decisions.
+
+### Issues encountered
+
+- Sampled interaction curves caused both false passes and false failures. A 2,400 kN request passed above a 2,304.15 kN ceiling in both column checks.
+- A legacy test also expected an edited verified beam to export a report with a stale success flag. Reproduced on the unchanged starting revision.
+
+### Root causes and resolutions
+
+- Solve equilibrium on the actual ray or at fixed axial force, cap both checks consistently and keep the concurrent moment. Preserve the raw response and the plotting points.
+- Require rejection of a changed verified layout carrying a pass. Retain explicit FAIL reporting for rejected drafts and earlier invalid records. Only the report test changed.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+Begin [F04](planning/engineering-verification.md#start-here) with rectangular sizing, supplied layers and actual bars. Preserve the 102 cage controls for F06. D13D stays paused and G+1 remains on HOLD.
+
+---
+
 ## 2026-12-24 — Session: F02 material laws and column decisions
 
 **Task:** STRUCTLIB-F02
