@@ -5,7 +5,7 @@
     "source_limit": "Controlled Amd5 and Amd6 inspected for relevant provisions; latest complete amendment set not certified",
     "mechanics": "independent face-constraint solution and piecewise polynomial integral",
     "method": "IS456_FIG21_INTEGRATED_V1__STEEL_FIG23_GS115_V1",
-    "sampling": "50 intervals for public PM/biaxial/long owners; 200 for uniaxial radial check",
+    "sampling": "F03 continuous equilibrium for strength. Historical 50-interval PM and 200-interval radial estimates retained as diagnostics.",
     "slenderness_source": "Cl39.7.1 note2 and Cl39.7.1.1, printed p72; Pb eps_top=.0035, eps_t=-.002",
     "slenderness_method": "IS456_39_7_1_1_PER_AXIS_V1",
     "scalar_compatibility": "Legacy k and Pb_kN remain x-plane aliases; each additional moment uses its own plane state",
@@ -2252,7 +2252,8 @@
       "Pu_0_kN": 2031.157202326909,
       "Pu_bal_kN": 583.8110975482554,
       "Mu_bal_kNm": 162.65689597201768,
-      "Mu_0_kNm": 92.31008429107558
+      "Mu_0_kNm": 92.49800546802098,
+      "sampled_Mu_0_kNm": 92.31008429107558
     },
     "GC-UNI1": {
       "inputs": {
@@ -2275,7 +2276,9 @@
         "xu_over_D": 0.7886516284339561,
         "Pu_cap_kN": 1401.461918507977,
         "Mu_cap_kNm": 140.1461918507978,
-        "ray_residual_kN_kNm": -8.731149137020111e-11
+        "ray_residual_kN_kNm": -8.731149137020111e-11,
+        "utilization_ratio": 0.7135406155485259,
+        "is_safe": true
       }
     },
     "GC-BI1": {
@@ -2290,11 +2293,11 @@
       "Pu_kN": 1200.0,
       "Mux_kNm": 80.0,
       "Muy_kNm": 60.0,
-      "Mux1_kNm": 286.49377403538426,
-      "Muy1_kNm": 219.82847249843013,
+      "Mux1_kNm": 287.99707176656244,
+      "Muy1_kNm": 220.5265543204148,
       "Puz_kN": 2970.0,
       "alpha_n": 1.34006734006734,
-      "interaction_ratio": 0.35646040675885393,
+      "interaction_ratio": 0.35445166997960886,
       "is_safe": true
     },
     "uniaxial_display_boundary": {
@@ -2313,7 +2316,16 @@
         "Mu_cap_kNm": 240.87045066393907,
         "utilization_ratio": 1.0000120874432203,
         "is_safe": false
-      }
+      },
+      "continuous": {
+        "xu_over_D": 0.3806137614848619,
+        "Pu_cap_kN": 500.0192987841761,
+        "Mu_cap_kNm": 240.8826592979028,
+        "ray_residual_kN_kNm": -3.5797711461782455e-09,
+        "utilization_ratio": 0.9999614039213626,
+        "is_safe": true
+      },
+      "exact_at_500_kNm": 240.88108185103243
     },
     "long_column": {
       "inputs": {
@@ -2352,9 +2364,9 @@
       "Mi_y_kNm": 42.0,
       "Mux_design_kNm": 106.62997738498198,
       "Muy_design_kNm": 65.41974736401278,
-      "Mux1_kNm": 270.2882009511785,
-      "Muy1_kNm": 140.15652725585392,
-      "interaction_ratio": 0.6289886729995072,
+      "Mux1_kNm": 270.34782379134526,
+      "Muy1_kNm": 140.1959957030655,
+      "interaction_ratio": 0.6287685076628822,
       "is_safe": true
     },
     "long_column_sign_and_pb": [
@@ -2395,9 +2407,9 @@
         "Mi_y_kNm": 0.0,
         "Mux_design_kNm": 206.1683134720459,
         "Muy_design_kNm": 22.6,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.050418790362302,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0500936054242334,
         "is_safe": false
       },
       {
@@ -2437,9 +2449,9 @@
         "Mi_y_kNm": 0.0,
         "Mux_design_kNm": 206.1683134720459,
         "Muy_design_kNm": 22.6,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.050418790362302,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0500936054242334,
         "is_safe": false
       },
       {
@@ -2479,9 +2491,9 @@
         "Mi_y_kNm": 0.0,
         "Mux_design_kNm": 201.1683134720459,
         "Muy_design_kNm": 22.6,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0184867965512387,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.018171427300564,
         "is_safe": false
       },
       {
@@ -2521,9 +2533,9 @@
         "Mi_y_kNm": 46.0,
         "Mux_design_kNm": 170.1683134720459,
         "Muy_design_kNm": 60,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0944450098764071,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0940997418211948,
         "is_safe": false
       },
       {
@@ -2563,9 +2575,9 @@
         "Mi_y_kNm": 46.0,
         "Mux_design_kNm": 170.1683134720459,
         "Muy_design_kNm": 60,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0944450098764071,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0940997418211948,
         "is_safe": false
       },
       {
@@ -2605,9 +2617,9 @@
         "Mi_y_kNm": 46.0,
         "Mux_design_kNm": 170.1683134720459,
         "Muy_design_kNm": 60,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0944450098764071,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0940997418211948,
         "is_safe": false
       },
       {
@@ -2647,9 +2659,9 @@
         "Mi_y_kNm": 46.0,
         "Mux_design_kNm": 170.1683134720459,
         "Muy_design_kNm": 60,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0944450098764071,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0940997418211948,
         "is_safe": false
       },
       {
@@ -2689,9 +2701,9 @@
         "Mi_y_kNm": 26.0,
         "Mux_design_kNm": 170,
         "Muy_design_kNm": 60,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0934416556598516,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0930966960292052,
         "is_safe": false
       },
       {
@@ -2731,9 +2743,9 @@
         "Mi_y_kNm": 26.0,
         "Mux_design_kNm": 170,
         "Muy_design_kNm": 60,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0934416556598516,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0930966960292052,
         "is_safe": false
       },
       {
@@ -2773,9 +2785,9 @@
         "Mi_y_kNm": 26.0,
         "Mux_design_kNm": 170,
         "Muy_design_kNm": 60,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0934416556598516,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0930966960292052,
         "is_safe": false
       },
       {
@@ -2815,9 +2827,9 @@
         "Mi_y_kNm": 26.0,
         "Mux_design_kNm": 170,
         "Muy_design_kNm": 60,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0934416556598516,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0930966960292052,
         "is_safe": false
       },
       {
@@ -2857,9 +2869,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 206.1683134720459,
         "Muy_design_kNm": 60.0,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.31742199436213,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.3170081846308592,
         "is_safe": false
       },
       {
@@ -2899,9 +2911,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 206.1683134720459,
         "Muy_design_kNm": 60.0,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.31742199436213,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.3170081846308592,
         "is_safe": false
       },
       {
@@ -2941,9 +2953,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 206.1683134720459,
         "Muy_design_kNm": 60.0,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.31742199436213,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.3170081846308592,
         "is_safe": false
       },
       {
@@ -2983,9 +2995,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 206.1683134720459,
         "Muy_design_kNm": 60.0,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.31742199436213,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.3170081846308592,
         "is_safe": false
       },
       {
@@ -3025,9 +3037,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 206.1683134720459,
         "Muy_design_kNm": 60.0,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.31742199436213,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.3170081846308592,
         "is_safe": false
       },
       {
@@ -3067,9 +3079,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 206.1683134720459,
         "Muy_design_kNm": 60.0,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.31742199436213,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.3170081846308592,
         "is_safe": false
       },
       {
@@ -3109,9 +3121,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 206.1683134720459,
         "Muy_design_kNm": 60.0,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.31742199436213,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.3170081846308592,
         "is_safe": false
       },
       {
@@ -3151,9 +3163,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 206.1683134720459,
         "Muy_design_kNm": 60.0,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.31742199436213,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.3170081846308592,
         "is_safe": false
       }
     ],
@@ -3195,9 +3207,9 @@
         "Mi_y_kNm": 0.0,
         "Mux_design_kNm": 197.1683134720459,
         "Muy_design_kNm": 22.6,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 0.9931584541198125,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 0.9928508706370098,
         "is_safe": true
       },
       {
@@ -3237,9 +3249,9 @@
         "Mi_y_kNm": 0.0,
         "Mux_design_kNm": 197.1683134720459,
         "Muy_design_kNm": 22.6,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 0.9931584541198125,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 0.9928508706370098,
         "is_safe": true
       },
       {
@@ -3279,9 +3291,9 @@
         "Mi_y_kNm": 46.0,
         "Mux_design_kNm": 100.16831347204591,
         "Muy_design_kNm": 69.29763905556405,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 0.7927168052692752,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 0.7924623378531801,
         "is_safe": true
       },
       {
@@ -3321,9 +3333,9 @@
         "Mi_y_kNm": 46.0,
         "Mux_design_kNm": 100.16831347204591,
         "Muy_design_kNm": 69.29763905556405,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 0.7927168052692752,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 0.7924623378531801,
         "is_safe": true
       },
       {
@@ -3363,9 +3375,9 @@
         "Mi_y_kNm": 46.0,
         "Mux_design_kNm": 100.16831347204591,
         "Muy_design_kNm": 69.29763905556405,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 0.7927168052692752,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 0.7924623378531801,
         "is_safe": true
       },
       {
@@ -3405,9 +3417,9 @@
         "Mi_y_kNm": 46.0,
         "Mux_design_kNm": 100.16831347204591,
         "Muy_design_kNm": 69.29763905556405,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 0.7927168052692752,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 0.7924623378531801,
         "is_safe": true
       },
       {
@@ -3447,9 +3459,9 @@
         "Mi_y_kNm": 26.0,
         "Mux_design_kNm": 80,
         "Muy_design_kNm": 60,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 0.6190352788634661,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 0.6188361486702098,
         "is_safe": true
       },
       {
@@ -3489,9 +3501,9 @@
         "Mi_y_kNm": 26.0,
         "Mux_design_kNm": 80,
         "Muy_design_kNm": 60,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 0.6190352788634661,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 0.6188361486702098,
         "is_safe": true
       },
       {
@@ -3531,9 +3543,9 @@
         "Mi_y_kNm": 26.0,
         "Mux_design_kNm": 80,
         "Muy_design_kNm": 60,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 0.6190352788634661,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 0.6188361486702098,
         "is_safe": true
       },
       {
@@ -3573,9 +3585,9 @@
         "Mi_y_kNm": 26.0,
         "Mux_design_kNm": 80,
         "Muy_design_kNm": 60,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 0.6190352788634661,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 0.6188361486702098,
         "is_safe": true
       },
       {
@@ -3615,9 +3627,9 @@
         "Mi_y_kNm": 0,
         "Mux_design_kNm": 197.1683134720459,
         "Muy_design_kNm": 22.6,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 0.9931584541198125,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 0.9928508706370098,
         "is_safe": true
       },
       {
@@ -3657,9 +3669,9 @@
         "Mi_y_kNm": 0,
         "Mux_design_kNm": 197.1683134720459,
         "Muy_design_kNm": 22.6,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 0.9931584541198125,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 0.9928508706370098,
         "is_safe": true
       },
       {
@@ -3699,9 +3711,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 116.16831347204591,
         "Muy_design_kNm": 83.29763905556405,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -3741,9 +3753,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 116.16831347204591,
         "Muy_design_kNm": 83.29763905556405,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -3783,9 +3795,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 116.16831347204591,
         "Muy_design_kNm": 83.29763905556405,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -3825,9 +3837,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 116.16831347204591,
         "Muy_design_kNm": 83.29763905556405,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -3867,9 +3879,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 116.16831347204591,
         "Muy_design_kNm": 83.29763905556405,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -3909,9 +3921,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 116.16831347204591,
         "Muy_design_kNm": 83.29763905556405,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -3951,9 +3963,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 116.16831347204591,
         "Muy_design_kNm": 83.29763905556405,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -3993,9 +4005,9 @@
         "Mi_y_kNm": 60,
         "Mux_design_kNm": 116.16831347204591,
         "Muy_design_kNm": 83.29763905556405,
-        "Mux1_kNm": 212.83798157767612,
-        "Muy1_kNm": 125.51756495613014,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 212.88532266985732,
+        "Muy1_kNm": 125.54771215107748,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -4035,9 +4047,9 @@
         "Mi_y_kNm": 161.0,
         "Mux_design_kNm": 22.6,
         "Muy_design_kNm": 197.1683134720459,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.9931584541198125,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.9928508706370098,
         "is_safe": true
       },
       {
@@ -4077,9 +4089,9 @@
         "Mi_y_kNm": 161.0,
         "Mux_design_kNm": 22.6,
         "Muy_design_kNm": 197.1683134720459,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.9931584541198125,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.9928508706370098,
         "is_safe": true
       },
       {
@@ -4119,9 +4131,9 @@
         "Mi_y_kNm": 64.0,
         "Mux_design_kNm": 69.29763905556405,
         "Muy_design_kNm": 100.16831347204591,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.7927168052692752,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.7924623378531801,
         "is_safe": true
       },
       {
@@ -4161,9 +4173,9 @@
         "Mi_y_kNm": 64.0,
         "Mux_design_kNm": 69.29763905556405,
         "Muy_design_kNm": 100.16831347204591,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.7927168052692752,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.7924623378531801,
         "is_safe": true
       },
       {
@@ -4203,9 +4215,9 @@
         "Mi_y_kNm": 64.0,
         "Mux_design_kNm": 69.29763905556405,
         "Muy_design_kNm": 100.16831347204591,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.7927168052692752,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.7924623378531801,
         "is_safe": true
       },
       {
@@ -4245,9 +4257,9 @@
         "Mi_y_kNm": 64.0,
         "Mux_design_kNm": 69.29763905556405,
         "Muy_design_kNm": 100.16831347204591,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.7927168052692752,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.7924623378531801,
         "is_safe": true
       },
       {
@@ -4287,9 +4299,9 @@
         "Mi_y_kNm": 32.0,
         "Mux_design_kNm": 60,
         "Muy_design_kNm": 80,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.6190352788634661,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.6188361486702098,
         "is_safe": true
       },
       {
@@ -4329,9 +4341,9 @@
         "Mi_y_kNm": 32.0,
         "Mux_design_kNm": 60,
         "Muy_design_kNm": 80,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.6190352788634661,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.6188361486702098,
         "is_safe": true
       },
       {
@@ -4371,9 +4383,9 @@
         "Mi_y_kNm": 32.0,
         "Mux_design_kNm": 60,
         "Muy_design_kNm": 80,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.6190352788634661,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.6188361486702098,
         "is_safe": true
       },
       {
@@ -4413,9 +4425,9 @@
         "Mi_y_kNm": 32.0,
         "Mux_design_kNm": 60,
         "Muy_design_kNm": 80,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.6190352788634661,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.6188361486702098,
         "is_safe": true
       },
       {
@@ -4455,9 +4467,9 @@
         "Mi_y_kNm": 161,
         "Mux_design_kNm": 22.6,
         "Muy_design_kNm": 197.1683134720459,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.9931584541198125,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.9928508706370098,
         "is_safe": true
       },
       {
@@ -4497,9 +4509,9 @@
         "Mi_y_kNm": 161,
         "Mux_design_kNm": 22.6,
         "Muy_design_kNm": 197.1683134720459,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.9931584541198125,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.9928508706370098,
         "is_safe": true
       },
       {
@@ -4539,9 +4551,9 @@
         "Mi_y_kNm": 80,
         "Mux_design_kNm": 83.29763905556405,
         "Muy_design_kNm": 116.16831347204591,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -4581,9 +4593,9 @@
         "Mi_y_kNm": 80,
         "Mux_design_kNm": 83.29763905556405,
         "Muy_design_kNm": 116.16831347204591,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -4623,9 +4635,9 @@
         "Mi_y_kNm": 80,
         "Mux_design_kNm": 83.29763905556405,
         "Muy_design_kNm": 116.16831347204591,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -4665,9 +4677,9 @@
         "Mi_y_kNm": 80,
         "Mux_design_kNm": 83.29763905556405,
         "Muy_design_kNm": 116.16831347204591,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -4707,9 +4719,9 @@
         "Mi_y_kNm": 80,
         "Mux_design_kNm": 83.29763905556405,
         "Muy_design_kNm": 116.16831347204591,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -4749,9 +4761,9 @@
         "Mi_y_kNm": 80,
         "Mux_design_kNm": 83.29763905556405,
         "Muy_design_kNm": 116.16831347204591,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -4791,9 +4803,9 @@
         "Mi_y_kNm": 80,
         "Mux_design_kNm": 83.29763905556405,
         "Muy_design_kNm": 116.16831347204591,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -4833,9 +4845,9 @@
         "Mi_y_kNm": 80,
         "Mux_design_kNm": 83.29763905556405,
         "Muy_design_kNm": 116.16831347204591,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 1.0003419918091014,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 1.0000205760803573,
         "is_safe": false
       },
       {
@@ -4875,9 +4887,9 @@
         "Mi_y_kNm": 46.0,
         "Mux_design_kNm": 104.91818118019722,
         "Muy_design_kNm": 86.91818118019722,
-        "Mux1_kNm": 235.3323511731468,
-        "Muy1_kNm": 235.3323511731468,
-        "interaction_ratio": 0.6404107369448241,
+        "Mux1_kNm": 235.99387543110646,
+        "Muy1_kNm": 235.99387543110646,
+        "interaction_ratio": 0.6381307926555613,
         "is_safe": true
       },
       {
@@ -4917,9 +4929,9 @@
         "Mi_y_kNm": 112.3,
         "Mux_design_kNm": 63.29763905556404,
         "Muy_design_kNm": 148.4683134720459,
-        "Mux1_kNm": 125.51756495613014,
-        "Muy1_kNm": 212.83798157767612,
-        "interaction_ratio": 0.9959757764981082,
+        "Mux1_kNm": 125.54771215107748,
+        "Muy1_kNm": 212.88532266985732,
+        "interaction_ratio": 0.9956600984320874,
         "is_safe": true
       }
     ],
@@ -4967,9 +4979,9 @@
       "Mi_y_kNm": 38.0,
       "Mux_design_kNm": 103.04579739551835,
       "Muy_design_kNm": 69.81592758701478,
-      "Mux1_kNm": 261.3728288378306,
-      "Muy1_kNm": 137.09812764964136,
-      "interaction_ratio": 0.7599359051683903,
+      "Mux1_kNm": 262.05568683979124,
+      "Muy1_kNm": 137.78273019171417,
+      "interaction_ratio": 0.756255237150713,
       "is_safe": true
     }
   },

@@ -226,3 +226,21 @@ def test_member_needs_evidence_above_m60_without_hiding_failures(fck, moment, ex
     html = column.render_four_corner_member_html(result)
     assert ("COLUMN.CONCRETE_PROFILE" in html) is (fck > 60)
     assert f"Engineering status {expected}" in html
+
+
+@pytest.mark.parametrize("offset", (-1, 1))
+def test_saved_cage_and_report_keep_nominal_limit_with_minimum_eccentricity(offset):
+    payload = BUILD_INPUT()
+    # Four 20 mm bars. The 20 mm design eccentricity reaches the
+    # nominal ceiling before the raw section loses moment resistance.
+    payload["actions"].update(pu_kn=1536.8415643178976 + offset, moment_knm=0)
+    saved = column.load_four_corner_member(payload).model_dump_json()
+    result = column.check_four_corner_member(column.load_four_corner_member(saved))
+    status = "PASS" if offset < 0 else "FAIL"
+    strength = result.calculation["strength"]
+    assert (strength["Pu_cap_kN"], strength["Mu_cap_kNm"]) == (1536.84, 30.74)
+    assert result.engineering_status == result.envelope.overall_status == status
+    assert (
+        f"COLUMN.PM_STRENGTH</td><td>{status}<"
+        in column.render_four_corner_member_html(result)
+    )

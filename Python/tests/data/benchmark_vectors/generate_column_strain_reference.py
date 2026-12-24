@@ -185,6 +185,23 @@ def moment_at(points: list, force: float) -> float:
     return max(intersections, default=0.0)
 
 
+def continuous_moment(section: dict, load: float) -> float:
+    """F03. Integrate at the imposed axial force, independent of plot intervals."""
+
+    def residual(ratio: float) -> float:
+        return reference(ratio, **section)["Pu_kN"] - load
+
+    root = brentq(residual, 1e-6, 50, xtol=1e-14)
+    state = reference(root, **section)
+    assert abs(state["Pu_kN"] - load) < 1e-7
+    assert abs(state["quad_force_n"] - state["concrete_force_n"]) < 1e-5
+    assert (
+        abs(state["quad_moment_center_nmm"] - state["concrete_moment_center_nmm"])
+        < 1e-4
+    )
+    return state["Mu_kNm"]
+
+
 def radial_capacity(points: list, p: float, m: float) -> dict:
     # Interpolate signed cross products with the load ray, independently of
     # the production matrix inversion. No production source or outputs used.
@@ -218,6 +235,8 @@ def continuous_radial(section: dict, p: float, m: float) -> dict:
         "Pu_cap_kN": state["Pu_kN"],
         "Mu_cap_kNm": state["Mu_kNm"],
         "ray_residual_kN_kNm": residual(k),
+        "utilization_ratio": p / state["Pu_kN"],
+        "is_safe": p <= state["Pu_kN"],
     }
 
 
@@ -267,8 +286,7 @@ def long_reference(
         additional.append(ma)
         initial.append(mi)
         design.append(max(mi + k * ma, abs(m2), minimum))
-        _, curve, _ = sampled_curve(oriented)
-        capacities.append(moment_at(curve, load))
+        capacities.append(continuous_moment(oriented, load))
     alpha = max(1, min(2, 1 + (load / puz - 0.2) / 0.6))
     ratio = math.fsum((m / c) ** alpha for m, c in zip(design, capacities, strict=True))
     return {
@@ -329,7 +347,8 @@ def consumers() -> dict:
         "Pu_0_kN": nominal,
         "Pu_bal_kN": balanced["Pu_kN"],
         "Mu_bal_kNm": balanced["Mu_kNm"],
-        "Mu_0_kNm": moment_at(capped, 0),
+        "Mu_0_kNm": continuous_moment(pm, 0),
+        "sampled_Mu_0_kNm": moment_at(capped, 0),
     }
 
     uni = {**pm, "steel_area": 4 * math.pi * 25 * 25 / 4}
@@ -349,6 +368,8 @@ def consumers() -> dict:
         "Pu_kN": 500.0,
         "Mu_kNm": boundary_m,
         "sampled": radial_capacity(raw, 500, boundary_m),
+        "continuous": continuous_radial(boundary, 500, boundary_m),
+        "exact_at_500_kNm": continuous_moment(boundary, 500),
     }
 
     biax = {
@@ -359,9 +380,10 @@ def consumers() -> dict:
         "steel_area": 2400.0,
         "cover": 50.0,
     }
-    _, xp, _ = sampled_curve(biax)
-    _, yp, _ = sampled_curve({**biax, "width": biax["depth"], "depth": biax["width"]})
-    mx, my = moment_at(xp, 1200), moment_at(yp, 1200)
+    mx = continuous_moment(biax, 1200)
+    my = continuous_moment(
+        {**biax, "width": biax["depth"], "depth": biax["width"]}, 1200
+    )
     puz = (
         0.45 * biax["fck"] * (biax["width"] * biax["depth"] - biax["steel_area"])
         + 0.75 * biax["fy"] * biax["steel_area"]
@@ -513,7 +535,7 @@ if __name__ == "__main__":
             "source_limit": "Controlled Amd5 and Amd6 inspected for relevant provisions; latest complete amendment set not certified",
             "mechanics": "independent face-constraint solution and piecewise polynomial integral",
             "method": "IS456_FIG21_INTEGRATED_V1__STEEL_FIG23_GS115_V1",
-            "sampling": "50 intervals for public PM/biaxial/long owners; 200 for uniaxial radial check",
+            "sampling": "F03 continuous equilibrium for strength. Historical 50-interval PM and 200-interval radial estimates retained as diagnostics.",
             "slenderness_source": "Cl39.7.1 note2 and Cl39.7.1.1, printed p72; Pb eps_top=.0035, eps_t=-.002",
             "slenderness_method": "IS456_39_7_1_1_PER_AXIS_V1",
             "scalar_compatibility": "Legacy k and Pb_kN remain x-plane aliases; each additional moment uses its own plane state",

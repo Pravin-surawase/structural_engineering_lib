@@ -801,7 +801,7 @@
         "Pu_0_kN": 2031.157202326909,
         "Pu_bal_kN": 583.8110975482554,
         "Mu_bal_kNm": 162.65689597201768,
-        "Mu_0_kNm": 92.31008429107558,
+        "Mu_0_kNm": 92.49800546802098,
         "_note": "Independent full-precision GC-PM1 in column_strain_compatibility.json; representative Fig23 steel; nominal caps and prescribed code-design coefficients remain separate."
       }
     }
@@ -826,9 +826,9 @@
       },
       "expected": {
         "is_safe": true,
-        "Pu_cap_kN": 1401.4463586815982,
-        "Mu_cap_kNm": 140.14463586815984,
-        "utilization_ratio": 0.7135485377697536,
+        "Pu_cap_kN": 1401.461918507977,
+        "Mu_cap_kNm": 140.1461918507978,
+        "utilization_ratio": 0.7135406155485259,
         "eccentricity_mm": 100.0,
         "_note": "Independent full-precision GC-UNI1 in column_strain_compatibility.json; representative Fig23 steel; nominal caps and prescribed code-design coefficients remain separate."
       }
@@ -857,9 +857,9 @@
         "is_safe": true,
         "Puz_kN": 2970.0,
         "alpha_n": 1.34006734006734,
-        "interaction_ratio": 0.35646040675885393,
-        "Mux1_kNm": 286.49377403538426,
-        "Muy1_kNm": 219.82847249843013,
+        "interaction_ratio": 0.35445166997960886,
+        "Mux1_kNm": 287.99707176656244,
+        "Muy1_kNm": 220.5265543204148,
         "_note": "Independent full-precision GC-BI1 in column_strain_compatibility.json; representative Fig23 steel; nominal caps and prescribed code-design coefficients remain separate."
       }
     }
@@ -899,7 +899,7 @@
       "case_id": "GC-LC1",
       "category": "column_long_design",
       "description": "Long column braced — 300×500, M25/Fe415, slender both axes",
-      "source": "IS 456:2000 Cl39.7/39.7.1 note2/39.7.1.1; independent prescribed-strain Pb and 50-interval biaxial capacities, frozen column_strain_compatibility.json GC-LC1; independently parameterized Fig23 representative steel, gamma_s=1.15",
+      "source": "IS 456:2000 Cl39.7/39.7.1 note2/39.7.1.1; independent prescribed-strain Pb and fixed-load equilibrium capacities, frozen column_strain_compatibility.json GC-LC1; independently parameterized Fig23 representative steel, gamma_s=1.15",
       "tolerance": 0.01,
       "inputs": {
         "Pu_kN": 800,
@@ -923,7 +923,7 @@
         "is_slender_y": true,
         "Mux_design_kNm": 103.04579739551835,
         "Muy_design_kNm": 69.81592758701478,
-        "interaction_ratio": 0.7599359051683903,
+        "interaction_ratio": 0.756255237150713,
         "governing_check": "biaxial",
         "k": 0.9960662600897539,
         "_note": "Independent full-precision GC-LC1 in column_strain_compatibility.json; representative Fig23 steel; nominal caps and prescribed code-design coefficients remain separate."

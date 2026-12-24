@@ -167,18 +167,14 @@ def test_public_uniaxial_matches_independent_discrete_and_continuous_references(
     }
     result = design_short_column_uniaxial(fck=25, fy=415, **kwargs)
     service = design_short_column_uniaxial_is456(fck_nmm2=25, fy_nmm2=415, **kwargs)
+    exact = expected["continuous"]
+    assert abs(exact["Pu_cap_kN"] - expected["sampled"]["Pu_cap_kN"]) > 0.01
     for name in ("Pu_cap_kN", "Mu_cap_kNm"):
-        assert getattr(result, name) == pytest.approx(
-            expected["sampled"][name], abs=0.005
-        )
-        # Separate continuum comparison includes the declared 200-point interpolation error.
-        assert getattr(result, name) == pytest.approx(
-            expected["continuous"][name], abs=0.02
-        )
+        assert getattr(result, name) == pytest.approx(exact[name], abs=0.005)
     assert result.utilization_ratio == pytest.approx(
-        expected["sampled"]["utilization_ratio"], abs=0.00005
+        exact["utilization_ratio"], abs=0.00005
     )
-    assert result.is_safe == expected["sampled"]["is_safe"]
+    assert result.is_safe == exact["is_safe"]
     assert service == result
 
 

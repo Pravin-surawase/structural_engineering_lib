@@ -24,7 +24,6 @@ from numbers import Integral
 
 from structural_lib.codes.is456.column._common import (
     _material_warnings,
-    _require_column_steel_ratio,
     _require_finite_column_value,
 )
 from structural_lib.codes.is456.column._strain_compatibility import (
@@ -37,11 +36,10 @@ from structural_lib.codes.is456.column.axial import (
     classify_column,
     min_eccentricity,
     require_unsupported_length,
+    short_axial_capacity,
 )
 from structural_lib.codes.is456.common.constants import (
     COLUMN_AXIAL_EMIN_FACTOR,
-    COLUMN_CONCRETE_COEFF,
-    COLUMN_STEEL_COEFF,
     EPSILON_CU,
 )
 from structural_lib.codes.is456.common.validation import validate_material_grades
@@ -59,7 +57,6 @@ from structural_lib.core.errors import (
     CalculationError,
     DimensionError,
 )
-from structural_lib.core.numerics import safe_divide
 
 __all__ = [
     "design_short_column_uniaxial",
@@ -67,11 +64,8 @@ __all__ = [
 ]
 
 
-# Number of points to sweep for the P-M interaction envelope
-_ENVELOPE_POINTS: int = 200
-
-# Tolerance for radial distance comparisons
-_RADIAL_TOL: float = 1e-6
+# Only for round-off in solved dimensionless ratios, never display rounding.
+_RATIO_ROUNDOFF = 1e-12
 
 
 def _pm_envelope_point(
@@ -99,20 +93,17 @@ def _pm_envelope_point(
     Returns:
         (Pu_kN, Mu_kNm) -- one point on the interaction envelope.
     """
+    if xu <= 0 or math.isnan(xu):
+        raise ValueError("Neutral-axis depth must be positive.")
     d_eff = D_mm - d_prime_mm  # Depth to tension steel centroid
 
     # IS 456 Cl. 38.1(c), Fig. 21, 39.1: one consistent integrated design curve.
     Cc_N, Mc_Nmm = rectangular_concrete_resultants(xu, b_mm, D_mm, fck)
 
-    # --- Steel strains (compression and tension faces) ---
-    if xu <= _RADIAL_TOL:
-        eps_sc = 0.0
-        eps_st = 0.0
-    else:
-        # IS 456 Cl. 38.1(a), 39.1(b): preserve the requested zero-strain axis.
-        eps_max = extreme_compression_strain(xu, D_mm)
-        eps_sc = eps_max * (1.0 - d_prime_mm / xu)
-        eps_st = eps_max * (1.0 - d_eff / xu)
+    # Preserve the prescribed strain plane even when both rows are in tension.
+    eps_max = extreme_compression_strain(xu, D_mm)
+    eps_sc = eps_max * (1.0 - d_prime_mm / xu)
+    eps_st = eps_max * (1.0 - d_eff / xu)
 
     f_sc = section_steel_stress(eps_sc, fy)
     # The gross concrete integral includes the bar area: subtract its local stress.
@@ -137,6 +128,66 @@ def _pm_envelope_point(
     return Pu_kN, Mu_kNm
 
 
+def _equilibrium_capacity(
+    b_mm: float,
+    D_mm: float,
+    fck: float,
+    fy: float,
+    Asc_mm2: float,
+    d_prime_mm: float,
+    *,
+    axial_kn: float,
+    limit_kn: float,
+    ray_moment_knm: float | None = None,
+) -> tuple[float, float]:
+    """Solve a validated symmetric section at fixed P or along a load ray.
+
+    Use u = xu/(D+xu) to bracket all positive depths. The limits are two
+    tensile rows and uniform compression. At fixed P solve N=P. On a ray
+    solve N*Mu=M*Pu, stopping first at the nominal design ceiling if it
+    governs. The ceiling limits admissible loads, not the raw strain plane.
+    """
+    if ray_moment_knm == 0.0 and axial_kn > 0.0:
+        return limit_kn, 0.0
+    # With zero axial load, pure bending is just a fixed-P solve at zero.
+    if axial_kn == 0.0:
+        ray_moment_knm = None
+    if ray_moment_knm is not None:
+        scale_knm = max(ray_moment_knm, axial_kn * D_mm / 1000.0)
+        p_weight = ray_moment_knm / scale_knm
+        m_weight = axial_kn / scale_knm
+
+    lo, hi = 0.0, 1.0
+    for _ in range(64):
+        u = (lo + hi) / 2.0
+        if u == lo or u == hi:
+            break
+        p, m = _pm_envelope_point(
+            D_mm * u / (1.0 - u), b_mm, D_mm, fck, fy, Asc_mm2 / 2, d_prime_mm
+        )
+        residual_kn = p - axial_kn
+        if ray_moment_knm is not None:
+            ray_kn = p * p_weight - m * m_weight
+            residual_kn = max(p - limit_kn, ray_kn)
+        if abs(residual_kn) <= 1e-14 * limit_kn:
+            if not math.isfinite(m) or m <= 0.0:
+                break
+            if ray_moment_knm is None:
+                return axial_kn, m
+            if p - limit_kn >= ray_kn or p >= limit_kn:
+                return limit_kn, limit_kn * (p_weight / m_weight)
+            return m * m_weight / p_weight, m
+        if residual_kn < 0.0:
+            lo = u
+        else:
+            hi = u
+    raise CalculationError(
+        "No equilibrated P-M capacity found for the section.",
+        details={"Pu_kN": axial_kn, "Mu_kNm": ray_moment_knm, "limit_kN": limit_kn},
+        clause_ref="Cl. 39.5",
+    )
+
+
 @clause("39.5")
 def design_short_column_uniaxial(
     Pu_kN: float,
@@ -152,10 +203,9 @@ def design_short_column_uniaxial(
 ) -> ColumnUniaxialResult:
     """Check short column under uniaxial bending per IS 456 Cl 39.5.
 
-    Generates the P-M interaction envelope for the given section and
-    determines whether the applied (Pu, Mu) lies within it. The capacity
-    is found by radial intersection: a ray from origin through (Pu, Mu)
-    intersects the envelope at (Pu_cap, Mu_cap).
+    Solves section equilibrium on the applied load ray, limited by the
+    nominal axial ceiling of the design envelope. For zero load the two
+    capacities are the separate pure axial and pure bending intercepts.
 
     Reinforcement is assumed symmetrical: Asc_mm2 / 2 on each face, placed
     at d_prime_mm from the nearest face.
@@ -295,7 +345,7 @@ def design_short_column_uniaxial(
             details={"Asc_mm2": Asc_mm2},
             clause_ref="Cl. 26.5.3.1",
         )
-    _require_column_steel_ratio(Ag_mm2, Asc_mm2)
+    limit_kn = short_axial_capacity(fck, fy, Ag_mm2, Asc_mm2).Pu_kN
 
     # ===========================================================
     # 2. Column classification
@@ -330,7 +380,7 @@ def design_short_column_uniaxial(
             )
 
     # Compute actual eccentricity
-    if abs(Pu_kN) < _RADIAL_TOL:
+    if Pu_kN == 0:
         # Pure bending case
         eccentricity_mm = float("inf")
     else:
@@ -349,142 +399,35 @@ def design_short_column_uniaxial(
         )
 
     # ===========================================================
-    # 4. Generate P-M interaction envelope
+    # 4. Check the actual design ray before presentation rounding.
     # ===========================================================
-    Asc_half = Asc_mm2 / 2.0
-
-    # Sweep xu from near-zero (pure bending) to 3*D (pure compression)
-    xu_min = 0.01 * D_mm
-    xu_max_sweep = 3.0 * D_mm
-
-    envelope_P: list[float] = []
-    envelope_M: list[float] = []
-
-    for i in range(_ENVELOPE_POINTS + 1):
-        xu = xu_min + (xu_max_sweep - xu_min) * i / _ENVELOPE_POINTS
-        p_pt, m_pt = _pm_envelope_point(xu, b_mm, D_mm, fck, fy, Asc_half, d_prime_mm)
-        envelope_P.append(p_pt)
-        # IS 456 Cl 39.5: moment is always positive (absolute)
-        envelope_M.append(abs(m_pt))
-
-    # ===========================================================
-    # 5. Find capacity on envelope (radial intersection)
-    # ===========================================================
-    Pu_applied = Pu_kN
-    Mu_applied = Mu_design_kNm
-
-    # Trivial case: zero load
-    if abs(Pu_applied) < _RADIAL_TOL and abs(Mu_applied) < _RADIAL_TOL:
-        return ColumnUniaxialResult(
-            Pu_kN=Pu_kN,
-            Mu_kNm=Mu_kNm,
-            Pu_cap_kN=max(envelope_P),
-            Mu_cap_kNm=max(envelope_M),
-            utilization_ratio=0.0,
-            eccentricity_mm=0.0,
-            e_min_mm=e_min_mm,
-            is_safe=True,
-            classification=classification,
-            governing_check="No load applied",
-            clause_ref="Cl. 39.5",
-            warnings=tuple(warnings),
-            method=COLUMN_SECTION_METHOD,
-        )
-
-    # Radial distance of applied point from origin
-    r_applied = math.sqrt(Pu_applied**2 + Mu_applied**2)
-    # Angle of the ray from origin through (Pu, Mu)
-    theta_applied = math.atan2(Mu_applied, Pu_applied)
-
-    best_r_cap = float("inf")
-    best_P_cap = 0.0
-    best_M_cap = 0.0
-
-    cos_t = math.cos(theta_applied)
-    sin_t = math.sin(theta_applied)
-
-    # Search each segment of the envelope for intersection with ray
-    for i in range(len(envelope_P) - 1):
-        p0, m0 = envelope_P[i], envelope_M[i]
-        p1, m1 = envelope_P[i + 1], envelope_M[i + 1]
-
-        # Ray: (P, M) = t * (cos_t, sin_t), t > 0
-        # Segment: (P, M) = (p0, m0) + s * (dp, dm), 0 <= s <= 1
-        dp = p1 - p0
-        dm = m1 - m0
-
-        # Solve 2x2 system:
-        #   t * cos_t - s * dp = p0
-        #   t * sin_t - s * dm = m0
-        # det = cos_t * dm - sin_t * dp
-        det = cos_t * dm - sin_t * dp
-        if abs(det) < 1e-15:
-            continue
-
-        t_ray = safe_divide(p0 * dm - m0 * dp, det, default=-1.0)
-        s_seg = safe_divide(p0 * sin_t - m0 * cos_t, det, default=-1.0)
-
-        if t_ray > _RADIAL_TOL and -0.01 <= s_seg <= 1.01:
-            P_cap = t_ray * cos_t
-            M_cap = t_ray * sin_t
-            r_cap = math.sqrt(P_cap**2 + M_cap**2)
-            if r_cap < best_r_cap:
-                best_r_cap = r_cap
-                best_P_cap = P_cap
-                best_M_cap = M_cap
-
-    # Fallback: nearest envelope point by angle
-    if best_r_cap == float("inf"):
-        best_angle_diff = float("inf")
-        for i in range(len(envelope_P)):
-            ep, em = envelope_P[i], envelope_M[i]
-            r_env = math.sqrt(ep**2 + em**2)
-            if r_env < _RADIAL_TOL:
-                continue
-            theta_env = math.atan2(em, ep)
-            angle_diff = abs(theta_env - theta_applied)
-            if angle_diff < best_angle_diff:
-                best_angle_diff = angle_diff
-                best_P_cap = ep
-                best_M_cap = em
-                best_r_cap = r_env
-
-    # ===========================================================
-    # 6. Compute utilization and determine safety
-    # ===========================================================
-    r_cap = math.sqrt(best_P_cap**2 + best_M_cap**2)
-    utilization = safe_divide(r_applied, r_cap, default=float("inf"))
-
-    # NaN/Inf check on output
-    if math.isnan(utilization) or math.isinf(utilization):
-        if abs(r_cap) < _RADIAL_TOL:
-            raise CalculationError(
-                "P-M envelope capacity is zero. "
-                "Check section dimensions and reinforcement.",
-                details={
-                    "r_applied": r_applied,
-                    "r_cap": r_cap,
-                    "b_mm": b_mm,
-                    "D_mm": D_mm,
-                },
-                clause_ref="Cl. 39.5",
-            )
-        raise CalculationError(
-            f"Utilization ratio is NaN or Inf. r_applied={r_applied}, r_cap={r_cap}",
-            details={
-                "Pu_kN": Pu_kN,
-                "Mu_kNm": Mu_kNm,
-                "best_P_cap": best_P_cap,
-                "best_M_cap": best_M_cap,
-            },
-            clause_ref="Cl. 39.5",
-        )
+    best_P_cap, best_M_cap = _equilibrium_capacity(
+        b_mm,
+        D_mm,
+        fck,
+        fy,
+        Asc_mm2,
+        d_prime_mm,
+        axial_kn=Pu_kN,
+        limit_kn=limit_kn,
+        ray_moment_knm=Mu_design_kNm,
+    )
+    if Pu_kN == 0.0 and Mu_design_kNm == 0.0:
+        best_P_cap = limit_kn
+        eccentricity_mm = 0.0
+        utilization = 0.0
+    elif Pu_kN * D_mm / 1000.0 >= Mu_design_kNm:
+        utilization = Pu_kN / best_P_cap
+    else:
+        utilization = Mu_design_kNm / best_M_cap
 
     utilization_ratio = round(utilization, 4)
-    is_safe = utilization <= 1.0
+    is_safe = Pu_kN <= limit_kn and utilization <= 1.0 + _RATIO_ROUNDOFF
 
     # Determine governing check description
-    if not is_safe:
+    if Pu_kN == 0.0 and Mu_design_kNm == 0.0:
+        governing = "No load applied"
+    elif not is_safe:
         governing = "P-M interaction envelope exceeded (Cl 39.5)"
     elif classification == ColumnClassification.SLENDER:
         governing = "Slenderness: additional moment not applied (Cl 39.7)"
@@ -533,7 +476,8 @@ def pm_interaction_curve(
 
     Sweeps the neutral axis depth from near-zero to 3×D to produce
     (Pu, Mu) envelope points. Also computes the pure axial capacity,
-    balanced point, and pure bending intercept.
+    balanced point, and pure bending intercept. Samples are for plotting.
+    Strength checks and the zero-force intercept are independent of n_points.
 
     Reinforcement is assumed symmetrical: Asc_mm2 / 2 on each face,
     placed at d_prime_mm from the nearest face.
@@ -620,7 +564,7 @@ def pm_interaction_curve(
             clause_ref="Cl. 26.5.3.1",
         )
     Ag_mm2 = b_mm * D_mm
-    _require_column_steel_ratio(Ag_mm2, Asc_mm2)
+    Pu_0_kN = short_axial_capacity(fck, fy, Ag_mm2, Asc_mm2).Pu_kN
 
     # --- n_points ---
     if (
@@ -650,15 +594,8 @@ def pm_interaction_curve(
         envelope_M.append(abs(m_pt))
 
     # ===========================================================
-    # 3. Pure axial capacity (Pu_0) per IS 456 Cl 39.3
+    # 3. Retain the historical plotting convention at the nominal cap.
     # ===========================================================
-    # IS 456 Cl 39.3: Pu_0 = 0.4 * fck * Ac + 0.67 * fy * Asc
-    Ac_mm2 = Ag_mm2 - Asc_mm2
-    Pu_0_kN = (
-        COLUMN_CONCRETE_COEFF * fck * Ac_mm2 + COLUMN_STEEL_COEFF * fy * Asc_mm2
-    ) / 1000.0
-
-    # Cap envelope at Pu_0 per IS 456 Cl 39.3
     for i in range(len(envelope_P)):
         if envelope_P[i] > Pu_0_kN:
             envelope_P[i] = Pu_0_kN
@@ -685,24 +622,9 @@ def pm_interaction_curve(
     # ===========================================================
     # 5. Pure bending point (Mu_0) — where Pu crosses zero
     # ===========================================================
-    Mu_0_kNm = 0.0
-    for i in range(len(envelope_P) - 1):
-        if envelope_P[i] * envelope_P[i + 1] <= 0:  # Sign change
-            # Linear interpolation to find Pu = 0 crossing
-            t = safe_divide(
-                -envelope_P[i],
-                envelope_P[i + 1] - envelope_P[i],
-                default=0.5,
-            )
-            Mu_0_kNm = envelope_M[i] + t * (envelope_M[i + 1] - envelope_M[i])
-            break
-    else:
-        # No sign change — use point with smallest |Pu|
-        min_idx = min(range(len(envelope_P)), key=lambda j: abs(envelope_P[j]))
-        Mu_0_kNm = envelope_M[min_idx]
-        warnings.append(
-            "Pure bending point (Pu=0) not found in sweep; using closest point"
-        )
+    _, Mu_0_kNm = _equilibrium_capacity(
+        b_mm, D_mm, fck, fy, Asc_mm2, d_prime_mm, axial_kn=0.0, limit_kn=Pu_0_kN
+    )
 
     # ===========================================================
     # 6. Build result

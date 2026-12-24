@@ -1,12 +1,30 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-09-30
+last_updated: 2026-12-24
 doc_type: reference
 task: COLUMN-PMM-001
 ---
 
 # Column PMM independent analytical benchmark
+
+## F03 update — 24 December 2026
+
+[The F03 study](../planning/engineering-verification.md#f03-results)
+supersedes the historical sampled capacity comparisons below for the
+symmetric two-face column. Use the continuous zero-force intercept, the
+load-ray intersection limited by the nominal ceiling and fixed-load
+solutions on both axes. The unchanged plotted points and historical
+sampled estimates remain diagnostic. The prescribed strain benchmark,
+balance definitions and separate oblique slice keep their own scope.
+
+At 500 kN the 400 mm square M25/Fe415 section with 3,200 mm² split at
+50 and 350 mm has 240.881081851 kN·m available. Both 240.873362172
+and 240.883490662 kN·m display utilization 1.0000. Only the first passes.
+The independent generator retains the earlier comparison and updates
+GC-PM1, GC-UNI1, GC-BI1, GC-LC1 and the derived long-column ratios.
+For the ±170 and +165 kN·m signed controls the current ratios are
+1.0501, 1.0501 and 1.0182. All three remain failures.
 
 ## Engineering reference method — owner decision, 30 September 2026
 

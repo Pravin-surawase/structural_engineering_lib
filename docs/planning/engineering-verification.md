@@ -9,14 +9,14 @@
 
 ## Start here
 
-**Next is F03, section equilibrium.** Begin with
-`codes/is456/common/stress_blocks.py`. Read the participating files in
-full, including the supplied layer, per-bar, column and slab callers.
-Independently integrate stress and moment about two origins before editing.
-Check the sign of the translation term at nonzero axial force, concrete
-displaced by bars, an absent opposite layer, a row on either side of the
-neutral axis and a case with no equilibrium. Preserve the [F01 proposals](#f01-results)
-for F04 sizing and [F02 material controls](#f02-results) for every solver.
+**Next is F04, flexural sizing and supplied resistance.** Start with the
+rectangular branches of `codes/is456/beam/flexure.py`. Trace one signed
+request through sizing, `common/supplied_flexure.py`, physical bars in
+`beam/flexure.py` and the public decision. Then read the flanged paths.
+Freeze new expectations before editing. Keep all [1,980 original proposals](#f01-results),
+the [F02 material limits](#f02-results) and [F03 equilibrium controls](#f03-results).
+Reconcile the rounding of 0.87fy, limiting strain, minimum and maximum
+areas, opposite reinforcement and the effect of real bar placement.
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
 
@@ -24,7 +24,7 @@ Use the [file register](../verification/python-file-review.csv) and
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
 `e2378554` after that release. Rebuild results from requests on the chosen
 build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** F01 and F02 are source changes. Neither is in 0.34.0.
+restarts it.** F01–F03 are later source changes outside 0.34.0.
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the
@@ -488,6 +488,129 @@ were 63.16 → 77.93 for the M25/Fe415 interaction curve, 37.56 → 39.70
 for supplied layers and 0.719 → 0.313 for a direct steel call. The new
 validation adds cost on the section paths. Reuse only immutable steel
 knots for up to 32 grades. No capacity result is cached.
+
+## F03 results
+
+The consequential errors were in finding the section capacity for the
+requested forces. The independently integrated stress blocks and signed
+opposite rows agreed within the declared tolerances. This review covers
+the rectangular paths below, including the two equal-face column model.
+It does not qualify a general three-dimensional interaction surface.
+
+### Decisions and counterexamples
+
+- **A false pass under compression.** For 300 × 500 mm, M25/Fe415 and
+  1,500 mm² at 50 and 450 mm, both checks accepted 2,400 kN at zero
+  moment. The uniaxial search substituted a point at 2,591.85 kN and
+  11.79 kN·m when the plotted segments missed the load direction.
+  The biaxial routine could report zero utilization when both moment
+  demands and capacities were zero. Both now fail above the existing
+  envelope ceiling of 2,304.15 kN. The biaxial result has an unavailable
+  ratio with a reason. The same defect appeared at 0.1 kN above the
+  ceiling on every one of the 22 deliberately selected sections.
+- **An unconservative interpolation.** At 5,192.604 kN on a 400 × 450 mm
+  M60/Fe250 rectangle with 7,200 mm² at 75 mm from the faces, the
+  independent X and Y capacities are 158.783388 and 139.697716 kN·m.
+  Both the X-only and the 60/40 contributions to the interaction sum
+  passed at 1.00001 times their boundary moments. Both now fail.
+- **A false rejection.** At 500 kN on the 400 mm square with M25/Fe415,
+  3,200 mm² and 50 mm centroid cover, the independent resistance is
+  240.881081851 kN·m. Retain the old 240.873362172 kN·m request as a
+  pass and 240.883490662 kN·m as a failure. Both display 1.0000.
+- **A saved physical member.** Four Ø20 bars at 60 mm from each face
+  in the 300 × 400 mm M25/Fe415 example give a ceiling of 1,536.841564 kN.
+  At 20 mm minimum eccentricity the former 1,546.94 kN estimate accepted
+  both ±1 kN controls. The new X check gives 1,536.84 kN with 30.74 kN·m.
+  The saved requests retain their identities. The higher load fails in
+  the checked result and HTML. Both previous results are stale.
+
+### Model and calculation
+
+Take compression positive. Measure z from the active compression edge in
+mm. Include gross concrete once, then each developed row as
+`As × (fs − fc at z)` in N. Concrete contributes zero in tension.
+Use `M(a) = Σ F(a − z)` in N·mm and translate by adding `(b − a)Σ F`
+to obtain M(b). Divide by 10⁶ for kN·m. With zero axial force the moment
+is independent of the origin. See [IS 456:2000, Cl. 38.1 and Fig. 21](https://nfrlyconstruction.org/uploads/File/Codes/17072023-23_147_IS-456-with-all-ammendments.pdf_504314034.pdf#page=70)
+and [IIT Kharagpur Lesson 24](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m10l24.pdf#page=8).
+
+1. Keep the rounded 0.36/0.42 compression block for the supplied
+   rectangular beam and slab checks. In the column integrate the
+   Fig. 21 curve with the Cl. 39.1 strain plane. For x ≤ D the latter
+   gives `(0.67/1.5) × (17/21) fck b x` at `99x/238`. For x > D split at
+   3D/7. Retain [the signed F02 steel law](#f02-results). Removing the
+   unrelated 10⁻⁶ mm cutoff restores both tensile rows at small positive x.
+2. For the 300 × 500 mm example at zero axial force, x = 75.148467488 mm.
+   Gross compression of 203,795.487 N plus net forces of +337,508.861
+   and −541,304.348 N recovers zero. The near row displaces 9.249399 MPa
+   of concrete. The resistance is 220.341022 kN·m about either origin.
+   Old estimates at 10, 50 and 200 intervals were 212.256945, 219.963628
+   and 220.321426. Plot samples are retained for display only.
+3. For fixed axial load solve N = P separately on each axis. On a load
+   ray solve N Mu = M Pu with consistent units. Bisect x/(D+x) across
+   the full positive-depth domain. Stop at the first governing limit.
+   An unresolved solve raises a calculation error. At zero load report
+   the two separate intercepts. Preserve any required minimum eccentricity.
+4. Apply the existing conservative design ceiling
+   `P0 = (0.4 fck Ac + 0.67 fy As)/1000` kN to both checks. When it governs
+   a ray, retain the concurrent moment at P0. The raw strain response
+   remains accessible above that limit. Using the [Cl. 39.3 axial formula
+   alone](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m10l22.pdf#page=5)
+   still requires its short-column and minimum-eccentricity conditions.
+   Keep Puz with 0.45/0.75 for the [Cl. 39.6 exponent](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m10l26.pdf#page=8).
+   The ceiling is the library's design policy. Applicability to actual
+   restraints, bar layouts and member actions remains for F10.
+
+### Reproduction and limits
+
+Against `e31acac9`, freeze the response before production edits. Use
+52-digit Decimal arithmetic for two-point Gauss integration on each
+polynomial interval, invert the steel plastic offsets independently and
+use Brent's method for depth. Cross-check the repository's polynomial
+and adaptive-quadrature reference. The 64 pairs of bending capacities
+agreed within 10⁻¹² kN·m. A rounded hand chart is useful for scale.
+Software comparisons require unrounded equilibrium.
+
+| Comparison | Result |
+|---|---|
+| 52 prescribed planes, 156 layers, two origins | Maximum force difference 1.87 × 10⁻⁹ N. Top and centroid moment differences below 7 × 10⁻¹³ kN·m. A prescribed response retains member status NOT_EVALUATED. |
+| 64 supplied layouts, 128 mirrored bar checks and 27 slab strips | Force residual below 8 × 10⁻⁷ N. Opposite steel can be absent, tensile, unstressed or compressive. Moving 400 mm² through 49, 50 and 51 mm gave +1,795.588, 0 and −1,813.760 N in the separate crossing test. |
+| Impossible flange transition | At 44.0114829244 mm flange thickness the residual jumps from −143.893 to +143.972 N. Keep the calculation inapplicable and withhold resistance. |
+| 22 sections, 286 fixed loads, 176 rays, five steel strengths | Both axes and all rays agreed within 10⁻⁴ N and 10⁻⁶ kN·m. At 0.99999 times boundary moments the old charts rejected 189/286 uniaxial and 559/572 biaxial controls. All lower, equal and 1.00001 controls now agree. These concentrated tests do not estimate prevalence. |
+
+The dimensionless decision allowance of 10⁻¹² covers solver round-off.
+The axial ceiling uses the unrounded load. Compare rounded outputs only
+within half the display increment plus floating-point noise. The F03
+bundle contains `reference.py`, `targets.json` (SHA-256
+`1ca80f8fb575daaea03d8ec58b12003aed27a50e3bdeb3ea8f6510e9663128cd`),
+before and after observations and `replay.sh`. Run the maintained subset
+from the repository root.
+
+```bash
+./scripts/python_runtime.sh -m pytest -q Python/tests/integration/test_section_equilibrium.py Python/tests/codes/is456/column/test_strain_compatibility.py Python/tests/integration/test_four_corner_column_member.py
+./scripts/python_runtime.sh -m pytest -q fastapi_app/tests/test_column_review_response.py
+```
+
+All 6,362 comparisons in the frozen study matched after correction.
+The affected runs covered 2,414 distinct Python and 140 HTTP tests
+including the targeted report rerun. The old legacy report test had
+expected an edited verified layout to render with its original success
+flag. Preserve rejection of that stale export and explicit FAIL for
+rejected drafts and older invalid records. No report logic changed.
+
+The F01 worked example, 1,090 material rows and all 1,980 proposals
+reproduced. F02 retained all 23 sampled curves and nominal ceilings,
+1,188 stress controls, 90 rejected inputs and 12 helix decisions. The
+zero-force intercepts changed intentionally. The 0.34.0, F01 and F02
+saved beam requests still give positive PASS and negative FAIL with
+overall FAIL. Recompute from saved inputs on upgrade.
+
+For one M25/Fe415 section on CPython 3.11.15, median times over three
+local repeats in µs were 350 → 80 uniaxial, 192 → 146 biaxial and
+86 → 160 for the default plot including the new zero-force solve.
+These timings describe this machine and case only. No strength result
+is cached. F04 owns sizing and flanged transitions. F06 retains all
+102 cage cases. G+1 is on HOLD and D13D stays paused.
 
 ## First session
 
