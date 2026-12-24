@@ -432,3 +432,30 @@ def test_physical_length_and_signed_station_outcomes_survive_transport():
         ).status_code
         == 422
     )
+
+
+@pytest.mark.parametrize("fy, status", [(550.0, 200), (550.000001, 422), (600.0, 422)])
+def test_axial_grade_boundary_matches_the_calculation(fy, status):
+    response = client.post(
+        f"{UNIFIED_ENDPOINT}/axial",
+        json={"fck": 25.0, "fy": fy, "Ag_mm2": 135000.0, "Asc_mm2": 2400.0},
+    )
+    assert response.status_code == status
+
+
+def test_curve_reports_the_balance_of_the_selected_steel_curve():
+    response = client.post(
+        f"{UNIFIED_ENDPOINT}/interaction-curve",
+        json={
+            "b_mm": 300,
+            "D_mm": 500,
+            "fck": 25,
+            "fy": 250.25,
+            "Asc_mm2": 3000,
+            "d_prime_mm": 50,
+        },
+    )
+    assert response.status_code == 200
+    result = unwrap(response)
+    assert result["Pu_bal_kN"] == 914.20
+    assert result["Mu_bal_kNm"] == 227.02

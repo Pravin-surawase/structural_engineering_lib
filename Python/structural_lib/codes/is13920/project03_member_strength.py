@@ -44,13 +44,9 @@ def _section_response(
     layers: tuple[tuple[float, int, float], ...],
     axial_kn: float = 0.0,
 ) -> dict[str, Any]:
-    response = _Section(width_mm, depth_mm, fck_mpa, fy_mpa).section_response(
+    return _Section(width_mm, depth_mm, fck_mpa, fy_mpa).section_response(
         layers, axial_kn
     )
-    # Keep the witness' documented 200 GPa strain threshold expression stable
-    # at the JSON boundary while retaining the maintained equilibrium solver.
-    response["yield_strain_threshold"] = 0.002 + fy_mpa / (1.15 * 200000.0)
-    return response
 
 
 def _beam_rows(

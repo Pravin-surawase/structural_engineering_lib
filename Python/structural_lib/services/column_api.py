@@ -45,7 +45,7 @@ from structural_lib.core.result_contract import (
     IntakeStatus,
     StructuralResultEnvelopeV1,
 )
-from structural_lib.core.validation import validate_finite_reals
+from structural_lib.core.validation import validate_finite_reals, validate_materials
 
 
 class ColumnDesignResult(TypedDict):
@@ -114,6 +114,13 @@ def _resolve_deprecated_param(
     if new_val is not None:
         return new_val
     raise TypeError(f"{func_name}() requires '{new_name}'")
+
+
+def _require_column_strengths(fck_nmm2: float, fy_nmm2: float) -> None:
+    """Preserve public ValueError paths while sharing the section strength limits."""
+    errors = validate_materials(fck_nmm2, fy_nmm2)
+    if errors:
+        raise ValueError(f"{errors[0].field}_nmm2: {errors[0].message}")
 
 
 def _require_finite_column_inputs(**kwargs: object) -> None:
@@ -297,8 +304,8 @@ def design_column_axial_is456(
     For slender columns or significant eccentricity, use interaction diagrams.
 
     Args:
-        fck_nmm2: Characteristic concrete strength (N/mm²). Must be > 0.
-        fy_nmm2: Yield strength of steel (N/mm²). Must be > 0.
+        fck_nmm2: Characteristic concrete strength (15–80 N/mm²).
+        fy_nmm2: Yield strength of steel (250–550 N/mm²).
         Ag_mm2: Gross cross-sectional area (mm²). Must be > 0.
         Asc_mm2: Area of longitudinal reinforcement (mm²). Must be 0.8–4.0%
             of Ag_mm2.
@@ -310,8 +317,8 @@ def design_column_axial_is456(
             - warnings: List of non-fatal applicability warnings
 
     Raises:
-        E_COLUMN_003: If fck ≤ 0, fy ≤ 0, or Ag_mm2 ≤ 0.
-        DimensionError: If Asc_mm2 is outside 0.8–4.0% of Ag_mm2.
+        MaterialError: If material properties are out of range.
+        DimensionError: If Ag_mm2 is nonpositive or Asc_mm2 is outside 0.8–4.0% of Ag_mm2.
 
     References:
         IS 456:2000, Cl. 39.3
@@ -473,16 +480,7 @@ def design_short_column_uniaxial_is456(
         )
 
     # Material checks
-    if not (15 <= fck_nmm2 <= 80):
-        raise ValueError(
-            f"fck_nmm2 should be 15-80 N/mm² per IS 456 (got {fck_nmm2}). "
-            "If intentional, adjust validation."
-        )
-    if not (250 <= fy_nmm2 <= 550):
-        raise ValueError(
-            f"fy_nmm2 should be 250-550 N/mm² per IS 456 (got {fy_nmm2}). "
-            "If intentional, adjust validation."
-        )
+    _require_column_strengths(fck_nmm2, fy_nmm2)
 
     # Call core implementation (already has full validation)
     result: ColumnUniaxialResult = design_short_column_uniaxial(
@@ -710,16 +708,7 @@ def biaxial_bending_check_is456(
         )
 
     # Material checks
-    if not (15 <= fck_nmm2 <= 80):
-        raise ValueError(
-            f"fck_nmm2 should be 15-80 N/mm² per IS 456 (got {fck_nmm2}). "
-            "If intentional, adjust validation."
-        )
-    if not (250 <= fy_nmm2 <= 550):
-        raise ValueError(
-            f"fy_nmm2 should be 250-550 N/mm² per IS 456 (got {fy_nmm2}). "
-            "If intentional, adjust validation."
-        )
+    _require_column_strengths(fck_nmm2, fy_nmm2)
 
     # Call core implementation (already has full validation)
     result: ColumnBiaxialResult = biaxial_bending_check(
@@ -968,16 +957,7 @@ def design_long_column_is456(
             f"Column depth D_mm should be 100-2000mm (got {D_mm}). "
             "If intentional, adjust validation."
         )
-    if not (15 <= fck_nmm2 <= 80):
-        raise ValueError(
-            f"fck_nmm2 should be 15-80 N/mm² per IS 456 (got {fck_nmm2}). "
-            "If intentional, adjust validation."
-        )
-    if not (250 <= fy_nmm2 <= 550):
-        raise ValueError(
-            f"fy_nmm2 should be 250-550 N/mm² per IS 456 (got {fy_nmm2}). "
-            "If intentional, adjust validation."
-        )
+    _require_column_strengths(fck_nmm2, fy_nmm2)
 
     # Call core implementation (already has full validation)
     result: LongColumnResult = design_long_column(
@@ -1025,7 +1005,7 @@ def check_helical_reinforcement_is456(
         D_mm: Overall column diameter (mm). Must be > 200 (typical: 200-2000).
         D_core_mm: Core diameter to centerline of helix (mm). Must be < D_mm.
         fck_nmm2: Concrete characteristic strength (N/mm²). IS 456 range: 15-80.
-        fy_nmm2: Steel yield strength (N/mm²). IS 456 range: 250-550.
+        fy_nmm2: Helix steel (250–550 N/mm²). Cl. 39.4.1 credits at most 415.
         d_helix_mm: Diameter of helical bar (mm). Typical: 8-20.
         pitch_mm: Pitch of helix (mm). Must satisfy: 25mm ≤ pitch ≤ 75mm
             or pitch ≤ D_core/6 per Cl 26.5.3.2(c).
@@ -1086,16 +1066,7 @@ def check_helical_reinforcement_is456(
         raise ValueError(
             f"Core diameter D_core_mm ({D_core_mm}) must be < overall diameter D_mm ({D_mm})"
         )
-    if not (15 <= fck_nmm2 <= 80):
-        raise ValueError(
-            f"fck_nmm2 should be 15-80 N/mm² per IS 456 (got {fck_nmm2}). "
-            "If intentional, adjust validation."
-        )
-    if not (250 <= fy_nmm2 <= 550):
-        raise ValueError(
-            f"fy_nmm2 should be 250-550 N/mm² per IS 456 (got {fy_nmm2}). "
-            "If intentional, adjust validation."
-        )
+    _require_column_strengths(fck_nmm2, fy_nmm2)
 
     # Call core implementation (already has full validation)
     result: HelicalReinforcementResult = check_helical_reinforcement(
@@ -1312,7 +1283,7 @@ def design_column_is456(
     fy_nmm2 = _resolve_deprecated_param(
         fy_nmm2, fy, "fy_nmm2", "fy", "design_column_is456"
     )
-    _require_finite_column_inputs(fck_nmm2=fck_nmm2, fy_nmm2=fy_nmm2)
+    _require_column_strengths(fck_nmm2, fy_nmm2)
 
     # Step 1: Calculate effective lengths in both directions
     le_result = calculate_effective_length_is456(l_mm, end_condition)
@@ -1502,6 +1473,7 @@ def design_column_is456(
             stations=stations, governing_station=governing["station"]
         )
         checks[kind] = owner
+        result["warnings"].extend(owner.warnings)
         result.update(
             Mux_design_kNm=dx,
             Muy_design_kNm=dy,

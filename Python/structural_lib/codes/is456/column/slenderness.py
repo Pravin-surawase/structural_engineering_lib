@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from structural_lib.codes.is456.column._common import (
     _calculate_puz,
+    _material_warnings,
     _require_column_steel_ratio,
 )
 from structural_lib.codes.is456.column.uniaxial import _pm_envelope_point
@@ -28,7 +29,8 @@ from structural_lib.codes.is456.common.constants import (
 )
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import AdditionalMomentResult
-from structural_lib.core.errors import DimensionError
+from structural_lib.core.errors import DimensionError, MaterialError
+from structural_lib.core.validation import validate_materials
 
 __all__ = [
     "calculate_additional_moment",
@@ -128,8 +130,8 @@ def calculate_additional_moment(
         D_mm: Column depth — x-axis dimension (mm). Must be > 0.
         lex_mm: Effective length about x-axis (mm). Must be > 0.
         ley_mm: Effective length about y-axis (mm). Must be > 0.
-        fck: Concrete characteristic strength (N/mm²). Must be > 0.
-        fy: Steel yield strength (N/mm²). Must be > 0.
+        fck: Concrete characteristic strength (N/mm²). Supported range 15–80.
+        fy: Steel yield strength (N/mm²). Supported range 250–550.
         Asc_mm2: Total longitudinal steel area (mm²). Must be >= 0.
         d_prime_mm: Cover to centroid of reinforcement (mm). Must be >= 0.
 
@@ -139,6 +141,7 @@ def calculate_additional_moment(
         ``k`` and ``Pb_kN`` are x-plane aliases; use ``k_y`` for the y-plane.
 
     Raises:
+        MaterialError: If material properties are out of range.
         DimensionError: If any dimension is non-positive or Pu is negative.
 
     References:
@@ -155,16 +158,19 @@ def calculate_additional_moment(
         raise DimensionError("lex_mm must be > 0")
     if ley_mm <= 0:
         raise DimensionError("ley_mm must be > 0")
-    if fck <= 0:
-        raise DimensionError("fck must be > 0")
-    if fy <= 0:
-        raise DimensionError("fy must be > 0")
+    material_errors = validate_materials(fck, fy)
+    if material_errors:
+        # Preserve this helper's historical nonpositive-input exception.
+        error = material_errors[0]
+        if error.code in ("E_INPUT_004", "E_INPUT_005"):
+            raise DimensionError(error.message)
+        raise MaterialError(error.message, clause_ref="Cl. 39.7.1")
     if Asc_mm2 < 0:
         raise DimensionError("Asc_mm2 must be >= 0")
     if d_prime_mm < 0:
         raise DimensionError("d_prime_mm must be >= 0")
 
-    warnings: list[str] = []
+    warnings = _material_warnings(fck)
 
     # --- Slenderness classification per axis ---
     slenderness_ratio_x = lex_mm / D_mm

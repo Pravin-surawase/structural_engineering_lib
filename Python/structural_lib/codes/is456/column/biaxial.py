@@ -22,6 +22,7 @@ import math
 
 from structural_lib.codes.is456.column._common import (
     _calculate_puz,
+    _material_warnings,
     _require_column_steel_ratio,
     _require_finite_column_value,
 )
@@ -31,13 +32,14 @@ from structural_lib.codes.is456.column.axial import (
     require_unsupported_length,
 )
 from structural_lib.codes.is456.column.uniaxial import pm_interaction_curve
+from structural_lib.codes.is456.common.validation import validate_material_grades
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import (
     ColumnBiaxialResult,
     ColumnClassification,
     PMInteractionResult,
 )
-from structural_lib.core.errors import CalculationError, DimensionError, MaterialError
+from structural_lib.core.errors import CalculationError, DimensionError
 from structural_lib.core.numerics import clamp, safe_divide
 
 __all__ = [
@@ -210,8 +212,6 @@ def biaxial_bending_check(
     # ===========================================================
     # 1. Input validation
     # ===========================================================
-    warnings: list[str] = []
-
     for name, value in (
         ("Pu_kN", Pu_kN),
         ("Mux_kNm", Mux_kNm),
@@ -227,8 +227,8 @@ def biaxial_bending_check(
         _require_finite_column_value(
             "l_unsupported_mm", l_unsupported_mm, DimensionError, "Cl. 25.4"
         )
-    for name, value in (("fck", fck), ("fy", fy)):
-        _require_finite_column_value(name, value, MaterialError, "Cl. 39.6")
+    validate_material_grades(fck, fy, clause_ref="Cl. 39.6")
+    warnings = _material_warnings(fck)
 
     # --- Dimensions ---
     if b_mm <= 0:
@@ -258,30 +258,6 @@ def biaxial_bending_check(
             f"got {d_prime_mm}",
             details={"d_prime_mm": d_prime_mm, "b_mm": b_mm, "D_mm": D_mm},
             clause_ref="Cl. 26.4",
-        )
-
-    # --- Materials ---
-    if fck <= 0:
-        raise MaterialError(
-            f"fck must be > 0, got {fck}",
-            details={"fck": fck},
-            clause_ref="Cl. 39.6",
-        )
-    if fy <= 0:
-        raise MaterialError(
-            f"fy must be > 0, got {fy}",
-            details={"fy": fy},
-            clause_ref="Cl. 39.6",
-        )
-    if fck > 80:
-        warnings.append(
-            f"fck={fck} N/mm2 exceeds typical IS 456 range (15-80). "
-            "Results may not be code-compliant."
-        )
-    if fy > 550:
-        warnings.append(
-            f"fy={fy} N/mm2 exceeds typical IS 456 range (250-550). "
-            "Results may not be code-compliant."
         )
 
     # --- Loads ---

@@ -9,8 +9,13 @@ moment in Nmm. The steel compatibility profile is separately identified.
 from __future__ import annotations
 
 from structural_lib.codes.is456.common.constants import EPSILON_C0, EPSILON_CU
+from structural_lib.codes.is456.section_materials import (
+    CONCRETE_PEAK_FACTOR as CONCRETE_PEAK_FACTOR,
+)
+from structural_lib.codes.is456.section_materials import (
+    section_concrete_stress,
+)
 
-CONCRETE_PEAK_FACTOR = 0.67 / 1.5  # Cl. 38.1(c); do not round to SP:16's 0.446.
 COLUMN_SECTION_METHOD = "IS456_FIG21_INTEGRATED_V1__STEEL_FIG23_GS115_V1"
 
 
@@ -40,10 +45,7 @@ def concrete_stress_at_strain(strain: float, fck_nmm2: float) -> float:
     model. Callers enforce the applicable limiting strain plane. Tensile
     concrete carries no force; the parabola reaches its plateau at 0.002.
     """
-    if strain <= 0.0:
-        return 0.0
-    ratio = min(strain / EPSILON_C0, 1.0)
-    return CONCRETE_PEAK_FACTOR * fck_nmm2 * (2.0 * ratio - ratio * ratio)
+    return section_concrete_stress(strain, fck_nmm2)
 
 
 def rectangular_concrete_resultants(

@@ -210,3 +210,19 @@ def test_example_writes_consistent_json_and_html_controls(tmp_path):
         assert payload["envelope"]["engineering_status"] == expected["status"]
         assert expected["input_hash"] in html
         assert f"Engineering status {expected['status']}" in html
+
+
+@pytest.mark.parametrize(
+    ("fck", "moment", "expected"),
+    [(60, 50, "PASS"), (60.000001, 50, "HOLD"), (80, 50, "HOLD"), (80, 500, "FAIL")],
+)
+def test_member_needs_evidence_above_m60_without_hiding_failures(fck, moment, expected):
+    payload = BUILD_INPUT()
+    payload["materials"]["fck_nmm2"] = fck
+    payload["actions"]["moment_knm"] = moment
+    result = column.check_four_corner_member(column.load_four_corner_member(payload))
+    assert result.envelope.overall_status == expected
+    assert result.calculation["strength"]["is_safe"] is (expected != "FAIL")
+    html = column.render_four_corner_member_html(result)
+    assert ("COLUMN.CONCRETE_PROFILE" in html) is (fck > 60)
+    assert f"Engineering status {expected}" in html

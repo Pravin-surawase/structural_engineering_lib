@@ -20,6 +20,7 @@ from __future__ import annotations
 import math
 
 from structural_lib.codes.is456.column._common import (
+    _material_warnings,
     _require_column_steel_ratio,
     _require_finite_column_value,
 )
@@ -30,13 +31,14 @@ from structural_lib.codes.is456.common.constants import (
     MIN_ECCENTRICITY_MM,
     SHORT_COLUMN_SLENDERNESS_LIMIT,
 )
+from structural_lib.codes.is456.common.validation import validate_material_grades
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import (
     ColumnAxialResult,
     ColumnClassification,
     EndCondition,
 )
-from structural_lib.core.errors import DimensionError, MaterialError
+from structural_lib.core.errors import DimensionError
 from structural_lib.core.validation import require_strict_bool
 
 __all__ = [
@@ -265,8 +267,8 @@ def short_axial_capacity(
     and strain compatibility.
 
     Args:
-        fck: Characteristic compressive strength of concrete (N/mm²). Must be > 0.
-        fy: Characteristic yield strength of steel (N/mm²). Must be > 0.
+        fck: Characteristic compressive strength of concrete (N/mm²). Supported range 15–80.
+        fy: Characteristic yield strength of steel (N/mm²). Supported range 250–550.
         Ag_mm2: Gross cross-sectional area (mm²). Must be > 0.
         Asc_mm2: Area of longitudinal reinforcement (mm²). Must be 0.8–4.0%
             of Ag_mm2.
@@ -275,7 +277,7 @@ def short_axial_capacity(
         ColumnAxialResult with capacity, steel ratio, warnings.
 
     Raises:
-        MaterialError: If fck <= 0 or fy <= 0.
+        MaterialError: If material properties are out of range.
         DimensionError: If Ag_mm2 <= 0 or Asc_mm2 is outside 0.8–4.0%
             of Ag_mm2.
 
@@ -296,27 +298,12 @@ def short_axial_capacity(
         - Enforces the 0.8–4.0% longitudinal-steel analysis domain, but does
           not check tie spacing, minimum bar count, or lap-zone detailing;
           use ``create_column_detailing`` for those Cl. 26.5.3 checks.
-        - IS 456 scope limits fck to 60 N/mm² for columns; values above
-          60 N/mm² trigger a warning.
+        - Above M60, verify the applicability of the design parameters
+          per Table 2, Note 2.
     """
-    for name, value in (("fck", fck), ("fy", fy)):
-        _require_finite_column_value(name, value, MaterialError, "Cl. 39.3")
+    validate_material_grades(fck, fy, clause_ref="Cl. 39.3")
     for name, value in (("Ag_mm2", Ag_mm2), ("Asc_mm2", Asc_mm2)):
         _require_finite_column_value(name, value, DimensionError, "Cl. 39.3")
-
-    # --- Validate material properties ---
-    if fck <= 0:
-        raise MaterialError(
-            f"fck must be > 0, got {fck}",
-            details={"fck": fck},
-            clause_ref="Cl. 39.3",
-        )
-    if fy <= 0:
-        raise MaterialError(
-            f"fy must be > 0, got {fy}",
-            details={"fy": fy},
-            clause_ref="Cl. 39.3",
-        )
 
     # --- Validate section areas ---
     if Ag_mm2 <= 0:
@@ -339,17 +326,10 @@ def short_axial_capacity(
         )
 
     # --- Collect warnings ---
-    warnings: list[str] = []
+    warnings = _material_warnings(fck)
 
     # IS 456 Cl 26.5.3.1: steel ratio limits
     steel_ratio = _require_column_steel_ratio(Ag_mm2, Asc_mm2)
-
-    # IS 456 scope warning for high-performance concrete
-    if fck > 60:
-        warnings.append(
-            f"fck={fck} N/mm² exceeds IS 456 scope (max 60 N/mm²). "
-            "Results may not be code-compliant."
-        )
 
     # --- IS 456 Cl 39.3: Pu = 0.4 * fck * Ac + 0.67 * fy * Asc ---
     Ac_mm2 = Ag_mm2 - Asc_mm2

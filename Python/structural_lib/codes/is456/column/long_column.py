@@ -29,6 +29,7 @@ import math
 
 from structural_lib.codes.is456.column._common import (
     _calculate_puz,
+    _material_warnings,
     _require_column_steel_ratio,
     _require_finite_column_value,
 )
@@ -45,13 +46,13 @@ from structural_lib.codes.is456.column.slenderness import (
     _balanced_load_for_additional_moment,
 )
 from structural_lib.codes.is456.column.uniaxial import design_short_column_uniaxial
+from structural_lib.codes.is456.common.validation import validate_material_grades
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import ColumnClassification, LongColumnResult
 from structural_lib.core.errors import (
     DimensionError,
     InputContractError,
     InputIssueV1,
-    MaterialError,
 )
 from structural_lib.core.validation import require_strict_bool
 
@@ -136,8 +137,8 @@ def design_long_column(
         D_mm: Column depth (mm). Must be > 0.
         lex_mm: Effective length about x-axis (mm). Must be > 0.
         ley_mm: Effective length about y-axis (mm). Must be > 0.
-        fck: Concrete compressive strength (N/mm²). Must be > 0.
-        fy: Steel yield strength (N/mm²). Must be > 0.
+        fck: Concrete compressive strength (N/mm²). Supported range 15–80.
+        fy: Steel yield strength (N/mm²). Supported range 250–550.
         Asc_mm2: Total longitudinal steel area (mm²). Must be 0.8–4.0%
             of the gross section.
         d_prime_mm: Cover to centroid of reinforcement (mm). Must be > 0.
@@ -178,8 +179,7 @@ def design_long_column(
         ("l_unsupported_mm", l_unsupported_mm),
     ):
         _require_finite_column_value(name, value, DimensionError, "Cl. 39.7")
-    for name, value in (("fck", fck), ("fy", fy)):
-        _require_finite_column_value(name, value, MaterialError, "Cl. 39.7")
+    validate_material_grades(fck, fy, clause_ref="Cl. 39.7")
 
     order_issues = [
         issue
@@ -218,18 +218,6 @@ def design_long_column(
             details={"ley_mm": ley_mm},
             clause_ref="Cl. 39.7",
         )
-    if fck <= 0:
-        raise MaterialError(
-            f"fck must be > 0, got {fck}",
-            details={"fck": fck},
-            clause_ref="Cl. 39.7",
-        )
-    if fy <= 0:
-        raise MaterialError(
-            f"fy must be > 0, got {fy}",
-            details={"fy": fy},
-            clause_ref="Cl. 39.7",
-        )
     if Asc_mm2 <= 0:
         raise DimensionError(
             f"Asc_mm2 must be > 0, got {Asc_mm2}",
@@ -250,7 +238,7 @@ def design_long_column(
             clause_ref="Cl. 25.4",
         )
 
-    warnings: list[str] = []
+    warnings = _material_warnings(fck)
 
     # ===========================================================
     # 2. Slenderness classification per axis (IS 456 Cl 25.1.2)
@@ -464,7 +452,7 @@ def design_long_column(
         lex_mm=lex_mm,
         ley_mm=ley_mm,
         braced=braced,
-        warnings=tuple(warnings),
+        warnings=tuple(dict.fromkeys(warnings)),
         k_x=round(k, 4),
         k_y=round(k_y, 4),
         Pb_x_kN=round(Pb_kN, 2),

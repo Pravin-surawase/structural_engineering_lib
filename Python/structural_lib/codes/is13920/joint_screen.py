@@ -12,6 +12,10 @@ from structural_lib.codes.is456.column.four_corner import (
     RectangularBarLayout,
 )
 from structural_lib.codes.is456.column.positioned import fixed_compression_capacity
+from structural_lib.codes.is456.section_materials import (
+    ULTIMATE_CONCRETE_STRAIN,
+    minimum_flexural_tension_strain,
+)
 
 from .joint import PrincipalPlane, _scwb_comparison
 
@@ -62,10 +66,9 @@ def _strength(
     )
     if solved is None or not isfinite(solved.capacity_knm):
         raise ValueError("Axial action outside the bracketed section capacity method")
-    if (
-        beam_depth_mm is not None
-        and 0.0035 * (beam_depth_mm / solved.xu_mm - 1) < 0.002 + fy / 230000
-    ):
+    if beam_depth_mm is not None and ULTIMATE_CONCRETE_STRAIN * (
+        beam_depth_mm / solved.xu_mm - 1
+    ) < minimum_flexural_tension_strain(fy):
         raise ValueError("Beam tension row does not reach the limiting strain")
     return solved.capacity_knm
 

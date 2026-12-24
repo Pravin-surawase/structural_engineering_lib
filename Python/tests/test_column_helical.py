@@ -384,3 +384,15 @@ def test_public_capacity_requires_adequate_ratio_and_pitch(
     assert result.Pu_enhanced_kN == result.to_dict()["Pu_enhanced_kN"] == capacity
     label = "Pu_enh" if adequate else "Pu_base"
     assert f"{label}={capacity:.1f}kN" in result.summary()
+
+
+@pytest.mark.parametrize("fy", [415, 415.0001, 500, 550])
+@pytest.mark.parametrize(("pitch", "expected_kn"), [(35, 1050), (45, 1000)])
+def test_helix_grade_cannot_buy_extra_axial_capacity(fy, pitch, expected_kn):
+    # IS 456 Cl. 39.4.1. D=500, Dc=410, M30, Ø8. At 45 mm the
+    # provided ratio 0.010898 lies between the old Fe500 and capped demands.
+    result = api.check_helical_reinforcement_is456(500, 410, 30, fy, 8, pitch, 1000)
+    assert result.helical_ratio_required == pytest.approx(0.012679199845, abs=5e-7)
+    assert result.Pu_enhanced_kN == expected_kn
+    assert result.is_adequate is (pitch == 35)
+    assert any("415" in w for w in result.warnings) is (fy > 415)

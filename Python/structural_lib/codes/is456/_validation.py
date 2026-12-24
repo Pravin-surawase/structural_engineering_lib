@@ -5,18 +5,20 @@
 from __future__ import annotations
 
 import math
-from numbers import Real
+
+from structural_lib.core.validation import require_finite_real as _require_finite_real
 
 
 def require_finite_real(name: str, value: object) -> float:
     """Reject invalid scalars and return the finite real as a float."""
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, Real)
-        or not math.isfinite(value)
-    ):
-        raise ValueError(f"{name} must be finite and real, got {value!r}")
-    return float(value)
+    # Section iterations predominantly pass native floats. Keep the same
+    # finite-real contract for other numeric types and oversized integers.
+    if type(value) is float and math.isfinite(value):
+        return value
+    try:
+        return _require_finite_real(value, name)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be finite and real") from exc
 
 
 def require_range(
@@ -27,6 +29,11 @@ def require_range(
     maximum: float,
 ) -> float:
     """Require and return a finite real inside one inclusive domain."""
+    # Avoid duplicate conversions of native grades inside section iterations.
+    if type(value) is float and minimum <= value <= maximum and math.isfinite(value):
+        return value
+    if type(value) is int and minimum <= value <= maximum:
+        return float(value)
     numeric = require_finite_real(name, value)
     if not minimum <= numeric <= maximum:
         if numeric <= 0:

@@ -17,14 +17,12 @@ from structural_lib.codes.is456.common.constants import (
     COLUMN_MIN_STEEL_RATIO,
 )
 from structural_lib.core.errors import DimensionError, MaterialError
-from structural_lib.core.validation import validate_finite_real
+from structural_lib.core.validation import validate_finite_real, validate_materials
 
 # ---------------------------------------------------------------------------
 # IS 456 Cl 39.6a: Puz coefficients
 # Puz = 0.45 * fck * Ac + 0.75 * fy * Asc
 # These are IS 456 specified constants — do NOT parameterize.
-# 0.45 = 0.67 * fck / gamma_c where gamma_c = 1.5
-# 0.75 = fy / (gamma_s * factor) — IS 456 specified
 # ---------------------------------------------------------------------------
 _PUZ_CONCRETE_COEFF: float = 0.45
 _PUZ_STEEL_COEFF: float = 0.75
@@ -45,6 +43,16 @@ def _require_finite_column_value(
             details={name: value},
             clause_ref=clause_ref,
         )
+
+
+def _material_warnings(fck: float) -> list[str]:
+    """Amendment 4, Table 2 note 2. A supported numeric grade still needs evidence."""
+    if fck > 60:
+        return [
+            f"fck={fck} N/mm² exceeds M60. Verify the design parameters with "
+            "specialist references or tests per IS 456 Table 2, Note 2."
+        ]
+    return []
 
 
 def _require_column_steel_ratio(
@@ -119,8 +127,9 @@ def calculate_puz_for_area(
     """Return the Cl. 39.6 axial limit from gross area and actual steel."""
     if Ag_mm2 <= 0:
         raise ValueError(f"Gross area must be positive: {Ag_mm2}")
-    if fck <= 0 or fy <= 0:
-        raise ValueError(f"Material strengths must be positive: fck={fck}, fy={fy}")
+    errors = validate_materials(fck, fy)
+    if errors:
+        raise ValueError(errors[0].message)
     if Asc_mm2 < 0:
         raise ValueError(f"Steel area must be non-negative: Asc_mm2={Asc_mm2}")
     if Asc_mm2 >= Ag_mm2:
