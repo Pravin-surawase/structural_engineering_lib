@@ -5,18 +5,18 @@
 **Status:** Active
 **Importance:** High
 **Created:** 2026-12-21
-**Last Updated:** 2026-12-24
+**Last Updated:** 2026-12-25
 
 ## Start here
 
-**Next is F04, flexural sizing and supplied resistance.** Start with the
-rectangular branches of `codes/is456/beam/flexure.py`. Trace one signed
-request through sizing, `common/supplied_flexure.py`, physical bars in
-`beam/flexure.py` and the public decision. Then read the flanged paths.
-Freeze new expectations before editing. Keep all [1,980 original proposals](#f01-results),
-the [F02 material limits](#f02-results) and [F03 equilibrium controls](#f03-results).
-Reconcile the rounding of 0.87fy, limiting strain, minimum and maximum
-areas, opposite reinforcement and the effect of real bar placement.
+**Next is F05, placed reinforcement geometry.** Read the
+[F04 decisions](#f04-results) and start with `beam/reinforcement.py`.
+Trace actual bar positions to centroid and extreme tension depth.
+Then follow `services/_slab_sections.py` and the combined-footing and
+flat-slab paths. Freeze independent coordinates and demands before
+editing. Reverse layer order and change link and bar diameters. Check
+both bending and shear on the same layout, including S1, CF1 and FS1.
+Preserve the 1,980 F04 proposals and reserve all 102 cage cases for F06.
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
 
@@ -24,7 +24,7 @@ Use the [file register](../verification/python-file-review.csv) and
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
 `e2378554` after that release. Rebuild results from requests on the chosen
 build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** F01–F03 are later source changes outside 0.34.0.
+restarts it.** F01–F04 are later source changes outside 0.34.0.
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the
@@ -117,7 +117,7 @@ and supplied paths. Retain separate flange and web branches until the
 assumptions and residuals agree. The layer solver and the per-bar solver use
 different convergence logic. Try sharing a proven force calculation first.
 Avoid replacing them both with one generic solver without a demonstrated
-advantage. F01 shared only the equivalent area rules. The force model and choice of widths remain questions for F02–F04.
+advantage. F01 shared only the equivalent area rules. The [F04 results](#f04-results) record the subsequent force and width decisions.
 
 ### One worked example
 
@@ -129,8 +129,9 @@ stated centroid fixed. The following are separate questions.
 | Calculation | Result | Interpretation |
 |---|---:|---|
 | Compact equation in the lesson | 895.84 mm² | Reproduces the printed answer at its displayed precision. |
-| Rectangular force and lever arm with the retained block coefficients | 899.185524 mm² | Independent decimal calculation and current sizing agree. |
+| Rectangular force and lever arm with the retained block coefficients | 899.185524 mm² | Independent decimal calculation and the F01–F03 sizing convention agree. |
 | Same continuous sizing area rechecked by the signed material law | 121.451565 kN·m | Slightly below the demand. Regenerate a proposal before declaring a verified resistance. |
+| F04 sizing rechecked at the same depth | 899.635116 mm² and 121.500000 kN·m | Uses the stress plateau and the governing failure strain. |
 | 2Ø20 plus 2Ø14 at that depth | 936.194611 mm² and 125.397509 kN·m | Passes the idealised bending comparison. Fit, detailing, shear, anchorage and service remain separate. |
 
 To reproduce the distinction, solve the smaller root of
@@ -191,8 +192,8 @@ tolerance will not reconcile the two sizing conventions.
 
 The earlier experiment on 1,965 proposals within the area limit retained
 681 after rounding alone and 1,965 after experimental rebalancing.
-Those prototype figures are historical. The new comparison reran the
-original proposals only. A rebalanced numeric area still needs an available
+Those prototype figures are historical. The F01 comparison reran the
+original proposals only. [F04](#f04-results) compares both versions. A rebalanced numeric area still needs an available
 arrangement, a physical recheck and the applicable member checks.
 
 ### Reference hierarchy
@@ -419,7 +420,8 @@ See [IIT Kharagpur Lesson 2](https://archive.nptel.ac.in/content/storage2/course
 and the [reference profile](https://github.com/Pravin-surawase/structural_engineering_lib/blob/758af7e81c50e3b5a07962552a1111387d4f4fbc/Python/tests/data/benchmark_vectors/material_profile_reference.json).
 These representative curves assume the specified material behaviour.
 The strict half-MPa nominal grade bands are software conventions. Preserve
-the rounded 0.87fy force, 0.36/0.42 block and `get_xu_max_d` sizing rules.
+the 0.36/0.42 block and the original 0.87fy and `get_xu_max_d` rules
+for hand comparisons. [F04](#f04-results) updates full sizing.
 Neither historical steel approximation supplies the signed response.
 
 ### Independent checks and changed decisions
@@ -611,6 +613,132 @@ local repeats in µs were 350 → 80 uniaxial, 192 → 146 biaxial and
 These timings describe this machine and case only. No strength result
 is cached. F04 owns sizing and flanged transitions. F06 retains all
 102 cage cases. G+1 is on HOLD and D13D stays paused.
+
+## F04 results
+
+**25 December 2026.** At `81af0cff` the [original study](#rectangular-study)
+reproduced all 1,980 proposals. The same demands, grades and layer positions
+at `2dd6ab2e` now give 1,965 feasible area proposals and 15 rejections.
+All 1,980 decisions match the independent calculation. These are synthetic
+requests with ideal, developed layers in pure bending. They include 1,020
+distinct baseline combinations after removing unused opposite depths.
+The [file register](../verification/python-file-review.csv) records all ten
+F04 files and eight contributing files. Five new full reads take the
+library total to 80 of 461. This counts readings only.
+
+| Original first result | Requests | Single layer | Needs opposite steel | Rejected for area |
+|---|---:|---:|---:|---:|
+| Adequate | 435 | 435 | 0 | 0 |
+| Moment shortfall | 990 | 825 | 165 | 0 |
+| Strain shortfall | 540 | 0 | 540 | 0 |
+| Area exceeded | 15 | 0 | 0 | 15 |
+| **Total** | **1,980** | **1,260** | **705** | **15** |
+
+### From sizing to a supplied decision
+
+1. Keep `calculate_ast_required`, `calculate_mu_lim` and
+   `calculate_mu_lim_flanged` as formula-level comparisons. The hand
+   coefficient 0.87 slightly overstates the force available at fy/1.15.
+   Separately, rounded limiting depths can put the steel below the
+   [failure strain](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l4.pdf#page=13).
+   For Fe500 at d = 450 mm, 207 mm becomes 205.240793 mm. A single
+   layer cannot automatically carry the original limiting demand.
+2. `design_singly_reinforced`, `design_doubly_reinforced` and
+   `design_flanged_beam` now use one sizing calculation. Take the lesser
+   of the tabulated depth and `0.0035d / (0.0055 + fy/230000)`.
+   Invert the concrete moment below that limit and balance the steel
+   at fy/1.15. Recompute the axis when minimum steel controls.
+   Above the limit, require a usable opposite row at d′. Use the extra
+   moment divided by d − d′ for the couple force, then divide by
+   [steel stress less displaced concrete](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m4l8.pdf#page=6)
+   evaluated at the same axis. A singly-only request fails here.
+3. Use mm, N/mm², N and N·mm internally. Keep `check_supplied_layer`
+   as a separate force solve. `beam.flexural_capacity` uses the actual
+   bars and extreme tension depth. `beam.check_flexure` retains the
+   sign and active face. The V2 supplied request uses a magnitude
+   with a named face. No change to the signed stress law or the
+   permitted strain and moment comparisons was needed.
+4. Use the web for the beam minimum 0.85bwd/fy, percentage and separate
+   0.04bwD area screens, including when compression stays within the
+   flange. This is the conservative width convention of the maintained
+   physical check. Distinguish it from the compression block width.
+   See the [reinforcement limits](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m6l16.pdf#page=9).
+   Recheck shear at the resulting percentage and retain unavailable
+   Table 19 checks. Footing estimates and Excel formula callers remain
+   separate. Live VBA parity was outside this review.
+
+### Independent targets and failure controls
+
+- Freeze the archived demand CSV (SHA-256
+  `43f57552a32feb7cc6d7f1324c6a0ef1b2fa014b571ad9af145aecef627d3a1a`).
+  The F04 bundle contains `reference04.py` and `targets.json` (SHA-256
+  `a5ff987129c1454e77e9878191e7e9aed6648804f58ddac8b6dc8db64769c7ed`).
+  The independent calculation solves for the moment with Brent's method,
+  then solves axial equilibrium using interpolated signed stresses.
+  Sum moments about the compression edge as a second check. Reversing
+  the ideal section preserves the magnitude result. Worst absolute
+  differences were 3.64 × 10⁻¹² mm² in area, 2.57 × 10⁻¹⁰ mm in depth,
+  3.25 × 10⁻¹⁰ kN·m in moment and 2.78 × 10⁻¹⁴ in strain. Peak absolute
+  force residuals were 1.50 × 10⁻⁶ N for the layer solver and
+  1.87 × 10⁻⁹ N for the reference. The 15 area failures still fail
+  even though their ideal forces balance.
+- The [worked example](#one-worked-example) now requires 899.635116 mm²
+  and recovers 121.500000 kN·m. The original 899.185524 mm² still
+  gives 121.451565 kN·m. The specified four bars still give 125.397509 kN·m
+  at the stated depth. Keep the printed hand answer at its own precision.
+- At ±201 kN·m in a 300 × 500 mm M25/Fe500 section with d = 450 mm,
+  4Ø20 fails moment at 199.428331 kN·m. Increasing to 3Ø25 fails
+  strain despite an equilibrium moment of 220.938352 kN·m. Adding 2Ø16
+  opposite at 50 mm passes this flexural check at 243.983217 kN·m.
+  Mirror the coordinates as well as the sign. At 70 kN·m the separate
+  450 × 350 mm example needs 603.469982 mm² at d = 294 mm. With 2Ø12
+  opposite, 3Ø16 gives 69.948555 kN·m. The regenerated schedule uses
+  4Ø16 in all three zones and gives 90.732355 kN·m.
+- Keep [flange transitions](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m5l11.pdf#page=5)
+  explicit. Check the G-2.2 ceiling against G-2.3 equilibrium.
+  Of 100 prescribed states, 12 exceed the web area screen. Two
+  genuine gaps still fail. At x = Df a tiny bias toward the web
+  can select a longer lever arm even when the flange balances force.
+  Reconcile equality only within eight floating-point increments of
+  the force at that edge. In 219 four-bar cases at and either side
+  of the edge, a demand 0.0001 kN·m above resistance produced 30 false
+  passes before correction and zero afterwards. The largest earlier
+  overstatement was 1.892307 kN·m.
+- An auxiliary generator had retained the previous loop's grade.
+  Rebuild all 16 supplemental targets with their own grades and compare with
+  separate interpolation. Preserve all 1,090 original material checks
+  and 6,362 F03 comparisons. The shared stress law is unchanged.
+
+### Downstream decisions and reproduction
+
+`optimize_pareto_front` now uses the sizing limit for its warning.
+The duplicate minimum-percentage check excluded 24 of 336 minimum
+rows through rounding. All 336 now survive that control. Recheck
+the actual proposed bars for spacing, strain, resistance and shear.
+For the 200, 155 and 70 kN·m searches, 23, 30 and 75 of the first
+100 proposals respectively survive. The cheapest choices and fronts
+are unchanged. The five complete grids matched 1,394 independent
+predictions for sizing, selected rows, flexure, spacing and warnings.
+These searches screen fixed actions and omit service and connections.
+
+Reloading saved 0.34.0 and F01–F03 section inputs preserved positive
+PASS, negative FAIL and overall FAIL. Earlier result identities are
+stale. The candidate example now regenerates the lap evidence with
+570.092940 mm². The previous 569.808036 mm² and evidence borrowed
+by another candidate both leave that check on HOLD.
+
+Run the durable comparisons from the repository root. The F04
+evidence bundle adds the original and revised rows, hashes, search
+controls and a `replay.sh` entry point.
+
+```bash
+./scripts/python_runtime.sh -m pytest -q Python/tests/integration/test_flexure_sizing_equilibrium.py Python/tests/integration/test_flanged_branch_equilibrium.py Python/tests/integration/test_material_profile_equilibrium.py
+./scripts/python_runtime.sh -m pytest -q Python/tests/regression/test_generated_beam_physical_acceptance.py Python/tests/test_multi_objective_optimizer.py Python/tests/integration/test_candidate_ranking_example.py
+```
+
+F05 owns true positions, layer order and dependent depths. The
+102 whole-cage cases remain for F06. No release, project approval
+or change to the D13D and G+1 holds follows from these results.
 
 ## First session
 
