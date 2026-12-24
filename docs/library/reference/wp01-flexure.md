@@ -1,7 +1,7 @@
 ---
 owner: Maintainers
 status: active
-last_updated: 2026-12-19
+last_updated: 2026-12-24
 doc_type: reference
 ---
 
@@ -58,6 +58,19 @@ name these limits `maximum_tension_steel_area_mm2` and
 per-group value; it must not be applied to the sum of both groups. The C# output
 provides the corresponding `MaximumTensionSteelAreaMm2` and
 `MaximumCompressionSteelAreaMm2` properties without changing its constructor.
+
+In the [F01 Python source](../../planning/engineering-verification.md#f01-results),
+a rectangular capacity request requires unique bar identifiers, complete
+diameters inside the section and no physical overlap. A depth-only layer
+cannot establish lateral clearance. A flanged section requires its own
+outline check. The direct general material range is 15–80 N/mm² for
+concrete and 250–550 N/mm² for steel. Station contracts can be narrower.
+
+Supply positive kN·m for bottom tension and negative kN·m for top tension.
+`None` omits that direction. Zero requests a check. If a requested face
+has no bars, a failure on the other face remains FAIL with PARTIAL
+completeness. A pass on the other face alone leaves the combined result
+unevaluated. Check both fields before relying on the result.
 
 AO03 checks clear spacing between every physical bar pair, including opposite
 face labels. It uses a cover/link rectangle and one declared minimum spacing.

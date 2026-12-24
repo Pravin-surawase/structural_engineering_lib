@@ -5,23 +5,26 @@
 **Status:** Active
 **Importance:** High
 **Created:** 2026-12-21
-**Last Updated:** 2026-12-21
+**Last Updated:** 2026-12-24
 
 ## Start here
 
-**Next is F01, the basis of a rectangular section calculation.** Start at the
-material inputs, units and conventions. Follow one decision to a public
-caller. Read each participating file completely. Keep the old failing
-cases throughout. The [first session](#first-session) gives the entry points
-and a worked example. The [file register](../verification/python-file-review.csv)
-tracks where to resume. Apply the [professional review questions](#professional-practice-during-the-review)
-to the same calculation as you work.
+**Next is F02, material laws and grade limits.** Start with
+`codes/is456/section_materials.py` and trace both signed laws through
+`codes/is456/materials.py`, `core/materials.py`, constants and callers.
+Read the participating files in full. Freeze both sides of every knot,
+plateau and grade transition, including Fe250, intermediate grades and
+the upper bound. Check the default and overridden elastic modulus and
+distinguish yield strain from minimum tensile strain at failure. Use the
+[F01 results](#f01-results), [file register](../verification/python-file-review.csv)
+and [professional review questions](#professional-practice-during-the-review).
+Preserve the original proposals for F03 equilibrium and F04 sizing.
 
 [0.34.0](../getting-started/releases.md#v0340-published-and-verified) is the
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
 `e2378554` after that release. Rebuild results from requests on the chosen
 build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** This review changes the development order only.
+restarts it.** The F01 corrections are in Python source only.
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the
@@ -101,7 +104,7 @@ Paths here are relative to `Python/structural_lib/`.
 |---|---|
 | `core/constants.py`, `core/numerics.py`, `codes/is456/common/constants.py`, `codes/is456/__init__.py` | Separate mathematical constants, code coefficients, user choices and tolerances. Trace equality at boundaries. A rounded design coefficient can be deliberate. Check the reason before combining two numbers. |
 | `core/materials.py`, `codes/is456/materials.py`, `codes/is456/section_materials.py` | The core material factory already chooses code-specific defaults. The public stress wrapper validates and delegates. Preserve constructor and override behaviour. First check whether moving a default changes an actual call. |
-| `codes/is456/_validation.py`, `codes/is456/common/validation.py` and their callers | A finite real in a supported range, a positive scalar and a typed input error serve different purposes. Preserve the public response when sharing a predicate. Read `core/validation.py` next. |
+| `codes/is456/_validation.py`, `codes/is456/common/validation.py` and their callers | A finite real in a supported range, a positive scalar and a typed input error serve different purposes. Preserve the public response when sharing a predicate. F01 traced these paths through `core/validation.py`. |
 | `common/reinforcement.py` and `common/stress_blocks.py` under IS 456 | The latter hosts a rectangular sizing root, force helpers and two earlier steel approximations. Search found no direct maintained package calls to the bilinear or five-point helpers. Retain compatibility until dynamic, external and saved usage is addressed. Avoid a new material abstraction. |
 | [Section laws](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/codes/is456/section_materials.py) and [supplied layers](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/codes/is456/common/supplied_flexure.py) | Nine package modules import the signed steel function, including column and joint calculations. Four import the layer checker directly. A steel-law change has a larger impact than changing one beam proposal. |
 | [Required reinforcement](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/codes/is456/beam/flexure.py) and [per-bar capacity](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/beam/flexure.py) | Sizing uses a limiting state. A physical check resolves each bar from the active compression face. A centroid can reproduce a single layer but need not preserve extreme strain for multiple layers. Keep the two responsibilities explicit. |
@@ -114,7 +117,7 @@ and supplied paths. Retain separate flange and web branches until the
 assumptions and residuals agree. The layer solver and the per-bar solver use
 different convergence logic. Try sharing a proven force calculation first.
 Avoid replacing them both with one generic solver without a demonstrated
-advantage. These are questions for F01–F04, with no production edits yet.
+advantage. F01 shared only the equivalent area rules. The force model and choice of widths remain questions for F02–F04.
 
 ### One worked example
 
@@ -253,7 +256,7 @@ inside F01–F14 and add no preliminary phase.
    finding remains open, record the affected use, owner, consequence,
    next evidence and trigger to resume. Keep the existing priority queue.
 
-For F01, the [architecture check](../architecture/unified-architecture-v1.md#what-the-architecture-checks-establish)
+The [architecture check](../architecture/unified-architecture-v1.md#what-the-architecture-checks-establish)
 does not scan the per-bar module. Follow that import path manually with
 the sizing and supplied-layer owners. The first question is whether any
 supported caller treats a sizing result as verification of installed bars.
@@ -321,9 +324,82 @@ Keep intended crossing contact and required clearances local to the
 appropriate member. Regenerate depth, strength, anchorage, takeoff and
 eligibility if a bar moves. Preserve the original failed layout separately.
 
+## F01 results
+
+**Scope and revision.** On 24 December 2026 the baseline `8b8e1ec7` had the
+same Python package tree as `e2378554`. The [register](../verification/python-file-review.csv)
+records 46 full readings through the changes at `ad1e7bf4`. Decisions cover
+the named functions on this path. Other functions and the remaining 415
+files retain their own review scope. The installation comparator was the
+published 0.34.0 wheel (`f61eb26f…`). The edited source was loaded from
+`Python/structural_lib` on Python 3.11.15.
+
+### What to call and what the result means
+
+| Responsibility | F01 decision |
+|---|---|
+| Validate | Keep `core.validation.validate_materials` as the common range check. Reject nonfinite and nonpositive dimensions and boolean inputs. General rectangular flexure uses fck 15–80 and fy 250–550 N/mm². A positive value outside that profile now yields no resistance. Scalar helpers raise, design returns errors and per-bar evaluation reports unsupported. The station contract remains narrower at fck 20–40 and Fe415 or Fe500. These are software ranges. Project eligibility needs a separate check. |
+| Size | `calculate_ast_required` returns an area in mm² or its historical −1 above the singly reinforced limit. `design_singly_reinforced` and `design_doubly_reinforced` use the magnitude of the factored moment. Keep the smaller quadratic root and the sizing convention. `summarize` labels a successful sizing calculation CALCULATED, with no selection eligibility. |
+| Apply the beam limits | Merge the private area helper into the existing `common.reinforcement` functions. Use 0.85bd/fy for tension minimum and 0.04bD separately for each group. The [IIT Kharagpur reinforcement summary](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m6l16.pdf#page=9) identifies the two clauses. Retain the existing flange area conventions pending F04. Report the correct group, including compression alone. |
+| Check a layer | `check_supplied_layer` checks balance, strain and moment for one width and a declared d in mm. The caller owns placement, development and area limits. Keep the signed opposite-row force. Resolve moment equality at the solver's relative precision of 10⁻¹². A failed strain check withholds usable resistance. |
+| Check actual bars | `beam.flexural_capacity` solves equilibrium at zero axial load. Use `beam.check_flexure` for the demand and group limits. Positive kN·m puts the bottom face in tension, negative the top. Supply zero explicitly. Omit an unrequested direction with `None`. Keep physical x, y positions separate from depth-only layers, which require their own spacing check. |
+| Decide and reuse | `design.is456.beam.load_section` → `check_section` → `design.summarize` or `render_section_html` retains the concurrent ULS row, shear, signed moment, face and actual depth. The supplied V2 route takes a magnitude plus an explicit face. Its reinforcement evaluator now distinguishes a real failure from missing support or compression evidence. Incomplete evidence prevents qualification. A stale or unbound failure cannot qualify as a current member check. |
+
+### Evidence and remaining work
+
+Run `./scripts/python_runtime.sh -m pytest Python/tests/integration/test_rectangular_flexure_contract.py`
+from the repository root. The test fixes the [Lesson 6 inputs](#one-worked-example)
+and adds two Ø12 bars at 50 mm from the top to the four-bar control at
+450 mm. It reconstructs signed forces and sums moments about the compression
+edge independently of the solver’s tension-centroid origin. The reference
+used Brent equilibrium with independently interpolated steel and displaced
+concrete. Positive force denotes compression. Coordinates are measured from
+the active compression edge, and N·mm are divided by 10⁶ for kN·m.
+
+| Demand | Neutral axis, mm | Resistance, kN·m | Reference force residual, N | Difference between moment origins, kN·m | Section |
+|---|---:|---:|---:|---:|---|
+| +121.5 | 146.245245 | 132.130649 | 0 | −2.84 × 10⁻¹⁴ | PASS |
+| −121.5 | 49.443793 | 35.252466 | +4.55 × 10⁻¹¹ | +2.84 × 10⁻¹⁴ | FAIL |
+
+In reverse bending the near row at 50 mm falls just outside the compression
+zone and carries tension. The top group also falls below minimum area.
+The public result and HTML retained the negative failure. The same request
+ran both ways between the installed wheel and source with the same input
+hash and row decisions. Each build marked the other build's saved envelope
+STALE. Recalculate from the request after upgrading.
+
+- **Invalid reinforcement.** Two Ø20 bars resisted 90.037450 kN·m against
+  110. Counting one twice had produced 126.059163 kN·m and a false pass.
+  The capacity owner now rejects repeated identities, intersecting bars
+  and bars extending beyond the rectangle. The catalogue keeps an
+  impossible layout in its evidence without a fabricated resistance.
+  Hogging with actual outboard flange bars retains its T or L shape.
+- **Missing evidence.** With +140 and −50 kN·m and only the four bottom
+  bars, the old rejection discarded the positive failure. Retain FAIL and
+  PARTIAL in either order. A passing direction alone with another required
+  direction unresolved remains unevaluated. Bind member failures to the
+  current operation, revision and converged depth. Unsupported torsion stays held.
+- **Boundary and recovery.** The exact four-bar limit was rejected by
+  3.8 × 10⁻¹² kN·m of numerical error. Equality now passes. A demand
+  10⁻⁶ kN·m higher fails. Test limiting strain at equality and ±10⁻⁷
+  relative area for Fe250, Fe415 and Fe500. At +500 kN·m and d′ = 150 mm,
+  Ast = 4403.378443 and Asc = 5805.224226 mm². The 5000 mm² cap fails
+  on Asc. The error previously blamed Ast.
+- **Reproduction.** The [rectangular study](#rectangular-study) reproduced
+  all 1,980 raw proposals and independent decisions, including 15 area
+  rejections. The 1,090 stress samples and all residual bounds held.
+  Sizing still leaves 540 strain and 990 moment shortfalls on the ideal
+  layers. Preserve the original failed proposals for F04. Do not promote
+  them to verified sections or change the stress law to make them pass.
+
+The 1,073 focused tests included the signed station, physical flange,
+gravity, catalogue, optimiser and shared slab and footing callers.
+This scope gives no connected member, serviceability or construction
+approval. The 102 whole-cage cases wait for F06. D13D stays paused.
+
 ## First session
 
-**Begin F01 with a complete file review of the rectangular calculation.**
+**Use this procedure to reproduce F01 or start the next calculation review.**
 F01 establishes the calculation basis and the smallest justified change.
 It does not require rewriting everything in a phase.
 

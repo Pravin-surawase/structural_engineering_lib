@@ -415,6 +415,7 @@ def partial_result(
     *,
     provenance: Provenance,
     freshness: FreshnessState = FreshnessState.CURRENT,
+    known_failure: bool = False,
 ) -> OperationResult:
     """Return an applicable partial result while retaining evaluated evidence."""
 
@@ -424,7 +425,9 @@ def partial_result(
         outputs,
         execution=ExecutionState.COMPLETED,
         applicability=ApplicabilityState.APPLICABLE,
-        engineering=EngineeringState.NOT_EVALUATED,
+        engineering=(
+            EngineeringState.FAIL if known_failure else EngineeringState.NOT_EVALUATED
+        ),
         completeness=CompletenessState.PARTIAL,
         freshness=freshness,
         diagnostics=diagnostics,

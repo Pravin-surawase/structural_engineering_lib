@@ -31,7 +31,7 @@ from structural_lib.codes.is456.beam.detailing import (
     check_anchorage_at_simple_support,
     check_min_spacing,
 )
-from structural_lib.codes.is456.beam.flexure import _maximum_longitudinal_area_mm2
+from structural_lib.codes.is456.common.reinforcement import max_steel_area
 from structural_lib.services.rebar_optimizer import Objective, optimize_bar_arrangement
 
 __all__ = [
@@ -668,7 +668,7 @@ def _evaluate_reinforcement(
             recommended_tension=recommendation,
             supplied_tension=None,
             supplied_compression_or_hanger=None,
-            checks={"supply_complete": False},
+            checks={"supply_complete": False, "has_known_failure": False},
             issues=tuple(missing_supply_issues),
             clause_refs=clause_refs,
             provenance=base_provenance,
@@ -724,7 +724,7 @@ def _evaluate_reinforcement(
 
     tension_area_ok = tension.area_provided_mm2 + 1e-9 >= ast_required_mm2
     compression_area_ok = compression.area_provided_mm2 + 1e-9 >= asc_required_mm2
-    maximum_area_mm2 = _maximum_longitudinal_area_mm2(b_mm, D_mm)
+    maximum_area_mm2 = max_steel_area(b_mm, D_mm)
     tension_maximum_ok = tension.area_provided_mm2 <= maximum_area_mm2
     compression_maximum_ok = compression.area_provided_mm2 <= maximum_area_mm2
     support_complete = (
@@ -760,6 +760,7 @@ def _evaluate_reinforcement(
         )
 
     issues: list[dict[str, str]] = []
+    gaps: list[dict[str, str]] = []
     if not tension_area_ok:
         issues.append(
             _issue(
@@ -818,7 +819,7 @@ def _evaluate_reinforcement(
                 )
             )
         else:
-            issues.append(
+            gaps.append(
                 _issue(
                     "BEAM_COMPRESSION_DEPTH_BASIS_NOT_SUPPLIED",
                     "Calculated compression reinforcement requires a supplied design compression-depth basis.",
@@ -832,7 +833,7 @@ def _evaluate_reinforcement(
             )
         )
     if use_width_screen and not support_complete:
-        issues.append(
+        gaps.append(
             _issue(
                 "BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED",
                 "Both support widths and their source reference are required for anchorage evaluation.",
@@ -855,7 +856,7 @@ def _evaluate_reinforcement(
             )
 
     status: ReinforcementStatus
-    if (use_width_screen and not support_complete) or not compression_depth_complete:
+    if gaps:
         status = "HOLD"
     elif issues:
         status = "FAIL"
@@ -870,6 +871,7 @@ def _evaluate_reinforcement(
         supplied_compression_or_hanger=_arrangement_payload(compression),
         checks={
             "supply_complete": True,
+            "has_known_failure": bool(issues),
             "tension_area": {
                 "required_mm2": ast_required_mm2,
                 "provided_mm2": tension.area_provided_mm2,
@@ -915,7 +917,7 @@ def _evaluate_reinforcement(
                 _anchorage_payload(end_anchorage) if end_anchorage is not None else None
             ),
         },
-        issues=tuple(issues),
+        issues=(*issues, *gaps),
         clause_refs=clause_refs,
         provenance=base_provenance,
         limitations=limitations,

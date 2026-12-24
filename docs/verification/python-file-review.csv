@@ -2,37 +2,37 @@ first_review,path,lines,definitions,read_at,reading,focus,decision,evidence
 F01,adapters.py,16,0,,queued,,,
 F01,analysis_snapshot.py,33,0,,queued,,,
 F01,api_results.py,17,0,,queued,,,
-F01,beam/semantics.py,456,16,,queued,,,
-F01,codes/is456/__init__.py,168,9,e2378554,full_text,public aliases and design strengths,,
-F01,codes/is456/_validation.py,40,2,e2378554,full_text,finite input domain,,
-F01,codes/is456/beam/__init__.py,27,0,e2378554,full_text,compatibility exports,,
-F01,codes/is456/common/__init__.py,8,0,e2378554,full_text,namespace,,
-F01,codes/is456/common/constants.py,177,0,e2378554,full_text,coefficient scope,,
-F01,codes/is456/common/validation.py,68,2,e2378554,full_text,helper and caller domains,,
-F01,codes/is456/traceability.py,349,12,,queued,,,
-F01,constants.py,15,0,e2378554,full_text,compatibility export,,
+F01,beam/semantics.py,456,16,ad1e7bf4,full_text,identity and engineering on partial results,correct,../planning/engineering-verification.md#f01-results
+F01,codes/is456/__init__.py,168,9,ad1e7bf4,full_text,public aliases and design strengths,keep,../planning/engineering-verification.md#f01-results
+F01,codes/is456/_validation.py,40,2,ad1e7bf4,full_text,finite input domain,keep,../planning/engineering-verification.md#f01-results
+F01,codes/is456/beam/__init__.py,27,0,ad1e7bf4,full_text,compatibility exports,keep,../planning/engineering-verification.md#f01-results
+F01,codes/is456/common/__init__.py,8,0,ad1e7bf4,full_text,namespace,keep,../planning/engineering-verification.md#f01-results
+F01,codes/is456/common/constants.py,177,0,ad1e7bf4,full_text,coefficient scope,keep,../planning/engineering-verification.md#f01-results
+F01,codes/is456/common/validation.py,68,2,ad1e7bf4,full_text,helper and caller domains,keep,../planning/engineering-verification.md#f01-results
+F01,codes/is456/traceability.py,349,12,ad1e7bf4,full_text,clause provenance on sizing helpers,keep,../planning/engineering-verification.md#f01-results
+F01,constants.py,15,0,ad1e7bf4,full_text,compatibility export,keep,../planning/engineering-verification.md#f01-results
 F01,core/__init__.py,190,0,,queued,,,
 F01,core/analysis_contracts.py,750,13,,queued,,,
 F01,core/analysis_snapshot.py,777,14,,queued,,,
 F01,core/base.py,138,13,,queued,,,
-F01,core/constants.py,19,0,e2378554,full_text,factors and units,,
-F01,core/data_types.py,2402,94,,queued,,,
+F01,core/constants.py,19,0,ad1e7bf4,full_text,factors and units,keep,../planning/engineering-verification.md#f01-results
+F01,core/data_types.py,2402,94,ad1e7bf4,full_text,meaning of FlexureResult and required areas,keep,../planning/engineering-verification.md#f01-results
 F01,core/deprecation.py,190,6,,queued,,,
-F01,core/error_messages.py,501,16,,queued,,,
-F01,core/errors.py,1009,7,,queued,,,
-F01,core/freshness.py,14,0,,queued,,,
+F01,core/error_messages.py,501,16,ad1e7bf4,full_text,dimension and grade errors,keep,../planning/engineering-verification.md#f01-results
+F01,core/errors.py,1009,7,ad1e7bf4,full_text,minimum sizing guidance and tension limit errors,correct,../planning/engineering-verification.md#f01-results
+F01,core/freshness.py,14,0,ad1e7bf4,full_text,freshness boundaries,keep,../planning/engineering-verification.md#f01-results
 F01,core/inputs.py,733,41,,queued,,,
 F01,core/models.py,635,18,,queued,,,
-F01,core/numerics.py,77,3,e2378554,full_text,numeric utility assumptions,,
+F01,core/numerics.py,77,3,ad1e7bf4,full_text,numeric utility assumptions,keep,../planning/engineering-verification.md#f01-results
 F01,core/registry.py,102,7,,queued,,,
 F01,core/result_base.py,190,7,,queued,,,
-F01,core/result_contract.py,325,10,,queued,,,
+F01,core/result_contract.py,325,10,ad1e7bf4,full_text,envelope decision and legacy freshness,keep,../planning/engineering-verification.md#f01-results
 F01,core/source_identity.py,12,0,,queued,,,
 F01,core/types.py,50,0,,queued,,,
 F01,core/utilities.py,69,4,,queued,,,
-F01,core/validation.py,812,21,,queued,,,
+F01,core/validation.py,812,21,ad1e7bf4,full_text,finite real and material domains,keep,../planning/engineering-verification.md#f01-results
 F01,data_types.py,40,0,,queued,,,
-F01,errors.py,54,0,,queued,,,
+F01,errors.py,54,0,ad1e7bf4,full_text,sizing error compatibility exports,keep,../planning/engineering-verification.md#f01-results
 F01,imports.py,54,0,,queued,,,
 F01,insights/data_types.py,27,0,,queued,,,
 F01,serialization.py,20,0,,queued,,,
@@ -45,30 +45,30 @@ F01,services/imports.py,1348,23,,queued,,,
 F01,services/serialization.py,553,16,,queued,,,
 F01,services/source_identity.py,78,2,,queued,,,
 F01,traceability.py,14,0,,queued,,,
-F01,validation.py,25,0,,queued,,,
-F02,codes/is456/common/reinforcement.py,81,4,e2378554,full_text,force and group limits,,
-F02,codes/is456/materials.py,77,4,e2378554,full_text,material wrapper and limiting ratios,,
-F02,codes/is456/section_materials.py,46,2,e2378554,full_text,representative signed curves,,
+F01,validation.py,25,0,ad1e7bf4,full_text,validation compatibility exports,keep,../planning/engineering-verification.md#f01-results
+F02,codes/is456/common/reinforcement.py,81,4,ad1e7bf4,full_text,force and group limits,merge,../planning/engineering-verification.md#f01-results
+F02,codes/is456/materials.py,77,4,ad1e7bf4,full_text,material wrapper and limiting ratios,investigate,../planning/engineering-verification.md#f01-results
+F02,codes/is456/section_materials.py,46,2,ad1e7bf4,full_text,representative signed curves,investigate,../planning/engineering-verification.md#f01-results
 F02,codes/is456/tables.py,120,5,,queued,,,
-F02,core/materials.py,163,8,e2378554,full_text,material factory defaults and code ownership,,
-F02,materials.py,10,0,e2378554,full_text,compatibility export,,
+F02,core/materials.py,163,8,ad1e7bf4,full_text,material factory defaults and code ownership,investigate,../planning/engineering-verification.md#f01-results
+F02,materials.py,10,0,ad1e7bf4,full_text,compatibility export,keep,../planning/engineering-verification.md#f01-results
 F02,tables.py,30,0,,queued,,,
 F03,codes/is456/column/_layered_section.py,74,1,,queued,,,
 F03,codes/is456/column/_strain_compatibility.py,74,3,,queued,,,
-F03,codes/is456/common/stress_blocks.py,267,6,e2378554,full_text,block resultants and older stress helpers,,
-F03,codes/is456/common/supplied_flexure.py,106,2,e2378554,full_text,developed layers at zero axial force,,
+F03,codes/is456/common/stress_blocks.py,267,6,ad1e7bf4,full_text,block resultants and older stress helpers,keep,../planning/engineering-verification.md#f01-results
+F03,codes/is456/common/supplied_flexure.py,106,2,ad1e7bf4,full_text,developed layers at zero axial force,correct,../planning/engineering-verification.md#f01-results
 F03,codes/is456/slab/_flexure.py,56,2,,queued,,,
-F04,beam/flexure.py,817,14,e2378554,full_text,per-bar capacity and signed demands,,
+F04,beam/flexure.py,817,14,ad1e7bf4,full_text,per-bar capacity and signed demands,mixed,../planning/engineering-verification.md#f01-results
 F04,beam/t_flange.py,790,4,,queued,,,
 F04,beam/t_section_geometry.py,522,11,,queued,,,
-F04,codes/is456/beam/flexure.py,1187,10,e2378554,full_text,sizing including flanged branches,,
-F04,codes/is456/flexure.py,27,0,e2378554,full_text,deprecated compatibility export,,
+F04,codes/is456/beam/flexure.py,1187,10,ad1e7bf4,full_text,sizing including flanged branches,mixed,../planning/engineering-verification.md#f01-results
+F04,codes/is456/flexure.py,27,0,ad1e7bf4,full_text,deprecated compatibility export,keep,../planning/engineering-verification.md#f01-results
 F04,codes/is456/footing/flexure.py,208,2,,queued,,,
-F04,flexure.py,24,0,e2378554,full_text,root compatibility export,,
+F04,flexure.py,24,0,ad1e7bf4,full_text,root compatibility export,keep,../planning/engineering-verification.md#f01-results
 F04,services/beam_haunch_strength.py,339,2,,queued,,,
-F04,services/beam_physical_flange_strength.py,385,5,,queued,,,
-F04,services/contracts/beam_supplied_check.py,278,12,,queued,,,
-F05,beam/reinforcement.py,478,13,,queued,,,
+F04,services/beam_physical_flange_strength.py,385,5,ad1e7bf4,full_text,hogging with outboard flange steel,correct,../planning/engineering-verification.md#f01-results
+F04,services/contracts/beam_supplied_check.py,278,12,ad1e7bf4,full_text,separate magnitude and explicit tension face,keep,../planning/engineering-verification.md#f01-results
+F05,beam/reinforcement.py,478,13,ad1e7bf4,full_text,physical bar extent and separation,correct,../planning/engineering-verification.md#f01-results
 F05,codes/is456/column/section_properties.py,75,3,,queued,,,
 F05,codes/is456/combined_footing/placement.py,153,4,,queued,,,
 F05,codes/is456/deep_beam/geometry.py,83,1,,queued,,,
@@ -85,7 +85,7 @@ F05,services/_slab_sections.py,290,4,,queued,,,
 F05,services/beam_haunch_geometry.py,632,15,,queued,,,
 F05,services/beam_layered_edit_placement.py,468,8,,queued,,,
 F05,services/beam_physical_flange_geometry.py,819,21,,queued,,,
-F05,services/beam_reinforcement.py,922,21,,queued,,,
+F05,services/beam_reinforcement.py,922,21,ad1e7bf4,full_text,layer geometry and incomplete area evaluations,mixed,../planning/engineering-verification.md#f01-results
 F05,services/rebar.py,272,6,,queued,,,
 F06,beam/bar_paths.py,987,23,,queued,,,
 F06,beam/detailing.py,3025,31,,queued,,,
@@ -112,10 +112,10 @@ F07,services/beam_support_lap.py,195,2,,queued,,,
 F07,services/column_circular_lap.py,450,5,,queued,,,
 F07,services/column_contact_splice.py,570,9,,queued,,,
 F07,services/column_mixed_contact_splice.py,408,4,,queued,,,
-F07,services/gravity_anchorage.py,342,4,,queued,,,
+F07,services/gravity_anchorage.py,342,4,ad1e7bf4,full_text,preserve measured failures during anchorage composition,keep,../planning/engineering-verification.md#f01-results
 F08,beam/edge_torsion.py,347,3,,queued,,,
 F08,beam/physical_torsion.py,1183,8,,queued,,,
-F08,beam/section_shear.py,288,4,,queued,,,
+F08,beam/section_shear.py,288,4,ad1e7bf4,full_text,downstream station effective depth,keep,../planning/engineering-verification.md#f01-results
 F08,beam/shear_torsion.py,1121,11,,queued,,,
 F08,codes/is456/beam/shear.py,724,13,,queued,,,
 F08,codes/is456/beam/torsion.py,607,9,,queued,,,
@@ -165,7 +165,7 @@ F10,services/column_slender_member.py,530,8,,queued,,,
 F10,services/contracts/column_slender.py,177,5,,queued,,,
 F10,slenderness.py,20,0,,queued,,,
 F11,beam/analysis.py,1288,17,,queued,,,
-F11,beam/member.py,651,10,,queued,,,
+F11,beam/member.py,651,10,ad1e7bf4,full_text,bound failure during partial qualification,correct,../planning/engineering-verification.md#f01-results
 F11,beam/project.py,395,6,,queued,,,
 F11,beam/t_member_basis.py,490,7,,queued,,,
 F11,codes/is456/column/_common.py,137,4,,queued,,,
@@ -208,7 +208,7 @@ F11,codes/is456/wall/models.py,246,5,,queued,,,
 F11,construction/contracts.py,389,0,,queued,,,
 F11,construction/quantities.py,327,5,,queued,,,
 F11,design/is456/_beam_detailing.py,63,1,,queued,,,
-F11,design/is456/beam.py,1504,25,,queued,,,
+F11,design/is456/beam.py,1504,25,ad1e7bf4,full_text,load check and report a saved physical section,keep,../planning/engineering-verification.md#f01-results
 F11,design/is456/column.py,1768,38,,queued,,,
 F11,design/is456/combined_footing.py,351,5,,queued,,,
 F11,design/is456/deep_beam.py,266,4,,queued,,,
@@ -224,7 +224,7 @@ F11,services/audit.py,581,20,,queued,,,
 F11,services/batch.py,620,21,,queued,,,
 F11,services/beam_api.py,3263,38,,queued,,,
 F11,services/beam_audit.py,954,14,,queued,,,
-F11,services/beam_continuous.py,1172,30,,queued,,,
+F11,services/beam_continuous.py,1172,30,ad1e7bf4,full_text,station shape and signed row decisions,correct,../planning/engineering-verification.md#f01-results
 F11,services/beam_layered_edit_checks.py,284,5,,queued,,,
 F11,services/beam_physical_flange_strip.py,366,7,,queued,,,
 F11,services/beam_pipeline.py,1227,23,,queued,,,
@@ -243,12 +243,12 @@ F11,services/column_tied_member.py,465,8,,queued,,,
 F11,services/combined_footing_api.py,256,6,,queued,,,
 F11,services/common_api.py,709,17,,queued,,,
 F11,services/contracts/beam.py,572,13,,queued,,,
-F11,services/contracts/beam_continuous.py,401,16,,queued,,,
+F11,services/contracts/beam_continuous.py,401,16,ad1e7bf4,full_text,station bar and signed action contracts,keep,../planning/engineering-verification.md#f01-results
 F11,services/contracts/column_circular.py,157,3,,queued,,,
 F11,services/contracts/column_member.py,244,6,,queued,,,
 F11,services/contracts/column_member_detailing.py,248,8,,queued,,,
 F11,services/contracts/column_section.py,224,8,,queued,,,
-F11,services/contracts/common.py,547,19,,queued,,,
+F11,services/contracts/common.py,547,19,ad1e7bf4,full_text,typed input and request hashes,keep,../planning/engineering-verification.md#f01-results
 F11,services/contracts/family_f1.py,351,4,,queued,,,
 F11,services/contracts/family_f2.py,331,4,,queued,,,
 F11,services/contracts/family_f3.py,368,3,,queued,,,
@@ -262,7 +262,7 @@ F11,services/intelligence.py,35,0,,queued,,,
 F11,services/slab_api.py,980,9,,queued,,,
 F11,services/staircase_api.py,232,4,,queued,,,
 F11,services/strap_footing_api.py,280,6,,queued,,,
-F11,services/supplied_beam_check.py,571,8,,queued,,,
+F11,services/supplied_beam_check.py,571,8,ad1e7bf4,full_text,composed physical decision with gaps,correct,../planning/engineering-verification.md#f01-results
 F11,services/testing_strategies.py,710,22,,queued,,,
 F11,services/tool_manifest.py,162,7,,queued,,,
 F11,services/wall_api.py,226,3,,queued,,,
@@ -340,7 +340,7 @@ F13,research/research_sustainability.py,514,7,,queued,,,
 F13,services/beam_candidate_evaluator.py,908,22,,queued,,,
 F13,services/beam_candidate_search.py,605,21,,queued,,,
 F13,services/beam_candidate_sources.py,488,12,,queued,,,
-F13,services/beam_catalogue.py,384,9,,queued,,,
+F13,services/beam_catalogue.py,384,9,ad1e7bf4,full_text,excluded capacity for impossible candidates,correct,../planning/engineering-verification.md#f01-results
 F13,services/beam_composition.py,326,3,,queued,,,
 F13,services/beam_takeoff.py,284,4,,queued,,,
 F13,services/boq.py,271,3,,queued,,,
@@ -362,7 +362,7 @@ F14,api.py,10,0,,queued,,,
 F14,audit.py,16,0,,queued,,,
 F14,batch.py,12,0,,queued,,,
 F14,bbs.py,50,0,,queued,,,
-F14,beam/__init__.py,366,0,,queued,,,
+F14,beam/__init__.py,366,0,ad1e7bf4,full_text,direct capacity and demand exports,keep,../planning/engineering-verification.md#f01-results
 F14,beam_pipeline.py,25,0,,queued,,,
 F14,beam_readiness.py,25,0,,queued,,,
 F14,calculation_report.py,25,0,,queued,,,
@@ -388,7 +388,7 @@ F14,core/beam_readiness.py,213,0,,queued,,,
 F14,core/calculation_dossier.py,278,8,,queued,,,
 F14,core/excel_workbook.py,300,1,,queued,,,
 F14,core/logging_config.py,67,2,,queued,,,
-F14,core/version.py,188,9,,queued,,,
+F14,core/version.py,188,9,ad1e7bf4,full_text,comparison of build content identities,keep,../planning/engineering-verification.md#f01-results
 F14,dashboard.py,17,0,,queued,,,
 F14,design/__init__.py,71,3,,queued,,,
 F14,design/is13920/__init__.py,5,0,,queued,,,
@@ -428,7 +428,7 @@ F14,services/column_member_outputs.py,637,10,,queued,,,
 F14,services/contracts/__init__.py,39,0,,queued,,,
 F14,services/contracts/etabs_w3.py,1935,42,,queued,,,
 F14,services/dashboard.py,555,8,,queued,,,
-F14,services/design_summary.py,943,16,,queued,,,
+F14,services/design_summary.py,943,16,ad1e7bf4,full_text,sizing eligibility and stale or incomplete results,keep,../planning/engineering-verification.md#f01-results
 F14,services/ductile_exterior_joint_outputs.py,326,8,,queued,,,
 F14,services/ductile_frame_outputs.py,395,8,,queued,,,
 F14,services/ductile_joint_outputs.py,487,8,,queued,,,

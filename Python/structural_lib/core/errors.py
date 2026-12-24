@@ -508,21 +508,21 @@ E_FLEXURE_001 = DesignError(
 E_FLEXURE_002 = DesignError(
     code="E_FLEXURE_002",
     severity=Severity.INFO,
-    message="Ast < Ast_min. Minimum steel provided.",
+    message="Ast < Ast_min. Minimum tension area governs sizing.",
     field="Ast",
-    hint="Increase steel to meet minimum.",
+    hint="Check the selected bars against the minimum tension area.",
     clause="Cl. 26.5.1.1",
-    recovery="Increase steel to Ast_min = max(0.85\u00d7b\u00d7d/fy, 0.12%\u00d7b\u00d7D) per Cl 26.5.1.1.",
+    recovery="Use Ast_min = 0.85*b*d/fy for beam tension steel per Cl 26.5.1.1(a).",
 )
 
 E_FLEXURE_003 = DesignError(
     code="E_FLEXURE_003",
     severity=Severity.ERROR,
-    message="Ast > Ast_max (4% bD)",
+    message="Ast exceeds the maximum tension reinforcement area (4% limit).",
     field="Ast",
-    hint="Reduce steel or increase section.",
-    clause="Cl. 26.5.1.2",
-    recovery="Reduce steel below 4% of bD per Cl 26.5.1.2. Options: increase section, use higher fck, or split into multiple beams.",
+    hint="Reduce the required steel or increase the section.",
+    clause="Cl. 26.5.1.1(b)",
+    recovery="Check each longitudinal group separately against the reported maximum area. Revise the section and recalculate.",
 )
 
 E_FLEXURE_004 = DesignError(

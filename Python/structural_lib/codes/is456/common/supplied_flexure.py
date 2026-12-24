@@ -13,6 +13,11 @@ from structural_lib.codes.is456.section_materials import (
     section_concrete_stress,
     section_steel_stress,
 )
+from structural_lib.core.validation import (
+    require_finite_real,
+    require_positive_real,
+    validate_materials,
+)
 
 
 @dataclass(frozen=True)
@@ -58,11 +63,21 @@ def check_supplied_layer(
     fy_n_per_mm2: float,
     opposite: OppositeLayer | None = None,
 ) -> SuppliedLayerResistance:
-    """Balance forces for the actual area. The caller validates geometry and grades."""
-    if opposite is not None and not (
-        0.0 < opposite.depth_mm < d_mm and 0.0 < opposite.area_mm2 < math.inf
-    ):
-        raise ValueError("invalid opposite-layer position or area")
+    """Balance supplied steel over one width using the signed demand in kN·m.
+
+    Callers establish face, overall depth, development and area limits.
+    """
+    require_positive_real(width_mm, "width_mm")
+    require_positive_real(d_mm, "d_mm")
+    require_positive_real(area_mm2, "area_mm2")
+    require_finite_real(moment_kn_m, "moment_kn_m")
+    errors = validate_materials(fck_n_per_mm2, fy_n_per_mm2)
+    if errors:
+        raise ValueError(errors[0].message)
+    if opposite is not None:
+        require_positive_real(opposite.area_mm2, "opposite.area_mm2")
+        if require_positive_real(opposite.depth_mm, "opposite.depth_mm") >= d_mm:
+            raise ValueError("invalid opposite-layer position or area")
     compression_per_mm = 0.36 * fck_n_per_mm2 * width_mm
     low, high = 0.0, d_mm
     for _ in range(64):
@@ -92,6 +107,10 @@ def check_supplied_layer(
     moment = area_mm2 * stress * (d_mm - 0.42 * x) / 1e6
     if opposite is not None:
         moment += opposite_force * (0.42 * x - opposite.depth_mm) / 1e6
+    # Bisection stops on a relative force residual. Resolve equality at
+    # that precision, without rounding moment or crediting a fixed kN·m allowance.
+    demand = abs(moment_kn_m)
+    moment_ok = demand <= moment or math.isclose(demand, moment, rel_tol=1e-12)
     return SuppliedLayerResistance(
         neutral_axis_mm=x,
         limiting_neutral_axis_mm=x_limit,
@@ -102,5 +121,5 @@ def check_supplied_layer(
         equilibrium_moment_kn_m=moment,
         resistance_kn_m=moment if strain_passed else None,
         strain_passed=strain_passed,
-        moment_passed=abs(moment_kn_m) <= moment if strain_passed else None,
+        moment_passed=moment_ok if strain_passed else None,
     )

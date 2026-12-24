@@ -14,6 +14,10 @@ from dataclasses import replace
 from numbers import Integral
 
 from structural_lib.codes.is456 import materials
+from structural_lib.codes.is456.common.reinforcement import (
+    max_steel_area,
+    min_steel_area,
+)
 from structural_lib.codes.is456.common.stress_blocks import (
     calculate_ast_from_rectangular_stress_block,
 )
@@ -66,15 +70,6 @@ __all__ = [
 ]
 
 
-def _maximum_longitudinal_area_mm2(b_mm: float, D_mm: float) -> float:
-    """Maximum area per group for validated rectangular dimensions in mm.
-
-    IS 456:2000 Cl 26.5.1.1(b) (tension) and 26.5.1.2 (compression).
-    Required-design and supplied-bar checks use the same gross-section limit.
-    """
-    return 0.04 * b_mm * D_mm
-
-
 @clause("38.1", "38.1.1")
 def calculate_mu_lim(b: float, d: float, fck: float, fy: float) -> float:
     """
@@ -93,7 +88,8 @@ def calculate_mu_lim(b: float, d: float, fck: float, fy: float) -> float:
         Limiting moment capacity (kN·m).
 
     Raises:
-        ValueError: If any input is not a finite real number.
+        ValueError: For nonfinite inputs or positive strengths outside
+            fck 15–80 or fy 250–550 N/mm².
         DimensionError: If b or d <= 0
         MaterialError: If fck or fy <= 0
 
@@ -105,7 +101,7 @@ def calculate_mu_lim(b: float, d: float, fck: float, fy: float) -> float:
         - Assumes IS 456 parabolic-rectangular stress block; not valid
           for high-strength concrete beyond fck = 80 N/mm² (outside
           IS 456:2000 scope).
-        - Uses short-term xu_max/d ratios (Table J); does not apply
+        - Uses short-term xu_max/d ratios (Cl. 38.1); does not apply
           creep-adjusted neutral axis depth.
     """
     for field_name, value in (("b", b), ("d", d), ("fck", fck), ("fy", fy)):
@@ -136,6 +132,16 @@ def calculate_mu_lim(b: float, d: float, fck: float, fy: float) -> float:
             clause_ref="Cl. 6.2",
         )
 
+    errors = validate_materials(fck, fy)
+    if errors:
+        raise ValueError(errors[0].message)
+    return _rectangular_limits(b, d, fck, fy)[0]
+
+
+def _rectangular_limits(
+    b: float, d: float, fck: float, fy: float
+) -> tuple[float, float]:
+    """Limiting moment (kN·m) and depth (mm) for validated sizing inputs."""
     xu_max_d = materials.get_xu_max_d(fy)
 
     # IS 456 Cl. 38.1: Mu_lim = 0.36 * (xu_max/d) * (1 - 0.42 * (xu_max/d)) * b * d^2 * fck
@@ -143,7 +149,7 @@ def calculate_mu_lim(b: float, d: float, fck: float, fy: float) -> float:
 
     mu_lim_nmm = k * fck * b * d * d
 
-    return mu_lim_nmm / 1000000.0  # Convert back to kN-m
+    return mu_lim_nmm / 1_000_000.0, xu_max_d * d
 
 
 @clause("23.1.2")
@@ -306,7 +312,8 @@ def calculate_ast_required(
         Required steel area (mm²). Returns -1.0 if Mu exceeds Mu_lim.
 
     Raises:
-        ValueError: If any input is not a finite real number.
+        ValueError: For nonfinite inputs or positive strengths outside
+            fck 15–80 or fy 250–550 N/mm².
         DimensionError: If b or d <= 0
         MaterialError: If fck or fy <= 0
 
@@ -327,6 +334,13 @@ def calculate_ast_required(
     if abs(mu_knm) > mu_lim_knm:
         return -1.0
 
+    return _rectangular_area(b, d, mu_knm, fck, fy)
+
+
+def _rectangular_area(
+    b: float, d: float, mu_knm: float, fck: float, fy: float
+) -> float:
+    """Raw sizing area after the caller has checked the limiting moment."""
     ast_required, _ = calculate_ast_from_rectangular_stress_block(
         b_mm=b,
         d_mm=d,
@@ -335,6 +349,21 @@ def calculate_ast_required(
         fy_n_per_mm2=fy,
     )
     return ast_required
+
+
+def _area_limit_errors(ast: float, asc: float, maximum: float) -> list[DesignError]:
+    """Keep the failing group visible when the caller changes the area basis."""
+    errors = [E_FLEXURE_003] if ast > maximum else []
+    if asc > maximum:
+        errors.append(
+            replace(
+                E_FLEXURE_003,
+                field="Asc",
+                message="Asc exceeds the maximum compression reinforcement area (4% limit).",
+                clause="Cl. 26.5.1.2",
+            )
+        )
+    return errors
 
 
 @clause("38.1", "G-1.1")
@@ -356,7 +385,7 @@ def design_singly_reinforced(
         FlexureResult with mu_lim, ast_required, pt_provided, and safety status.
 
     Notes:
-        - Applies min steel (Cl. 26.5.1.1) and max steel (Cl. 26.5.1.2) checks.
+        - Applies min steel (Cl. 26.5.1.1) and max steel (Cl. 26.5.1.1(b)) checks.
         - Returns structured validation errors using validation utilities.
 
     Limitations:
@@ -406,8 +435,7 @@ def design_singly_reinforced(
             errors=material_errors,
         )
 
-    mu_lim = calculate_mu_lim(b, d, fck, fy)
-    xu_max = materials.get_xu_max_d(fy) * d
+    mu_lim, xu_max = _rectangular_limits(b, d, fck, fy)
 
     # Check if Doubly Reinforced Needed
     if abs(mu_knm) > mu_lim:
@@ -423,10 +451,10 @@ def design_singly_reinforced(
         )
 
     # Singly Reinforced
-    ast_calc = calculate_ast_required(b, d, mu_knm, fck, fy)
+    ast_calc = _rectangular_area(b, d, mu_knm, fck, fy)
 
     # Check Minimum Steel (Cl. 26.5.1.1)
-    ast_min = 0.85 * b * d / fy
+    ast_min = min_steel_area(b, d, fy)
 
     design_errors = []
     if ast_calc < ast_min:
@@ -435,11 +463,9 @@ def design_singly_reinforced(
     else:
         ast_final = ast_calc
 
-    is_safe = True
-    # Check Maximum Steel (Cl. 26.5.1.2)
-    ast_max = _maximum_longitudinal_area_mm2(b, d_total)
-    if ast_final > ast_max:
-        is_safe = False
+    ast_max = max_steel_area(b, d_total)
+    is_safe = ast_final <= ast_max
+    if not is_safe:
         design_errors.append(E_FLEXURE_003)
 
     # Calculate Pt
@@ -462,9 +488,9 @@ def design_singly_reinforced(
         clause_refs={
             "Mu_lim": "IS 456 Cl 38.1, Annex G-1.1",
             "Ast": "IS 456 Cl 38.1, Annex G-1.1",
-            "xu_max_d": "IS 456 Table J",
+            "xu_max_d": "IS 456 Cl 38.1(f), limiting depth",
             "Ast_min": "IS 456 Cl 26.5.1.1",
-            "Ast_max": "IS 456 Cl 26.5.1.2",
+            "Ast_max": "IS 456 Cl 26.5.1.1(b)",
         },
     )
 
@@ -556,16 +582,12 @@ def design_doubly_reinforced(
             errors=[E_INPUT_010],
         )
 
-    mu_lim = calculate_mu_lim(b, d, fck, fy)
-    xu_max = materials.get_xu_max_d(fy) * d
+    mu_lim, xu_max = _rectangular_limits(b, d, fck, fy)
     mu_abs = abs(mu_knm)
 
     # Case 1: Singly Reinforced (Mu <= Mu_lim)
     if mu_abs <= mu_lim:
-        res = design_singly_reinforced(b, d, d_total, mu_knm, fck, fy)
-        # Ensure asc_required is 0 (default in dataclass, but explicit is good)
-        res.Asc_required = 0.0
-        return res
+        return design_singly_reinforced(b, d, d_total, mu_knm, fck, fy)
 
     # Case 2: Doubly Reinforced (Mu > Mu_lim)
     # 1. Calculate Mu2 (Excess moment)
@@ -617,7 +639,7 @@ def design_doubly_reinforced(
 
     # 6. Calculate Total Ast
     # Ast1 (for Mu_lim)
-    ast1 = calculate_ast_required(b, d, mu_lim, fck, fy)
+    ast1 = _rectangular_area(b, d, mu_lim, fck, fy)
 
     # Ast2 (for Mu2)
     # Ast2 * 0.87 * fy = Asc * (fsc - fcc)
@@ -625,25 +647,15 @@ def design_doubly_reinforced(
 
     ast_total = ast1 + ast2
 
-    # 7. Check Max Steel (Cl. 26.5.1.2) - 4% bD
-    ast_max = _maximum_longitudinal_area_mm2(b, d_total)
-    is_safe = True
-    design_errors = []
-
-    if ast_total > ast_max:
-        is_safe = False
-        design_errors.append(E_FLEXURE_003)
-
-    # Note: We should also check Asc max limit (4% bD), but usually Ast controls.
-    if asc > ast_max:
-        is_safe = False
-        if not any(err.code == E_FLEXURE_003.code for err in design_errors):
-            design_errors.append(E_FLEXURE_003)
+    # IS 456 Cl. 26.5.1.1(b) and 26.5.1.2 limit each group separately.
+    ast_max = max_steel_area(b, d_total)
+    design_errors = _area_limit_errors(ast_total, asc, ast_max)
+    is_safe = not design_errors
 
     # Calculate Pt
     pt_provided = (ast_total * 100.0) / (b * d)
 
-    ast_min = 0.85 * b * d / fy
+    ast_min = min_steel_area(b, d, fy)
 
     return FlexureResult(
         Mu_lim=mu_lim,
@@ -663,9 +675,9 @@ def design_doubly_reinforced(
             "Asc": "IS 456 Annex G-1.2",
             "fsc": "IS 456 Cl 38.1(e), Fig.23 representative curve; gamma_s=1.15",
             "fcc": "IS 456 Cl 38.1(c), Fig.21 at compression-bar strain; gamma_c=1.5",
-            "xu_max_d": "IS 456 Table J",
+            "xu_max_d": "IS 456 Cl 38.1(f), limiting depth",
             "Ast_min": "IS 456 Cl 26.5.1.1",
-            "Ast_max": "IS 456 Cl 26.5.1.2",
+            "Ast_max": "IS 456 Cl 26.5.1.1(b) and 26.5.1.2",
         },
     )
 
@@ -944,16 +956,18 @@ def design_flanged_beam(
         rectangular = design_doubly_reinforced(bf, d, d_dash, d_total, mu_knm, fck, fy)
         # Retain the existing flanged doubly-reinforced bw*D cap; changing that
         # convention to gross T-section area is a separate qualification.
-        ast_max = 0.04 * bw * d_total
-        errors = list(rectangular.errors)
-        over_max = max(rectangular.Ast_required, rectangular.Asc_required) > ast_max
-        if over_max and not any(error.code == E_FLEXURE_003.code for error in errors):
-            errors.append(E_FLEXURE_003)
+        ast_max = max_steel_area(bw, d_total)
+        limits = _area_limit_errors(
+            rectangular.Ast_required, rectangular.Asc_required, ast_max
+        )
+        errors = [
+            error for error in rectangular.errors if error.code != E_FLEXURE_003.code
+        ]
         return replace(
             rectangular,
             Ast_max=ast_max,
-            is_safe=rectangular.is_safe and not over_max,
-            errors=errors,
+            is_safe=rectangular.is_safe and not limits,
+            errors=errors + limits,
         )
 
     # 1. Check if Neutral Axis is in Flange
@@ -996,27 +1010,16 @@ def design_flanged_beam(
         ast_flange = c_flange / (0.87 * fy)
         total_ast = web_result.Ast_required + ast_flange
 
-        # Recalculate Pt based on bw (standard practice for T-beams is usually bw, but sometimes bf...
-        # IS 456 Cl 26.5.1.1 refers to bw for min steel. For max steel it refers to gross area?
-        # Let's stick to bw for consistency with web design, or maybe provide both?
-        # For now, using bw * d for percentage is safer/conservative for shear checks etc.)
+        # Keep the existing web-width basis for percentage and the doubly
+        # reinforced cap. Recheck both groups after including flange tension.
         pt_provided = (total_ast * 100.0) / (bw * d)
-
-        # Re-check max steel for the combined T-beam steel.
-        # Keep consistent with rectangular design checks: 4% of bD (bw * d_total).
-        ast_max = 0.04 * bw * d_total
-        is_safe = web_result.is_safe
-        design_errors = list(web_result.errors)
-        if total_ast > ast_max:
-            is_safe = False
-            if not any(err.code == E_FLEXURE_003.code for err in design_errors):
-                design_errors.append(E_FLEXURE_003)
-        if web_result.Asc_required > ast_max:
-            is_safe = False
-            if not any(err.code == E_FLEXURE_003.code for err in design_errors):
-                design_errors.append(E_FLEXURE_003)
-
-        ast_min = 0.85 * bw * d / fy
+        ast_max = max_steel_area(bw, d_total)
+        limits = _area_limit_errors(total_ast, web_result.Asc_required, ast_max)
+        design_errors = [
+            error for error in web_result.errors if error.code != E_FLEXURE_003.code
+        ] + limits
+        is_safe = web_result.is_safe and not limits
+        ast_min = min_steel_area(bw, d, fy)
 
         return FlexureResult(
             Mu_lim=mu_lim_t,
@@ -1034,9 +1037,9 @@ def design_flanged_beam(
                 "Mu_lim": "IS 456 Cl 38.1, Annex G-1.1",
                 "Ast": "IS 456 Cl 38.1, Annex G-1.1, G-1.2 and G-2.2",
                 "Asc": "IS 456 Annex G-1.2 and G-2.2",
-                "xu_max_d": "IS 456 Table J",
+                "xu_max_d": "IS 456 Cl 38.1(f), limiting depth",
                 "Ast_min": "IS 456 Cl 26.5.1.1",
-                "Ast_max": "IS 456 Cl 26.5.1.2",
+                "Ast_max": "IS 456 Cl 26.5.1.1(b) and 26.5.1.2",
                 "bf": "IS 456 Cl 23.1.2",
             },
         )
@@ -1073,7 +1076,7 @@ def design_flanged_beam(
 
     # Check Min/Max Steel
     # Min steel: Cl 26.5.1.1 (a) for beams: As/bd = 0.85/fy. b is bw.
-    ast_min = 0.85 * bw * d / fy
+    ast_min = min_steel_area(bw, d, fy)
 
     design_errors = []
     if ast_required < ast_min:
@@ -1088,11 +1091,9 @@ def design_flanged_beam(
     area_gross = (bw * d_total) + ((bf - bw) * Df)
     ast_max = 0.04 * area_gross
 
-    is_safe = True
-    if ast_final > ast_max:
-        is_safe = False
-        if not any(err.code == E_FLEXURE_003.code for err in design_errors):
-            design_errors.append(E_FLEXURE_003)
+    is_safe = ast_final <= ast_max
+    if not is_safe:
+        design_errors.append(E_FLEXURE_003)
 
     pt_provided = (ast_final * 100.0) / (bw * d)
 
@@ -1116,9 +1117,9 @@ def design_flanged_beam(
                 else "IS 456 Cl 38.1, Annex G-2.3"
             ),
             "xu": "IS 456 Annex G-2.2" if at_limiting_depth else "IS 456 Annex G-2.3",
-            "xu_max_d": "IS 456 Table J",
+            "xu_max_d": "IS 456 Cl 38.1(f), limiting depth",
             "Ast_min": "IS 456 Cl 26.5.1.1",
-            "Ast_max": "IS 456 Cl 26.5.1.2",
+            "Ast_max": "IS 456 Cl 26.5.1.1(b)",
             "bf": "IS 456 Cl 23.1.2",
         },
     )

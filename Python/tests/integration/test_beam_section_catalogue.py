@@ -96,3 +96,10 @@ def test_catalogue_withholds_selection_when_mandatory_check_is_unresolved(
     )
     if control == "stale":
         assert result.envelope.freshness_status.value == "STALE"
+    if control == "congested":
+        # 25 mm bars spaced at 20 mm physically overlap. No resistance
+        # from either direction can enter the candidate comparison.
+        candidate = result.calculation["evaluated"]["congested/congested"]
+        assert candidate["status"] == "FAIL"
+        assert candidate["capacities_knm"] == {}
+        assert candidate["governing_row_id"] is None

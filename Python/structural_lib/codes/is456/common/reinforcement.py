@@ -67,7 +67,7 @@ def min_steel_area(b: float, d: float, fy: float) -> float:
 
 
 def max_steel_area(b: float, D: float) -> float:
-    """Maximum area of tension reinforcement (IS 456 Cl. 26.5.1.1).
+    """Maximum per tension or compression group (IS 456 Cl. 26.5.1.1–2).
 
     As_max = 0.04 * b * D  (4% of gross area)
 
@@ -76,6 +76,6 @@ def max_steel_area(b: float, D: float) -> float:
         D: Overall depth (mm).
 
     Returns:
-        Maximum steel area (mm2).
+        Maximum area per group (mm2).
     """
     return MAX_STEEL_RATIO * b * D

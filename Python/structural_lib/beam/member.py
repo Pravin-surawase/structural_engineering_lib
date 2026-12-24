@@ -622,6 +622,14 @@ def design_member(request: MemberDesignRequest) -> OperationResult:
             diagnostics,
             provenance=provenance,
             freshness=freshness,
+            # A partial leaf can establish a failure, never a pass. Require
+            # current evidence bound to this operation, scope and final depth.
+            known_failure=depth_complete
+            and any(
+                "LEAF.FAIL" in item.reason_codes
+                and set(item.reason_codes) <= {"LEAF.FAIL", "LEAF.PARTIAL"}
+                for item in qualifications
+            ),
         )
 
     engineering = (

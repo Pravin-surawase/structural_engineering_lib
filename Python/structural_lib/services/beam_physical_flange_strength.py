@@ -12,11 +12,7 @@ from structural_lib.beam.detailing import (
     StressState,
     development_length,
 )
-from structural_lib.beam.flexure import (
-    FlexuralCapacityRequest,
-    SectionKind,
-    flexural_capacity,
-)
+from structural_lib.beam.flexure import flexural_capacity
 from structural_lib.beam.reinforcement import BarPosition, Face
 from structural_lib.beam.semantics import EngineeringState, OperationResult
 from structural_lib.codes.is456.beam.flexure import calculate_effective_flange_width
@@ -25,6 +21,7 @@ from structural_lib.services.beam_continuous import (
     _bar_positions,
     _check_row,
     _coverage_issues,
+    _flexural_request,
     _governing_rows,
     _positive_support_web_capacity,
     _row_issues,
@@ -285,18 +282,7 @@ def check_physical_flange_strength(
     _, adverse_web, adverse_shear = _sections(member, shifted[: len(web)])
 
     def hogging(bars: tuple[BarPosition, ...]) -> OperationResult:
-        return flexural_capacity(
-            FlexuralCapacityRequest(
-                member.schema_version,
-                SectionKind.RECTANGULAR,
-                member.width_mm,
-                member.depth_mm,
-                member.fck_nmm2,
-                member.fy_nmm2,
-                bars,
-                Face.TOP,
-            )
-        )
+        return flexural_capacity(_flexural_request(member, bars, Face.TOP))
 
     nominal_flexure = {**nominal_web, Face.TOP: hogging(web + outboard)}
     adverse_flexure = {**adverse_web, Face.TOP: hogging(shifted)}

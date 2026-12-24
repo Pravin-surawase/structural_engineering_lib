@@ -5,6 +5,35 @@
 
 ---
 
+## 2026-12-24 — Session: F01 signed rectangular beam sections
+
+**Task:** STRUCTLIB-F01
+**Agent:** MAIN
+**Branch:** `codex/f01-rectangular-section`
+**Focus:** Trace one signed calculation from validation to the public decision.
+
+### Completed
+
+- [F01 results](planning/engineering-verification.md#f01-results) cover 46 file readings, the worked example, 1,090 stresses and all 1,980 original proposals. The signed saved section reproduced in both directions with the published 0.34.0 wheel.
+
+### Issues encountered
+
+- Duplicate steel could turn a failure into a pass. Missing evidence hid a resolved failure. A compression-only excess was attributed to tension. Numerical equality could fail at the force tolerance.
+
+### Root causes and resolutions
+
+- Validate actual positions before crediting bars, share area rules, identify each failed group and preserve independent failure and completeness states. Keep the force solver's precision separate from hand rounding.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+Start [F02](planning/engineering-verification.md#start-here) with material applicability. Keep D13D paused, the building on HOLD and the 102 cage controls for F06.
+
+---
+
 ## 2026-12-21 — Session: Python calculation review roadmap
 
 **Task:** STRUCTLIB-FOUNDATIONS-ROADMAP

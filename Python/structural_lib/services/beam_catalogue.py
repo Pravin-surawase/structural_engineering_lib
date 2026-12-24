@@ -12,7 +12,6 @@ from typing import Any, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 
-from structural_lib.beam.reinforcement import Face
 from structural_lib.core.result_contract import (
     EngineeringStatus,
     FreshnessStatus,
@@ -240,9 +239,9 @@ def select_section_catalogue(
                 else None
             ),
             "capacities_knm": {
-                face.value: checked.flexural_sections[face].outputs["capacity_knm"]
-                for face in Face
-                if face in checked.flexural_sections
+                face.value: section.outputs["capacity_knm"]
+                for face, section in checked.flexural_sections.items()
+                if "capacity_knm" in section.outputs
             },
             "steel_by_face": {
                 face.value: {
