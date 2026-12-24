@@ -5,13 +5,16 @@ Models for column classification, eccentricity, and axial design endpoints.
 All dimensions in mm, forces in kN, stresses in N/mm².
 """
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 # =============================================================================
 # Request Models
 # =============================================================================
+
+
+_ColumnStrengthGrade = Annotated[float, Field(ge=250, le=550)]
 
 
 class EffectiveLengthRequest(BaseModel):
@@ -142,10 +145,8 @@ class ColumnAxialRequest(BaseModel):
         description="Characteristic compressive strength of concrete (N/mm²)",
         examples=[20.0, 25.0, 30.0, 40.0],
     )
-    fy_nmm2: float = Field(
+    fy_nmm2: _ColumnStrengthGrade = Field(
         ...,
-        ge=250,
-        le=600,
         alias="fy",
         description="Yield strength of reinforcement steel (N/mm²)",
         examples=[415.0, 500.0, 550.0],
@@ -285,10 +286,8 @@ class ColumnUniaxialRequest(BaseModel):
         description="Characteristic concrete strength (N/mm²)",
         examples=[20.0, 25.0, 30.0],
     )
-    fy_nmm2: float = Field(
+    fy_nmm2: _ColumnStrengthGrade = Field(
         ...,
-        ge=250,
-        le=550,
         alias="fy",
         description="Steel yield strength (N/mm²)",
         examples=[415.0, 500.0],
@@ -397,10 +396,8 @@ class PMInteractionRequest(BaseModel):
         description="Characteristic compressive strength of concrete (N/mm²)",
         examples=[25.0, 30.0, 40.0],
     )
-    fy_nmm2: float = Field(
+    fy_nmm2: _ColumnStrengthGrade = Field(
         ...,
-        ge=250,
-        le=550,
         alias="fy",
         description="Characteristic yield strength of steel (N/mm²)",
         examples=[415.0, 500.0],
@@ -525,10 +522,8 @@ class BiaxialCheckRequest(BaseModel):
         description="Concrete grade (N/mm²)",
         examples=[20.0, 25.0, 30.0],
     )
-    fy_nmm2: float = Field(
+    fy_nmm2: _ColumnStrengthGrade = Field(
         ...,
-        ge=250,
-        le=600,
         alias="fy",
         description="Steel yield strength (N/mm²)",
         examples=[415.0, 500.0],
@@ -648,10 +643,8 @@ class AdditionalMomentRequest(BaseModel):
         description="Concrete strength (N/mm²)",
         examples=[25.0],
     )
-    fy_nmm2: float = Field(
+    fy_nmm2: _ColumnStrengthGrade = Field(
         ...,
-        ge=250,
-        le=600,
         alias="fy",
         description="Steel yield strength (N/mm²)",
         examples=[415.0],
@@ -782,10 +775,8 @@ class LongColumnRequest(BaseModel):
         description="Concrete strength (N/mm²)",
         examples=[25.0],
     )
-    fy_nmm2: float = Field(
+    fy_nmm2: _ColumnStrengthGrade = Field(
         ...,
-        ge=250,
-        le=600,
         alias="fy",
         description="Steel yield strength (N/mm²)",
         examples=[415.0],
@@ -878,10 +869,8 @@ class HelicalCheckRequest(BaseModel):
         description="Concrete strength (N/mm²)",
         examples=[25.0],
     )
-    fy_nmm2: float = Field(
+    fy_nmm2: _ColumnStrengthGrade = Field(
         ...,
-        ge=250,
-        le=600,
         alias="fy",
         description="Steel yield strength (N/mm²)",
         examples=[415.0],
@@ -968,10 +957,8 @@ class ColumnDesignRequest(BaseModel):
         description="Concrete strength (N/mm²)",
         examples=[25.0],
     )
-    fy_nmm2: float = Field(
+    fy_nmm2: _ColumnStrengthGrade = Field(
         ...,
-        ge=250,
-        le=600,
         alias="fy",
         description="Steel yield strength (N/mm²)",
         examples=[415.0],

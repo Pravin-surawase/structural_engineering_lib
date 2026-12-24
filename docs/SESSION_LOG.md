@@ -5,6 +5,36 @@
 
 ---
 
+## 2026-12-24 — Session: F02 material laws and column decisions
+
+**Task:** STRUCTLIB-F02
+**Agent:** MAIN
+**Branch:** `codex/f02-material-laws`
+**Focus:** Trace signed stresses and material limits from the input to the section decision.
+
+### Completed
+
+- [F02 results](planning/engineering-verification.md#f02-results) record 1,188 independent stress samples, 23 balance points, 12 helix controls and the unchanged F01 proposals. All 3,166 affected Python and 140 FastAPI tests passed.
+
+### Issues encountered
+
+- Invalid inputs could return capacities. Different yield assumptions changed two balance points. A standalone helix could receive an unwarranted capacity increase.
+
+### Root causes and resolutions
+
+- Share signed material laws, grade limits and the helix strength ceiling. Distinguish elastic strain, first plateau and flexural limits. Carry concrete applicability into physical member decisions and preserve failures.
+- The regression run caught an exception change. Restored the slender-column helper's dimension error for nonpositive values while retaining material errors for unsupported grades.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+Start [F03](planning/engineering-verification.md#start-here) with equilibrium about two origins. Keep D13D paused, G+1 on HOLD and all 102 cage controls for F06.
+
+---
+
 ## 2026-12-24 — Session: F01 signed rectangular beam sections
 
 **Task:** STRUCTLIB-F01

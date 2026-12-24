@@ -12,8 +12,8 @@ from structural_lib.codes.is456.common.reinforcement import (
     min_steel_area,
 )
 from structural_lib.codes.is456.section_materials import (
-    ELASTIC_MODULUS_N_PER_MM2,
     ULTIMATE_CONCRETE_STRAIN,
+    minimum_flexural_tension_strain,
     section_concrete_stress,
     section_steel_stress,
 )
@@ -579,7 +579,7 @@ def _flexural_capacity(request: _Section) -> OperationResult:
         )
         for bar in request.bars
     )
-    minimum_tension_strain = fy / (1.15 * ELASTIC_MODULUS_N_PER_MM2) + 0.002
+    minimum_tension_strain = minimum_flexural_tension_strain(fy)
     xu_max = (
         ULTIMATE_CONCRETE_STRAIN
         * extreme_depth

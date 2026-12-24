@@ -123,7 +123,7 @@ class TestColumnCommonPuz:
     def test_negative_material_raises(self):
         from structural_lib.codes.is456.column._common import _calculate_puz
 
-        with pytest.raises(ValueError, match="Material strengths must be positive"):
+        with pytest.raises(ValueError, match="fck must be > 0"):
             _calculate_puz(b_mm=300, D_mm=400, fck=-25, fy=415, Asc_mm2=1200)
 
     def test_negative_steel_area_raises(self):
@@ -1234,41 +1234,14 @@ class TestBiaxialEdgeCases:
         assert result.is_safe
         assert result.interaction_ratio == 0.0
 
-    def test_high_fck_warning(self):
-        """fck > 80 should produce warning."""
+    @pytest.mark.parametrize(("fck", "fy"), [(90, 415), (25, 600)])
+    def test_materials_rejected_before_axial_limit_shortcut(self, fck, fy):
         from structural_lib.codes.is456.column.biaxial import biaxial_bending_check
+        from structural_lib.core.errors import MaterialError
 
-        result = biaxial_bending_check(
-            Pu_kN=500,
-            Mux_kNm=50,
-            Muy_kNm=30,
-            b_mm=300,
-            D_mm=400,
-            le_mm=3500,
-            fck=90,
-            fy=415,
-            Asc_mm2=1200,
-            d_prime_mm=50,
-        )
-        assert any("fck" in w for w in result.warnings)
-
-    def test_high_fy_warning(self):
-        """fy > 550 should produce warning."""
-        from structural_lib.codes.is456.column.biaxial import biaxial_bending_check
-
-        result = biaxial_bending_check(
-            Pu_kN=500,
-            Mux_kNm=50,
-            Muy_kNm=30,
-            b_mm=300,
-            D_mm=400,
-            le_mm=3500,
-            fck=25,
-            fy=600,
-            Asc_mm2=1200,
-            d_prime_mm=50,
-        )
-        assert any("fy" in w for w in result.warnings)
+        for load in (500, 10000):
+            with pytest.raises(MaterialError):
+                biaxial_bending_check(load, 50, 30, 300, 400, 3500, fck, fy, 1200, 50)
 
     def test_with_unsupported_length_min_ecc(self):
         """l_unsupported_mm triggers minimum eccentricity amplification."""

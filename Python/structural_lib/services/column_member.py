@@ -82,6 +82,17 @@ def check_four_corner_member(
         slenderness_y=le / geometry.b_mm,
         source_reference="IS 456:2000 Cl. 25.1.2, Cl. 25.2 Table 28",
     )
+    if materials.fck_nmm2 > 60:
+        # Retain the numerical screen below so a known failure still governs.
+        record(
+            "COLUMN.CONCRETE_PROFILE",
+            EngineeringStatus.HOLD,
+            "materials.fck_nmm2",
+            "Above M60 the member requires independent material evidence.",
+            actual=materials.fck_nmm2,
+            limit=60,
+            source_reference="IS 456:2000 Amendment 4, Table 2 Note 2",
+        )
     calculation: dict[str, Any] = {
         "scope": "short braced column, one principal bending axis and ordinary four-corner cage",
         "bending_axis": actions.bending_axis,

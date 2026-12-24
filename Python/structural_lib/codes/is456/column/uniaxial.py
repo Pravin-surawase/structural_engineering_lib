@@ -23,6 +23,7 @@ import warnings as _warnings_mod
 from numbers import Integral
 
 from structural_lib.codes.is456.column._common import (
+    _material_warnings,
     _require_column_steel_ratio,
     _require_finite_column_value,
 )
@@ -43,7 +44,11 @@ from structural_lib.codes.is456.common.constants import (
     COLUMN_STEEL_COEFF,
     EPSILON_CU,
 )
-from structural_lib.codes.is456.section_materials import section_steel_stress
+from structural_lib.codes.is456.common.validation import validate_material_grades
+from structural_lib.codes.is456.section_materials import (
+    section_steel_stress,
+    steel_plateau_strain,
+)
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import (
     ColumnClassification,
@@ -53,7 +58,6 @@ from structural_lib.core.data_types import (
 from structural_lib.core.errors import (
     CalculationError,
     DimensionError,
-    MaterialError,
 )
 from structural_lib.core.numerics import safe_divide
 
@@ -205,13 +209,12 @@ def design_short_column_uniaxial(
           generated separately.
         - Two layers of steel only (tension face + compression face);
           intermediate bars along the depth are not considered.
-        - Valid for fck ≤ 80 N/mm² and fy ≤ 550 N/mm² (IS 456 scope).
+        - Supported grades are 15–80 N/mm² concrete and 250–550 N/mm² steel.
+          Above M60 verify the design parameters per Table 2, Note 2.
     """
     # ===========================================================
     # 1. Input validation
     # ===========================================================
-    warnings: list[str] = []
-
     for name, value, clause_ref in (
         ("b_mm", b_mm, "Cl. 39.5"),
         ("D_mm", D_mm, "Cl. 39.5"),
@@ -229,8 +232,8 @@ def design_short_column_uniaxial(
             DimensionError,
             "Cl. 25.4",
         )
-    for name, value in (("fck", fck), ("fy", fy)):
-        _require_finite_column_value(name, value, MaterialError, "Cl. 39.5")
+    validate_material_grades(fck, fy, clause_ref="Cl. 39.5")
+    warnings = _material_warnings(fck)
 
     # --- Dimensions ---
     if b_mm <= 0:
@@ -268,30 +271,6 @@ def design_short_column_uniaxial(
             f"Cover d_prime_mm must be > 0 and < D/2={D_mm / 2.0}, got {d_prime_mm}",
             details={"d_prime_mm": d_prime_mm, "D_mm": D_mm},
             clause_ref="Cl. 26.4",
-        )
-
-    # --- Materials ---
-    if fck <= 0:
-        raise MaterialError(
-            f"fck must be > 0, got {fck}",
-            details={"fck": fck},
-            clause_ref="Cl. 39.5",
-        )
-    if fy <= 0:
-        raise MaterialError(
-            f"fy must be > 0, got {fy}",
-            details={"fy": fy},
-            clause_ref="Cl. 39.5",
-        )
-    if fck > 80:
-        warnings.append(
-            f"fck={fck} N/mm2 exceeds typical IS 456 range (15-80). "
-            "Results may not be code-compliant."
-        )
-    if fy > 550:
-        warnings.append(
-            f"fy={fy} N/mm2 exceeds typical IS 456 range (250-550). "
-            "Results may not be code-compliant."
         )
 
     # --- Loads ---
@@ -597,13 +576,12 @@ def pm_interaction_curve(
           columns must be applied externally (Cl. 39.7).
         - The low-depth samples can have negative axial force around
           the zero-axial crossing. They do not define a complete tension envelope.
-        - Valid for fck ≤ 80 N/mm² and fy ≤ 550 N/mm² (IS 456 scope).
+        - Supported grades are 15–80 N/mm² concrete and 250–550 N/mm² steel.
+          Above M60 verify the design parameters per Table 2, Note 2.
     """
     # ===========================================================
     # 1. Input validation
     # ===========================================================
-    warnings: list[str] = []
-
     for name, value in (
         ("b_mm", b_mm),
         ("D_mm", D_mm),
@@ -611,8 +589,8 @@ def pm_interaction_curve(
         ("d_prime_mm", d_prime_mm),
     ):
         _require_finite_column_value(name, value, DimensionError, "Cl. 39.5")
-    for name, value in (("fck", fck), ("fy", fy)):
-        _require_finite_column_value(name, value, MaterialError, "Cl. 39.5")
+    validate_material_grades(fck, fy, clause_ref="Cl. 39.5")
+    warnings = _material_warnings(fck)
 
     # --- Dimensions ---
     if b_mm <= 0:
@@ -632,30 +610,6 @@ def pm_interaction_curve(
             f"Cover d_prime_mm must be > 0 and < D/2={D_mm / 2.0}, got {d_prime_mm}",
             details={"d_prime_mm": d_prime_mm, "D_mm": D_mm},
             clause_ref="Cl. 26.4",
-        )
-
-    # --- Materials ---
-    if fck <= 0:
-        raise MaterialError(
-            f"fck must be > 0, got {fck}",
-            details={"fck": fck},
-            clause_ref="Cl. 39.5",
-        )
-    if fy <= 0:
-        raise MaterialError(
-            f"fy must be > 0, got {fy}",
-            details={"fy": fy},
-            clause_ref="Cl. 39.5",
-        )
-    if fck > 80:
-        warnings.append(
-            f"fck={fck} N/mm² exceeds typical IS 456 range (15-80). "
-            "Results may not be code-compliant."
-        )
-    if fy > 550:
-        warnings.append(
-            f"fy={fy} N/mm² exceeds typical IS 456 range (250-550). "
-            "Results may not be code-compliant."
         )
 
     # --- Steel area ---
@@ -718,13 +672,10 @@ def pm_interaction_curve(
     # ===========================================================
     # 4. Balanced point detection
     # ===========================================================
-    # IS 456 Cl 38.1: balanced xu when tension steel just yields
-    Es = 2e5  # Steel modulus = 200,000 N/mm²
+    # Balance here means first attainment of the Fig. 23 design plateau.
+    # The flexural strain limit and Cl. 39.7.1.1 Pb have different definitions.
     d_eff = D_mm - d_prime_mm
-    eps_sy_elastic = fy / (1.15 * Es)
-    # IS 456 Cl 38.1: HYSD bars (Fe 415, 500, 550) have 0.002 inelastic strain
-    # Mild steel (Fe 250) has no inelastic component
-    eps_sy = eps_sy_elastic + 0.002 if fy > 250 else eps_sy_elastic
+    eps_sy = steel_plateau_strain(fy)
     xu_bal = d_eff * EPSILON_CU / (EPSILON_CU + eps_sy)
     Pu_bal_kN, Mu_bal_kNm = _pm_envelope_point(
         xu_bal, b_mm, D_mm, fck, fy, Asc_half, d_prime_mm

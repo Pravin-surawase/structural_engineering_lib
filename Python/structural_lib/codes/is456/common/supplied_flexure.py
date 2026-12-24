@@ -8,8 +8,8 @@ import math
 from dataclasses import dataclass
 
 from structural_lib.codes.is456.section_materials import (
-    ELASTIC_MODULUS_N_PER_MM2,
     ULTIMATE_CONCRETE_STRAIN,
+    minimum_flexural_tension_strain,
     section_concrete_stress,
     section_steel_stress,
 )
@@ -101,7 +101,7 @@ def check_supplied_layer(
         raise ValueError("supplied layer did not reach force equilibrium")
     # The sizing formula rounds 1/1.15 to 0.87. Use the unrounded material
     # law for equilibrium and the limiting tensile strain at failure.
-    minimum = 0.002 + fy_n_per_mm2 / (1.15 * ELASTIC_MODULUS_N_PER_MM2)
+    minimum = minimum_flexural_tension_strain(fy_n_per_mm2)
     x_limit = d_mm * ULTIMATE_CONCRETE_STRAIN / (ULTIMATE_CONCRETE_STRAIN + minimum)
     strain_passed = strain >= minimum or math.isclose(strain, minimum, rel_tol=3e-12)
     moment = area_mm2 * stress * (d_mm - 0.42 * x) / 1e6

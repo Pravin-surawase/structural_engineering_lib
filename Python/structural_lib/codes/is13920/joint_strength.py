@@ -15,8 +15,8 @@ from structural_lib.codes.is456.common.constants import (
     STRESS_BLOCK_FACTOR,
 )
 from structural_lib.codes.is456.section_materials import (
-    ELASTIC_MODULUS_N_PER_MM2,
     ULTIMATE_CONCRETE_STRAIN,
+    minimum_flexural_tension_strain,
     section_concrete_stress,
     section_steel_stress,
 )
@@ -117,7 +117,7 @@ class _Section:
             )
         max_tension_strain = max(-item["strain"] for item in responses)
         design_yield = self.fy_mpa / 1.15
-        strain_limit = 0.002 + design_yield / ELASTIC_MODULUS_N_PER_MM2
+        strain_limit = minimum_flexural_tension_strain(self.fy_mpa)
         return {
             "neutral_axis_mm": axis,
             "moment_knm": abs(moment) / 1e6,

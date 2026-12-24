@@ -20,9 +20,11 @@ from __future__ import annotations
 
 import math
 
+from structural_lib.codes.is456.column._common import _material_warnings
+from structural_lib.codes.is456.common.validation import validate_material_grades
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import HelicalReinforcementResult
-from structural_lib.core.errors import DimensionError, MaterialError
+from structural_lib.core.errors import DimensionError
 
 __all__ = [
     "check_helical_reinforcement",
@@ -58,11 +60,22 @@ def enhancement_pitch_limits(
     )
 
 
+def helical_ratio_strength(fy: float) -> float:
+    """Cl. 39.4.1 caps the strength credited to the spiral at 415 N/mm²."""
+    return min(fy, 415.0)
+
+
 def minimum_helical_ratio(
     gross_area_mm2: float, core_area_mm2: float, fck: float, fy: float
 ) -> float:
-    """Return the Cl. 39.4.1 volume ratio for the supplied ratio-basis grade."""
-    return _HELICAL_RATIO_COEFF * (gross_area_mm2 / core_area_mm2 - 1.0) * fck / fy
+    """Return the required volume ratio using the supplied helix grade."""
+    validate_material_grades(fck, fy, clause_ref="Cl. 39.4.1")
+    return (
+        _HELICAL_RATIO_COEFF
+        * (gross_area_mm2 / core_area_mm2 - 1.0)
+        * fck
+        / helical_ratio_strength(fy)
+    )
 
 
 @clause("39.4")
@@ -88,8 +101,8 @@ def check_helical_reinforcement(
     Args:
         D_mm: Column outer diameter (mm). Must be > 0. Column must be circular.
         D_core_mm: Core diameter inside helix (mm). Must be > 0 and < D_mm.
-        fck: Concrete compressive strength (N/mm²). Must be > 0.
-        fy: Steel yield strength (N/mm²). Must be > 0.
+        fck: Supported concrete strength (15–80 N/mm²).
+        fy: Helix yield strength (250–550 N/mm²), credited up to 415.
         d_helix_mm: Helix bar diameter (mm). Must be > 0.
         pitch_mm: Helix pitch (mm). Must be > 0.
         Pu_axial_kN: Short column axial capacity from Cl 39.3 (kN). Must be > 0.
@@ -126,18 +139,6 @@ def check_helical_reinforcement(
             f"Core diameter D_core_mm ({D_core_mm}) must be < "
             f"column diameter D_mm ({D_mm})",
             details={"D_core_mm": D_core_mm, "D_mm": D_mm},
-            clause_ref="Cl. 39.4",
-        )
-    if fck <= 0:
-        raise MaterialError(
-            f"fck must be > 0, got {fck}",
-            details={"fck": fck},
-            clause_ref="Cl. 39.4",
-        )
-    if fy <= 0:
-        raise MaterialError(
-            f"fy must be > 0, got {fy}",
-            details={"fy": fy},
             clause_ref="Cl. 39.4",
         )
     if d_helix_mm <= 0:
@@ -208,6 +209,9 @@ def check_helical_reinforcement(
     # IS 456 Cl 39.4: required ratio = 0.36 × (Ag/Ac - 1) × fck/fy
     helical_ratio_required = minimum_helical_ratio(Ag_mm2, Ac_mm2, fck, fy)
 
+    warnings.extend(_material_warnings(fck))
+    if fy != helical_ratio_strength(fy):
+        warnings.append("Helical ratio credits at most 415 N/mm² per Cl. 39.4.1.")
     ratio_ok = helical_ratio_provided >= helical_ratio_required
 
     if not ratio_ok:

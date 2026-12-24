@@ -493,14 +493,14 @@ class TestShortAxialCapacity:
             short_axial_capacity(fck=25, fy=415, Ag_mm2=90000, Asc_mm2=90001)
 
     def test_high_fck_warning(self):
-        """fck > 60 -> warning about HPC outside IS 456 scope."""
+        """fck > 60 -> warning about applicability above M60."""
         result = short_axial_capacity(fck=80, fy=415, Ag_mm2=90000, Asc_mm2=1800)
-        assert any("exceeds IS 456 scope" in w for w in result.warnings)
+        assert any("exceeds M60" in w for w in result.warnings)
 
     def test_fck_exactly_60_no_hpc_warning(self):
         """fck = 60 -> no HPC warning (within scope)."""
         result = short_axial_capacity(fck=60, fy=415, Ag_mm2=90000, Asc_mm2=1800)
-        assert not any("exceeds IS 456 scope" in w for w in result.warnings)
+        assert not any("exceeds M60" in w for w in result.warnings)
 
     # ----- 3d. SP:16 benchmark tests (+/-0.1%) -----
 

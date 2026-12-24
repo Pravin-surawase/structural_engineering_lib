@@ -530,20 +530,9 @@ class TestUniaxialErrors:
                 d_prime_mm=50.0,
             )
 
-    def test_fck_above_80_warning(self):
-        """fck > 80 -> warning about exceeding IS 456 range."""
-        result = design_short_column_uniaxial(
-            Pu_kN=500.0,
-            Mu_kNm=100.0,
-            b_mm=300.0,
-            D_mm=500.0,
-            le_mm=3000.0,
-            fck=90.0,
-            fy=415.0,
-            Asc_mm2=3000.0,
-            d_prime_mm=50.0,
-        )
-        assert any("fck" in w and "80" in w for w in result.warnings)
+    def test_fck_above_80_rejected_before_reporting_capacity(self):
+        with pytest.raises(MaterialError, match="fck.*80"):
+            design_short_column_uniaxial(500, 100, 300, 500, 3000, 90, 415, 3000, 50)
 
 
 # =============================================================================

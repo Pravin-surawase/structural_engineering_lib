@@ -24,6 +24,7 @@ except ModuleNotFoundError as exc:  # pragma: no cover - exercised by wheel smok
         "Install structural-lib-is456[pmm]."
     ) from exc
 
+from structural_lib.codes.is456.column._common import _material_warnings
 from structural_lib.codes.is456.column._strain_compatibility import (
     COLUMN_SECTION_METHOD,
     CONCRETE_PEAK_FACTOR,
@@ -193,7 +194,7 @@ def _validate_section_and_layout(
 
     gross_area_mm2 = b_mm * D_mm
     steel_ratio = reinforcement.total_area_mm2 / gross_area_mm2
-    warnings: list[str] = []
+    warnings = _material_warnings(fck_nmm2)
     if steel_ratio < COLUMN_MIN_STEEL_RATIO:
         warnings.append(f"Steel ratio {steel_ratio:.4f} is below 0.8% per Cl. 26.5.3.1")
     if steel_ratio > COLUMN_MAX_STEEL_RATIO:

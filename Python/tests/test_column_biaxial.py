@@ -702,15 +702,10 @@ class TestBiaxialValidation:
         with pytest.raises(DimensionError, match="d_prime_mm"):
             biaxial_bending_check(**{**self.BASE, "d_prime_mm": -10})
 
-    def test_fck_above_80_gives_warning(self):
-        """fck > 80 -> should add warning but NOT raise."""
-        result = biaxial_bending_check(**{**self.BASE, "fck": 90})
-        assert any("fck" in w and "80" in w for w in result.warnings)
-
-    def test_fy_above_550_gives_warning(self):
-        """fy > 550 -> should add warning but NOT raise."""
-        result = biaxial_bending_check(**{**self.BASE, "fy": 600})
-        assert any("fy" in w and "550" in w for w in result.warnings)
+    @pytest.mark.parametrize(("field", "value"), [("fck", 90), ("fy", 600)])
+    def test_outside_material_profile_is_rejected(self, field, value):
+        with pytest.raises(MaterialError, match=field):
+            biaxial_bending_check(**{**self.BASE, field: value})
 
 
 # ============================================================================

@@ -7,9 +7,13 @@ Description:  Material properties and derived constants (fck, fy related)
 
 import math
 
-from structural_lib.codes.is456._validation import (
-    require_finite_real,
-    require_range,
+from structural_lib.codes.is456._validation import require_range
+from structural_lib.codes.is456.common.constants import (
+    CONCRETE_EC_FACTOR,
+    CONCRETE_FCR_FACTOR,
+)
+from structural_lib.codes.is456.section_materials import (
+    is_fe250,
 )
 from structural_lib.codes.is456.section_materials import (
     section_steel_stress as _section_steel_stress,
@@ -25,7 +29,7 @@ def get_xu_max_d(fy: float) -> float:
     The maintained direct-helper steel domain is 250-550 N/mm2.
     """
     require_range("fy", fy, minimum=250.0, maximum=550.0)
-    if abs(fy - 250) < 0.5:
+    if is_fe250(fy):
         return 0.53
     elif abs(fy - 415) < 0.5:
         return 0.48
@@ -42,7 +46,7 @@ def get_ec(fck: float) -> float:
     The maintained material-helper concrete domain is 15-80 N/mm2.
     """
     require_range("fck", fck, minimum=15.0, maximum=80.0)
-    return 5000 * math.sqrt(fck)
+    return CONCRETE_EC_FACTOR * math.sqrt(fck)
 
 
 def get_fcr(fck: float) -> float:
@@ -51,7 +55,7 @@ def get_fcr(fck: float) -> float:
     The maintained material-helper concrete domain is 15-80 N/mm2.
     """
     require_range("fck", fck, minimum=15.0, maximum=80.0)
-    return 0.7 * math.sqrt(fck)
+    return CONCRETE_FCR_FACTOR * math.sqrt(fck)
 
 
 def get_steel_stress(strain: float, fy: float) -> float:
@@ -72,6 +76,4 @@ def get_steel_stress(strain: float, fy: float) -> float:
     Raises:
         ValueError: If inputs are not finite or fy is outside 250-550 N/mm2.
     """
-    require_finite_real("strain", strain)
-    require_range("fy", fy, minimum=250.0, maximum=550.0)
     return _section_steel_stress(strain, fy)

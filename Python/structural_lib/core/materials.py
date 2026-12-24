@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .constants import GAMMA_S, MODULUS_ELASTICITY_STEEL
 from .validation import require_positive_real
 
 
@@ -33,6 +34,8 @@ class Concrete:
         if self.Ec is None:
             # IS 456 formula, can be overridden by code-specific factory
             self.Ec = 5000 * (self.fck**0.5)
+        else:
+            require_positive_real(self.Ec, "Ec")
 
     @property
     def fcm(self) -> float:
@@ -56,18 +59,32 @@ class Steel:
     """
 
     fy: float
-    Es: float = 200000.0
-    steel_type: str = "Fe500"
+    Es: float = float(MODULUS_ELASTICITY_STEEL)
+    steel_type: str = ""
+
+    def __post_init__(self) -> None:
+        strength = require_positive_real(self.fy, "fy")
+        require_positive_real(self.Es, "Es")
+        if not self.steel_type:
+            self.steel_type = (
+                f"Fe{strength:g}"
+                if strength in (250, 415, 500, 550)
+                else f"fy{strength}"
+            )
 
     @property
     def design_stress(self) -> float:
         """Design stress (fy/1.15 for IS 456, override for other codes)."""
-        return self.fy / 1.15
+        return self.fy / GAMMA_S
 
     @property
     def strain_at_yield(self) -> float:
-        """Strain at yield point."""
-        return self.fy / self.Es + 0.002  # IS 456 approach
+        """Elastic strain at characteristic yield or proof stress (fy/Es).
+
+        This excludes any proof offset. A design curve's plateau and the
+        required tensile strain at failure belong to the section model.
+        """
+        return self.fy / self.Es
 
 
 class MaterialFactory:
@@ -99,6 +116,8 @@ class MaterialFactory:
         Args:
             code_id: Design code identifier ("IS456", "ACI318", "EC2")
         """
+        if code_id not in self.STEEL_GRADES:
+            raise ValueError(f"Unsupported material code {code_id!r}.")
         self.code_id = code_id
 
     def concrete(
@@ -114,11 +133,9 @@ class MaterialFactory:
             ec_modulus = 5000 * (fck**0.5)
         elif self.code_id == "ACI318":
             ec_modulus = 4700 * (fck**0.5)  # ACI formula
-        elif self.code_id == "EC2":
+        else:  # EC2
             fcm = fck + 8
             ec_modulus = 22000 * ((fcm / 10) ** 0.3)  # Eurocode formula
-        else:
-            ec_modulus = 5000 * (fck**0.5)  # Default to IS 456
 
         return Concrete(
             fck=fck,
@@ -131,7 +148,7 @@ class MaterialFactory:
         self,
         fy: float | None = None,
         grade: str | None = None,
-        es_modulus: float = 200000.0,
+        es_modulus: float = float(MODULUS_ELASTICITY_STEEL),
     ) -> Steel:
         """Create steel from fy or grade name.
 
@@ -143,11 +160,11 @@ class MaterialFactory:
         Raises:
             ValueError: If fy is invalid or a grade-only request is unsupported.
         """
+        grades = self.STEEL_GRADES[self.code_id]
         if fy is not None:
-            require_positive_real(fy, "fy")
-            steel_grade = grade or f"fy{int(fy)}"
+            # An explicit strength takes precedence over conflicting grade names.
+            steel_grade = grade if grade and grades.get(grade, fy) == fy else ""
         elif grade is not None:
-            grades = self.STEEL_GRADES.get(self.code_id, {})
             if grade not in grades:
                 raise ValueError(
                     f"Unsupported steel grade {grade!r} for {self.code_id}."

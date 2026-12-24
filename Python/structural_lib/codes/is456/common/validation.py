@@ -9,18 +9,13 @@ where computation cannot proceed with invalid inputs.
 
 References:
     IS 456:2000 Cl. 26.5.1.1 (reinforcement limits)
-    IS 456:2000 Table 2, 3 (concrete/steel grades)
+    Shared section domain in core.validation.validate_materials
 """
 
 from __future__ import annotations
 
 from structural_lib.core.errors import DimensionError, MaterialError
-
-# Accepted concrete grades per IS 456 Table 2
-_VALID_FCK = frozenset({15, 20, 25, 30, 35, 40, 45, 50, 55, 60})
-
-# Accepted steel grades per IS 456 Table 3
-_VALID_FY = frozenset({250, 415, 500})
+from structural_lib.core.validation import validate_materials
 
 
 def validate_beam_dimensions(
@@ -48,21 +43,19 @@ def validate_beam_dimensions(
 def validate_material_grades(
     fck: float,
     fy: float,
+    *,
+    clause_ref: str | None = None,
 ) -> None:
-    """Validate concrete and steel material grades.
+    """Raise MaterialError outside the supported IS 456 section domain.
 
-    Checks that values are positive and within IS 456 standard grades.
-    Non-standard positive values produce a warning-level pass (no raise)
-    to support research use cases --- only non-positive values raise.
-
-    Args:
-        fck: Characteristic compressive strength (N/mm2).  Must be > 0.
-        fy: Characteristic yield strength (N/mm2).  Must be > 0.
-
-    Raises:
-        MaterialError: If any grade is non-positive.
+    Intermediate strengths within 15–80 N/mm² concrete and 250–550 N/mm²
+    steel remain available for numerical studies. Project eligibility and
+    narrower member profiles are separate checks.
     """
-    if fck <= 0:
-        raise MaterialError(f"fck must be > 0, got {fck}")
-    if fy <= 0:
-        raise MaterialError(f"fy must be > 0, got {fy}")
+    errors = validate_materials(fck, fy)
+    if errors:
+        raise MaterialError(
+            errors[0].message,
+            details={"fck": fck, "fy": fy},
+            clause_ref=clause_ref,
+        )
