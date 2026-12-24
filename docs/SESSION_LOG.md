@@ -5,6 +5,38 @@
 
 ---
 
+## 2026-12-25 — Session: F04 flexural sizing and supplied resistance
+
+**Task:** STRUCTLIB-F04
+**Agent:** MAIN
+**Branch:** `codex/f04-flexural-sizing`
+**Focus:** Reconcile reinforcement sizing with force equilibrium, strain and the actual bars.
+
+### Completed
+
+- [F04 evidence](planning/engineering-verification.md#f04-results) covers all 1,980 original proposals, 100 flange states, two gaps, 219 flange boundary controls and five complete search grids. Preserved the 15 area rejections and replayed F02–F03 and saved inputs.
+- The initial wider Python run exposed 37 failures. All affected files passed in the final 1,088-test run. The FastAPI run passed 128 tests.
+
+### Issues encountered
+
+- The older sizing convention left 990 moment and 540 strain shortfalls. A flange edge could gain resistance from rounding. A separate percentage comparison discarded valid minimum rows.
+- Earlier checks still used a sampled column polygon and treated known partial member failures as unevaluated. Five existing seismic references lacked metadata. A supplemental reference loop carried the wrong steel grade.
+
+### Root causes and resolutions
+
+- Use compatible stress and strain, net opposite steel and one concrete resultant. Preserve genuine gaps and recheck actual bars. Let sizing own the minimum and the warning limit.
+- Rebuild the reference per grade and regenerate the candidate lap evidence from inputs. Retain FAIL with partial evidence, use the F03 fixed-load reference and bind exact zero to the pure bending test. Reconcile existing clause metadata without changing seismic calculations.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+Start [F05](planning/engineering-verification.md#start-here) with actual bar locations, layer order and depths. Reserve whole-cage checks for F06. D13D stays paused and G+1 remains on HOLD.
+
+---
+
 ## 2026-12-24 — Session: F03 section equilibrium
 
 **Task:** STRUCTLIB-F03

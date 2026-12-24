@@ -52,7 +52,7 @@ def test_exact_arithmetic_prevents_false_safe_maximum_steel_result() -> None:
         fy=250.0,
     )
 
-    assert result.Ast_required == pytest.approx(6600.050311675635)
+    assert result.Ast_required == pytest.approx(6603.350336831473)
     assert result.Ast_max == pytest.approx(6600.0)
     assert result.is_safe is False
     assert [error.code for error in result.errors] == ["E_FLEXURE_003"]

@@ -19,10 +19,13 @@ from structural_lib.codes.is456.common.reinforcement import (
     min_steel_area,
 )
 from structural_lib.codes.is456.common.stress_blocks import (
+    beam_concrete_block,
     calculate_ast_from_rectangular_stress_block,
 )
-from structural_lib.codes.is456.section_materials import section_concrete_stress
+from structural_lib.codes.is456.common.supplied_flexure import OppositeLayer
+from structural_lib.codes.is456.section_materials import flexural_strain_limit
 from structural_lib.codes.is456.traceability import clause
+from structural_lib.core.constants import GAMMA_S
 from structural_lib.core.data_types import BeamType, DesignSectionType, FlexureResult
 from structural_lib.core.error_messages import (
     dimension_negative,
@@ -74,6 +77,9 @@ __all__ = [
 def calculate_mu_lim(b: float, d: float, fck: float, fy: float) -> float:
     """
     Calculate limiting moment of resistance for a rectangular section.
+
+    This hand limit uses the tabulated ratio. Beam design also enforces
+    the unrounded tensile strain at failure and reports its own Mu_lim.
 
     Uses IS 456 Cl. 38.1:
     Mu_lim = 0.36 * (xu_max/d) * (1 - 0.42 * (xu_max/d)) * b * d^2 * fck
@@ -135,13 +141,6 @@ def calculate_mu_lim(b: float, d: float, fck: float, fy: float) -> float:
     errors = validate_materials(fck, fy)
     if errors:
         raise ValueError(errors[0].message)
-    return _rectangular_limits(b, d, fck, fy)[0]
-
-
-def _rectangular_limits(
-    b: float, d: float, fck: float, fy: float
-) -> tuple[float, float]:
-    """Limiting moment (kN·m) and depth (mm) for validated sizing inputs."""
     xu_max_d = materials.get_xu_max_d(fy)
 
     # IS 456 Cl. 38.1: Mu_lim = 0.36 * (xu_max/d) * (1 - 0.42 * (xu_max/d)) * b * d^2 * fck
@@ -149,7 +148,7 @@ def _rectangular_limits(
 
     mu_lim_nmm = k * fck * b * d * d
 
-    return mu_lim_nmm / 1_000_000.0, xu_max_d * d
+    return mu_lim_nmm / 1_000_000.0
 
 
 @clause("23.1.2")
@@ -318,7 +317,9 @@ def calculate_ast_required(
         MaterialError: If fck or fy <= 0
 
     Notes:
-        This is a formula-based helper and does not apply min/max steel checks.
+        Hand calculation with 0.87fy and the tabulated axis limit. For
+        ideal layers use design_singly_reinforced or design_doubly_reinforced.
+        Check actual bars independently at their supplied depths.
 
     Limitations:
         - Rectangular sections only (Cl. 38.1).
@@ -334,13 +335,6 @@ def calculate_ast_required(
     if abs(mu_knm) > mu_lim_knm:
         return -1.0
 
-    return _rectangular_area(b, d, mu_knm, fck, fy)
-
-
-def _rectangular_area(
-    b: float, d: float, mu_knm: float, fck: float, fy: float
-) -> float:
-    """Raw sizing area after the caller has checked the limiting moment."""
     ast_required, _ = calculate_ast_from_rectangular_stress_block(
         b_mm=b,
         d_mm=d,
@@ -366,6 +360,186 @@ def _area_limit_errors(ast: float, asc: float, maximum: float) -> list[DesignErr
     return errors
 
 
+def _rejected(errors: list[DesignError]) -> FlexureResult:
+    return FlexureResult(
+        Mu_lim=0.0,
+        Ast_required=0.0,
+        pt_provided=0.0,
+        section_type=DesignSectionType.UNDER_REINFORCED,
+        xu=0.0,
+        xu_max=0.0,
+        is_safe=False,
+        errors=errors,
+    )
+
+
+def _minimum_steel_axis(
+    bw: float,
+    bf: float,
+    df: float,
+    fck: float,
+    tension_n: float,
+) -> float | None:
+    """Invert the piecewise linear concrete force for a minimum-area layer."""
+    x = tension_n / (0.36 * fck * bf)
+    if bf == bw or x <= df:
+        return x
+    web = 0.36 * fck * bw
+    flange = 0.45 * fck * (bf - bw)
+    x = (tension_n - flange * 0.65 * df) / (web + flange * 0.15)
+    if x < df / 0.43:
+        return x
+    x = (tension_n - flange * df) / web
+    return x if x >= df / 0.43 else None
+
+
+def _size_section(
+    bw: float,
+    bf: float,
+    df: float,
+    d: float,
+    d_total: float,
+    mu_knm: float,
+    fck: float,
+    fy: float,
+    d_dash: float | None,
+) -> FlexureResult:
+    """Size one ideal tension layer and, when needed, one developed opposite row.
+
+    At the governing depth the tension steel has reached the Fig. 23
+    plateau. Less steel moves the axis toward the compression face, so
+    the same plateau applies throughout the admissible singly reinforced
+    range. Actual bars at different depths still need a separate check.
+    """
+    demand = abs(mu_knm) * 1e6
+    _, strain_depth = flexural_strain_limit(d, fy)
+    limit = min(materials.get_xu_max_d(fy) * d, strain_depth)
+    force, capacity = beam_concrete_block(bw, bf, df, d, limit, fck)
+    ast_max = max_steel_area(bw, d_total)
+    if errors := validate_finite_reals(mu_knm=demand, Mu_lim=capacity, Ast_max=ast_max):
+        return _rejected(errors)
+
+    def unavailable(error: DesignError) -> FlexureResult:
+        gap = error == E_FLEXURE_005
+        return FlexureResult(
+            Mu_lim=capacity / 1e6,
+            Ast_required=0.0,
+            pt_provided=0.0,
+            section_type=(
+                DesignSectionType.UNDER_REINFORCED
+                if gap
+                else DesignSectionType.OVER_REINFORCED
+            ),
+            xu=0.0 if gap else xu,
+            xu_max=limit,
+            is_safe=False,
+            errors=[error],
+            clause_refs={"xu": "IS 456 Annex G-2.3"} if gap else {},
+        )
+
+    # G-2.2 can govern in a narrow band around the rounded 0.43 cutoff.
+    # Locate its actual G-2.3 equilibrium before adding a steel couple.
+    xu = limit
+    if bf > bw and df < limit:
+        hand_cap = calculate_mu_lim_flanged(bw, bf, d, df, fck, fy) * 1e6
+        if hand_cap < capacity - 8 * math.ulp(capacity):
+            capacity = hand_cap
+            if demand >= capacity - 8 * math.ulp(capacity):
+                root = _flanged_web_root(bw, bf, d, df, limit, fck, capacity)
+                if root is None:
+                    return unavailable(E_FLEXURE_005)
+                xu = root
+                force, _ = beam_concrete_block(bw, bf, df, d, xu, fck)
+
+    fyd = fy / GAMMA_S
+    ast_min = min_steel_area(bw, d, fy)
+    asc = 0.0
+    errors = []
+    extra = demand - capacity
+    # kN m to N mm and the concrete resultant can round in opposite directions.
+    if extra > 8 * math.ulp(capacity):
+        if d_dash is None:
+            return unavailable(E_FLEXURE_001)
+        if d_dash >= xu:
+            return unavailable(E_FLEXURE_004)
+        # The opposite row displaces concrete at its own strain. The
+        # required extra couple acts between the two steel centroids.
+        net_stress = OppositeLayer(1.0, d_dash).response(xu, fck, fy)[3]
+        if net_stress <= 0:
+            return unavailable(E_FLEXURE_004)
+        couple_force = extra / (d - d_dash)
+        asc = couple_force / net_stress
+        force += couple_force
+    elif extra < -8 * math.ulp(capacity):
+        # G-2.1 includes x = Df. Force is continuous there, but the
+        # rounded G-2.3 lever arm jumps. Resolve arithmetic equality
+        # before selecting a branch, never across a real moment gap.
+        edge = 0.36 * fck * bf * df * (d - 0.42 * df)
+        if bf > bw and abs(demand - edge) <= 8 * math.ulp(edge):
+            xu = df
+        elif bf == bw or demand < edge:
+            # Smaller root of M = C(d - 0.42x), rationalised for small M.
+            q = demand / (0.36 * fck * bf)
+            xu = 2.0 * q / (d + math.sqrt(d * d - 1.68 * q))
+        else:
+            root = _flanged_web_root(bw, bf, d, df, limit, fck, demand)
+            if root is None:
+                return unavailable(E_FLEXURE_005)
+            xu = root
+        force, _ = beam_concrete_block(bw, bf, df, d, xu, fck)
+
+    ast = force / fyd
+    if ast < ast_min:
+        ast = ast_min
+        axis = _minimum_steel_axis(bw, bf, df, fck, ast * fyd)
+        if axis is None:
+            return unavailable(E_FLEXURE_005)
+        xu = axis
+        errors.append(E_FLEXURE_002)
+    # Preserve equality at the 4% ceiling through floating-point inversion.
+    if abs(ast - ast_max) <= 8 * math.ulp(ast_max):
+        ast = ast_max
+    if abs(asc - ast_max) <= 8 * math.ulp(ast_max):
+        asc = ast_max
+    limits = _area_limit_errors(ast, asc, ast_max)
+    refs = {
+        "Mu_lim": "IS 456 Cl 38.1, Annex G-1.1",
+        "Ast": "IS 456 Cl 38.1, Annex G-1.1",
+        "tension_stress": "IS 456 Cl 38.1(e), Fig.23, fy/1.15",
+        "xu_max_d": "IS 456 Cl 38.1(f), limiting depth and minimum strain",
+        "Ast_min": "IS 456 Cl 26.5.1.1",
+        "Ast_max": "IS 456 Cl 26.5.1.1(b) and 26.5.1.2",
+    }
+    if bf > bw:
+        refs["bf"] = "IS 456 Cl 23.1.2"
+        refs["Mu_lim"] = "IS 456 Cl 38.1, Annex G-2.1 to G-2.3"
+        refs["xu"] = "IS 456 Annex G-2.1" if xu <= df else "IS 456 Annex G-2.3"
+        refs["Ast"] = refs["xu"]
+    if asc:
+        refs["Ast"] += " and G-1.2"
+        refs["Asc"] = "IS 456 Annex G-1.2"
+        refs["fsc"] = "IS 456 Cl 38.1(e), Fig.23 representative curve; gamma_s=1.15"
+        refs["fcc"] = "IS 456 Cl 38.1(c), Fig.21 at compression-bar strain; gamma_c=1.5"
+    return FlexureResult(
+        Mu_lim=capacity / 1e6,
+        Ast_required=ast,
+        Asc_required=asc,
+        pt_provided=100.0 * ast / (bw * d),
+        section_type=(
+            DesignSectionType.OVER_REINFORCED
+            if asc
+            else DesignSectionType.UNDER_REINFORCED
+        ),
+        xu=xu,
+        xu_max=limit,
+        is_safe=not limits,
+        errors=errors + limits,
+        Ast_min=ast_min,
+        Ast_max=ast_max,
+        clause_refs=refs,
+    )
+
+
 @clause("38.1", "G-1.1")
 def design_singly_reinforced(
     b: float, d: float, d_total: float, mu_knm: float, fck: float, fy: float
@@ -386,7 +560,8 @@ def design_singly_reinforced(
 
     Notes:
         - Applies min steel (Cl. 26.5.1.1) and max steel (Cl. 26.5.1.1(b)) checks.
-        - Returns structured validation errors using validation utilities.
+        - Uses fy/1.15 and checks the limiting tension strain. The raw
+          0.87fy hand calculation is available via calculate_ast_required.
 
     Limitations:
         - Rectangular sections only; for T-beam/L-beam flanged sections use
@@ -403,96 +578,12 @@ def design_singly_reinforced(
           arrangements use ``calculate_effective_depth_multilayer`` to
           compute an adjusted effective depth.
     """
-    # Input validation with structured errors using validation utilities
-    input_errors = validate_dimensions(b, d, d_total)
-    input_errors.extend(validate_finite_real(mu_knm, "mu_knm"))
-
-    if input_errors:
-        # Build specific error message based on which fields failed
-        return FlexureResult(
-            Mu_lim=0.0,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.UNDER_REINFORCED,
-            xu=0.0,
-            xu_max=0.0,
-            is_safe=False,
-            errors=input_errors,
-        )
-
-    # Material validation
-    material_errors = validate_materials(fck, fy)
-
-    if material_errors:
-        return FlexureResult(
-            Mu_lim=0.0,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.UNDER_REINFORCED,
-            xu=0.0,
-            xu_max=0.0,
-            is_safe=False,
-            errors=material_errors,
-        )
-
-    mu_lim, xu_max = _rectangular_limits(b, d, fck, fy)
-
-    # Check if Doubly Reinforced Needed
-    if abs(mu_knm) > mu_lim:
-        return FlexureResult(
-            Mu_lim=mu_lim,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.OVER_REINFORCED,
-            xu=xu_max,
-            xu_max=xu_max,
-            is_safe=False,
-            errors=[E_FLEXURE_001],
-        )
-
-    # Singly Reinforced
-    ast_calc = _rectangular_area(b, d, mu_knm, fck, fy)
-
-    # Check Minimum Steel (Cl. 26.5.1.1)
-    ast_min = min_steel_area(b, d, fy)
-
-    design_errors = []
-    if ast_calc < ast_min:
-        ast_final = ast_min
-        design_errors.append(E_FLEXURE_002)
-    else:
-        ast_final = ast_calc
-
-    ast_max = max_steel_area(b, d_total)
-    is_safe = ast_final <= ast_max
-    if not is_safe:
-        design_errors.append(E_FLEXURE_003)
-
-    # Calculate Pt
-    pt_provided = (ast_final * 100.0) / (b * d)
-
-    # Calculate actual Xu
-    xu = (0.87 * fy * ast_final) / (0.36 * fck * b)
-
-    return FlexureResult(
-        Mu_lim=mu_lim,
-        Ast_required=ast_final,
-        pt_provided=pt_provided,
-        section_type=DesignSectionType.UNDER_REINFORCED,
-        xu=xu,
-        xu_max=xu_max,
-        is_safe=is_safe,
-        errors=design_errors,
-        Ast_min=ast_min,
-        Ast_max=ast_max,
-        clause_refs={
-            "Mu_lim": "IS 456 Cl 38.1, Annex G-1.1",
-            "Ast": "IS 456 Cl 38.1, Annex G-1.1",
-            "xu_max_d": "IS 456 Cl 38.1(f), limiting depth",
-            "Ast_min": "IS 456 Cl 26.5.1.1",
-            "Ast_max": "IS 456 Cl 26.5.1.1(b)",
-        },
-    )
+    errors = validate_dimensions(b, d, d_total)
+    errors.extend(validate_finite_real(mu_knm, "mu_knm"))
+    errors = errors or validate_materials(fck, fy)
+    if errors:
+        return _rejected(errors)
+    return _size_section(b, b, 0.0, d, d_total, mu_knm, fck, fy, None)
 
 
 @clause("38.1", "G-1.1", "G-1.2")
@@ -522,7 +613,8 @@ def design_doubly_reinforced(
         FlexureResult including asc_required for doubly reinforced cases.
 
     Notes:
-        - Uses limiting depth xu_max from IS 456.
+        - Uses the lesser of the tabulated and strain-compatible limiting depths.
+        - Tension steel is sized at fy/1.15. Verify the actual bars separately.
         - Applies max steel checks for Ast and Asc (4% of bD).
 
     Limitations:
@@ -538,148 +630,14 @@ def design_doubly_reinforced(
         - Valid for fck ≤ 80 N/mm² (IS 456 scope).
         - Assumes short-term loading; no creep reduction on xu_max/d.
     """
-    # Input validation using validation utilities
-    input_errors = validate_dimensions(b, d, d_total)
-
-    input_errors.extend(validate_finite_reals(mu_knm=mu_knm, d_dash=d_dash))
-
-    if input_errors:
-        return FlexureResult(
-            Mu_lim=0.0,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.UNDER_REINFORCED,
-            xu=0.0,
-            xu_max=0.0,
-            is_safe=False,
-            errors=input_errors,
-        )
-
-    # Material validation
-    material_errors = validate_materials(fck, fy)
-
-    if material_errors:
-        return FlexureResult(
-            Mu_lim=0.0,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.UNDER_REINFORCED,
-            xu=0.0,
-            xu_max=0.0,
-            is_safe=False,
-            errors=material_errors,
-        )
-
+    errors = validate_dimensions(b, d, d_total)
+    errors.extend(validate_finite_reals(mu_knm=mu_knm, d_dash=d_dash))
+    errors = errors or validate_materials(fck, fy)
+    if errors:
+        return _rejected(errors)
     if d_dash <= 0:
-        return FlexureResult(
-            Mu_lim=0.0,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.UNDER_REINFORCED,
-            xu=0.0,
-            xu_max=0.0,
-            is_safe=False,
-            errors=[E_INPUT_010],
-        )
-
-    mu_lim, xu_max = _rectangular_limits(b, d, fck, fy)
-    mu_abs = abs(mu_knm)
-
-    # Case 1: Singly Reinforced (Mu <= Mu_lim)
-    if mu_abs <= mu_lim:
-        return design_singly_reinforced(b, d, d_total, mu_knm, fck, fy)
-
-    # Case 2: Doubly Reinforced (Mu > Mu_lim)
-    # 1. Calculate Mu2 (Excess moment)
-    mu2_knm = mu_abs - mu_lim
-    mu2_nmm = mu2_knm * 1000000.0
-
-    # Basic geometry guards: compression steel must be within the effective depth
-    # and within the compression zone used for strain calculations.
-    if d_dash >= d or d_dash >= xu_max:
-        return FlexureResult(
-            Mu_lim=mu_lim,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.OVER_REINFORCED,
-            xu=xu_max,
-            xu_max=xu_max,
-            is_safe=False,
-            errors=[E_FLEXURE_004],
-        )
-
-    # 2. Calculate Strain in Compression Steel
-    # strain_sc = 0.0035 * (1 - d'/xu_max)
-    strain_sc = 0.0035 * (1.0 - d_dash / xu_max)
-
-    # 3. Calculate Stress in Compression Steel (fsc)
-    fsc = materials.get_steel_stress(strain_sc, fy)
-
-    # G-1.2 subtracts concrete at the actual compression-bar strain. A fixed
-    # peak overstates displaced concrete below Fig. 21's .002 plateau.
-    # This local design curve remains separate from the normative .36/.42 block.
-    fcc = section_concrete_stress(strain_sc, fck)
-
-    # 5. Calculate Asc
-    # Mu2 = Asc * (fsc - fcc) * (d - d')
-    denom = (fsc - fcc) * (d - d_dash)
-    if denom <= 0:
-        return FlexureResult(
-            Mu_lim=mu_lim,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.OVER_REINFORCED,
-            xu=xu_max,
-            xu_max=xu_max,
-            is_safe=False,
-            errors=[E_FLEXURE_004],
-        )
-
-    asc = mu2_nmm / denom
-
-    # 6. Calculate Total Ast
-    # Ast1 (for Mu_lim)
-    ast1 = _rectangular_area(b, d, mu_lim, fck, fy)
-
-    # Ast2 (for Mu2)
-    # Ast2 * 0.87 * fy = Asc * (fsc - fcc)
-    ast2 = (asc * (fsc - fcc)) / (0.87 * fy)
-
-    ast_total = ast1 + ast2
-
-    # IS 456 Cl. 26.5.1.1(b) and 26.5.1.2 limit each group separately.
-    ast_max = max_steel_area(b, d_total)
-    design_errors = _area_limit_errors(ast_total, asc, ast_max)
-    is_safe = not design_errors
-
-    # Calculate Pt
-    pt_provided = (ast_total * 100.0) / (b * d)
-
-    ast_min = min_steel_area(b, d, fy)
-
-    return FlexureResult(
-        Mu_lim=mu_lim,
-        Ast_required=ast_total,
-        pt_provided=pt_provided,
-        section_type=DesignSectionType.OVER_REINFORCED,  # Technically "Doubly Reinforced" is a better name, but using existing enum
-        xu=xu_max,  # For doubly reinforced, we design at limiting depth
-        xu_max=xu_max,
-        is_safe=is_safe,
-        Asc_required=asc,
-        errors=design_errors,
-        Ast_min=ast_min,
-        Ast_max=ast_max,
-        clause_refs={
-            "Mu_lim": "IS 456 Cl 38.1, Annex G-1.1",
-            "Ast": "IS 456 Cl 38.1, Annex G-1.1 and G-1.2",
-            "Asc": "IS 456 Annex G-1.2",
-            "fsc": "IS 456 Cl 38.1(e), Fig.23 representative curve; gamma_s=1.15",
-            "fcc": "IS 456 Cl 38.1(c), Fig.21 at compression-bar strain; gamma_c=1.5",
-            "xu_max_d": "IS 456 Cl 38.1(f), limiting depth",
-            "Ast_min": "IS 456 Cl 26.5.1.1",
-            "Ast_max": "IS 456 Cl 26.5.1.1(b) and 26.5.1.2",
-        },
-    )
+        return _rejected([E_INPUT_010])
+    return _size_section(b, b, 0.0, d, d_total, mu_knm, fck, fy, d_dash)
 
 
 def _flanged_web_root(
@@ -690,13 +648,13 @@ def _flanged_web_root(
     xu_max: float,
     fck: float,
     moment_nmm: float,
-) -> tuple[float, float] | None:
+) -> float | None:
     """Solve each G-2.3 branch without interpolating its rounded boundary gaps.
 
     With yf=a*xu+c, M=-A*xu**2+B*xu+C. The smaller root is
     2*(M-C)/(B+sqrt(B**2-4*A*(M-C))), avoiding cancellation.
     A candidate must obey its actual branch and satisfy the moment residual.
-    The separate G-2.2 limiting state is handled by the caller.
+    The caller handles the limiting state.
     """
     boundary = Df / 0.43
     web_factor = 0.36 * fck * bw
@@ -717,11 +675,9 @@ def _flanged_web_root(
             continue
         if (a > 0.0 and xu >= boundary) or (a == 0.0 and xu < boundary):
             continue
-        yf = Df if xu >= boundary else min(0.15 * xu + 0.65 * Df, Df)
-        resistance = web_factor * xu * (d - 0.42 * xu)
-        resistance += flange_factor * yf * (d - yf / 2.0)
+        _, resistance = beam_concrete_block(bw, bf, Df, d, xu, fck)
         if math.isfinite(resistance) and abs(resistance - moment_nmm) <= tolerance_nmm:
-            return xu, yf
+            return xu
     return None
 
 
@@ -744,7 +700,8 @@ def calculate_mu_lim_flanged(
         Limiting moment capacity (kN·m).
 
     Notes:
-        Uses web contribution + flange contribution per IS 456 Cl. 23.1.2.
+        Hand limit per G-2.2. Beam design additionally checks the strain
+        limit and the actual G-2.3 block at the governing depth.
 
     Raises:
         ValueError: If inputs are non-finite or the flange thickness is nonpositive.
@@ -833,7 +790,8 @@ def design_flanged_beam(
 
     Notes:
         - Uses IS 456 Cl. 23.1.2 and Cl. 38.1 limits.
-        - Applies min/max steel checks and returns structured errors.
+        - Uses bw for steel limits and steel percentage. The compression
+          block depends on the actual neutral-axis depth, including at the limit.
 
     Limitations:
         - Applicable to sagging moment (flange in compression) only; for
@@ -884,245 +842,18 @@ def design_flanged_beam(
             )
 
     if input_errors:
-        return FlexureResult(
-            Mu_lim=0.0,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.UNDER_REINFORCED,
-            xu=0.0,
-            xu_max=0.0,
-            is_safe=False,
-            errors=input_errors,
-        )
-
+        return _rejected(input_errors)
     if bf < bw:
-        return FlexureResult(
-            Mu_lim=0.0,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.UNDER_REINFORCED,
-            xu=0.0,
-            xu_max=0.0,
-            is_safe=False,
-            errors=[E_INPUT_015],
-        )
-
+        return _rejected([E_INPUT_015])
     if d_total <= d:
-        return FlexureResult(
-            Mu_lim=0.0,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.UNDER_REINFORCED,
-            xu=0.0,
-            xu_max=0.0,
-            is_safe=False,
-            errors=[E_INPUT_003],
-        )
-
+        return _rejected([E_INPUT_003])
     if Df >= d:
-        return FlexureResult(
-            Mu_lim=0.0,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.UNDER_REINFORCED,
-            xu=0.0,
-            xu_max=0.0,
-            is_safe=False,
-            errors=[E_INPUT_016],
-        )
-
-    material_errors = validate_materials(fck, fy)
-    if material_errors:
-        return FlexureResult(
-            Mu_lim=0.0,
-            Ast_required=0.0,
-            pt_provided=0.0,
-            section_type=DesignSectionType.UNDER_REINFORCED,
-            xu=0.0,
-            xu_max=0.0,
-            is_safe=False,
-            errors=material_errors,
-        )
-
-    mu_target_nmm = mu_knm * 1000000.0
-    tolerance_nmm = max(1e-6, 1e-12 * mu_target_nmm)
-    xu_max = materials.get_xu_max_d(fy) * d
-    mu_lim_t = calculate_mu_lim_flanged(bw, bf, d, Df, fck, fy)
-
-    if xu_max <= Df:
-        # G-2.1: the limiting concrete block remains wholly in the flange.
-        if mu_knm <= mu_lim_t:
-            return design_singly_reinforced(bf, d, d_total, mu_knm, fck, fy)
-        rectangular = design_doubly_reinforced(bf, d, d_dash, d_total, mu_knm, fck, fy)
-        # Retain the existing flanged doubly-reinforced bw*D cap; changing that
-        # convention to gross T-section area is a separate qualification.
-        ast_max = max_steel_area(bw, d_total)
-        limits = _area_limit_errors(
-            rectangular.Ast_required, rectangular.Asc_required, ast_max
-        )
-        errors = [
-            error for error in rectangular.errors if error.code != E_FLEXURE_003.code
-        ]
-        return replace(
-            rectangular,
-            Ast_max=ast_max,
-            is_safe=rectangular.is_safe and not limits,
-            errors=errors + limits,
-        )
-
-    # 1. Check if Neutral Axis is in Flange
-    # Calculate capacity assuming xu = Df
-    # M_capacity_at_Df = 0.36 fck bf Df (d - 0.42 Df)
-    # Note: We use bf here because if xu <= Df, the whole width bf is in compression
-    mu_capacity_at_df_nmm = 0.36 * fck * bf * Df * (d - 0.42 * Df)
-    mu_capacity_at_df = mu_capacity_at_df_nmm / 1000000.0
-
-    if mu_knm <= mu_capacity_at_df:
-        # Neutral axis in flange. Design as rectangular beam with width bf
-        return design_singly_reinforced(bf, d, d_total, mu_knm, fck, fy)
-
-    # 2. Neutral Axis in Web (xu > Df)
-    # Check if Doubly Reinforced T-beam is needed
-    if mu_target_nmm - mu_lim_t * 1000000.0 > tolerance_nmm:
-        # Doubly Reinforced T-Beam
-
-        # Calculate Flange Contribution at Limiting Depth
-        if (Df / d) <= 0.2:
-            yf = Df
-        else:
-            yf = 0.15 * xu_max + 0.65 * Df
-            if yf > Df:
-                yf = Df
-
-        c_flange = 0.45 * fck * (bf - bw) * yf
-        m_flange_nmm = c_flange * (d - yf / 2.0)
-        m_flange_knm = m_flange_nmm / 1000000.0
-
-        # Remaining moment to be taken by Web (as Doubly Reinforced Rectangular)
-        mu_web_target = mu_knm - m_flange_knm
-
-        # Design Web
-        web_result = design_doubly_reinforced(
-            bw, d, d_dash, d_total, mu_web_target, fck, fy
-        )
-
-        # Combine results
-        ast_flange = c_flange / (0.87 * fy)
-        total_ast = web_result.Ast_required + ast_flange
-
-        # Keep the existing web-width basis for percentage and the doubly
-        # reinforced cap. Recheck both groups after including flange tension.
-        pt_provided = (total_ast * 100.0) / (bw * d)
-        ast_max = max_steel_area(bw, d_total)
-        limits = _area_limit_errors(total_ast, web_result.Asc_required, ast_max)
-        design_errors = [
-            error for error in web_result.errors if error.code != E_FLEXURE_003.code
-        ] + limits
-        is_safe = web_result.is_safe and not limits
-        ast_min = min_steel_area(bw, d, fy)
-
-        return FlexureResult(
-            Mu_lim=mu_lim_t,
-            Ast_required=total_ast,
-            pt_provided=pt_provided,
-            section_type=DesignSectionType.OVER_REINFORCED,
-            xu=xu_max,
-            xu_max=xu_max,
-            is_safe=is_safe,
-            Asc_required=web_result.Asc_required,
-            errors=design_errors,
-            Ast_min=ast_min,
-            Ast_max=ast_max,
-            clause_refs={
-                "Mu_lim": "IS 456 Cl 38.1, Annex G-1.1",
-                "Ast": "IS 456 Cl 38.1, Annex G-1.1, G-1.2 and G-2.2",
-                "Asc": "IS 456 Annex G-1.2 and G-2.2",
-                "xu_max_d": "IS 456 Cl 38.1(f), limiting depth",
-                "Ast_min": "IS 456 Cl 26.5.1.1",
-                "Ast_max": "IS 456 Cl 26.5.1.1(b) and 26.5.1.2",
-                "bf": "IS 456 Cl 23.1.2",
-            },
-        )
-
-    # 3. Singly reinforced web state per G-2.3; G-2.2 defines its separate cap.
-    at_limiting_depth = abs(mu_target_nmm - mu_lim_t * 1000000.0) <= tolerance_nmm
-    if at_limiting_depth:
-        xu_sol = xu_max
-        if (Df / d) <= 0.2:
-            yf_sol = Df
-        else:
-            yf_sol = min(0.15 * xu_max + 0.65 * Df, Df)
-    else:
-        solution = _flanged_web_root(bw, bf, d, Df, xu_max, fck, mu_target_nmm)
-        if solution is None:
-            return FlexureResult(
-                Mu_lim=mu_lim_t,
-                Ast_required=0.0,
-                pt_provided=0.0,
-                section_type=DesignSectionType.UNDER_REINFORCED,
-                xu=0.0,
-                xu_max=xu_max,
-                is_safe=False,
-                errors=[E_FLEXURE_005],
-                clause_refs={
-                    "xu": "IS 456 Annex G-2.3",
-                    "Mu_lim": "IS 456 Annex G-2.2",
-                },
-            )
-        xu_sol, yf_sol = solution
-
-    c_total = (0.36 * fck * bw * xu_sol) + (0.45 * fck * (bf - bw) * yf_sol)
-    ast_required = c_total / (0.87 * fy)
-
-    # Check Min/Max Steel
-    # Min steel: Cl 26.5.1.1 (a) for beams: As/bd = 0.85/fy. b is bw.
-    ast_min = min_steel_area(bw, d, fy)
-
-    design_errors = []
-    if ast_required < ast_min:
-        ast_final = ast_min
-        design_errors.append(E_FLEXURE_002)
-    else:
-        ast_final = ast_required
-
-    # Max steel: 4% of gross area. Gross area approx bw*D + (bf-bw)*Df?
-    # Or just 4% bD? Code says "4 percent of the gross cross-sectional area".
-    # We'll approximate gross area as bw * d_total + (bf - bw) * Df
-    area_gross = (bw * d_total) + ((bf - bw) * Df)
-    ast_max = 0.04 * area_gross
-
-    is_safe = ast_final <= ast_max
-    if not is_safe:
-        design_errors.append(E_FLEXURE_003)
-
-    pt_provided = (ast_final * 100.0) / (bw * d)
-
-    return FlexureResult(
-        Mu_lim=mu_lim_t,
-        Ast_required=ast_final,
-        pt_provided=pt_provided,
-        section_type=DesignSectionType.UNDER_REINFORCED,  # or BALANCED if close
-        xu=xu_sol,
-        xu_max=xu_max,
-        is_safe=is_safe,
-        Asc_required=0.0,
-        errors=design_errors,
-        Ast_min=ast_min,
-        Ast_max=ast_max,
-        clause_refs={
-            "Mu_lim": "IS 456 Cl 38.1, Annex G-2.2",
-            "Ast": (
-                "IS 456 Cl 38.1, Annex G-2.2"
-                if at_limiting_depth
-                else "IS 456 Cl 38.1, Annex G-2.3"
-            ),
-            "xu": "IS 456 Annex G-2.2" if at_limiting_depth else "IS 456 Annex G-2.3",
-            "xu_max_d": "IS 456 Cl 38.1(f), limiting depth",
-            "Ast_min": "IS 456 Cl 26.5.1.1",
-            "Ast_max": "IS 456 Cl 26.5.1.1(b)",
-            "bf": "IS 456 Cl 23.1.2",
-        },
-    )
+        return _rejected([E_INPUT_016])
+    if d_dash <= 0:
+        return _rejected([E_INPUT_010])
+    if errors := validate_materials(fck, fy):
+        return _rejected(errors)
+    return _size_section(bw, bf, Df, d, d_total, mu_knm, fck, fy, d_dash)
 
 
 def calculate_effective_depth_multilayer(

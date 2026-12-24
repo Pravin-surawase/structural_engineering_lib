@@ -61,7 +61,10 @@ def test_lesson_6_revised_load_sizing_and_provision_are_different_decisions(sign
     assert not summarize(sized).eligible
     raw = calculate_ast_required(250, 450, m, 20, 415)
     assert raw == pytest.approx(899.1855235801175, abs=1e-6)
-    assert sized.area_mm2 == pytest.approx(raw, abs=1e-6)
+    assert sized.area_mm2 == pytest.approx(899.6351163419076, abs=1e-8)
+    proposed = _layer(sized.area_mm2, m)
+    assert proposed.resistance_kn_m == pytest.approx(abs(m), abs=1e-9)
+    assert proposed.moment_passed and proposed.strain_passed
     checked = _layer(raw, m)
     assert checked.resistance_kn_m == pytest.approx(121.451564532566, abs=1e-6)
     assert checked.moment_passed is False
@@ -291,12 +294,12 @@ def test_sizing_diagnostics_identify_the_governing_group():
     assert minimum.Ast_required == pytest.approx(127.5)
     assert minimum.errors[0].code == "E_FLEXURE_002"
     assert "0.85*b*d/fy" in minimum.errors[0].recovery
-    # x=216 mm, displaced-concrete deduction gives 206.889474 N/mm² net.
-    # (500 - 139.688064)*1e6 / ((450 - 150)*206.889474) exceeds 5000.
+    # At x=215.625 mm the additional 360.4933203125 kN m acts over
+    # 300 mm. Net opposite stress includes the displaced concrete.
     result = design_doubly_reinforced(250, 450, 150, 500, 500, 20, 415)
     assert not result.is_safe
-    assert result.Ast_required == pytest.approx(4403.378442505656, abs=1e-6)
-    assert result.Asc_required == pytest.approx(5805.2242258360275, abs=1e-6)
+    assert result.Ast_required == pytest.approx(4405.385087223896, abs=1e-6)
+    assert result.Asc_required == pytest.approx(5831.479400000154, abs=1e-6)
     assert result.Ast_max == 5000
     assert [(e.code, e.field, e.clause) for e in result.errors] == [
         ("E_FLEXURE_003", "Asc", "Cl. 26.5.1.2")

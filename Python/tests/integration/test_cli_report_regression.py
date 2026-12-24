@@ -208,8 +208,9 @@ def test_cli_critical_from_job_output(tmp_path: Path) -> None:
     )
 
     # The old 0.6/0.4 summary was synthetic. Use the same action pair and
-    # independent M25 / Fe500 section ratios (xu,max/d = 0.46, Table 20).
-    bending = 120e6 / (0.36 * 25 * 230 * 0.46 * 450**2 * (1 - 0.42 * 0.46))
+    # independent M25 / Fe500 section ratios (strain limit and Table 20).
+    ratio = 805 / (1265 + 500)
+    bending = 120e6 / (0.36 * 25 * 230 * ratio * 450**2 * (1 - 0.42 * ratio))
     shear = 80000 / (230 * 450 * 3.1)
     header = (
         (CLI_FIXTURES / "critical_top1.csv").read_text(encoding="utf-8").splitlines()[0]

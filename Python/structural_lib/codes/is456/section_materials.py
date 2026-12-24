@@ -61,6 +61,18 @@ def minimum_flexural_tension_strain(fy: float) -> float:
     return 0.002 + strength / (GAMMA_S * ES_STEEL_MPA)
 
 
+def flexural_strain_limit(d_mm: float, fy: float) -> tuple[float, float]:
+    """Return minimum tension strain and corresponding neutral axis in mm.
+
+    Use the extreme tension depth for placed bars. One ideal layer has
+    coincident centroid and extreme depths.
+    """
+    minimum = minimum_flexural_tension_strain(fy)
+    return minimum, d_mm * ULTIMATE_CONCRETE_STRAIN / (
+        ULTIMATE_CONCRETE_STRAIN + minimum
+    )
+
+
 def section_steel_stress(strain: float, fy_n_per_mm2: float) -> float:
     """Fig. 23 signed stress at 200 GPa for the supported representative families."""
     strain = require_finite_real("strain", strain)

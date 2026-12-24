@@ -29,21 +29,21 @@
       "case_id": "G1",
       "category": "beam_flexure",
       "description": "Singly reinforced rectangular beam — under-reinforced, M25/Fe500",
-      "source": "IS 456:2000 Cl 38.1 and Annex G-1.1 exact equilibrium; independently replayed in INDIA-2-TRUTH-HYGIENE-38-2",
+      "source": "F04 independent equilibrium, IS 456:2000 Cl 38.1, Annex G, fy/1.15 and governing strain. Table 19 interpolated at revised pt.",
       "tolerance": 1e-12,
       "mu_knm": 80.0,
       "vu_kn": 60.0,
       "expected": {
         "is_ok": true,
         "flexure": {
-          "mu_lim": 202.91423399999996,
-          "ast_required": 437.4612811475524,
+          "mu_lim": 201.59919359757322,
+          "ast_required": 437.68001178812625,
           "asc_required": 0.0,
           "is_safe": true
         },
         "shear": {
           "tv": 0.4444444444444444,
-          "tc": 0.3985036045901683,
+          "tc": 0.39858785639246347,
           "tc_max": 3.1,
           "spacing": 300.0,
           "is_safe": true
@@ -54,25 +54,25 @@
       "case_id": "G2",
       "category": "beam_flexure",
       "description": "Singly reinforced rectangular beam — moderate shear, M25/Fe500",
-      "source": "IS 456:2000 Cl 38.1 and Annex G-1.1 exact equilibrium; independently replayed in INDIA-2-TRUTH-HYGIENE-38-2",
+      "source": "F04 independent equilibrium, IS 456:2000 Cl 38.1, Annex G, fy/1.15 and governing strain. Table 19 interpolated at revised pt.",
       "tolerance": 1e-12,
       "mu_knm": 120.0,
       "vu_kn": 200.0,
       "expected": {
         "is_ok": true,
         "flexure": {
-          "mu_lim": 202.91423399999996,
-          "ast_required": 683.2176592509271,
+          "mu_lim": 201.59919359757322,
+          "ast_required": 683.5592680805528,
           "asc_required": 0.0,
           "is_safe": true
         },
         "shear": {
           "tv": 1.4814814814814814,
-          "tc": 0.4919478896002198,
+          "tc": 0.4920288635450199,
           "tc_max": 3.1,
           "spacing": 100.0,
           "is_safe": true,
-          "_note": "Cl 40.4 fy=415 limit: calculated spacing 121.6093 mm, rounded down to 100 mm"
+          "_note": "Cl 40.4 fy=415 limit, calculated spacing 121.6329 mm, rounded down to 100 mm"
         }
       }
     },
@@ -80,21 +80,21 @@
       "case_id": "G3",
       "category": "beam_flexure",
       "description": "Singly reinforced rectangular beam — higher moment, M25/Fe500",
-      "source": "IS 456:2000 Cl 38.1 and Annex G-1.1 exact equilibrium; independently replayed in INDIA-2-TRUTH-HYGIENE-38-2",
+      "source": "F04 independent equilibrium, IS 456:2000 Cl 38.1, Annex G, fy/1.15 and governing strain. Table 19 interpolated at revised pt.",
       "tolerance": 1e-12,
       "mu_knm": 160.0,
       "vu_kn": 120.0,
       "expected": {
         "is_ok": true,
         "flexure": {
-          "mu_lim": 202.91423399999996,
-          "ast_required": 954.313546633864,
+          "mu_lim": 201.59919359757322,
+          "ast_required": 954.7907034071812,
           "asc_required": 0.0,
           "is_safe": true
         },
         "shear": {
           "tv": 0.8888888888888888,
-          "tc": 0.5562076554983973,
+          "tc": 0.5563207593261467,
           "tc_max": 3.1,
           "spacing": 300.0,
           "is_safe": true
@@ -105,7 +105,7 @@
       "case_id": "G4",
       "category": "beam_flexure",
       "description": "Singly reinforced beam — SP:16 Example 1 (M20/Fe415, b=230mm, d=400mm, Mu=60kNm)",
-      "source": "SP:16:1980 Example 1 geometry with IS 456:2000 Cl 38.1 and Annex G-1.1 exact equilibrium replay",
+      "source": "SP:16 Example 1 geometry. F04 independent equilibrium, IS 456:2000 Cl 38.1, Annex G, fy/1.15 and governing strain. Table 19 interpolated at revised pt.",
       "tolerance": 0.001,
       "inputs": {
         "b_mm": 230.0,
@@ -121,16 +121,16 @@
       "expected": {
         "is_ok": true,
         "flexure": {
-          "mu_lim": 101.54115071999999,
-          "ast_required": 464.9423001738576,
+          "mu_lim": 101.4093,
+          "ast_required": 465.17477132394424,
           "asc_required": 0.0,
-          "xu": 101.36921345276045,
-          "xu_max": 192.0,
+          "xu": 101.36921345276038,
+          "xu_max": 191.66666666666669,
           "is_safe": true
         },
         "shear": {
           "tv": 0.43478260869565216,
-          "tc": 0.48148864382296297,
+          "tc": 0.48179992046050235,
           "tc_max": 2.8,
           "spacing": 300.0,
           "is_safe": true
@@ -141,7 +141,7 @@
       "case_id": "G5",
       "category": "beam_flexure",
       "description": "Doubly reinforced beam — Mu exceeds Mu_lim (M25/Fe500, b=300mm, d=500mm, Mu=350kNm)",
-      "source": "Independent Decimal Fig23 representative steel and local Fig21 displacement, AnnexG1.2; material_profile_reference.json G5. Prescribed .36/.42/.87 code-design conventions retained.",
+      "source": "Decimal material_profile_reference.json G5. F04 independent equilibrium, IS 456:2000 Cl 38.1, Annex G, fy/1.15 and governing strain. Table 19 interpolated at revised pt.",
       "tolerance": 0.001,
       "inputs": {
         "b_mm": 300.0,
@@ -157,16 +157,16 @@
       "expected": {
         "is_ok": true,
         "flexure": {
-          "mu_lim": 250.5114,
-          "ast_required": 1935.8293742017877,
-          "asc_required": 551.6635469129088,
-          "xu": 230.0,
-          "xu_max": 230.0,
+          "mu_lim": 248.88789333033733,
+          "ast_required": 1932.9566849549838,
+          "asc_required": 561.0560613867979,
+          "xu": 228.0453257790369,
+          "xu_max": 228.04532577903686,
           "is_safe": true
         },
         "shear": {
           "tv": 0.6666666666666666,
-          "tc": 0.7058863571684648,
+          "tc": 0.7061820463951982,
           "tc_max": 3.1,
           "spacing": 300.0,
           "is_safe": true
@@ -179,7 +179,7 @@
       "case_id": "G6",
       "category": "beam_flanged",
       "description": "T-beam with NA in flange — M25/Fe415, bw=300mm, bf=1200mm, Df=120mm, Mu=400kNm",
-      "source": "SP:16:1980, Annex G, flanged beam design (NA in flange)",
+      "source": "F04 independent equilibrium, IS 456:2000 Cl 38.1, Annex G, fy/1.15 and governing strain. Flange G-2.1 and G-2.3.",
       "tolerance": 0.001,
       "inputs": {
         "bw_mm": 300.0,
@@ -194,14 +194,14 @@
       "mu_knm": 400.0,
       "expected": {
         "flexure": {
-          "mu_lim": 1034.7263999999998,
-          "ast_required": 2372.610959747542,
+          "mu_lim": 769.4341677246093,
+          "ast_required": 2375.2151462994834,
           "asc_required": 0.0,
-          "xu": 79.31770250156019,
-          "xu_max": 240.0,
+          "xu": 79.36507936507937,
+          "xu_max": 239.58333333333334,
           "is_safe": true,
-          "pt_provided": 0.39543515995792367,
-          "_note": "xu=79.3mm < Df=120mm confirms NA in flange"
+          "pt_provided": 1.5834767641996557,
+          "_note": "NA in flange, percentage based on web width. Limit uses the web + flange at strain control."
         }
       }
     }
@@ -239,7 +239,7 @@
         "tau_c": 0.64,
         "tau_c_max": 3.1,
         "Asv_torsion": 0.4616,
-        "Al_torsion": 757,
+        "Al_torsion": 757.129637430,
         "stirrup_spacing": 150,
         "requires_closed_stirrups": true,
         "Asv_total": 0.6586

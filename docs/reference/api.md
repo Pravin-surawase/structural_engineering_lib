@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-10-29
+last_updated: 2026-12-25
 doc_type: reference
 complexity: intermediate
 tags: []
@@ -20,7 +20,7 @@ approval.
 **Importance:** Critical
 **Document Version:** 0.34.0
 **Created:** 2025-01-01
-**Last Updated:** 2026-12-20<br>
+**Last Updated:** 2026-12-25<br>
 
 ---
 
@@ -830,9 +830,12 @@ result = api.design_and_detail_beam_is456(
     D_mm=500,
     d_mm=444,
 )
-print(result.summary())  # 'B1@GF: 300×500mm, Ast=900mm², OK'
-print(round(result.design.flexure.Ast_required, 2))  # 900.12
+print(result.summary())  # 'B1@GF: 300×500mm, Ast=901mm², OK'
+print(round(result.design.flexure.Ast_required, 2))  # 900.57 on current source
 ```
+
+The current source sizes this ideal layer at 900.57 mm². Version 0.34.0
+gave 900.12 mm². Both use the same selected bars in this example.
 
 For these bars, `d_mm = 500 - 40 - 8 - 16/2 = 444`, measured to the
 tension-bar centroid. Omitting `d_mm` uses `D_mm - cover_mm` as the

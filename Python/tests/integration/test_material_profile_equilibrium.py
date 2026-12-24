@@ -50,7 +50,7 @@ def test_compression_steel_force_and_demand_match_independent_anchors(case):
         * (inputs["d"] - inputs["d_dash"])
     )
     assert excess / 1e6 + result.Mu_lim == pytest.approx(inputs["mu_knm"], abs=1e-9)
-    tension = 0.87 * inputs["fy"] * result.Ast_required
+    tension = inputs["fy"] / 1.15 * result.Ast_required
     compression = 0.36 * inputs["fck"] * inputs["b"] * result.xu
     compression += result.Asc_required * (expected["fsc"] - expected["fcc"])
     assert tension == pytest.approx(compression, abs=1e-6)
@@ -66,7 +66,7 @@ def test_inherited_flange_compression_consumers_preserve_independent_equilibrium
         assert getattr(result, name) == pytest.approx(expected[name], abs=1e-8), name
     assert result.is_safe == expected["is_safe"]
     added_force = result.Asc_required * (expected["fsc"] - expected["fcc"])
-    assert 0.87 * inputs["fy"] * result.Ast_required == pytest.approx(
+    assert inputs["fy"] / 1.15 * result.Ast_required == pytest.approx(
         expected["base_compression_force_n"] + added_force, abs=1e-6
     )
     assert result.Mu_lim + added_force * (

@@ -55,7 +55,7 @@ def _section(**changes):
 
 
 @pytest.mark.parametrize(
-    "depth,area", [(502, 444.28922572498703), (494, 452.4917820341394)]
+    "depth,area", [(502, 444.5113703378495), (494, 452.7180279251565)]
 )
 def test_sizing_is_a_value_only(depth, area):
     inputs = {

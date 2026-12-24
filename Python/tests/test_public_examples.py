@@ -40,7 +40,7 @@ def test_api_reference_combined_beam_recipes(
     result = namespace[result_name]
     assert result.is_ok and result.detailing.is_valid
     assert result.geometry["d_mm"] == 444
-    assert result.design.flexure.Ast_required == pytest.approx(900.1166577522483)
+    assert result.design.flexure.Ast_required == pytest.approx(900.5667160811244)
 
     if "HTML report generation" in section:
         html = (tmp_path / "reports/B1_calculation.html").read_text(encoding="utf-8")

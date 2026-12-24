@@ -173,7 +173,7 @@ def test_canonical_report_retains_original_basis_steel_and_envelope(combined):
     assert data["inputs"]["geometry"]["d_mm"] == 492
     # Retained-wheel review value, rounded to its reported precision.
     assert data["results"]["flexure"]["ast_required"] == pytest.approx(
-        785.79, abs=0.005
+        786.18, abs=0.005
     )
     assert data["results"]["flexure"]["ast_provided"] is None
     if combined:
@@ -209,7 +209,7 @@ def test_canonical_html_reports_preserve_outcome_and_evidence(
     assert badge is not None and badge[1].strip() == "PASS"
     text = html.unescape(re.sub(r"<[^>]+>", " ", document))
     assert "PASS" in text and "QUALIFIED_REVIEW_REQUIRED" in text
-    assert "785.79" in text or "785.787" in text
+    assert "786.18" in text or "786.185" in text
     assert "ULS-1" in text and "492" in text and "150" in text
     assert "Provided reinforcement" in text and "area_provided_mm2" in text
     assert "NOT EVALUATED" in text

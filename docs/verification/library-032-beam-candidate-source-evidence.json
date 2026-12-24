@@ -354,7 +354,7 @@
           "status": "PASS",
           "scenario_ids": [],
           "source_references": [
-            "result_id:pf4-canonical-json-v1:97fd0ee3ba311ed8961f251be0e97db05d4cd3ecafcff4c85fe7b10367a2c81c"
+            "result_id:pf4-canonical-json-v1:de570b35fa38e16887bd37bc41a0b413e3744c15cbb461d56302d610aa425fc7"
           ],
           "basis": "No lap occurs in the full-span fixture schedule."
         }
@@ -371,7 +371,7 @@
       ],
       "strength_action_basis": "static_concurrent",
       "schema_version": "beam-candidate-definition/v2",
-      "candidate_sha256": "84dfd9cad3c84000fc7ca0bb4283e42a73713c82780ed427380c442ad42efbd2"
+      "candidate_sha256": "c736f534846a2f30513225e10d5d0b7c5a8c9953eb2511cc73ec761a95375a66"
     },
     {
       "candidate_id": "candidate:borrowed-evidence",
@@ -525,7 +525,7 @@
           "status": "PASS",
           "scenario_ids": [],
           "source_references": [
-            "result_id:pf4-canonical-json-v1:97fd0ee3ba311ed8961f251be0e97db05d4cd3ecafcff4c85fe7b10367a2c81c"
+            "result_id:pf4-canonical-json-v1:de570b35fa38e16887bd37bc41a0b413e3744c15cbb461d56302d610aa425fc7"
           ],
           "basis": "No lap occurs in the full-span fixture schedule."
         }
@@ -542,7 +542,7 @@
       ],
       "strength_action_basis": "static_concurrent",
       "schema_version": "beam-candidate-definition/v2",
-      "candidate_sha256": "843f946cf6db73649bba55212a2ef82c585b40e3c4bff3dc85785759f7f3940d"
+      "candidate_sha256": "ed440585b90be731f434974ddfc57f8c3c7b5acd2e2ba74a344c291bb01f932d"
     }
   ],
   "source_results": [
@@ -1099,7 +1099,7 @@
                 "station_id": "B1@500",
                 "station_x_mm": 500,
                 "role": "bottom_longitudinal",
-                "required_area_mm2": 569.8080358625133,
+                "required_area_mm2": 570.0929398804445,
                 "shear_demand_n": 20000,
                 "shear_capacity_n": 179567.2808411192,
                 "action_row_id": "row:+100"
@@ -1134,9 +1134,9 @@
           "IS 456 clauses 26.2, 26.3 and 26.4 normalized for WP05"
         ]
       },
-      "normalized_input_id": "normalized_input_id:pf4-canonical-json-v1:1ae28debeaa4dbc66e846af9f6533b5861f86c4ab4abbcc2fb75681a64e31fe6",
-      "calculation_id": "calculation_id:pf4-canonical-json-v1:c184ad8b8fa10d7984906476d121cbc61941a2157a693031c0dfd4e341142451",
-      "result_id": "result_id:pf4-canonical-json-v1:97fd0ee3ba311ed8961f251be0e97db05d4cd3ecafcff4c85fe7b10367a2c81c"
+      "normalized_input_id": "normalized_input_id:pf4-canonical-json-v1:928e45f32d372da228d891c2c5efb00e1c3b5a6e7125d41e658d9d8687b5b25c",
+      "calculation_id": "calculation_id:pf4-canonical-json-v1:cc12ae71f0a8d59916789695b43596bcd06e22d9bff2793879bfd139b819f3b0",
+      "result_id": "result_id:pf4-canonical-json-v1:de570b35fa38e16887bd37bc41a0b413e3744c15cbb461d56302d610aa425fc7"
     }
   ],
   "service_action_rows": [

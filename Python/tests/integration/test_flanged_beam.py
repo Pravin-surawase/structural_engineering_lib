@@ -73,9 +73,9 @@ def test_flanged_beam_neutral_axis_in_web_singly_reinforced():
             yf = Df
 
     C = 0.36 * fck * bw * xu + 0.45 * fck * (bf - bw) * yf
-    T = 0.87 * fy * res.Ast_required
+    T = fy / 1.15 * res.Ast_required
 
-    assert C == pytest.approx(T, rel=1e-3)
+    assert C == pytest.approx(T, rel=1e-12)
     resistance = 0.36 * fck * bw * xu * (d - 0.42 * xu)
     resistance += 0.45 * fck * (bf - bw) * yf * (d - yf / 2)
     assert resistance / 1e6 == pytest.approx(mu, rel=1e-12)

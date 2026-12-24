@@ -236,7 +236,7 @@ GOVERNING_CLAUSES = {
     "mu_limit": {
         "clause": "G-1.1(c)",
         "title": "Limiting moment capacity",
-        "description": "Mu,lim = 0.138*fck*b*d²",
+        "description": "Limiting moment at the governing neutral-axis depth",
     },
     "shear_design": {
         "clause": "40.1",
@@ -540,12 +540,8 @@ def optimize_pareto_front(
         d = D - cover_mm
         if d <= 100:
             continue
-        # Quick feasibility check
-        mu_lim = flexure.calculate_mu_lim(b, d, fck, fy)
-        if mu_lim < mu_knm:
-            continue  # Would need doubly reinforced
-
-        # Design beam
+        # Sizing owns the limiting moment and area bounds. Rechecking a
+        # minimum area as a percentage can exclude exactly compliant rows.
         try:
             design = flexure.design_singly_reinforced(
                 b=b, d=d, d_total=D, mu_knm=mu_knm, fck=fck, fy=fy
@@ -562,13 +558,6 @@ def optimize_pareto_front(
             continue
 
         if not design.is_safe or design.Ast_required <= 0:
-            continue
-
-        # Check compliance
-        pt = 100 * design.Ast_required / (b * d)
-        pt_min = 100 * _PT_MIN_COEFF / fy
-        pt_max = 4.0
-        if pt < pt_min or pt > pt_max:
             continue
 
         count, diameter, ast_provided = _get_bar_configuration(design.Ast_required, b)
@@ -652,7 +641,9 @@ def optimize_pareto_front(
         )
 
         # Get governing clauses
-        governing = _get_governing_clauses(ast_provided, b, d, fy, mu_knm, mu_lim)
+        governing = _get_governing_clauses(
+            ast_provided, b, d, fy, mu_knm, design.Mu_lim
+        )
         candidate = ParetoCandidate(
             b_mm=b,
             D_mm=D,

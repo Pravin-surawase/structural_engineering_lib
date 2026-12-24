@@ -1,7 +1,7 @@
 ---
 owner: Maintainers
 status: active
-last_updated: 2026-12-19
+last_updated: 2026-12-25
 doc_type: reference
 ---
 
@@ -216,8 +216,9 @@ from another candidate are insufficient to qualify the case.
 
 Run the current source build or matching installed wheel against the
 [recorded synthetic example](../../verification/library-032-beam-candidate-source-evidence.json).
-The 100 kN·m candidate has its original torsion, deflection, crack width
-and continuity outputs. The 101 kN·m alternative reuses those references
+The 100 kN·m candidate retains its torsion, deflection and crack width
+outputs. The continuity check was recomputed for the current 570.093 mm²
+tension demand. An older record at 569.808 mm² leaves that check on HOLD. The 101 kN·m alternative reuses those references
 and stays on HOLD. Only the original candidate appears in the provisional
 cost ranking.
 

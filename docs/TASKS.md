@@ -2,8 +2,8 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated 2026-12-24.** [0.34.0 is published and verified](getting-started/releases.md#v0340-published-and-verified).
-[F03](planning/engineering-verification.md#f03-results) is verified in source. Begin [F04, flexural sizing and supplied resistance](planning/engineering-verification.md#start-here).
+**Updated 2026-12-25.** [0.34.0 is published and verified](getting-started/releases.md#v0340-published-and-verified).
+[F04](planning/engineering-verification.md#f04-results) is verified in source. Begin [F05, placed reinforcement geometry](planning/engineering-verification.md#start-here).
 D13D remains paused. The building stays on HOLD. [Session 5](cookbook/python/column-four-corner-member-check.md#reading-simultaneous-strength-and-restraint-results)
 preserves column strength failures alongside tie issues.
 [Session 6](guides/review-one-floor.md#check-a-supplied-column-separately)
@@ -665,7 +665,8 @@ write-back/nightly work remain outside E1.
 
 | ID | Task | Agent | Est | Priority | Status |
 |----|------|-------|-----|----------|--------|
-| F04 | [Reconcile sizing and supplied resistance](planning/engineering-verification.md#start-here) | Python library | Rectangular then flanged flexure | P0 | 📋 Next. Keep all 1,980 proposals and compare actual bars on both faces. D13D stays paused. |
+| F05 | [Verify bar positions and depths](planning/engineering-verification.md#start-here) | Python library | Placed geometry | P0 | 📋 Next. Reverse layer order and vary link and bar diameters for beams, S1, CF1 and FS1. D13D stays paused. |
+| F04 | [Reconcile sizing and supplied resistance](planning/engineering-verification.md#f04-results) | Python library | Rectangular and flanged flexure | P0 | Verified in source. Preserve all 15 area rejections and recheck actual bars. |
 | F03 | [Verify section equilibrium](planning/engineering-verification.md#f03-results) | Python library | Force and moment review | P0 | Verified in source. Retain the nominal ceiling, same-load biaxial checks and flange gap. |
 | F02 | [Verify the material laws](planning/engineering-verification.md#f02-results) | Python library | Material review | P0 | Verified in source. Keep the helix geometry review in F10. |
 | F01 | [Trace the rectangular section basis](planning/engineering-verification.md#f01-results) | Python library | Section review | P0 | Verified in source. Retain 1,980 sizing controls and all failures for F04. |
