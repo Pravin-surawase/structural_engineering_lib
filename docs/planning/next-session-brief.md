@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.34.0 is published and verified](../getting-started/releases.md#v0340-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.34.0/public-install-verification.json) |
-| **Next** | [F02 · Verify steel and concrete material laws](engineering-verification.md#start-here). D13D stays paused. The synthetic building remains on HOLD. |
+| **Next** | [F03 · Verify section equilibrium](engineering-verification.md#start-here). D13D stays paused. The synthetic building remains on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -14,16 +14,16 @@
 
 ## Next work
 
-Read the [F01 evidence](engineering-verification.md#f01-results) and
-[file register](../verification/python-file-review.csv). Start F02 with
-`codes/is456/section_materials.py`. Read it and the material wrappers,
-defaults, constants and relevant callers completely. Freeze independent
-signed stresses at and beside each knot, grade change and plateau before
-editing. Check the default and supplied modulus and the difference between
-yield and limiting strain. Recheck the [worked example](engineering-verification.md#one-worked-example),
-1,090 stress samples and 1,980 original proposals after any change.
-Keep actual bar checks distinct from sizing. Retain all 102 cage controls
-for F06.
+Read the [F02 evidence](engineering-verification.md#f02-results) and
+[file register](../verification/python-file-review.csv). Start F03 with
+`codes/is456/common/stress_blocks.py`. Read the full path through the
+supplied layer, physical bars, column and slab callers. Freeze independent
+forces and moments about two origins before editing. Use nonzero axial
+force to expose sign errors. Include displaced concrete, zero opposite
+steel, a row crossing the neutral axis and an impossible equilibrium.
+Recheck F02 and the [F01 study](engineering-verification.md#f01-results).
+Preserve all 1,980 proposals for F04, 102 cage controls for F06 and
+the standalone versus physical helix diameter and pitch review for F10.
 
 Use the [professional review questions](engineering-verification.md#professional-practice-during-the-review)
 and [software exercises](../contributing/learning-paths.md#software-skills-through-the-engineering-sequence).
@@ -308,7 +308,7 @@ staging and production decisions, and verify public delivery again.
 
 <!-- HANDOFF:START -->
 - Date: 2026-12-24
-- [F01](engineering-verification.md#f01-results) is verified in Python source. Start F02 with the material curves. Preserve the 540 strain and 990 moment shortfalls for F04. D13D stays paused.
+- [F02](engineering-verification.md#f02-results) is verified in source. Start F03 with section equilibrium. Preserve the 540 strain and 990 moment shortfalls for F04. D13D stays paused.
 - The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both connected options and the building remain on HOLD.
 <!-- HANDOFF:END -->
 

@@ -9,22 +9,22 @@
 
 ## Start here
 
-**Next is F02, material laws and grade limits.** Start with
-`codes/is456/section_materials.py` and trace both signed laws through
-`codes/is456/materials.py`, `core/materials.py`, constants and callers.
-Read the participating files in full. Freeze both sides of every knot,
-plateau and grade transition, including Fe250, intermediate grades and
-the upper bound. Check the default and overridden elastic modulus and
-distinguish yield strain from minimum tensile strain at failure. Use the
-[F01 results](#f01-results), [file register](../verification/python-file-review.csv)
-and [professional review questions](#professional-practice-during-the-review).
-Preserve the original proposals for F03 equilibrium and F04 sizing.
+**Next is F03, section equilibrium.** Begin with
+`codes/is456/common/stress_blocks.py`. Read the participating files in
+full, including the supplied layer, per-bar, column and slab callers.
+Independently integrate stress and moment about two origins before editing.
+Check the sign of the translation term at nonzero axial force, concrete
+displaced by bars, an absent opposite layer, a row on either side of the
+neutral axis and a case with no equilibrium. Preserve the [F01 proposals](#f01-results)
+for F04 sizing and [F02 material controls](#f02-results) for every solver.
+Use the [file register](../verification/python-file-review.csv) and
+[professional review questions](#professional-practice-during-the-review).
 
 [0.34.0](../getting-started/releases.md#v0340-published-and-verified) is the
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
 `e2378554` after that release. Rebuild results from requests on the chosen
 build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** The F01 corrections are in Python source only.
+restarts it.** F01 and F02 are source changes. Neither is in 0.34.0.
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the
@@ -396,6 +396,98 @@ The 1,073 focused tests included the signed station, physical flange,
 gravity, catalogue, optimiser and shared slab and footing callers.
 This scope gives no connected member, serviceability or construction
 approval. The 102 whole-cage cases wait for F06. D13D stays paused.
+
+## F02 results
+
+On 24 December 2026 the baseline `9f80a688` had the F01 Python tree.
+The [register](../verification/python-file-review.csv) traces 39 participating
+files through `758af7e8`, including 23 additional full readings. The total
+is 69 of 461. The decisions below cover the material paths in those files.
+
+### Which strain to use
+
+| Quantity | Decision and effect |
+|---|---|
+| Elastic component at characteristic strength | `Steel.strain_at_yield` returns fy/Es. At 200 GPa Fe250 changed from 0.00325 to 0.00125 and Fe500 from 0.0045 to 0.0025. Callers that used this as total proof strain must distinguish the plastic offset. The generic factory honours supplied moduli, including 195 GPa. IS 456 section laws use 200 GPa. |
+| First design plateau | `steel_plateau_strain` reads the last point of the same curve as `section_steel_stress`. The definite-yield model reaches fy/1.15 at fy/(1.15 Es). For the proof-stress model the six fractions of design strength are 0.80, 0.85, 0.90, 0.95, 0.975 and 1.0. Add plastic strains 0, 0.0001, 0.0003, 0.0007, 0.001 and 0.002 respectively to each elastic component. Compression is positive. |
+| Flexural limit at failure | `minimum_flexural_tension_strain` uses the magnitude 0.002 + fy/(1.15 Es) for both models. The supplied layer, actual bars, joint and PROJECT03 checks share it. The slender-column balance load retains its distinct 0.002 tensile strain. |
+| Concrete | `section_concrete_stress` returns zero in tension and a parabola reaching (0.67/1.5) fck at 0.002, then a plateau. The solver owns admissibility of the strain plane. Check Ec = 5000√fck and flexural strength = 0.7√fck in MPa separately. |
+
+See [IIT Kharagpur Lesson 2](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m1l2.pdf#page=5),
+[Lesson 4](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l4.pdf#page=13),
+[IS 456 Figs. 21 and 23 and Cl. 38.1](https://nfrlyconstruction.org/uploads/File/Codes/17072023-23_147_IS-456-with-all-ammendments.pdf_504314034.pdf#page=70)
+and the [reference profile](https://github.com/Pravin-surawase/structural_engineering_lib/blob/758af7e81c50e3b5a07962552a1111387d4f4fbc/Python/tests/data/benchmark_vectors/material_profile_reference.json).
+These representative curves assume the specified material behaviour.
+The strict half-MPa nominal grade bands are software conventions. Preserve
+the rounded 0.87fy force, 0.36/0.42 block and `get_xu_max_d` sizing rules.
+Neither historical steel approximation supplies the signed response.
+
+### Independent checks and changed decisions
+
+- Freeze 56-digit Decimal targets before changing the laws. Compare 999
+  signed steel and 189 concrete samples on two paths each, with strain
+  offsets of ±10⁻¹⁰ at transitions. Use 23 steel strengths and seven
+  concrete strengths. Include the exact splits at 250.5, 414.5, 415.5,
+  499.5 and 500.5 MPa and both neighbours at ±10⁻⁶ MPa. Maximum absolute
+  errors were 5.69 × 10⁻¹⁴ MPa in steel, 7.11 × 10⁻¹⁵ MPa in concrete and
+  7.28 × 10⁻¹² MPa in Ec, within 10⁻¹⁰ MPa. Strains and xu/d agreed within
+  10⁻¹⁴.
+- For an M25 section 300 × 500 mm with 1,500 mm² at each of z = 50 and
+  450 mm, set x = 450 × 0.0035 / (0.0035 + plateau strain). Integrate
+  concrete on either side of 3x/7 by Simpson's rule to x. Add net bar
+  stress after subtracting displaced concrete. Use lever arm 250 − z mm.
+  The column balance point had used a different Fe250 test from the
+  stress law. At the synthetic 250.25 MPa probe the old 631.583608 kN
+  and 224.825175 kN·m became 914.202381 kN and 227.018497 kN·m.
+  Two balance points changed. All 23 now match within 10⁻⁶ kN and
+  10⁻⁷ kN·m. Sampled curve arrays and pure-axis intercepts were identical.
+- All 90 invalid calls now raise controlled errors. NaN strain previously
+  produced positive 360.87 MPa at Fe415 or zero in concrete. Six
+  out-of-domain uniaxial calls returned a safe result. Check fck 15–80
+  and fy 250–550 MPa before column capacity. Six HTTP strength schemas
+  now join the two already limited to 550. Separate detailing limits
+  remain unchanged. Unknown factory codes raise an error. Numeric steel
+  grades no longer acquire a conflicting default label in saved bars.
+- Above M60, [Amendment 4, Table 2 Note 2](https://lib.sairam.edu.in/wp-content/uploads/sites/18/2024/11/IS-456-RCC-Code-book.pdf#page=113)
+  calls for evidence for the design parameters. The numerical screens
+  retain the warning. The four-corner example passed at 60 MPa and held
+  at 60.000001 and 80 MPa without evidence. A 500 kN·m failure still
+  governed in JSON and HTML.
+- The standalone helix previously credited the full steel grade. Share
+  the 415 MPa ceiling for the minimum ratio with the physical cage
+  ([Cl. 39.4.1](https://www.upsc.gov.in/uploads/2026/07/civil-engineering-paper-i-3-1.pdf#page=9)).
+  For M30, 500 mm diameter, 410 mm core input and an 8 mm helix at
+  45 mm pitch, 0.0108977 provided falls below 0.0126792 required.
+  At Fe500 and Fe550 a 1,000 kN input now stays at 1,000 kN. The
+  35 mm control retains 1,050 kN. All 12 grade/pitch decisions also
+  agreed using 418 mm outside diameter and actual turn length.
+  F10/CL02 still owns diameter conventions, pitch and full detailing
+  ([IIT Lesson 22](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m10l22.pdf#page=8)).
+
+### Reproduction and limits
+
+Run the [material regression cases](https://github.com/Pravin-surawase/structural_engineering_lib/blob/758af7e81c50e3b5a07962552a1111387d4f4fbc/Python/tests/integration/test_material_law_contract.py)
+from the repository root. The local F02 evidence bundle contains
+`freeze.py`, `targets.json` (SHA-256 `e9fcdc1b2d0a5779fabc190aacac037dfdb167aa28f4891fda6cd0e5a71feb34`),
+separately frozen caller controls and `replay.sh` for the larger comparison.
+
+```bash
+./scripts/python_runtime.sh -m pytest -q Python/tests/integration/test_material_law_contract.py Python/tests/integration/test_material_profile_equilibrium.py Python/tests/test_column_helical.py Python/tests/integration/test_four_corner_column_member.py
+./scripts/python_runtime.sh -m pytest -q fastapi_app/tests/test_column_review_response.py
+```
+
+The wider run passed 3,166 Python and 140 FastAPI tests. The F01 worked
+example, 1,090 stress checks and 1,980 original proposals reproduced.
+The 435 matches and 15 area, 540 strain and 990 moment discrepancies
+are unchanged. Saved F01 and 0.34.0 requests gave the same positive
+PASS and negative FAIL, overall FAIL. Both previous results were stale.
+Recompute from the input on upgrade.
+
+Median times in µs over two paired runs of three repeats on Python 3.11.15
+were 63.16 → 77.93 for the M25/Fe415 interaction curve, 37.56 → 39.70
+for supplied layers and 0.719 → 0.313 for a direct steel call. The new
+validation adds cost on the section paths. Reuse only immutable steel
+knots for up to 32 grades. No capacity result is cached.
 
 ## First session
 
