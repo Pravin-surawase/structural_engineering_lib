@@ -575,16 +575,16 @@ def test_accepted_pilot_beam_preserves_numerical_outcome() -> None:
     assert member["review_status"] == "QUALIFIED_REVIEW_REQUIRED"
     assert member["calculation"]["flexure"] == pytest.approx(
         {
-            "ast_required": 554.6500059968348,
+            "ast_required": 554.9273309998329,
             "asc_required": 0.0,
-            "mu_lim": 204.7219242624,
+            "mu_lim": 203.39516863584495,
             "xu": 89.3602787439345,
             "is_safe": True,
         }
     )
     assert member["calculation"]["shear"]["is_safe"] is True
     assert member["calculation"]["utilization_ratio"] == pytest.approx(
-        0.4884674680559672
+        0.49165376282382695
     )
 
 

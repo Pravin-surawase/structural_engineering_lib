@@ -359,7 +359,7 @@ def test_rectangular_supplied_tension_against_independent_demand(
     assert result.status == status
     tension = result.longitudinal.checks["tension_area"]
     assert isinstance(tension, dict)
-    assert tension["required_mm2"] == pytest.approx(905.7458469878034, abs=1e-6)
+    assert tension["required_mm2"] == pytest.approx(906.1987199112972, abs=1e-6)
     assert tension["provided_mm2"] == pytest.approx(bar_count * pi * 20**2 / 4)
     if bar_count == 4:
         assert result.shear.total_capacity_kn == pytest.approx(189.87612810734998)

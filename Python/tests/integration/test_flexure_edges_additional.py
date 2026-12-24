@@ -107,7 +107,7 @@ def test_design_doubly_reinforced_flags_when_total_ast_exceeds_max():
     assert _has_error_with_message_containing(res.errors, "max")
 
 
-def test_design_flanged_beam_neutral_axis_in_flange_matches_rectangular_design():
+def test_design_in_flange_uses_web_for_minimum_reinforcement():
     bw, bf = 300, 900
     d, Df, d_total = 450, 100, 500
     fck, fy = 25, 500
@@ -129,7 +129,11 @@ def test_design_flanged_beam_neutral_axis_in_flange_matches_rectangular_design()
     )
 
     assert flanged.section_type == rect.section_type
-    assert flanged.ast_required == pytest.approx(rect.ast_required)
+    assert flanged.ast_required == pytest.approx(0.85 * bw * d / fy)
+    assert rect.ast_required == pytest.approx(0.85 * bf * d / fy)
+    assert flanged.xu == pytest.approx(
+        flanged.ast_required * fy / 1.15 / (0.36 * fck * bf)
+    )
 
 
 def test_calculate_mu_lim_flanged_clamps_yf_to_df_near_boundary():

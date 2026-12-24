@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-20
+last_updated: 2026-12-25
 doc_type: guide
 complexity: intermediate
 tags: []
@@ -189,6 +189,11 @@ width `bf`, effective depth `d`, flange thickness `Df`, overall depth
 nonnegative factored moment `mu_knm` in kN·m, `fck` from 15–80 N/mm² and
 `fy` from 250–550 N/mm². The default `d_dash` is 50 mm.
 
+Current source uses the web for reinforcement limits. The compression
+block follows the neutral axis at the trial load and at the governing
+strain limit. Version 0.34.0 used the full flange width for the limiting
+moment in this example and gave 956.70 mm² for the tension steel.
+
 Read `is_safe` and `errors` before using the returned `Ast_required` and
 `Asc_required` in mm², neutral axis `xu` in mm, or `Mu_lim` in kN·m.
 For hogging, use the [signed section check](python/signed-beam-section-check.md)
@@ -211,7 +216,8 @@ section = dict(
 
 result = flexure.design_flanged_beam(**section, mu_knm=200)
 assert result.is_safe
-assert isclose(result.Ast_required, 956.7004233029479, abs_tol=1e-7)
+assert isclose(result.Ast_required, 957.178773515, abs_tol=1e-7)
+assert isclose(result.Mu_lim, 699.180857952, abs_tol=1e-7)
 print(f"Ast: {result.Ast_required:.1f} mm²")
 print(f"NA location: {'in flange' if result.xu <= Df else 'in web'}")
 

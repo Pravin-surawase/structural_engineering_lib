@@ -26,11 +26,11 @@ def test_verification_flexure_singly_rectangular_case_01():
     assert res.section_type == types.DesignSectionType.UNDER_REINFORCED
     assert res.error_message == ""
 
-    assert r9(res.Mu_lim) == 128.51301888
-    assert r9(res.Ast_required) == 721.384147519
-    assert r9(res.pt_provided) == 0.696989515
+    assert r9(res.Mu_lim) == 128.346145312
+    assert r9(res.Ast_required) == 721.744839593
+    assert r9(res.pt_provided) == 0.697338009
     assert r9(res.xu) == 157.280040134
-    assert r9(res.xu_max) == 216.0
+    assert r9(res.xu_max) == 215.625
 
 
 def test_verification_flexure_doubly_rectangular_case_02():
@@ -46,14 +46,13 @@ def test_verification_flexure_doubly_rectangular_case_02():
     assert res.is_safe is True
     assert res.section_type == types.DesignSectionType.OVER_REINFORCED
 
-    assert r9(res.Mu_lim) == 202.914234
-    assert r9(res.Ast_required) == 1555.435436782
-    # Independent exact-rational Fig23 interpolation at .0035*(1-50/207):
-    # fsc=408.31578512737933, local Fig21 fcc=.67*25/1.5.
-    # Asc=(250-202.914234)*1e6/[(fsc-fcc)*(450-50)]. Same 9-place pin.
-    assert r9(res.Asc_required) == 296.398530245
-    assert r9(res.xu) == 207.0
-    assert r9(res.xu_max) == 207.0
+    assert r9(res.Mu_lim) == 201.599193598
+    assert r9(res.Ast_required) == 1552.849962593
+    # At x=450*805/1765, use the local steel less the displaced
+    # concrete. The additional couple acts over 400 mm.
+    assert r9(res.Asc_required) == 304.914286528
+    assert r9(res.xu) == 205.240793201
+    assert r9(res.xu_max) == 205.240793201
 
 
 def test_verification_flexure_flanged_case_03():
@@ -69,11 +68,11 @@ def test_verification_flexure_flanged_case_03():
     assert res.is_safe is True
     assert res.section_type == types.DesignSectionType.UNDER_REINFORCED
 
-    assert r9(res.Mu_lim) == 835.038
-    assert r9(res.Ast_required) == 956.700423303
-    assert r9(res.pt_provided) == 0.191340085
+    assert r9(res.Mu_lim) == 699.180857952
+    assert r9(res.Ast_required) == 957.178773515
+    assert r9(res.pt_provided) == 0.638119182
     assert r9(res.xu) == 46.24052046
-    assert r9(res.xu_max) == 230.0
+    assert r9(res.xu_max) == 228.045325779
 
 
 def test_verification_shear_case_04():

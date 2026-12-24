@@ -79,7 +79,7 @@ GOLDEN_VECTORS = [
     ),
     GoldenVector(
         id="GV-04",
-        description="Design singly reinforced - full result",
+        description="Python full sizing with exact strain and stress (separate from GV-01)",
         function="flexure.design_singly_reinforced",
         inputs={
             "b": 300,
@@ -90,9 +90,9 @@ GOLDEN_VECTORS = [
             "fy": 500,
         },
         expected={
-            "ast_required": 557.61,
+            "ast_required": 557.89,
             "is_safe": True,
-            "mu_lim": 202.91,
+            "mu_lim": 201.60,
         },
         tolerances={"ast_required": 1.0, "mu_lim": 0.1},
     ),

@@ -181,7 +181,7 @@ def test_design_only_keeps_explicit_centroid_depth_without_certifying_layout():
     result = beam.design(request)
 
     assert result.is_ok
-    assert result.calculation.flexure.Ast_required == pytest.approx(1884.7438058748398)
+    assert result.calculation.flexure.Ast_required == pytest.approx(1881.8455738438724)
     assert 6 * math.pi * 20**2 / 4 > result.calculation.flexure.Ast_required
     # Recalculating at even the outer row of the generated layout needs more steel.
     physical_outer_row = beam.design(_canonical_request(mu_knm=340))

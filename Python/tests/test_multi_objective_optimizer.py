@@ -423,8 +423,8 @@ if __name__ == "__main__":
     "span,mu,vu,count,strain,moment,spacing,front,cheapest,price",
     [
         (6000, 200, 120, 23, 6, 0, 76, {9, 56}, 9, 12571.13),
-        (5000, 155, 90, 29, 9, 2, 66, {2, 65}, 2, 9263.44),
-        (5000, 70, 90, 74, 3, 0, 26, {1, 3, 15, 20, 31, 53}, 1, 6545.63),
+        (5000, 155, 90, 30, 8, 0, 67, {2, 65}, 2, 9263.44),
+        (5000, 70, 90, 75, 2, 0, 25, {1, 3, 15, 20, 31, 53}, 1, 6545.63),
     ],
 )
 def test_proposed_rows_govern_the_original_searches(
@@ -518,9 +518,31 @@ def test_budget_empty_ties_and_price_only_change():
             steel_cost_per_kg=0, formwork_cost_per_m2=0, concrete_costs={25: 0, 30: 0}
         ),
     )
-    assert tie.untested_sections == 0 and tie.tested_candidates == 311
-    assert len(tie.pareto_front) == len(tie.all_candidates) == 275
+    assert tie.untested_sections == 0 and tie.tested_candidates == 312
+    assert len(tie.pareto_front) == len(tie.all_candidates) == 277
     assert tie.best_by_cost.candidate_id == 1
+
+
+def test_minimum_steel_grid_and_warning_use_the_same_limits_as_sizing():
+    # Six widths, fourteen depths and four grade pairs. The old percentage
+    # round trip lost 24 minimum rows, e.g. b=200, d=360, Fe415.
+    grid = optimize_pareto_front(5000, 0, 10, max_candidates=400)
+    assert len(grid.all_candidates) == grid.grid_size == 6 * 14 * 4
+    for c in grid.all_candidates:
+        assert c.ast_required == pytest.approx(0.85 * c.b_mm * c.d_mm / c.fy_nmm2)
+        assert c.ast_provided >= c.ast_required
+
+    # A strain-compatible 300 x 500 mm M25/Fe500 section at d=460 mm
+    # reaches the reporting threshold earlier than the rounded hand limit.
+    for demand, warned in ((189.5, False), (190.22, True)):
+        search = optimize_pareto_front(6000, demand, 80, max_candidates=150)
+        row = next(
+            c
+            for c in search.all_candidates
+            if (c.b_mm, c.D_mm, c.fck_nmm2, c.fy_nmm2) == (300, 500, 25, 500)
+        )
+        assert (demand > 0.9 * 210.6587129148) is warned
+        assert ("Limiting moment capacity" in get_design_explanation(row)) is warned
 
 
 def test_changed_side_axis_rechecks_the_same_proposals():

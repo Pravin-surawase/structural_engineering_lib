@@ -86,7 +86,7 @@ def _design_for_report(fy_nmm2, mu_knm, vu_kn, primary_tension_face=None):
     )
 
 
-@pytest.mark.parametrize("fy_nmm2, ratio", [(415, 0.48), (500, 0.46)])
+@pytest.mark.parametrize("fy_nmm2, ratio", [(415, 805 / 1680), (500, 805 / 1765)])
 @pytest.mark.parametrize("mu_knm", [100, 200])
 def test_detailed_flexure_report_projects_the_calculated_branch(fy_nmm2, ratio, mu_knm):
     pytest.importorskip("jinja2")
@@ -100,8 +100,8 @@ def test_detailed_flexure_report_projects_the_calculated_branch(fy_nmm2, ratio, 
     above_limit = mu_knm > core.Mu_lim
     assert (flexure["asc_required"] > 0) is above_limit
     if (fy_nmm2, mu_knm) == (500, 200):
-        assert flexure["mu_lim_knm"] == pytest.approx(114.463936, abs=1e-6)
-        assert flexure["asc_required"] == pytest.approx(640.913741, abs=1e-6)
+        assert flexure["mu_lim_knm"] == pytest.approx(113.722121701, abs=1e-6)
+        assert flexure["asc_required"] == pytest.approx(647.029827857, abs=1e-6)
 
     html = generate_html_report(result, template="detailed")
     summary = html.split('id="checked-summary">', 1)[1].split("</section>", 1)[0]
@@ -277,7 +277,7 @@ def test_public_report_exports_actual_steel(
     content = path.read_text(encoding="utf-8")
     assert report.report_id in content
     retained_flexure = {
-        "ast_required": pytest.approx(900.1166577522483),
+        "ast_required": pytest.approx(900.5667160811244),
         "ast_provided": None,
         "section_type": "UNDER_REINFORCED",
         "is_safe": True,
@@ -304,7 +304,7 @@ def test_public_report_exports_actual_steel(
         assert json.loads(content) == report.to_dict()
         return
     assert "Required tension steel" in content
-    assert "900.12" in content
+    assert "900.57" in content
     assert "Singly reinforced" in content
     assert "Area provided (mm²)" in content
     for zone in ("start", "mid", "end"):

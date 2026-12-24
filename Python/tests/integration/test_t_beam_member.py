@@ -140,7 +140,7 @@ def test_actual_failure_hold_inputs_survive_all_exports(
         assert workflow.results["member"].engineering == "fail"
     if probe in ("overload", "depth-conflict", "shoulder-bar"):
         # A known failure does not erase other missing/unsupported evidence.
-        assert workflow.results["member"].engineering == "not_evaluated"
+        assert workflow.results["member"].engineering == "fail"
         assert workflow.results["member"].completeness == "partial"
     if probe == "shoulder-bar":
         geometry = workflow.flange_request.action_basis.geometry

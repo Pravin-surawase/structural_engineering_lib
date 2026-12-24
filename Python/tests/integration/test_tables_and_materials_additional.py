@@ -204,7 +204,11 @@ def test_flexure_shallow_compression_bar_requires_more_than_the_steel_cap():
     fck = 40.0
     fy = 415.0
     xu_max = mat.get_xu_max_d(fy) * d
-    d_dash = xu_max - 0.1  # keep valid geometry but make strain very small
+    misplaced = flexure.design_doubly_reinforced(
+        b, d, xu_max - 0.1, d_total, 425, fck, fy
+    )
+    assert not misplaced.is_safe and misplaced.errors[0].code == "E_FLEXURE_004"
+    d_dash = d * 805 / (1265 + fy) - 0.1  # inside the actual compression zone
 
     mu_lim = flexure.calculate_mu_lim(b, d, fck, fy)
     res = flexure.design_doubly_reinforced(

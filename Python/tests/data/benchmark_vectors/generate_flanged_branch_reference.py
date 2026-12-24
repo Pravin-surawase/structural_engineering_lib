@@ -15,7 +15,7 @@ def number(value):
     return Decimal(str(value))
 
 
-def limit_ratio(fy):
+def hand_ratio(fy):
     listed = {250: "0.53", 415: "0.48", 500: "0.46"}
     return (
         number(listed[fy])
@@ -24,13 +24,17 @@ def limit_ratio(fy):
     )
 
 
+def limit_ratio(fy):
+    return min(hand_ratio(fy), number(805) / number(1265 + fy))
+
+
 def resultants(section, xu, branch):
     bw, bf, d, df, fck = (number(section[k]) for k in ("bw", "bf", "d", "Df", "fck"))
     if branch == "rectangular":
         force = number("0.36") * fck * bf * xu
         moment = force * (d - number("0.42") * xu)
         return force, moment, None
-    if branch == "limiting":
+    if branch == "hand":
         yf = (
             df
             if df / d <= number("0.2")
@@ -54,6 +58,10 @@ def freeze_case(name, section, xu, branch):
     _, capacity, _ = resultants(
         section, xmax, "rectangular" if xmax <= number(section["Df"]) else "limiting"
     )
+    old_x = hand_ratio(section["fy"]) * number(section["d"])
+    _, hand, _ = resultants(
+        section, old_x, "rectangular" if old_x <= number(section["Df"]) else "hand"
+    )
     return {
         "id": name,
         "inputs": section,
@@ -62,9 +70,10 @@ def freeze_case(name, section, xu, branch):
         "expected": {
             "xu": float(xu),
             "yf": None if yf is None else float(yf),
-            "Ast_required": float(force / (number("0.87") * number(section["fy"]))),
+            "Ast_required": float(force * number("1.15") / number(section["fy"])),
             "force_n": float(force),
             "moment_nmm": float(moment),
+            "hand_limit": float(hand / number(1000000)),
             "Mu_lim": float(capacity / number(1000000)),
             "xu_max": float(xmax),
         },
@@ -152,19 +161,17 @@ def generate():
         }
     )
     s = dict(section, Df=90, fy=500)
-    xmax = limit_ratio(500) * number(450)
+    xmax = hand_ratio(500) * number(450)
     _, ordinary_cap, _ = resultants(s, xmax, "web")
-    _, limiting_cap, _ = resultants(s, xmax, "limiting")
-    unsupported.append(
-        {
-            "id": "ordinary-limiting-rounded-gap",
-            "inputs": s,
-            "mu_knm": float((ordinary_cap + limiting_cap) / number(2000000)),
-            "lower_moment_nmm": float(ordinary_cap),
-            "upper_moment_nmm": float(limiting_cap),
-            "gap_knm": float((limiting_cap - ordinary_cap) / number(1000000)),
-        }
-    )
+    _, limiting_cap, _ = resultants(s, xmax, "hand")
+    old_gap = {
+        "id": "ordinary-limiting-rounded-gap",
+        "inputs": s,
+        "mu_knm": float((ordinary_cap + limiting_cap) / number(2000000)),
+        "lower_moment_nmm": float(ordinary_cap),
+        "upper_moment_nmm": float(limiting_cap),
+        "gap_knm": float((limiting_cap - ordinary_cap) / number(1000000)),
+    }
     return {
         "source": {
             "standard": "IS 456:2000 Annex G-2.1/2.2/2.2.1/2.3, Cl38.1",
@@ -173,16 +180,17 @@ def generate():
             "controlled_source_sha256": "964e270593392a0dea28b8c7c9ff1e0e730bbea912f8a903e8a86c7bb34d9264",
             "controlled_printed_pages": [96, 97],
             "source_limit": "Amd5 consolidation checked; latest complete amendment qualification remains separate",
-            "method": "IS456_ANNEX_G_PIECEWISE_BRANCH_ROOT_V1",
-            "profile": "code-design rounded Annex G coefficients, not integrated Fig21 analysis",
+            "method": "IS456_ANNEX_G_SUPPLIED_LIMIT_V2",
+            "profile": "0.36/0.42 concrete with fy/1.15 tension and governing strain",
             "mechanics": "known xu with independently evaluated forces and lever arms; 60-digit Decimal arithmetic; no production imports",
             "units": "mm, N/mm2, N, Nmm; supplied/report moment kNm and steel mm2",
             "ordinary_criterion": "Df/xu <= .43",
-            "limiting_criterion": "Df/d <= .2",
+            "hand_limiting_criterion": "Df/d <= .2",
             "boundary_policy": "rounded equation gaps remain unsupported; no interpolation or endpoint fallback",
         },
         "cases": cases,
         "unsupported": unsupported,
+        "above_supplied_limit": old_gap,
     }
 
 

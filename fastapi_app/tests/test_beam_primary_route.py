@@ -400,7 +400,7 @@ def test_primary_shear_quantity_is_asv_per_spacing(client, ordinary_payload) -> 
     )
 
     assert shear["asv_required"] == pytest.approx(expected)
-    assert shear["asv_required"] == pytest.approx(0.012500891278443823)
+    assert shear["asv_required"] == pytest.approx(0.012416968914835)
     assert shear["asv_required_unit"] == "mm²/mm"
 
 

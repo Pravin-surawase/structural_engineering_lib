@@ -52,20 +52,22 @@ def test_flange_limiting_capacity_rejects_negative_flange_thickness():
 def test_flange_state_matches_independent_force_and_moment(case):
     section, expected = case["inputs"], case["expected"]
     result = design_flanged_beam(**section, mu_knm=case["mu_knm"])
-    assert result.is_safe
+    web_limit = 0.04 * section["bw"] * section["d_total"]
+    assert result.Ast_max == web_limit
+    assert result.is_safe == (expected["Ast_required"] <= web_limit)
+    if not result.is_safe:
+        assert [error.code for error in result.errors] == ["E_FLEXURE_003"]
     assert result.xu == pytest.approx(expected["xu"], abs=1e-9)
     assert result.xu <= result.xu_max
     assert result.Ast_required == pytest.approx(expected["Ast_required"], abs=1e-8)
     assert result.Asc_required == 0
     assert calculate_mu_lim_flanged(
         **{k: v for k, v in section.items() if k != "d_total"}
-    ) == pytest.approx(expected["Mu_lim"], abs=1e-9)
-    if case["branch"] != "rectangular":
-        assert result.Mu_lim == pytest.approx(expected["Mu_lim"], abs=1e-9)
+    ) == pytest.approx(expected["hand_limit"], abs=1e-9)
+    assert result.Mu_lim == pytest.approx(expected["Mu_lim"], abs=1e-9)
+    if section["bf"] > section["bw"]:
         assert result.clause_refs["xu"] == (
-            "IS 456 Annex G-2.2"
-            if case["branch"] == "limiting"
-            else "IS 456 Annex G-2.3"
+            "IS 456 Annex G-2.1" if expected["yf"] is None else "IS 456 Annex G-2.3"
         )
     if expected["yf"] is None:
         concrete_force = 0.36 * section["fck"] * section["bf"] * result.xu
@@ -79,7 +81,7 @@ def test_flange_state_matches_independent_force_and_moment(case):
         moment = web * (section["d"] - 0.42 * result.xu)
         moment += flange * (section["d"] - expected["yf"] / 2)
     assert moment == pytest.approx(case["mu_knm"] * 1e6, abs=1e-6, rel=1e-12)
-    assert 0.87 * section["fy"] * result.Ast_required == pytest.approx(
+    assert section["fy"] / 1.15 * result.Ast_required == pytest.approx(
         concrete_force, abs=1e-6, rel=1e-12
     )
     if section["bf"] > section["bw"]:
@@ -89,7 +91,12 @@ def test_flange_state_matches_independent_force_and_moment(case):
         # A valid flexural state can exceed the separate Table 19 lookup
         # domain. Retain that consumer failure instead of clamping pt.
         independent_pt = expected["Ast_required"] * 100 / (section["bw"] * section["d"])
-        if 0.15 <= independent_pt <= 3.0:
+        if not result.is_safe:
+            assert not service.is_ok
+            assert any(
+                check.startswith("flexure") for check in service.design.failed_checks
+            )
+        elif 0.15 <= independent_pt <= 3.0:
             assert service.is_ok
         else:
             assert not service.is_ok
@@ -142,13 +149,44 @@ def test_flanged_design_rejects_out_of_profile_inputs(field, value, code):
 def test_flange_containing_the_limit_uses_rectangular_compression_with_retained_cap(df):
     # G-2.1 defines the concrete geometry; this checks reuse of the unchanged
     # rectangular compression-steel routine, not an independent steel-law oracle.
-    capacity = 0.36 * 25 * 600 * 216 * (450 - 0.42 * 216) / 1e6
+    capacity = 0.36 * 25 * 600 * 215.625 * (450 - 0.42 * 215.625) / 1e6
     moment = 1.05 * capacity
     result = design_flanged_beam(300, 600, 450, df, 500, moment, 25, 415)
     rectangular = design_doubly_reinforced(600, 450, 50, 500, moment, 25, 415)
     assert result.is_safe
     assert result.Mu_lim == pytest.approx(capacity, abs=1e-9)
-    assert result.xu == result.xu_max == 216
+    assert result.xu == result.xu_max == 215.625
     assert result.Ast_required == rectangular.Ast_required
     assert result.Asc_required == rectangular.Asc_required > 0
     assert result.Ast_max == 0.04 * 300 * 500
+
+
+def test_old_limiting_gap_now_requires_an_equilibrated_opposite_row():
+    case = _REFERENCE["above_supplied_limit"]
+    s = case["inputs"]
+    result = design_flanged_beam(**s, mu_knm=case["mu_knm"])
+    assert result.is_safe and result.Asc_required > 0
+    x = 450 * 805 / 1765
+    assert result.xu == pytest.approx(x, abs=1e-9)
+    yf = 0.15 * x + 0.65 * 90
+    web = 0.36 * 25 * 230 * x
+    flange = 0.45 * 25 * 770 * yf
+    couple = result.Ast_required * 500 / 1.15 - web - flange
+    assert couple > 0
+    m = web * (450 - 0.42 * x) + flange * (450 - yf / 2) + couple * (450 - 50)
+    assert m / 1e6 == pytest.approx(case["mu_knm"], abs=1e-9)
+
+
+@pytest.mark.parametrize("df", [4, 20, 150, 300])
+def test_flange_minimum_uses_web_but_axis_balances_the_real_compression_block(df):
+    result = design_flanged_beam(300, 600, 450, df, 500, 0, 25, 415)
+    assert result.is_safe
+    assert result.Ast_required == result.Ast_min == 0.85 * 300 * 450 / 415
+    assert result.Ast_max == 6000
+    assert result.pt_provided == pytest.approx(85 / 415)
+    x = result.xu
+    force = 0.36 * 25 * 600 * x
+    if x > df:
+        yf = df if df / x <= 0.43 else 0.15 * x + 0.65 * df
+        force = 0.36 * 25 * 300 * x + 0.45 * 25 * 300 * yf
+    assert force == pytest.approx(result.Ast_min * 415 / 1.15, abs=1e-6)

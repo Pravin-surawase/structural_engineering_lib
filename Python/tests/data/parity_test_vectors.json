@@ -24,10 +24,10 @@
         "fy_nmm2": 415
       },
       "expected": {
-        "mu_lim_knm": 128.513,
-        "ast_required_mm2": 721.38,
-        "xu_mm": 157.28,
-        "xu_max_mm": 216.0,
+        "mu_lim_knm": 128.346145,
+        "ast_required_mm2": 721.74484,
+        "xu_mm": 157.28004,
+        "xu_max_mm": 215.625,
         "section_type": "UNDER_REINFORCED",
         "is_safe": true
       }
@@ -44,10 +44,10 @@
         "fy_nmm2": 500
       },
       "expected": {
-        "mu_lim_knm": 202.914,
-        "ast_required_mm2": 883.72,
-        "xu_mm": 142.38,
-        "xu_max_mm": 207.0,
+        "mu_lim_knm": 201.599194,
+        "ast_required_mm2": 884.157671,
+        "xu_mm": 142.376436,
+        "xu_max_mm": 205.240793,
         "section_type": "UNDER_REINFORCED",
         "is_safe": true
       }
@@ -64,8 +64,8 @@
         "fy_nmm2": 415
       },
       "expected": {
-        "mu_lim_knm": 67.60,
-        "ast_required_mm2": 354.31,
+        "mu_lim_knm": 67.514344,
+        "ast_required_mm2": 354.484104,
         "section_type": "UNDER_REINFORCED",
         "is_safe": true
       }
@@ -85,9 +85,9 @@
         "fy_nmm2": 500
       },
       "expected": {
-        "mu_lim_knm": 202.914,
-        "ast_required_mm2": 1555.44,
-        "asc_required_mm2": 296.56,
+        "mu_lim_knm": 201.599194,
+        "ast_required_mm2": 1552.849963,
+        "asc_required_mm2": 304.914287,
         "section_type": "OVER_REINFORCED",
         "is_safe": true
       }
@@ -105,8 +105,8 @@
         "fy_nmm2": 500
       },
       "expected": {
-        "ast_required_mm2": 2051.11,
-        "asc_required_mm2": 181.19,
+        "ast_required_mm2": 2046.961127,
+        "asc_required_mm2": 192.696606,
         "section_type": "OVER_REINFORCED",
         "is_safe": true
       }
@@ -127,9 +127,9 @@
         "fy_nmm2": 500
       },
       "expected": {
-        "mu_lim_knm": 835.04,
-        "ast_required_mm2": 956.70,
-        "xu_mm": 46.24,
+        "mu_lim_knm": 699.180858,
+        "ast_required_mm2": 957.178774,
+        "xu_mm": 46.24052,
         "section_type": "UNDER_REINFORCED",
         "is_safe": true
       }
@@ -148,12 +148,13 @@
         "fy_nmm2": 500
       },
       "expected": {
-        "ast_required_mm2": 1688.76,
+        "ast_required_mm2": 1689.597796,
         "section_type": "UNDER_REINFORCED",
         "is_safe": true
       }
     }
   ],
+  "flexure_basis": "F04 Python sizing targets, fy/1.15 and limiting strain. Unverified for VBA. Formula-only helpers retain the rounded Annex G convention.",
   "shear": [
     {
       "id": "SHR-001",

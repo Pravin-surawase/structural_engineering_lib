@@ -111,7 +111,10 @@ def test_http_websocket_share_actual_quantities_depth_status_and_identity(
         resistance = 0.304 * 300 * 457 + 0.87 * 415 * (32 * pi) * 457 / 300
         assert actual["shear"]["shear_capacity"] == pytest.approx(resistance / 1000)
     if moment == 150 and shear == 75:
-        assert actual["shear"]["asv_required"] == pytest.approx(0.012500891274277579)
+        # F04 equilibrium gives 865.881312 mm² at d=457 mm. Interpolation
+        # at p=0.63156916% gives 0.53210213 MPa before adding stirrups.
+        assert actual["shear"]["tau_c"] == pytest.approx(0.532102129771)
+        assert actual["shear"]["asv_required"] == pytest.approx(0.012416968914835)
     if moment == 150 and shear == 150:
         # Cl40.4 uses at most Fe415 for the published vertical-stirrup ratio.
         assert actual["shear"]["asv_required"] == pytest.approx(
@@ -302,9 +305,11 @@ def test_dashboard_preserves_unknown_and_observed_uncapped_ratios(client):
 @pytest.mark.parametrize(
     "diameter,fy,moment,shear,tor,grade,legs,pitch,capacity",
     [
-        (8, 500, 195, 210, 0.5, None, 2, 125, 213.604715656),
-        (6, 415, 120, 130, 0, None, 2, 150, 132.465414689),
-        (6, 415, 160, 130, 0.5, 250, 2, 75, 155.122669463),
+        # From the equivalent moment at each depth, Table 19 gives
+        # 0.614472195, 0.523271366 and 0.597454035 MPa respectively.
+        (8, 500, 195, 210, 0.5, None, 2, 125, 213.621883945),
+        (6, 415, 120, 130, 0, None, 2, 150, 132.478511939),
+        (6, 415, 160, 130, 0.5, 250, 2, 75, 155.138760801),
         (6, 500, 195, 250, 5, None, 2, 0, None),
     ],
 )

@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-20
+last_updated: 2026-12-25
 doc_type: guide
 complexity: intermediate
 tags: []
@@ -15,7 +15,7 @@ tags: []
 **Importance:** High
 **Version:** 0.34.0
 **Created:** 2025-12-15
-**Last Updated:** 2026-12-19
+**Last Updated:** 2026-12-25
 
 ---
 
@@ -219,10 +219,12 @@ steel = beam.required_steel(
     width_mm=300, depth_mm=550, effective_depth_mm=502,
     fck_nmm2=25, fy_nmm2=500, moment_magnitude_knm=91.2091777363,
 )
-print(steel.area_mm2, summarize(steel).status)  # 444.289... CALCULATED
+print(steel.area_mm2, summarize(steel).status)  # 444.511... CALCULATED on current source
 ```
 
-This sizes singly reinforced rectangular flexure at an explicit trial depth.
+Current source sizes ideal steel at `fy/1.15` and applies both the tabulated
+depth limit and the minimum tensile strain. Released 0.34.0 reported
+444.289 mm² in this example. Recalculate from inputs after upgrading.
 Choose the tension face before supplying the magnitude. A failed sizing
 calculation gives `area_mm2 is None` and retains the original errors.
 Expert callers can continue using `design_singly_reinforced`.

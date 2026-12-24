@@ -10,8 +10,8 @@ SciPy only for the adjacent independent column integrator; replay does not.
 
 Rectangular flexure is solved by Decimal bisection of concrete force equilibrium,
 independently of the production quadratic. Stair actions use integrated piecewise
-loads; footing actions use free-body equilibrium. The column specimen deliberately
-compares the public 50-interval polygon and separately records mesh sensitivity.
+loads; footing actions use free-body equilibrium. The column specimen uses the applied
+axial force and records the former 50-interval polygon as a mesh diagnostic.
 These checks do not qualify excluded models or caller-supplied physical facts.
 """
 
@@ -24,6 +24,7 @@ from decimal import Decimal, localcontext
 from pathlib import Path
 
 from tests.data.benchmark_vectors.generate_column_strain_reference import (
+    continuous_moment,
     moment_at,
     sampled_curve,
 )
@@ -31,7 +32,9 @@ from tests.data.benchmark_vectors.generate_column_strain_reference import (
 HERE = Path(__file__).parent
 
 
-def rect(moment: float, width: float, depth: float, fck: float, fy: float):
+def rect(
+    moment: float, width: float, depth: float, fck: float, fy: float, *, beam=False
+):
     """Cl38.1/Annex G: force block .36 fck b xu; lever arm d-.42 xu."""
     with localcontext() as context:
         context.prec = 45
@@ -47,6 +50,9 @@ def rect(moment: float, width: float, depth: float, fck: float, fy: float):
         x = (lo + hi) / 2
         area = Decimal(".36") * fc * b * x / (Decimal(".87") * steel)
         limit = Decimal(".46" if fy == 500 else ".48") * d
+        if beam:
+            area = Decimal(".36") * fc * b * x * Decimal("1.15") / steel
+            limit = min(limit, d * 805 / (1265 + steel))
         mu_limit = (
             Decimal(".36") * fc * b * limit * (d - Decimal(".42") * limit) / 10**6
         )
@@ -95,9 +101,9 @@ def generate():
     add = case(
         0,
         ["38.1", "Annex G", "40.1"],
-        "Decimal force-equilibrium bisection and V/(bd).",
+        "F04 Decimal equilibrium at fy/1.15, minimum strain and V/(bd).",
     )
-    a, x, ml = rect(150, 300, 457, 25, 500)
+    a, x, ml = rect(150, 300, 457, 25, 500, beam=True)
     for path, value, unit in [
         ("flexure.Ast_required", a, "mm2"),
         ("flexure.xu", x, "mm"),
@@ -129,7 +135,7 @@ def generate():
     add = case(
         2,
         ["25.4", "38.1", "39.6", "Fig21", "Fig23"],
-        "Independent piecewise stress integration, 50-interval public polygon, biaxial equation; mesh sensitivity is separate.",
+        "F03 piecewise integration at 800 kN on each axis, biaxial equation. Sampled curves retained for comparison.",
     )
     section = {
         "width": 300.0,
@@ -139,8 +145,8 @@ def generate():
         "steel_area": 2400.0,
         "cover": 50.0,
     }
-    mx = moment_at(sampled_curve(section)[1], 800)
-    my = moment_at(sampled_curve({**section, "width": 450.0, "depth": 300.0})[1], 800)
+    mx = continuous_moment(section, 800)
+    my = continuous_moment({**section, "width": 450.0, "depth": 300.0}, 800)
     puz = (0.45 * 25 * (300 * 450 - 2400) + 0.75 * 415 * 2400) / 1000
     alpha = 1 + (800 / puz - 0.2) / 0.6
     for path, value, unit, tol in [
@@ -166,7 +172,7 @@ def generate():
                 sampled_curve({**section, "width": 450.0, "depth": 300.0}, n)[1], 800
             ),
         }
-        for n in (200, 1000)
+        for n in (50, 200, 1000)
     ]
 
     add = case(

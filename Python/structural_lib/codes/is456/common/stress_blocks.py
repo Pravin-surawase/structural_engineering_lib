@@ -122,6 +122,24 @@ def flange_compressive_force(
     return FLANGE_STRESS_FACTOR * fck * (bf - bw) * yf
 
 
+def beam_concrete_block(
+    bw: float, bf: float, df: float, d: float, xu: float, fck: float
+) -> tuple[float, float]:
+    """Annex G force (N) and moment (N mm) about the tension centroid.
+
+    Use the same block at the solved depth in sizing and supplied checks.
+    For rectangular compression pass bf=bw. The G-2.3 cutoff belongs to
+    the full flange branch. Never interpolate across the rounded jump.
+    """
+    if bf == bw or xu <= df:
+        force = concrete_compressive_force(fck, bf, xu)
+        return force, force * (d - STRESS_BLOCK_DEPTH * xu)
+    yf = df if xu >= df / 0.43 else 0.15 * xu + 0.65 * df
+    web = concrete_compressive_force(fck, bw, xu)
+    flange = flange_compressive_force(fck, bf, bw, yf)
+    return web + flange, web * (d - STRESS_BLOCK_DEPTH * xu) + flange * (d - yf / 2)
+
+
 def steel_stress_from_strain(strain: float, fy: float) -> float:
     """Compute design steel stress from strain per IS 456 Fig. 23.
 

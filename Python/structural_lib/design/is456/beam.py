@@ -1068,13 +1068,15 @@ def required_steel(
 
     Examples
     --------
-    >>> required_steel(width_mm=300, depth_mm=550, effective_depth_mm=502,
-    ...     fck_nmm2=25, fy_nmm2=500, moment_magnitude_knm=91.2091777363).area_mm2
-    444.28922572498703
+    >>> proposal = required_steel(width_mm=300, depth_mm=550, effective_depth_mm=502,
+    ...     fck_nmm2=25, fy_nmm2=500, moment_magnitude_knm=91.2091777363)
+    >>> round(proposal.area_mm2, 3)
+    444.511
 
     Provenance
     ----------
-    Delegates to the IS 456 singly reinforced beam flexure calculation.
+    Uses the IS 456 singly reinforced beam calculation with fy/1.15
+    and the governing tabulated or tensile-strain limit.
     """
     for name, value in (
         ("width_mm", width_mm),

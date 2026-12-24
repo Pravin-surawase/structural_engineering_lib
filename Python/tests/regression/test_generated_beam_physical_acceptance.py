@@ -143,7 +143,7 @@ def test_partial_geometry_keeps_the_known_failure_and_holds_the_schedule(monkeyp
         beam.bbs(result)
 
 
-def test_compatibility_pipeline_and_saved_design_reject_shortfall_in_resistance():
+def test_compatibility_pipeline_and_saved_design_select_the_fourth_bar():
     params = {
         "units": "IS456",
         "beam_id": "B1",
@@ -161,24 +161,47 @@ def test_compatibility_pipeline_and_saved_design_reject_shortfall_in_resistance(
         "stirrup_spacing_mid_mm": 100,
     }
     legacy = api.design_and_detail_beam_is456(**params, stirrup_spacing_support_mm=100)
-    assert legacy.design.is_ok and not legacy.is_ok
+    assert legacy.design.is_ok and legacy.is_ok
     params.update(stirrup_spacing_start_mm=100, stirrup_spacing_end_mm=100)
     pipeline = design_single_beam(**params)
-    assert not pipeline.is_ok and not pipeline.detailing.is_valid
-    assert pipeline.result_envelope["overall_status"] == "FAIL"
-    assert {issue["code"] for issue in pipeline.result_envelope["issues"]} == {
-        "FLEXURE.MOMENT_EXCEEDED"
-    }
+    assert pipeline.is_ok and pipeline.detailing.is_valid
+    assert pipeline.result_envelope["overall_status"] == "PASS"
+    assert all(
+        row["count"] == 4 and row["diameter"] == 16
+        for row in pipeline.detailing.bottom_bars
+    )
     strength = design_single_beam(**params, include_detailing=False)
     assert strength.is_ok
     regenerated = api.compute_detailing(
         {"beams": [strength.to_dict()]}, config={"stirrup_spacing_mm": 100}
     )[0]
     for layout in (regenerated, legacy.detailing):
-        assert not layout.is_valid
-        assert "FLEXURE.MOMENT_EXCEEDED" in layout.remarks
-        with pytest.raises(InputContractError):
-            api.compute_bbs(layout)
+        assert layout.is_valid
+        assert all((row.count, row.diameter) == (2, 12) for row in layout.top_bars)
+        schedule = [
+            item for item in api.compute_bbs(layout).items if item.location == "bottom"
+        ]
+        assert [(item.no_of_bars, item.diameter_mm) for item in schedule] == [
+            (4, 16)
+        ] * 3
+
+
+@pytest.mark.parametrize(
+    "count,capacity,status",
+    [(3, 69.9485549586, "FAIL"), (4, 90.7323549187, "PASS")],
+)
+def test_original_three_bar_layout_remains_short_of_resistance(count, capacity, status):
+    # Independent axial balance including 2 x 12 at 54 mm on the opposite face.
+    payload = _matched_payload(16)
+    payload["section"].update(b_mm=450, D_mm=350)
+    payload["actions"].update(mu_knm=70, vu_kn=40)
+    payload["reinforcement"]["stirrup_spacing_mm"] = 100
+    payload["reinforcement"]["tension"]["bars_per_layer"] = [count]
+    result = _check(payload)
+    checks = result.longitudinal.checks
+    assert checks["tension_area"]["required_mm2"] == pytest.approx(603.4699822906)
+    assert checks["physical_flexure"]["capacity_knm"] == pytest.approx(capacity)
+    assert checks["physical_flexure"]["status"] == result.status == status
 
 
 @pytest.mark.parametrize("legs", [3, 4, 6])

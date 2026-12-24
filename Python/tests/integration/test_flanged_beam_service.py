@@ -38,8 +38,8 @@ def test_composed_t_beam_matches_b3_and_uses_web_for_shear(
     assert result.is_ok is True
     assert result.bf_geometric_mm == pytest.approx(1000.0)
     assert result.bf_effective_mm == pytest.approx(1000.0)
-    assert result.design.flexure.Mu_lim == pytest.approx(835.038, abs=1.0)
-    assert result.design.flexure.Ast_required == pytest.approx(956.6, abs=10.0)
+    assert result.design.flexure.Mu_lim == pytest.approx(699.180857952, abs=1e-8)
+    assert result.design.flexure.Ast_required == pytest.approx(957.178773515, abs=1e-8)
     assert result.design.flexure.xu == pytest.approx(46.24, abs=1.0)
     assert result.design.shear.tau_v == pytest.approx(1.0)
     assert result.design.clause_refs["flexure"] == (

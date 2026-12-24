@@ -121,7 +121,13 @@ class TestTBeamSinglyReinforced:
         )
 
         assert res_t.xu <= Df
-        assert res_t.Ast_required == pytest.approx(res_rect.Ast_required, rel=0.01)
+        # Only the concrete block matches. The rectangle needs more
+        # minimum steel because its web is four times wider.
+        assert res_rect.Ast_required == 0.85 * bf * d / 500
+        assert res_t.Ast_min == 0.85 * bw * d / 500
+        c = 0.36 * 25 * bf * res_t.xu
+        assert res_t.Ast_required * 500 / 1.15 == pytest.approx(c, abs=1e-6)
+        assert c * (d - 0.42 * res_t.xu) == pytest.approx(mu * 1e6, abs=1e-6)
 
     def test_t_beam_na_in_web_singly_reinforced(self):
         """When Df < xu < xu_max, singly reinforced T-beam.

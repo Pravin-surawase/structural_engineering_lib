@@ -158,7 +158,7 @@ def test_unavailable_check_serializes_without_changing_failure_or_case_ranking(
     assert report.is_ok is False
     assert report.governing_case_id == failed_case_id
     assert math.isinf(failed.governing_utilization)
-    assert failed.utilizations["flexure"] == pytest.approx(2000 / 209.2762215144)
+    assert failed.utilizations["flexure"] == pytest.approx(2000 / 207.9199505365905)
     assert any("Table 19" in check for check in failed.failed_checks)
 
     payload = report_to_dict(report)

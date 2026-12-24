@@ -13,11 +13,11 @@
         "Annex G",
         "40.1"
       ],
-      "independent_method": "Decimal force-equilibrium bisection and V/(bd).",
+      "independent_method": "F04 Decimal equilibrium at fy/1.15, minimum strain and V/(bd).",
       "metrics": [
         {
           "path": "calculation.flexure.Ast_required",
-          "expected": 865.4485879434519,
+          "expected": 865.8813122374237,
           "unit": "mm2",
           "absolute_tolerance": 1e-07,
           "relative_tolerance": 1e-10
@@ -31,7 +31,7 @@
         },
         {
           "path": "calculation.flexure.Mu_lim",
-          "expected": 209.2762215144,
+          "expected": 207.91995053659045,
           "unit": "kNm",
           "absolute_tolerance": 1e-07,
           "relative_tolerance": 1e-10
@@ -110,7 +110,7 @@
         "Fig21",
         "Fig23"
       ],
-      "independent_method": "Independent piecewise stress integration, 50-interval public polygon, biaxial equation; mesh sensitivity is separate.",
+      "independent_method": "F03 piecewise integration at 800 kN on each axis, biaxial equation. Sampled curves retained for comparison.",
       "metrics": [
         {
           "path": "calculation.emin_x_mm",
@@ -135,14 +135,14 @@
         },
         {
           "path": "calculation.checks.biaxial.Mux1_kNm",
-          "expected": 216.86229155199965,
+          "expected": 217.19983132749928,
           "unit": "kNm",
           "absolute_tolerance": 0.005,
           "relative_tolerance": 1e-10
         },
         {
           "path": "calculation.checks.biaxial.Muy1_kNm",
-          "expected": 127.73223522068248,
+          "expected": 128.24818449827674,
           "unit": "kNm",
           "absolute_tolerance": 0.005,
           "relative_tolerance": 1e-10
@@ -156,13 +156,18 @@
         },
         {
           "path": "calculation.checks.biaxial.interaction_ratio",
-          "expected": 0.5464568370172806,
+          "expected": 0.5451588909969243,
           "unit": "ratio",
           "absolute_tolerance": 5e-05,
           "relative_tolerance": 1e-10
         }
       ],
       "mesh_sensitivity": [
+        {
+          "intervals": 50,
+          "mx_capacity_knm": 216.86229155199965,
+          "my_capacity_knm": 127.73223522068248
+        },
         {
           "intervals": 200,
           "mx_capacity_knm": 217.19515913721423,

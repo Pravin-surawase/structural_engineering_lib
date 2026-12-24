@@ -30,7 +30,7 @@ def test_zero_torsion_preserves_primary_service_result(
     explicit_zero = design_beam_is456(**ordinary_beam, tu_knm=0.0)
 
     assert asdict(explicit_zero) == asdict(implicit_zero)
-    assert explicit_zero.flexure.Ast_required == pytest.approx(865.448587943452)
+    assert explicit_zero.flexure.Ast_required == pytest.approx(865.8813122374237)
     assert explicit_zero.shear.tau_v == pytest.approx(0.5470459518599562)
     assert explicit_zero.torsion is None
     assert explicit_zero.Me_knm is None
@@ -134,18 +134,18 @@ def test_service_contract_returns_existing_serviceability_results(
     assert result.crack_width.computed["wcr_mm"] == pytest.approx(0.09947368421052633)
 
 
-# SE8A. Independent M25 block equilibrium and Table 19 interpolation.
+# SE8A / F04. Independent M25 equilibrium at fy/1.15, then Table 19 interpolation.
 # 300 x 500, 32 mm clear cover, Ø20 corner bars, single layer on both faces.
 @pytest.mark.parametrize(
     "dia,fy,link_fy,legs,m,v,t,tc,pitch",
     [
-        (8, 500, None, 2, 195, 210, 0.5, 0.6143450228059818, 125),
-        (8, 500, 415, 2, 195, 210, 0.5, 0.6143450228059818, 125),
-        (6, 415, None, 2, 120, 130, 0, 0.5231747781188081, 150),
-        (6, 415, 250, 2, 160, 130, 0.5, 0.5973353669412196, 75),
-        (6, 500, None, 2, 195, 250, 5, 0.6232792779174758, 0),
-        (8, 500, 250, 4, 160, 210, 0, 0.5562076554983973, 125),
-        (8, 500, 415, 4, 160, 210, 0, 0.5562076554983973, 225),
+        (8, 500, None, 2, 195, 210, 0.5, 0.6144721953173848, 125),
+        (8, 500, 415, 2, 195, 210, 0.5, 0.6144721953173848, 125),
+        (6, 415, None, 2, 120, 130, 0, 0.5232713655078676, 150),
+        (6, 415, 250, 2, 160, 130, 0.5, 0.5974540346246902, 75),
+        (6, 500, None, 2, 195, 250, 5, 0.6234109175564346, 0),
+        (8, 500, 250, 4, 160, 210, 0, 0.5563207593261467, 125),
+        (8, 500, 415, 4, 160, 210, 0, 0.5563207593261467, 225),
     ],
 )
 def test_se8a_pitch_matches_physical_link(dia, fy, link_fy, legs, m, v, t, tc, pitch):

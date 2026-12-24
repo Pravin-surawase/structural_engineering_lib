@@ -368,7 +368,7 @@ def test_ext_typed_007_zero_loads_are_preserved_by_alias_parsing():
 
 def test_valid_beam_values_and_corrected_torsion_source_vector():
     combined = design_and_detail_beam_is456(**_combined_kwargs())
-    assert combined.design.flexure.Ast_required == pytest.approx(900.1166577522483)
+    assert combined.design.flexure.Ast_required == pytest.approx(900.5667160811244)
     assert combined.design.shear.tau_v == pytest.approx(0.6006006006006006)
     assert combined.design.shear.spacing == pytest.approx(300.0)
     assert combined.detailing.ld_tension == pytest.approx(777.0)

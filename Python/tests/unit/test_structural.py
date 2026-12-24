@@ -194,7 +194,9 @@ class TestStructuralLib(unittest.TestCase):
         b, d, D = 230, 450, 500
         fck, fy = 20, 415
 
-        mu_lim = flexure.calculate_mu_lim(b, d, fck, fy)
+        x = d * 805 / (1265 + fy)
+        mu_lim = 0.36 * fck * b * x * (d - 0.42 * x) / 1e6
+        self.assertLess(mu_lim, flexure.calculate_mu_lim(b, d, fck, fy))
 
         res_below = flexure.design_singly_reinforced(
             b, d, D, mu_lim * 0.999999, fck, fy

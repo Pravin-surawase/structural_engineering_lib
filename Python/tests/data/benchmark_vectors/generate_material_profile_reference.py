@@ -2,7 +2,7 @@
 
 No production imports. Source figures define families, Es, partial factors and
 plastic offsets. Exact design-curve values remain separate from rounded Table A
-and the prescribed .36/.42/.87 design-force equations.
+and the hand-calculation approximation 0.87fy. Use the current grade for each row.
 """
 
 from __future__ import annotations
@@ -96,10 +96,16 @@ def references():
             )
     beam = []
     for fy in (250, 415, 500, 550):
+        fyd = decimal(fy) / decimal("1.15")
         ratio = {250: decimal(".53"), 415: decimal(".48"), 500: decimal(".46")}.get(fy)
         if ratio is None:
             ratio = decimal(700) / (decimal(1100) + decimal(".87") * decimal(fy))
-        xu = ratio * decimal(450)
+        # Preserve the original 40 kNm over the rounded hand limit.
+        old_x = ratio * decimal(450)
+        demand = decimal(2700) * old_x * (
+            decimal(450) - decimal(".42") * old_x
+        ) + decimal(40000000)
+        xu = min(old_x, decimal(450) * decimal(805) / decimal(1265 + fy))
         concrete = decimal(".36") * decimal(25) * decimal(300) * xu
         capacity = concrete * (decimal(450) - decimal(".42") * xu)
         for cover in (50, 100, 175):
@@ -107,10 +113,9 @@ def references():
             fsc = stress(eps, fy)
             u = min(decimal(1), max(decimal(0), eps / decimal(".002")))
             fcc = decimal(".67") / decimal("1.5") * decimal(25) * (2 * u - u * u)
-            excess = decimal(40000000)
+            excess = demand - capacity
             asc = excess / ((fsc - fcc) * (decimal(450) - decimal(cover)))
-            ast = concrete / (decimal(".87") * decimal(fy))
-            ast += asc * (fsc - fcc) / (decimal(".87") * decimal(fy))
+            ast = (concrete + asc * (fsc - fcc)) / fyd
             beam.append(
                 {
                     "id": f"Fe{fy}-cover{cover}",
@@ -153,7 +158,7 @@ def references():
             "arithmetic": "60-digit Decimal",
             "family_scope": "existing Fe250 definite-yield convention; other supported fy use parameterized representative Fig23A. Not a manufacturer-tested law for arbitrary steel types; no nearest-grade table extrapolation.",
             "source_limit": "Amd5 consolidation and Amd6 inspected; latest complete amendment set not certified",
-            "separate_code_design_coefficients": [0.36, 0.42, 0.87],
+            "sizing": "0.36/0.42 concrete, lesser of code and strain depths, fy/1.15 tension",
         },
         "steel_states": rows,
         "doubly_reinforced": beam,
@@ -224,7 +229,7 @@ def supplemental_consumers():
         fy = inputs["fy"]
         dpth = decimal(inputs["d"])
         fck = decimal(inputs["fck"])
-        xu = {415: decimal(".48"), 500: decimal(".46")}[fy] * dpth
+        xu = dpth * decimal(805) / decimal(1265 + fy)
         flange = decimal(0)
         flange_moment = decimal(0)
         if "bw" in inputs and decimal(inputs["Df"]) < xu:
@@ -232,7 +237,7 @@ def supplemental_consumers():
             df = decimal(inputs["Df"])
             yf = (
                 df
-                if df <= decimal(".2") * dpth
+                if df <= decimal(".43") * xu
                 else min(df, decimal(".15") * xu + decimal(".65") * df)
             )
             flange = decimal(".45") * fck * (decimal(inputs["bf"]) - width) * yf
@@ -249,7 +254,7 @@ def supplemental_consumers():
         excess = decimal(inputs["mu_knm"]) * decimal(1000000) - capacity
         asc = excess / ((fs - fc) * (dpth - cover))
         ast = (force + flange + excess / (dpth - cover)) / (
-            decimal(".87") * decimal(fy)
+            decimal(fy) / decimal("1.15")
         )
         maximum = (
             decimal(".04")
@@ -275,7 +280,7 @@ def supplemental_consumers():
                 },
                 "exact_Asc": str(asc),
                 "exact_Ast": str(ast),
-                "source": "Independent Decimal G1.2 bar equilibrium and G2.2 limiting flange block; added after legacy expectation failures, no production imports.",
+                "source": "Independent Decimal G1.2 bar equilibrium and G2.3 supplied flange block at the governing depth, no production imports.",
             }
         )
     return rows

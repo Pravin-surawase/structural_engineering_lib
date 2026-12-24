@@ -11,9 +11,10 @@ from structural_lib.codes.is456.common.reinforcement import (
     max_steel_area,
     min_steel_area,
 )
+from structural_lib.codes.is456.common.stress_blocks import beam_concrete_block
 from structural_lib.codes.is456.section_materials import (
     ULTIMATE_CONCRETE_STRAIN,
-    minimum_flexural_tension_strain,
+    flexural_strain_limit,
     section_concrete_stress,
     section_steel_stress,
 )
@@ -307,19 +308,10 @@ def _concrete_block(
     bw = request.web_width_mm
     compression_at_top = request.tension_face is Face.BOTTOM
     flanged = request.section_kind is not SectionKind.RECTANGULAR and compression_at_top
-    if not flanged:
-        force = 0.36 * fck * bw * x_mm
-        return force, force * (d_mm - 0.42 * x_mm), False
-    bf = request.flange_width_mm or 0.0
+    bf = (request.flange_width_mm or 0.0) if flanged else bw
     df = request.flange_thickness_mm or 0.0
-    if x_mm <= df:
-        force = 0.36 * fck * bf * x_mm
-        return force, force * (d_mm - 0.42 * x_mm), True
-    yf = df if x_mm >= df / 0.43 else 0.15 * x_mm + 0.65 * df
-    web_force = 0.36 * fck * bw * x_mm
-    flange_force = 0.45 * fck * (bf - bw) * yf
-    moment = web_force * (d_mm - 0.42 * x_mm) + flange_force * (d_mm - 0.5 * yf)
-    return web_force + flange_force, moment, True
+    force, moment = beam_concrete_block(bw, bf, df, d_mm, x_mm, fck)
+    return force, moment, flanged
 
 
 def _bar_responses(
@@ -550,6 +542,15 @@ def _flexural_capacity(request: _Section) -> OperationResult:
         and flange_depth is not None
         and high > flange_depth
     )
+    if web_compression and flange_depth is not None:
+        # At x = Df the force is continuous but the rounded moment jumps.
+        # A root a few floating-point steps high must not credit the longer
+        # web lever arm when the flange face itself balances the forces.
+        if math.isclose(high, flange_depth, rel_tol=1e-12):
+            edge_force, _, _ = _concrete_block(request, flange_depth, d_mm)
+            if abs(residual(flange_depth)) <= 8 * math.ulp(edge_force):
+                equilibrium_x = flange_depth
+                web_compression = False
     if web_compression:
         provenance = _provenance(
             request.code_data_revision_id, "is456-flexural-capacity-flanged-web-v1"
@@ -579,12 +580,7 @@ def _flexural_capacity(request: _Section) -> OperationResult:
         )
         for bar in request.bars
     )
-    minimum_tension_strain = minimum_flexural_tension_strain(fy)
-    xu_max = (
-        ULTIMATE_CONCRETE_STRAIN
-        * extreme_depth
-        / (ULTIMATE_CONCRETE_STRAIN + minimum_tension_strain)
-    )
+    minimum_tension_strain, xu_max = flexural_strain_limit(extreme_depth, fy)
     over_reinforced = equilibrium_x > xu_max + 1e-8
     used_x = equilibrium_x
     concrete_force, concrete_moment, uses_flange = _concrete_block(
