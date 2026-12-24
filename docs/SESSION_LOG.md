@@ -23,10 +23,11 @@
 ### Root causes and resolutions
 
 - Share signed material laws, grade limits and the helix strength ceiling. Distinguish elastic strain, first plateau and flexural limits. Carry concrete applicability into physical member decisions and preserve failures.
+- The regression run caught an exception change. Restored the slender-column helper's dimension error for nonpositive values while retaining material errors for unsupported grades.
 
 ### Rework and recurrence
 
-- Restored the slender-column helper's dimension error for nonpositive values while retaining material errors for unsupported grades.
+- None encountered.
 
 ### What next
 
