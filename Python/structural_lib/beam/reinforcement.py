@@ -339,6 +339,27 @@ def _minimum_is456_bar_clearance_mm(
     return max(maximum_aggregate_size_mm + 5, diameter_mm)
 
 
+def _inside_rectangle(
+    bar: BarPosition, width_mm: float, depth_mm: float, inset_mm: float
+) -> bool:
+    """Check the full circular section against a rectangle and optional inset."""
+    radius = bar.diameter_mm / 2.0
+    return (
+        bar.x_from_left_mm - radius >= inset_mm
+        and bar.x_from_left_mm + radius <= width_mm - inset_mm
+        and bar.y_from_top_mm - radius >= inset_mm
+        and bar.y_from_top_mm + radius <= depth_mm - inset_mm
+    )
+
+
+def _bar_gap_mm(bar: BarPosition, other: BarPosition) -> float:
+    distance = math.hypot(
+        bar.x_from_left_mm - other.x_from_left_mm,
+        bar.y_from_top_mm - other.y_from_top_mm,
+    )
+    return distance - (bar.diameter_mm + other.diameter_mm) / 2.0
+
+
 def _evaluate_geometry(
     request: ReinforcementGeometryRequest, *, maximum_aggregate_size_mm: float | None
 ) -> OperationResult:
@@ -354,13 +375,7 @@ def _evaluate_geometry(
     checks: list[Diagnostic] = []
     inset = request.nominal_cover_mm + request.link_diameter_mm
     for index, bar in enumerate(request.bars):
-        radius = bar.diameter_mm / 2.0
-        if (
-            bar.x_from_left_mm - radius < inset
-            or bar.x_from_left_mm + radius > request.width_mm - inset
-            or bar.y_from_top_mm - radius < inset
-            or bar.y_from_top_mm + radius > request.depth_mm - inset
-        ):
+        if not _inside_rectangle(bar, request.width_mm, request.depth_mm, inset):
             checks.append(
                 _diagnostic(
                     GEOMETRY_OPERATION,
@@ -374,16 +389,15 @@ def _evaluate_geometry(
     governing_pair: tuple[str, str] | None = None
     for index, bar in enumerate(request.bars):
         for other in request.bars[:index]:
-            dx = abs(bar.x_from_left_mm - other.x_from_left_mm)
-            dy = abs(bar.y_from_top_mm - other.y_from_top_mm)
-            radii = (bar.diameter_mm + other.diameter_mm) / 2
-            gap = math.hypot(dx, dy) - radii
+            gap = _bar_gap_mm(bar, other)
             if minimum_gap is None or gap < minimum_gap:
                 minimum_gap = gap
                 governing_pair = (other.bar_id, bar.bar_id)
             limit = request.minimum_clear_spacing_mm
             direction = ""
             if maximum_aggregate_size_mm is not None:
+                dx = abs(bar.x_from_left_mm - other.x_from_left_mm)
+                dy = abs(bar.y_from_top_mm - other.y_from_top_mm)
                 if dy <= 1e-9 or dx <= 1e-9:
                     vertical = dy > 1e-9
                     limit = _minimum_is456_bar_clearance_mm(

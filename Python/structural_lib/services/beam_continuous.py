@@ -500,9 +500,10 @@ def _section_geometry(
     )
 
 
-def _sections(
-    request: _BeamStationCheckRequest, bars: tuple[BarPosition, ...]
-) -> tuple[OperationResult, dict[Face, OperationResult], dict[Face, OperationResult]]:
+def _flexural_request(
+    request: _BeamStationCheckRequest, bars: tuple[BarPosition, ...], face: Face
+) -> FlexuralCapacityRequest:
+    """Keep the physical section kind even when only the web is in compression."""
     flange = (
         request.flange
         if isinstance(
@@ -522,23 +523,27 @@ def _sections(
         if flange
         else None
     )
+    return FlexuralCapacityRequest(
+        request.schema_version,
+        SectionKind(flange.kind) if flange else SectionKind.RECTANGULAR,
+        request.width_mm,
+        request.depth_mm,
+        request.fck_nmm2,
+        request.fy_nmm2,
+        bars,
+        face,
+        flange_width_mm=flange_width,
+        flange_thickness_mm=flange.thickness_mm if flange else None,
+    )
+
+
+def _sections(
+    request: _BeamStationCheckRequest, bars: tuple[BarPosition, ...]
+) -> tuple[OperationResult, dict[Face, OperationResult], dict[Face, OperationResult]]:
     geometry = _section_geometry(request, bars, request.schema_version)
+    section = _flexural_request(request, bars, Face.BOTTOM)
     flexure = {
-        face: flexural_capacity(
-            FlexuralCapacityRequest(
-                request.schema_version,
-                SectionKind(flange.kind) if flange else SectionKind.RECTANGULAR,
-                request.width_mm,
-                request.depth_mm,
-                request.fck_nmm2,
-                request.fy_nmm2,
-                bars,
-                face,
-                flange_width_mm=flange_width,
-                flange_thickness_mm=flange.thickness_mm if flange else None,
-            )
-        )
-        for face in Face
+        face: flexural_capacity(replace(section, tension_face=face)) for face in Face
     }
     return geometry, flexure, _shear_sections(request, flexure, request.link_spacing_mm)
 

@@ -846,3 +846,49 @@ def test_member_requires_current_source_coverage_for_every_station() -> None:
     assert "LEAF.STATION_SOURCE_MISMATCH" in {
         item.code for item in mismatched.diagnostics
     }
+
+
+def test_partial_flexure_failure_follows_only_its_current_member_iteration():
+    from structural_lib import beam
+
+    req = _member_request()
+    bars = tuple(
+        beam.BarPosition(f"B{x}", 20, x, 450, beam.Face.BOTTOM) for x in (50, 200)
+    )
+    capacity = beam.FlexuralCapacityRequest(
+        "B1",
+        beam.SectionKind.RECTANGULAR,
+        250,
+        500,
+        20,
+        415,
+        bars,
+        beam.Face.BOTTOM,
+        code_data_revision_id="is456-r1",
+    )
+    source = beam.check_flexure(beam.FlexureCheckRequest(capacity, 110, -50))
+    leaf = MemberLeafEvidence.from_result("flexure@B1", source)
+    iteration = replace(
+        req.depth_iterations[0],
+        dependent_result_ids=(leaf.result_id, req.leaf_results[1].result_id),
+    )
+    current = replace(
+        req, depth_iterations=(iteration,), leaf_results=(leaf, *req.leaf_results[1:])
+    )
+    result = design_member(current)
+    assert result.engineering == "fail"
+    assert result.completeness == "partial"
+    assert not result.outputs["member_design"]["qualified"]
+    stale = replace(leaf, freshness=FreshnessState.STALE)
+    assert (
+        design_member(
+            replace(current, leaf_results=(stale, *req.leaf_results[1:]))
+        ).engineering
+        == "not_evaluated"
+    )
+    assert (
+        design_member(
+            replace(current, depth_iterations=req.depth_iterations)
+        ).engineering
+        == "not_evaluated"
+    )

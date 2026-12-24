@@ -85,16 +85,10 @@ def _with_physical_flexure(
         stirrup_dia_mm=stirrup_dia_mm,
         compression_centres_mm=compression_centres_mm,
     )
-    # An unevaluated compression depth is a gap, not a measured discrepancy.
     failed = (
         longitudinal.status == "FAIL"
+        or longitudinal.checks.get("has_known_failure") is True
         or evidence["status"] == "FAIL"
-        or any(
-            isinstance(check, dict)
-            and check.get("is_adequate") is False
-            and not (key == "compression_depth" and check.get("design_mm") is None)
-            for key, check in longitudinal.checks.items()
-        )
     )
     missing_demand = longitudinal.checks.get("flexural_demand_evaluated") is False
     partial = longitudinal.status == "HOLD" or evidence["status"] == "HOLD"

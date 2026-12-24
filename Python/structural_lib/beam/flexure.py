@@ -7,16 +7,19 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TypedDict
 
-from structural_lib.codes.is456.beam.flexure import _maximum_longitudinal_area_mm2
+from structural_lib.codes.is456.common.reinforcement import (
+    max_steel_area,
+    min_steel_area,
+)
 from structural_lib.codes.is456.section_materials import (
     ELASTIC_MODULUS_N_PER_MM2,
     ULTIMATE_CONCRETE_STRAIN,
     section_concrete_stress,
     section_steel_stress,
 )
-from structural_lib.core.validation import validate_finite_real
+from structural_lib.core.validation import validate_finite_real, validate_materials
 
-from .reinforcement import BarPosition, Face
+from .reinforcement import BarPosition, Face, _bar_gap_mm, _inside_rectangle
 from .semantics import (
     ApplicabilityState,
     Diagnostic,
@@ -27,6 +30,7 @@ from .semantics import (
     completed_result,
     effective_inputs,
     not_applicable_result,
+    partial_result,
     rejected_result,
 )
 
@@ -59,7 +63,9 @@ class FlexuralCapacityRequest:
 
     Dimensions are in mm and strengths in N/mm². Flanged sections require the
     effective flange width and thickness. The profile covers flexure at zero
-    axial force.
+    axial force. Rectangular bars use web-local coordinates. Flange bars
+    need a separate physical outline check by the supplying workflow.
+    Cover, link clearance and detailing require separate checks.
     """
 
     profile_id: str
@@ -216,6 +222,64 @@ def _capacity_input_issues(request: _Section, operation: str) -> list[Diagnostic
         if not isinstance(value, expected)
     )
     return issues
+
+
+def _bar_issue(request: _Section) -> Diagnostic | None:
+    """Only count distinct bars. Depth-only layers have no lateral coordinates."""
+    ids: set[str] = set()
+    bars: tuple[BarPosition | _BarDepth, ...] = request.bars
+    for index, bar in enumerate(bars):
+        location = f"bars[{index}]"
+        if (
+            not isinstance(bar.bar_id, str)
+            or not bar.bar_id.strip()
+            or bar.bar_id in ids
+        ):
+            return _diagnostic(
+                FLEXURAL_CAPACITY_OPERATION,
+                "INPUT.CONFLICT",
+                "Every physical bar needs a distinct nonblank identifier.",
+                f"{location}.bar_id",
+                "Supply each bar exactly once.",
+            )
+        ids.add(bar.bar_id)
+        radius = bar.diameter_mm / 2
+        if (
+            bar.diameter_mm <= 0
+            or not radius <= bar.y_from_top_mm <= request.depth_mm - radius
+        ):
+            return _diagnostic(
+                FLEXURAL_CAPACITY_OPERATION,
+                "INPUT.RANGE",
+                "The full bar diameter must fit within the section depth.",
+                location,
+                "Check diameter and depth from the top in mm.",
+            )
+        if isinstance(request, FlexuralCapacityRequest):
+            actual = request.bars[index]
+            if (
+                request.section_kind is SectionKind.RECTANGULAR
+                and not _inside_rectangle(
+                    actual, request.web_width_mm, request.depth_mm, 0.0
+                )
+            ):
+                return _diagnostic(
+                    FLEXURAL_CAPACITY_OPERATION,
+                    "INPUT.RANGE",
+                    "The bar extends outside the rectangular section.",
+                    location,
+                    "Use coordinates measured from the left and top edges.",
+                )
+            for other in request.bars[:index]:
+                if _bar_gap_mm(actual, other) < -1e-9:
+                    return _diagnostic(
+                        FLEXURAL_CAPACITY_OPERATION,
+                        "INPUT.CONFLICT",
+                        f"The bar overlaps {other.bar_id} at the same section.",
+                        location,
+                        "Supply distinct, non-overlapping bar positions.",
+                    )
+    return None
 
 
 def _bar_area(bar: BarPosition | _BarDepth) -> float:
@@ -377,44 +441,30 @@ def _flexural_capacity(request: _Section) -> OperationResult:
                 provenance=provenance,
             )
     fy = request.steel_yield_strength_n_per_mm2
-    if fy < 250 or fy > 550:
+    errors = validate_materials(request.concrete_strength_n_per_mm2, fy)
+    if errors:
+        error = errors[0]
         return not_applicable_result(
             FLEXURAL_CAPACITY_OPERATION,
             inputs,
             _diagnostic(
                 FLEXURAL_CAPACITY_OPERATION,
                 "PROFILE.UNSUPPORTED",
-                "Steel grade is outside the WP01 IS 456 material domain.",
-                "steel_yield_strength_n_per_mm2",
-                "Use a supported 250-550 N/mm2 grade or another profile.",
+                error.message,
+                (
+                    "concrete_strength_n_per_mm2"
+                    if error.field == "fck"
+                    else "steel_yield_strength_n_per_mm2"
+                ),
+                error.recovery or "Use a supported material profile.",
                 severity="information",
             ),
             provenance=provenance,
         )
-    invalid_bar = next(
-        (
-            bar
-            for bar in request.bars
-            if not bar.bar_id.strip()
-            or bar.diameter_mm <= 0
-            or not 0 < bar.y_from_top_mm < request.depth_mm
-        ),
-        None,
-    )
-    if invalid_bar:
+    issue = _bar_issue(request)
+    if issue:
         return rejected_result(
-            FLEXURAL_CAPACITY_OPERATION,
-            inputs,
-            (
-                _diagnostic(
-                    FLEXURAL_CAPACITY_OPERATION,
-                    "INPUT.RANGE",
-                    "Every bar requires a positive diameter and a coordinate inside the section.",
-                    f"bars[{invalid_bar.bar_id}]",
-                    "Resolve the actual physical bar geometry.",
-                ),
-            ),
-            provenance=provenance,
+            FLEXURAL_CAPACITY_OPERATION, inputs, (issue,), provenance=provenance
         )
     tension = tuple(bar for bar in request.bars if bar.face is request.tension_face)
     compression_face = Face.TOP if request.tension_face is Face.BOTTOM else Face.BOTTOM
@@ -550,8 +600,8 @@ def _flexural_capacity(request: _Section) -> OperationResult:
         max(0.0, float(row["net_force_n"])) for row in responses
     )
     capacity_knm = (concrete_moment + steel_moment) / 1_000_000.0
-    max_area = _maximum_longitudinal_area_mm2(request.web_width_mm, request.depth_mm)
-    min_area = 0.85 * request.web_width_mm * d_mm / fy
+    max_area = max_steel_area(request.web_width_mm, request.depth_mm)
+    min_area = min_steel_area(request.web_width_mm, d_mm, fy)
     diagnostics: list[Diagnostic] = []
     if over_reinforced:
         diagnostics.append(
@@ -654,6 +704,8 @@ def check_flexure(request: FlexureCheckRequest) -> OperationResult:
 
     The positive moment uses bottom tension and the negative moment uses top
     tension. Explicit zero is a supplied moment. Omit a direction with None.
+    If only one supplied direction can be evaluated, retain that check and
+    any failure. An incomplete result cannot establish a pass.
     """
     base = request.capacity
     provenance = _provenance(base.code_data_revision_id, "is456-flexure-check-wp01-v3")
@@ -732,28 +784,20 @@ def check_flexure(request: FlexureCheckRequest) -> OperationResult:
     checks: list[dict[str, object]] = []
     utilizations: list[float] = []
     diagnostics: list[Diagnostic] = []
-    any_not_applicable = False
     any_rejected = False
-    all_pass = True
+    failed = False
     for sign, face, demand in demands:
         capacity = flexural_capacity(replace(base, tension_face=face))
-        if capacity.execution is ExecutionState.REJECTED_INPUT:
-            any_rejected = True
-            diagnostics.extend(capacity.diagnostics)
-            all_pass = False
-            continue
+        diagnostics.extend(capacity.diagnostics)
         decision = _flexure_decision(capacity, demand, absolute_tolerance_knm=1e-9)
         if decision is None:
-            any_not_applicable = True
-            diagnostics.extend(capacity.diagnostics)
-            all_pass = False
+            any_rejected |= capacity.execution is ExecutionState.REJECTED_INPUT
             continue
-        utilization = (
-            decision.utilization if decision.utilization is not None else math.inf
-        )
-        utilizations.append(utilization)
+        utilization = decision.utilization
+        if utilization is not None:
+            utilizations.append(utilization)
         passed = decision.passed
-        all_pass = all_pass and passed
+        failed |= not passed
         checks.append(
             {
                 "sign": sign,
@@ -767,7 +811,6 @@ def check_flexure(request: FlexureCheckRequest) -> OperationResult:
                 "engineering": "pass" if passed else "fail",
             }
         )
-        diagnostics.extend(capacity.diagnostics)
         if not passed:
             diagnostics.append(
                 _diagnostic(
@@ -778,28 +821,38 @@ def check_flexure(request: FlexureCheckRequest) -> OperationResult:
                     "Revise the section or actual reinforcement.",
                 )
             )
-    if any_rejected:
-        return rejected_result(
-            FLEXURE_CHECK_OPERATION,
-            operation_inputs,
-            diagnostics,
-            provenance=provenance,
-        )
-    if any_not_applicable:
+    if not checks:
+        if any_rejected:
+            return rejected_result(
+                FLEXURE_CHECK_OPERATION,
+                operation_inputs,
+                diagnostics,
+                provenance=provenance,
+            )
         return not_applicable_result(
             FLEXURE_CHECK_OPERATION,
             operation_inputs,
             diagnostics[0],
             provenance=provenance,
         )
+    outputs = {
+        "checks": checks,
+        "governing_utilization": max(utilizations, default=None),
+    }
+    if len(checks) != len(demands):
+        return partial_result(
+            FLEXURE_CHECK_OPERATION,
+            operation_inputs,
+            outputs,
+            diagnostics,
+            provenance=provenance,
+            known_failure=failed,
+        )
     return completed_result(
         FLEXURE_CHECK_OPERATION,
         operation_inputs,
-        {
-            "checks": checks,
-            "governing_utilization": max(utilizations),
-        },
-        engineering=EngineeringState.PASS if all_pass else EngineeringState.FAIL,
+        outputs,
+        engineering=EngineeringState.FAIL if failed else EngineeringState.PASS,
         diagnostics=diagnostics,
         provenance=provenance,
     )

@@ -81,6 +81,7 @@ def test_missing_supplied_bars_holds_but_retains_preliminary_recommendation() ->
     result = _evaluate(supplied=None)
 
     assert result.status == "HOLD"
+    assert result.checks["has_known_failure"] is False
     assert result.recommended_tension is not None
     assert result.recommended_tension["status"] == (
         "PRELIMINARY_RECOMMENDATION_NOT_SUPPLIED_DETAILING"
@@ -212,3 +213,17 @@ def test_direct_service_layer_contract_rejects_mutable_lists() -> None:
             diameter_mm=16,
             bars_per_layer=[2],  # type: ignore[arg-type]
         )
+
+
+@pytest.mark.parametrize(
+    "gap", [{"support_width_start_mm": None}, {"asc_required_mm2": 100}]
+)
+def test_incomplete_basis_does_not_erase_measured_shortfalls(gap):
+    missing = _evaluate(**gap)
+    failed = _evaluate(**gap, supplied=_supplied(tension_count=2))
+    assert missing.status == failed.status == "HOLD"
+    assert missing.checks["has_known_failure"] is False
+    assert failed.checks["has_known_failure"] is True
+    assert "BEAM_TENSION_REINFORCEMENT_AREA_INSUFFICIENT" in {
+        i["code"] for i in failed.issues
+    }
