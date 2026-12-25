@@ -5,6 +5,38 @@
 
 ---
 
+## 2026-12-26 — Session: F06 assembled footing cages
+
+**Task:** STRUCTLIB-F06
+**Agent:** MAIN
+**Branch:** `codex/f06-footing-cage`
+**Focus:** Check complete bottom mats and movement allowances before selection.
+
+### Completed
+
+- [F06 evidence](planning/engineering-verification.md#f06-results) covers 102 originals, 204 movement trials and 24 alternatives. Replayed F1–F2, supplied footings, SE7, both connected SE9B examples, 1,980 F04 proposals and 81 F05 options.
+- The focused runs passed 591 Python tests and 110 FastAPI tests.
+
+### Issues encountered
+
+- The baseline accepted 68 clashing mats. The other 34 had intended contact and no placement allowance.
+- A straight reference overstated the shear credit for some bent bars.
+
+### Root causes and resolutions
+
+- Independent end checks missed the shared corner. Measure finite paths and bound curved gaps. Rank assembled candidates, carry failures through summaries and withhold prices on failed or held results.
+- Measure the U return from the upper tangent. Compare continuing steel at each actual layer using a separate reference. Preserve the original straight study.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+Start [F07](planning/engineering-verification.md#start-here) with development, bond, laps and restraint. D13D stays paused and G+1 remains on HOLD.
+
+---
+
 ## 2026-12-25 — Session: F05 placed reinforcement
 
 **Task:** STRUCTLIB-F05

@@ -2,8 +2,8 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated 2026-12-25.** [0.34.0 is published and verified](getting-started/releases.md#v0340-published-and-verified).
-[F05](planning/engineering-verification.md#f05-results) is verified in source. Begin [F06, whole-cage clearance](planning/engineering-verification.md#start-here).
+**Updated 2026-12-26.** [0.34.0 is published and verified](getting-started/releases.md#v0340-published-and-verified).
+[F06](planning/engineering-verification.md#f06-results) is verified in source. Begin [F07, development and bond](planning/engineering-verification.md#start-here).
 D13D remains paused. The building stays on HOLD. [Session 5](cookbook/python/column-four-corner-member-check.md#reading-simultaneous-strength-and-restraint-results)
 preserves column strength failures alongside tie issues.
 [Session 6](guides/review-one-floor.md#check-a-supplied-column-separately)
@@ -83,7 +83,7 @@ trials reproduced on 0.34.0. None of three connected layouts qualified.
 [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234)
 corrected BM01, JT01 and RP01 after publication. The
 [engineering review](planning/engineering-verification.md) now moves
-from placed section checks to all 102 footing cage controls in F06. Defer unrelated helper cleanup and optional acceleration.
+from whole-cage clearance to development, laps and restraint in F07. Defer unrelated helper cleanup and optional acceleration.
 D13D stays paused.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
@@ -664,7 +664,8 @@ write-back/nightly work remain outside E1.
 
 | ID | Task | Agent | Est | Priority | Status |
 |----|------|-------|-----|----------|--------|
-| F06 | [Verify whole-cage clearances](planning/engineering-verification.md#footing-controls) | Python library | Physical paths | P0 | 📋 Next. Check all 102 footing controls, SE7 and SE9B. D13D stays paused. |
+| F07 | [Development and bond](planning/engineering-verification.md#start-here) | Python library | Anchors and laps | P0 | 📋 Next. Replay F1–F2 and D12D/E. Preserve F06 and keep D13D paused. |
+| F06 | [Whole-cage clearances](planning/engineering-verification.md#f06-results) | Python library | Physical paths | P0 | Verified in source. 68 clashing originals, 34 contact controls, 228 additional trials, SE7 and SE9B. |
 | F05 | [Verify bar positions and depths](planning/engineering-verification.md#f05-results) | Python library | Placed geometry | P0 | Verified in source for beams, S1, CF1 and FS1. Keep actual layouts and both layer orders. |
 | F04 | [Reconcile sizing and supplied resistance](planning/engineering-verification.md#f04-results) | Python library | Rectangular and flanged flexure | P0 | Verified in source. Preserve all 15 area rejections and recheck actual bars. |
 | F03 | [Verify section equilibrium](planning/engineering-verification.md#f03-results) | Python library | Force and moment review | P0 | Verified in source. Retain the nominal ceiling, same-load biaxial checks and flange gap. |
