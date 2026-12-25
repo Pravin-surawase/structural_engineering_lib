@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-08
+last_updated: 2026-12-25
 doc_type: guide
 complexity: advanced
 tags: [beam, reinforcement, catalogue, is456]
@@ -48,8 +48,12 @@ Inspect the result status for completed `PASS`, `FAIL` and `HOLD` outcomes.
 | `analysis_basis` | Required. Use `fixed_supplied_actions` for caller-supplied actions independent of the bar choice or `reinforcement_dependent_stiffness` when selection requires rerunning analysis. |
 
 The example replays all 81 combinations of 2, 3 or 4 bars and diameters
-16, 20 or 25 mm per bottom layer. The first 53 feasible candidates are
+16, 20 or 25 mm per bottom layer. The 43 feasible candidates are
 ordered by increasing bottom steel area, then bar count and option ID.
+The three-bar row has a centre bar at 150 mm. The four-bar row has
+interior axes at 118.33 and 181.67 mm. These rows fail the vertical
+alignment check in either order. A calculated moment resistance alone
+cannot qualify those layouts. Older builds admitted ten of them.
 The selected layout has 2Ø20 in the outer bottom layer and 2Ø16 in the
 inner bottom layer. The [independent replay](../../verification/check_library_029_flow02_reference.py)
 checks both signed flexural branches and shear. The original BEAM04

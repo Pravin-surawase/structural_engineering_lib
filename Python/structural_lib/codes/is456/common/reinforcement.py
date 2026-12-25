@@ -16,6 +16,15 @@ from structural_lib.codes.is456.common.constants import (
 )
 
 
+def _minimum_is456_bar_clearance_mm(
+    maximum_aggregate_size_mm: float, diameter_mm: float, *, vertical: bool
+) -> float:
+    """Cl 26.3.2, ordinary parallel bars, using the larger diameter in a pair."""
+    if vertical:
+        return max(15.0, 2 * maximum_aggregate_size_mm / 3, diameter_mm)
+    return max(maximum_aggregate_size_mm + 5, diameter_mm)
+
+
 def design_steel_stress(fy: float) -> float:
     """Design yield stress of reinforcement.
 

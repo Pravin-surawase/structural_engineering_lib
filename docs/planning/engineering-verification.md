@@ -9,14 +9,13 @@
 
 ## Start here
 
-**Next is F05, placed reinforcement geometry.** Read the
-[F04 decisions](#f04-results) and start with `beam/reinforcement.py`.
-Trace actual bar positions to centroid and extreme tension depth.
-Then follow `services/_slab_sections.py` and the combined-footing and
-flat-slab paths. Freeze independent coordinates and demands before
-editing. Reverse layer order and change link and bar diameters. Check
-both bending and shear on the same layout, including S1, CF1 and FS1.
-Preserve the 1,980 F04 proposals and reserve all 102 cage cases for F06.
+**Next is F06, whole-cage clearance.** Read the [F05 decisions](#f05-results)
+and [footing controls](#footing-controls). Begin with
+`codes/is13920/joint_paths.py` and its geometry dependencies. Freeze
+independent distances for all 102 originals before changes. Verify
+bends, returns, contact and placement reserves. Trace a moved bar to
+depth, strength, development, the schedule and eligibility. Then check
+SE7 and SE9B. Keep the original failed layouts for comparison.
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
 
@@ -24,7 +23,7 @@ Use the [file register](../verification/python-file-review.csv) and
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
 `e2378554` after that release. Rebuild results from requests on the chosen
 build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** F01–F04 are later source changes outside 0.34.0.
+restarts it.** F01–F05 are later source changes outside 0.34.0.
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the
@@ -736,9 +735,115 @@ controls and a `replay.sh` entry point.
 ./scripts/python_runtime.sh -m pytest -q Python/tests/regression/test_generated_beam_physical_acceptance.py Python/tests/test_multi_objective_optimizer.py Python/tests/integration/test_candidate_ranking_example.py
 ```
 
-F05 owns true positions, layer order and dependent depths. The
+[F05](#f05-results) checks true positions, layer order and dependent depths. The
 102 whole-cage cases remain for F06. No release, project approval
 or change to the D13D and G+1 holds follows from these results.
+
+## F05 results
+
+**25 December 2026.** Compared `dbf48d1a` with `4e597c59`. The
+[file register](../verification/python-file-review.csv) records all 19
+F05 files and 15 contributing files read in full. The 24 new reads bring
+the total to 104 of 461. Numerical verification covers the named beam,
+S1, CF1 and FS1 paths below. The other models and the UI preview were
+read to establish scope. Their independent design checks remain separate.
+
+### What changed a decision
+
+| Path | Reproduced problem | Decision and owner |
+|---|---|---|
+| Supplied beams | Applying the horizontal spacing rule vertically rejected 216 valid clear gaps in 324 requests. | `services/beam_reinforcement.py` checks the correct direction for each group and across the section. 84 bottom cases now pass. 84 top cases retain HOLD for anchorage. The other 48 still fail strength or strain. |
+| Beam coordinates | Shifting the inner pair 25 mm inward left ample clearance. All 72 shifted controls still passed. | `beam/reinforcement.py` and `beam/detailing.py` check distinct vertical axes per face. All 72 now fail. Computable resistance cannot override a failed layout. |
+| [Beam catalogue](../cookbook/python/beam-section-catalogue.md) | The original reference compared strength but admitted incompatible three-bar and four-bar grids. | Compare axis sets independently on the unchanged 81 layouts. Of 18 misaligned, eight already failed. Eligibility falls from 53 to 43. The same two Ø20 plus two Ø16 option leads. FLOW03 changes only its parent evidence hash. |
+| S1 | The simply supported route discarded the second centroid. The continuous route could relax the cap when the distribution bars were outermost. | Carry both rows through `services/_slab_sections.py` and check distribution pitch against the shallower depth. Keep primary depth for flexure, shear and span/depth. Preserve the existing declared-depth API. |
+| CF1 | Dividing 5,888 mm by a pitch calculated from 55 gaps gave 55.00000000000001. Rounding up added one bar in both orders. | `combined_footing/placement.py` checks the installed pitch before adding a gap. At equality 56 bars provide 1,055.575132 mm²/m. Removing the spurious Ø12 × 2,500 mm reduces the takeoff by 2.219535 kg and the example cost by INR 177.56 at INR 80/kg. The next smaller floating-point pitch still needs 57. |
+| FS1 | No mismatch found in the checked orders or strip depths. | Retain the strip-specific depths, development holds and conservative service and punching limits. Add a mixed-diameter regression. |
+
+### Independent checks
+
+Use the compression face as datum for each sign. For a row of `n`
+bars, `A = n π φ² / 4` and group depth is `Σ(A z) / ΣA`. Use the
+outer tension steel centre for the limiting strain. Sum each layer's
+force at its own depth, deduct the displaced concrete where compressed
+and solve zero axial force independently. Take moments about the
+compressed edge. Use the area centroid again for reinforcement ratio
+and shear. This follows the separate depth and strain conventions in
+IS 456:2000, clauses 23.0 and 38.1(f).
+
+For ordinary parallel bars, [clause 26.3.2](https://www.nfrlyconstruction.org/uploads/File/Codes/17072023-23_147_IS-456-with-all-ammendments.pdf_504314034.pdf#page=54)
+gives horizontal and vertical clear limits of `max(φ, aggregate + 5)`
+and `max(φ, 15, 2 × aggregate / 3)` mm using the larger diameter.
+No vibrator reduction or bundles. The count input assumes aligned
+subsets of the fullest row and reports the shortest horizontal pitch.
+Only actual coordinates establish alignment. Detailed checks retain
+their declared placement tolerance. A 1e−9 mm arithmetic allowance
+is separate from any construction allowance. The general-purpose
+horizontal drafting check retains its traditional 25 mm floor.
+
+- **Beams.** 165 layouts mirrored to 330 signed sections. Vary Ø12,
+  Ø16 and Ø20 bars, Ø8, Ø12 and Ø16 links, row populations and
+  20 or 40 mm aggregate. Compare just below, at and just above
+  the vertical limit. Check horizontal equality with 10 mm aggregate
+  and both neighbours. For a 300 × 500 mm M25 Fe500 section with
+  40 mm clear cover, Ø8 two-legged Fe415 links at 150 mm and two
+  opposite Ø12 bars, two pairs of Ø20 at 442 and 402 mm give
+  `d = 422` mm, `x = 170.038224` mm, extreme strain 0.00559795,
+  193.066164 kN·m and 182.876567 kN. Three Ø20 at 442 and two Ø16
+  at 404 instead give `d = 430.635514` mm and 208.645436 kN·m.
+  Mirror the bars with the action. The original three-bar failure and
+  four-bar pass at 70 kN·m remain. Replay the supplied-beam study's
+  374 checks through service, schedule, cost and stale results.
+- **S1.** In the 80 mm example with 20 mm cover, the touching Ø8
+  layers give 56 and 48 mm. Limit distribution pitch to 240 mm.
+  A 260 mm pitch previously passed the 280 mm screen with main
+  bars outermost. Two of eight additional decisions change. Taking
+  the lesser of the depths for this screen is a conservative library
+  choice under the [amended slab spacing limits](../verification/is456-slab-evidence.md).
+  Replay 216 original cases, 36 signed cases and 432 placed variants.
+  Keep the existing negative support strain failures 77, 90 and 113.
+- **CF1.** Enumerate admissible counts at the exact pitch and both
+  neighbours in both orders. With longitudinal steel outside,
+  longitudinal and transverse depths are 492 and 478 mm. With
+  transverse steel outside they are 480 and 494 mm. Check the
+  shallower depth for punching. Replaying 168 cases in four modes
+  gives 672 designs through Python and HTTP. Declared and counted
+  each give 140 PASS and 28 FAIL. Each placed order gives 144 PASS
+  and 24 FAIL. Compare 2,016 flexural regions and independently
+  measure 504 schedules at two rates.
+- **FS1.** All 63 archived cases in five modes. Declared depth gives
+  42 PASS and 21 FAIL. Verified X outer gives 48 PASS and 15 FAIL.
+  Y outer gives 45 PASS and 18 FAIL. Swapping the axes restores
+  48 and 15. Without development evidence the 48 passes stay on HOLD.
+  Also check 126 mixed orders and 16 extra layouts with eight strip
+  checks each. For 42/45 mm top/bottom cover, top X and bottom Y
+  outermost and a Ø16 bottom Y middle strip, bottom X governs service
+  at 234 mm. Top Y governs punching at 240 mm, giving a 2,960 mm
+  perimeter and 476.8218 kN. Reusing one depth would change the result.
+
+### Reproduction and limits
+
+The F05 evidence bundle preserves the six source archives, their member
+hashes, the pre-edit targets (`targets05.json`, SHA-256
+`b2dbfcea2e04174d4adbe83f490b0b76aedec1d4652b599b84f3061bf34b998c`),
+the original catalogue and both sets of observations. From the repository
+root use `bash /path/to/F05/replay.sh`. The separate reference uses
+a bracketed force root, the archived steel curve and independent
+Table 19 interpolation. All 9,962 additional comparisons agree. These
+include multiple fields per layout. Absolute tolerances are 1e−8 for
+depths in mm, areas in mm² and actions in kN or kN·m, 1e−10 for strain
+and 1e−5 N for force balance. Maximum beam imbalance was 2.33e−10 N.
+Counts and decisions are exact. The values above are rounded for
+reading only. All 1,980 F04 proposals match, including 15 rejections.
+
+```bash
+./scripts/python_runtime.sh -m pytest -q Python/tests/unit/test_beam_supplied_check_v2.py Python/tests/unit/test_structural_engineering_wp05.py
+./scripts/python_runtime.sh -m pytest -q Python/tests/integration/test_beam_section_catalogue.py Python/tests/integration/test_beam_layered_cage_edit_reference.py Python/tests/integration/test_slab_supplied_flexure.py Python/tests/integration/test_supplied_footing_workflow.py Python/tests/integration/test_flat_slab_supplied.py
+```
+
+Recalculate saved requests on the selected build. A section check cannot
+establish fabrication fit or site placement. The [102 whole-cage controls](#footing-controls)
+remain for F06. No release or project approval. D13D stays paused and
+G+1 remains on HOLD.
 
 ## First session
 

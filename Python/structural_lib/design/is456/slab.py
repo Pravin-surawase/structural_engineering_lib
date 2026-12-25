@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar
+from typing import TypeVar
 
 from structural_lib.codes.is456.slab.built_in_coefficients import (
     resolve_builtin_one_way_continuous_coefficients as _resolve_continuous_coefficients,
@@ -25,7 +25,7 @@ from structural_lib.core.result_contract import EngineeringStatus
 from structural_lib.services._slab_sections import (
     _PLACED_SCOPE,
     _continuous_section,
-    _one_way_depth,
+    _one_way_section,
     _panel_section,
 )
 from structural_lib.services.canonical_family import (
@@ -73,7 +73,9 @@ from structural_lib.services.slab_api import (
     CompleteOneWaySlabDesignResult,
     ContinuousOneWaySlabDesignResult,
     TwoWaySlabPanelWorkflowResult,
-    design_complete_one_way_slab_is456,
+)
+from structural_lib.services.slab_api import (
+    design_complete_one_way_slab_is456 as design_complete_one_way_slab_is456,
 )
 from structural_lib.services.slab_api import (
     # Preserve the legacy import paths for callers using declared depths.
@@ -530,10 +532,6 @@ def load_two_way_json(value: str | bytes) -> TwoWaySlabInputV1:
     return model_validate_json_or_error(TwoWaySlabInputV1, value)
 
 
-def _serviceability_arguments(evidence: SlabServiceabilityEvidenceV1) -> dict[str, Any]:
-    return evidence.model_dump(mode="python")
-
-
 def design_one_way(
     request: OneWaySlabInputV1,
 ) -> CanonicalFamilyResultV1[CompleteOneWaySlabDesignResult]:
@@ -572,28 +570,8 @@ def design_one_way(
     """
 
     require_request_type(request, OneWaySlabInputV1)
-    g, a, m, r = (
-        request.geometry,
-        request.actions,
-        request.materials,
-        request.reinforcement,
-    )
     try:
-        calculation = design_complete_one_way_slab_is456(
-            short_effective_span_mm=g.short_effective_span_mm,
-            long_effective_span_mm=g.long_effective_span_mm,
-            thickness_mm=g.thickness_mm,
-            d_mm=_one_way_depth(request),
-            strip_width_mm=g.strip_width_mm,
-            factored_area_load_kn_per_m2=a.factored_area_load_kn_per_m2,
-            fck_n_per_mm2=m.fck_nmm2,
-            fy_n_per_mm2=m.fy_nmm2,
-            main_bar_diameter_mm=r.main_bar_diameter_mm,
-            main_bar_spacing_mm=r.main_bar_spacing_mm,
-            distribution_bar_diameter_mm=r.distribution_bar_diameter_mm,
-            distribution_bar_spacing_mm=r.distribution_bar_spacing_mm,
-            **_serviceability_arguments(request.serviceability_evidence),
-        )
+        calculation = _one_way_section(request)
     except SlabContractError as error:
         translate_owner_input_error(error)
     flexure = calculation.reinforcement.flexure
@@ -779,6 +757,14 @@ def _result(
         ),
         assumptions=(
             "All topology, coefficient-table route, bars, and reviewed serviceability evidence are explicit.",
+            *(
+                (
+                    "Distribution spacing uses the shallower of the main and distribution rows on each declared face.",
+                )
+                if request.geometry.bar_layout
+                and not isinstance(request, TwoWaySlabInputV1)
+                else ()
+            ),
         ),
         provenance=(
             "structural_lib.services.slab_api",

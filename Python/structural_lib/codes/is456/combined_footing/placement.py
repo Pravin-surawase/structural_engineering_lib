@@ -13,6 +13,9 @@ from structural_lib.codes.is456.combined_footing.models import (
     CombinedFootingGeometryInput,
     CombinedFootingReinforcementInput,
 )
+from structural_lib.codes.is456.common.reinforcement import (
+    _minimum_is456_bar_clearance_mm,
+)
 
 
 @dataclass(frozen=True)
@@ -56,7 +59,13 @@ def _uniform_rows(
     cover = r.nominal_cover_mm
 
     def count(width: float, phi: float, pitch: float) -> int:
-        return 1 + math.ceil(_covered_span_mm(width, cover, phi) / pitch)
+        span = _covered_span_mm(width, cover, phi)
+        # Check the installed pitch directly. Dividing by a pitch reconstructed
+        # from an exact number of spaces can round the quotient above an integer.
+        gaps = max(1, math.floor(span / pitch))
+        if span / gaps > pitch:
+            gaps += 1
+        return gaps + 1
 
     t, x, y = (
         r.top_longitudinal_diameter_mm,
@@ -94,7 +103,9 @@ def resolve_placement(footing: CombinedFootingDesignInput) -> CombinedFootingPla
     t = r.top_longitudinal_diameter_mm
     x = r.bottom_longitudinal_diameter_mm
     y = r.transverse_diameter_mm
-    vertical = max(15.0, 2 * r.aggregate_size_mm / 3, t, x)
+    vertical = _minimum_is456_bar_clearance_mm(
+        r.aggregate_size_mm, max(t, x), vertical=True
+    )
     top_max = h - cover - t / 2
     x_max = h - cover - x / 2
     y_max = h - cover - y / 2

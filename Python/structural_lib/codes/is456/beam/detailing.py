@@ -35,6 +35,7 @@ from structural_lib.core.validation import (
 )
 
 from .._validation import require_finite_real
+from ..common.reinforcement import _minimum_is456_bar_clearance_mm
 from ..traceability import clause
 
 __all__ = [
@@ -1047,7 +1048,7 @@ def check_min_spacing(
     spacing: float, bar_dia: float, agg_size: float = 20.0
 ) -> tuple[bool, str]:
     """
-    Check if bar clear spacing meets IS 456 Cl 26.3.2 requirements.
+    Check horizontal spacing with the traditional 25 mm detailing floor.
 
     The public ``spacing`` input is centre-to-centre because it is normally the
     result of :func:`calculate_bar_spacing`.  Clause 26.3.2 applies the minimum
@@ -1066,10 +1067,17 @@ def check_min_spacing(
     Reference:
         IS 456:2000, Clause 26.3.2
     """
-    min_clear_spacing = max(bar_dia, agg_size + 5, 25)
+    minimum = _minimum_is456_bar_clearance_mm(agg_size, bar_dia, vertical=False)
+    return _check_clear_spacing(spacing, bar_dia, max(25.0, minimum))
+
+
+def _check_clear_spacing(
+    spacing: float, bar_dia: float, min_clear_spacing: float
+) -> tuple[bool, str]:
+    """Compare a same-diameter centre pitch with a directional clear limit."""
     clear_spacing = spacing - bar_dia
 
-    if clear_spacing >= min_clear_spacing:
+    if clear_spacing + 1e-9 >= min_clear_spacing:
         return (
             True,
             f"OK (clear {clear_spacing:g} mm, min {min_clear_spacing:g} mm)",

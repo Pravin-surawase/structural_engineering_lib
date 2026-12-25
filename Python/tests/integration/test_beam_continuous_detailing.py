@@ -682,3 +682,17 @@ def test_layered_bottom_lap_replays_numeric_and_path_checks(name):
         == pytest.approx(expected["link_cut_mm"], abs=1e-8)
         for path in links
     )
+
+
+def test_off_grid_layer_invalidates_detail_and_prevents_schedule_reuse():
+    payload = deepcopy(FLANGED_CASES["l_multilayer"]["request"])
+    original = beam.check_continuous_detailing(beam.load_continuous_detailing(payload))
+    bars = payload["member"]["bars"]
+    next(b for b in bars if b["bar_id"] == "B2-2")["x_from_left_mm"] -= 20
+    edited = beam.load_continuous_detailing(payload)
+    failed = beam.check_continuous_detailing(edited)
+    assert failed.engineering_status == "FAIL"
+    assert "GEOMETRY.ALIGNMENT" in {i.code for i in failed.issues}
+    for result in (failed, original):
+        assert beam.render_continuous_detailing_bbs_csv(result, current=edited) is None
+        assert beam.render_continuous_detailing_svg(result, current=edited) is None

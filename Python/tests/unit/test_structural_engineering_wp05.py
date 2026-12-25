@@ -1221,3 +1221,24 @@ def test_arrangement_checks_obstacles_against_rounded_link_bends(
         assert bend["centre_distance_mm"] == pytest.approx(expected_distance)
         assert bend["required_distance_mm"] == 9
         assert bend["passed"] is (expected == "pass")
+
+
+@pytest.mark.parametrize("offset,passed", [(0, True), (10, True), (10.0001, False)])
+def test_placement_matches_axes_within_declared_tolerance(offset, passed):
+    request = _arrangement_request()
+    row = tuple(
+        _bar(
+            f"inner{i}",
+            ReinforcementRole.BOTTOM_LONGITUDINAL,
+            x,
+            400,
+            diameter_mm=16,
+            layer=2,
+        )
+        for i, x in enumerate([240 - offset, 60 + offset])
+    )
+    result = check_reinforcement_arrangement(
+        replace(request, bars=(*row, *request.bars))
+    )
+    assert (result.engineering == "pass") is passed
+    assert ("SPACING.ALIGNMENT" in {d.code for d in result.diagnostics}) is not passed

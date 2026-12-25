@@ -696,3 +696,82 @@ def test_depth_tolerance_does_not_create_shear_resistance(
         ),
     )
     assert summarize(old, current_request=result.request).status == "STALE"
+
+
+@pytest.mark.parametrize(
+    "gap,passed", [(19.99999, False), (20, True), (20.00001, True)]
+)
+def test_vertical_pitch_and_physical_section_use_the_same_limit(gap, passed):
+    # Cl 26.3.2(c). Two Ø20 bars per row. The aggregate governs horizontally only.
+    pitch = 20 + gap
+    q = _payload()
+    q["section"] = {"b_mm": 300.0, "D_mm": 500.0, "d_mm": 442 - pitch / 2}
+    q["reinforcement"]["tension"].update(
+        bars_per_layer=[2, 2], vertical_center_spacings_mm=[pitch]
+    )
+    result = _check(q)
+    spacing = result.longitudinal.checks["tension_spacing"]
+    assert spacing["horizontal"][0]["minimum_clear_spacing_mm"] == 25
+    assert spacing["vertical"][0]["minimum_clear_spacing_mm"] == 20
+    assert spacing["vertical"][0]["is_adequate"] is passed
+    signed = _signed_section(
+        100,
+        [
+            ("bottom", 1, 20, 442, (58, 242)),
+            ("bottom", 2, 20, 442 - pitch, (58, 242)),
+            ("top", 1, 12, 54, (54, 246)),
+        ],
+    )
+    assert signed.ultimate_status == result.status == ("PASS" if passed else "FAIL")
+    if gap == 20:
+        section = signed.flexural_sections["bottom"].outputs
+        assert section["extreme_tension_depth_mm"] == 442
+        assert section["effective_depth_mm"] == pytest.approx(422)
+        assert section["capacity_knm"] == pytest.approx(193.0661635582, abs=1e-8)
+        assert result.shear.total_capacity_kn == pytest.approx(182.8765674563, abs=1e-8)
+
+
+@pytest.mark.parametrize("face", ["bottom", "top"])
+def test_mixed_diameter_interchanged_faces_keep_extreme_and_area_centroid_separate(
+    face,
+):
+    bottom = face == "bottom"
+    rows = [
+        (face, 1, 20, 442 if bottom else 58, (58, 150, 242)),
+        (face, 2, 16, 404 if bottom else 96, (58, 242)),
+        ("top" if bottom else "bottom", 1, 12, 54 if bottom else 446, (54, 246)),
+    ]
+    result = _signed_section(50 if bottom else -50, rows[::-1])
+    assert result.ultimate_status == "PASS"
+    s = result.flexural_sections[face].outputs
+    d = (3 * 20**2 * 442 + 2 * 16**2 * 404) / (3 * 20**2 + 2 * 16**2)
+    assert s["effective_depth_mm"] == pytest.approx(d)
+    assert s["extreme_tension_depth_mm"] == 442
+    assert s["maximum_tension_strain"] == pytest.approx(0.0049120343008, abs=1e-10)
+    assert s["capacity_knm"] == pytest.approx(208.6454363092, abs=1e-8)
+    assert result.shear_sections[face].outputs["provided_capacity_kn"] == pytest.approx(
+        188.1510358484, abs=1e-8
+    )
+
+
+@pytest.mark.parametrize(
+    "width,aggregate,passed",
+    [(207.9999, 10, False), (208, 10, True), (208.0001, 10, True), (208, 20, False)],
+)
+def test_supplied_horizontal_spacing_uses_declared_aggregate(width, aggregate, passed):
+    q = _matched_payload(16)
+    q["section"]["b_mm"] = width
+    q["selection"]["nominal_max_aggregate_size_mm"] = aggregate
+    q["actions"]["mu_knm"] = 50.0
+    assert _check(q).status == ("PASS" if passed else "FAIL")
+
+
+def test_count_layout_reports_smallest_pitch_on_the_shared_axes():
+    q = _matched_payload(16)
+    q["section"]["effective_depth_basis"] = {"centroid_cover_mm": 56 + 3 * 40 / 7}
+    q["reinforcement"]["tension"].update(
+        bars_per_layer=[4, 3], vertical_center_spacings_mm=[40.0]
+    )
+    rows = _check(q).longitudinal.checks["tension_spacing"]["horizontal"]
+    # A 3-bar row on the 4-bar grid has gaps of one and two intervals.
+    assert [v["center_spacing_mm"] for v in rows] == pytest.approx([188 / 3] * 2)

@@ -16,7 +16,7 @@ REFERENCE = (
     Path(__file__).resolve().parents[3]
     / "docs/verification/library-030-flow03-two-layer-edit.json"
 )
-SHA256 = "ae0e080203bb8c92873a68b3bdd1525e19c1a7869d26a058ca024cc3d705e6f7"
+SHA256 = "6beb66c70592309e744070cc7f615c07a87c1faab2ff4405ce00ef6f37c0cced"
 FIXTURE = json.loads(REFERENCE.read_text(encoding="utf-8"))
 CASES = FIXTURE["cases"]
 ISSUES = {

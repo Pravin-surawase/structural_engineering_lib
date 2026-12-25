@@ -5,6 +5,39 @@
 
 ---
 
+## 2026-12-25 — Session: F05 placed reinforcement
+
+**Task:** STRUCTLIB-F05
+**Agent:** MAIN
+**Branch:** `codex/f05-placed-reinforcement`
+**Focus:** Follow actual steel positions into section decisions, schedules and quantities.
+
+### Completed
+
+- [F05 evidence](planning/engineering-verification.md#f05-results) records the full reads, frozen controls and 9,962 comparisons. Replayed beams, S1, 168 CF1 cases, 63 FS1 cases and all 1,980 F04 proposals.
+- The 986 focused Python checks passed across the initial run and affected reruns. All 158 selected FastAPI tests passed.
+
+### Issues encountered
+
+- Count-based beam checks rejected valid gaps while supplied coordinates could pass with misaligned rows. A one-way slab lost one crossed depth. CF1 could schedule an additional bar at exact pitch.
+- The original 81-option catalogue expected ten misaligned layouts to qualify. Its changed reference invalidated a dependent checksum.
+
+### Root causes and resolutions
+
+- Separate directional spacing and alignment. Retain crossed depths through the slab checks. Compare the installed pitch directly for finite schedules. Keep the independently confirmed FS1 formulas.
+- Recheck the original coordinates against a separate axis-set calculation. Keep every trial and strength result. 43 options qualify and the winner is unchanged.
+- Regenerated the two-layer edit evidence from the corrected catalogue. Only the source hash changed. Rebound that hash and rechecked the dependent tests.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+Start [F06](planning/engineering-verification.md#footing-controls) with all 102 footing controls. D13D remains paused and G+1 remains on HOLD.
+
+---
+
 ## 2026-12-25 — Session: F04 flexural sizing and supplied resistance
 
 **Task:** STRUCTLIB-F04

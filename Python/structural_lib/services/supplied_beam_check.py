@@ -39,7 +39,7 @@ from structural_lib.services.project_beam import (
     resolve_effective_depth_v1,
 )
 
-_CALCULATION_ID = "is456-supplied-rectangular-beam-check/v2-placed-depth-2"
+_CALCULATION_ID = "is456-supplied-rectangular-beam-check/v2-placed-depth-3"
 
 __all__ = [
     "BEAM_SUPPLIED_CHECK_RESULT_SCHEMA_VERSION",

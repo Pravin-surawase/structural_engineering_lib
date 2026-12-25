@@ -8,6 +8,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 from itertools import pairwise
 
+from structural_lib.codes.is456.common.reinforcement import (
+    _minimum_is456_bar_clearance_mm,
+)
+
 from .semantics import (
     Diagnostic,
     EngineeringState,
@@ -331,12 +335,21 @@ def evaluate_geometry(request: ReinforcementGeometryRequest) -> OperationResult:
     return _evaluate_geometry(request, maximum_aggregate_size_mm=None)
 
 
-def _minimum_is456_bar_clearance_mm(
-    maximum_aggregate_size_mm: float, diameter_mm: float, *, vertical: bool
-) -> float:
-    if vertical:
-        return max(15.0, 2 * maximum_aggregate_size_mm / 3, diameter_mm)
-    return max(maximum_aggregate_size_mm + 5, diameter_mm)
+def _rows_aligned(
+    axes_mm: Iterable[Iterable[float]], *, tolerance_mm: float = 0.0
+) -> bool:
+    """Match each row to distinct axes of the fullest row on this face.
+
+    A sparse intermediate row must not conceal a shift between fuller rows.
+    Sorting both coordinates and rows makes the result independent of bar order.
+    """
+    rows = sorted((sorted(row) for row in axes_mm), key=lambda row: (-len(row), row))
+    for row in rows[1:]:
+        axes = iter(rows[0])
+        for x in row:
+            if not any(abs(x - axis) <= tolerance_mm + 1e-9 for axis in axes):
+                return False
+    return True
 
 
 def _inside_rectangle(
@@ -369,6 +382,9 @@ def _evaluate_geometry(
             GEOMETRY_OPERATION, inputs, diagnostics, provenance=provenance
         )
     if maximum_aggregate_size_mm is not None:
+        provenance = _provenance(
+            "reinforcement-actual-geometry-v3", request.code_data_revision_id
+        )
         inputs.update(
             effective_inputs(maximum_aggregate_size_mm=maximum_aggregate_size_mm)
         )
@@ -407,7 +423,7 @@ def _evaluate_geometry(
                     )
                     direction = "vertical" if vertical else "horizontal"
                 elif bar.face == other.face and bar.layer != other.layer:
-                    # Physical row clearance is checked below for staggered bars.
+                    # Cross-row diagonals need nonoverlap. Check the stack below.
                     limit = 0.0
             if gap + (1e-9 if maximum_aggregate_size_mm is not None else 0) < limit:
                 checks.append(
@@ -433,6 +449,18 @@ def _evaluate_geometry(
                 layers.items(),
                 key=lambda pair: min(bar.y_from_top_mm for bar in pair[1]),
             )
+            if not _rows_aligned(
+                [bar.x_from_left_mm for bar in row] for _, row in rows
+            ):
+                checks.append(
+                    _diagnostic(
+                        GEOMETRY_OPERATION,
+                        "GEOMETRY.ALIGNMENT",
+                        "Bars in successive rows must share vertical axes on this face.",
+                        f"bars[{face.value}]",
+                        "Align the rows on a common grid under IS 456 Cl 26.3.2(c).",
+                    )
+                )
             for (upper_layer, upper), (lower_layer, lower) in pairwise(rows):
                 actual = min(
                     bar.y_from_top_mm - bar.diameter_mm / 2 for bar in lower
