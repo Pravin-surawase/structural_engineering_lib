@@ -43,6 +43,7 @@ from structural_lib.codes.is456.slab.one_way_continuous import (
 from structural_lib.codes.is456.slab.one_way_detailing import (
     OneWaySlabDetailingInput,
     OneWaySlabDetailingResult,
+    _PlacedOneWayDetailingInput,
     check_simply_supported_one_way_slab_detailing,
 )
 from structural_lib.codes.is456.slab.serviceability import (
@@ -190,25 +191,44 @@ def design_one_way_slab_is456(
         thickness_mm=thickness_mm,
         strip_width_mm=strip_width_mm,
     )
-    flexure = design_simply_supported_one_way_slab_flexure(
+    return _one_way_reinforcement(
         OneWaySlabFlexureInput(
             geometry=geometry,
             d_mm=d_mm,
             factored_area_load_kn_per_m2=factored_area_load_kn_per_m2,
             fck_n_per_mm2=fck_n_per_mm2,
             fy_n_per_mm2=fy_n_per_mm2,
-        )
+        ),
+        main_bar_diameter_mm,
+        main_bar_spacing_mm,
+        distribution_bar_diameter_mm,
+        distribution_bar_spacing_mm,
     )
+
+
+def _one_way_reinforcement(
+    section: OneWaySlabFlexureInput,
+    main_bar_diameter_mm: float,
+    main_bar_spacing_mm: float,
+    distribution_bar_diameter_mm: float,
+    distribution_bar_spacing_mm: float,
+    *,
+    d_distribution_mm: float | None = None,
+) -> OneWaySlabDesignResult:
+    flexure = design_simply_supported_one_way_slab_flexure(section)
     if isinstance(flexure, SlabCapacityFailureResult):
         return OneWaySlabDesignResult(flexure=flexure, detailing=None)
+    bars = (
+        flexure,
+        main_bar_diameter_mm,
+        main_bar_spacing_mm,
+        distribution_bar_diameter_mm,
+        distribution_bar_spacing_mm,
+    )
     detailing = check_simply_supported_one_way_slab_detailing(
-        OneWaySlabDetailingInput(
-            flexure_result=flexure,
-            main_bar_diameter_mm=main_bar_diameter_mm,
-            main_bar_spacing_mm=main_bar_spacing_mm,
-            distribution_bar_diameter_mm=distribution_bar_diameter_mm,
-            distribution_bar_spacing_mm=distribution_bar_spacing_mm,
-        )
+        OneWaySlabDetailingInput(*bars)
+        if d_distribution_mm is None
+        else _PlacedOneWayDetailingInput(*bars, d_distribution_mm)
     )
     return OneWaySlabDesignResult(flexure=flexure, detailing=detailing)
 
@@ -260,6 +280,27 @@ def design_complete_one_way_slab_is456(
         distribution_bar_spacing_mm=distribution_bar_spacing_mm,
         strip_width_mm=strip_width_mm,
     )
+    return _complete_one_way_slab(
+        reinforcement,
+        reviewed_base_span_depth_limit=reviewed_base_span_depth_limit,
+        reviewed_aggregate_modification_factor=reviewed_aggregate_modification_factor,
+        serviceability_limit_source_reference=serviceability_limit_source_reference,
+        serviceability_limit_source_is_approved=serviceability_limit_source_is_approved,
+        qualified_serviceability_acceptance_reference=qualified_serviceability_acceptance_reference,
+        qualified_serviceability_acceptance_acknowledged=qualified_serviceability_acceptance_acknowledged,
+    )
+
+
+def _complete_one_way_slab(
+    reinforcement: OneWaySlabDesignResult,
+    *,
+    reviewed_base_span_depth_limit: float,
+    reviewed_aggregate_modification_factor: float,
+    serviceability_limit_source_reference: str,
+    serviceability_limit_source_is_approved: bool,
+    qualified_serviceability_acceptance_reference: str,
+    qualified_serviceability_acceptance_acknowledged: bool,
+) -> CompleteOneWaySlabDesignResult:
     if isinstance(reinforcement.flexure, SlabCapacityFailureResult):
         return CompleteOneWaySlabDesignResult(
             reinforcement=reinforcement,
@@ -271,6 +312,8 @@ def design_complete_one_way_slab_is456(
         )
     if reinforcement.detailing is None:  # pragma: no cover - guarded invariant
         raise RuntimeError("accepted slab flexure must include detailing")
+    section = reinforcement.flexure.input
+    d_mm = section.d_mm
     factored_shear_kn = (
         reinforcement.flexure.line_load_kn_per_m
         * (reinforcement.flexure.effective_short_span_mm / 1000.0)
@@ -279,10 +322,10 @@ def design_complete_one_way_slab_is456(
     shear = check_solid_slab_one_way_shear(
         SlabShearInput(
             factored_shear_kn=factored_shear_kn,
-            strip_width_mm=strip_width_mm,
+            strip_width_mm=reinforcement.flexure.design_strip_width_mm,
             effective_depth_mm=d_mm,
-            overall_depth_mm=thickness_mm,
-            fck_n_per_mm2=fck_n_per_mm2,
+            overall_depth_mm=section.geometry.thickness_mm,
+            fck_n_per_mm2=section.fck_n_per_mm2,
             tension_reinforcement_mm2=(
                 reinforcement.detailing.main_reinforcement_provided_mm2
             ),
@@ -382,7 +425,7 @@ def _check_continuous_one_way_slab_strength(
         distribution_only=True,
         overall_depth_mm=thickness_mm,
         effective_depth_mm=(
-            request.d_distribution_mm
+            min(d_mm, request.support_depth_mm, request.d_distribution_mm)
             if isinstance(request, _PlacedContinuousInput)
             else d_mm
         ),

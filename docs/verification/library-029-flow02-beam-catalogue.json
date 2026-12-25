@@ -3,6 +3,7 @@
   "sources": [
     "BEAM04 rectangular section; finite two-layer positions and diameters.",
     "IS 456 signed independent strain equilibrium and Table 19 interpolation.",
+    "IS 456 Cl 26.3.2(c) vertical alignment of the two bottom rows.",
     "Catalogue rank uses total variable area, number of variable bars and option IDs."
   ],
   "request": {
@@ -775,7 +776,7 @@
         }
       },
       "3x16/4x16": {
-        "status": "PASS",
+        "status": "FAIL",
         "bottom_area_mm2": 1407.4335088082273,
         "rank": [
           1407.4335088082273,
@@ -789,7 +790,7 @@
         }
       },
       "3x16/4x20": {
-        "status": "PASS",
+        "status": "FAIL",
         "bottom_area_mm2": 1859.8228509251576,
         "rank": [
           1859.8228509251576,
@@ -901,7 +902,7 @@
         }
       },
       "3x20/4x16": {
-        "status": "PASS",
+        "status": "FAIL",
         "bottom_area_mm2": 1746.725515395925,
         "rank": [
           1746.725515395925,
@@ -915,7 +916,7 @@
         }
       },
       "3x20/4x20": {
-        "status": "PASS",
+        "status": "FAIL",
         "bottom_area_mm2": 2199.1148575128555,
         "rank": [
           2199.1148575128555,
@@ -1027,7 +1028,7 @@
         }
       },
       "3x25/4x16": {
-        "status": "PASS",
+        "status": "FAIL",
         "bottom_area_mm2": 2276.8692756892024,
         "rank": [
           2276.8692756892024,
@@ -1111,7 +1112,7 @@
         }
       },
       "4x16/3x16": {
-        "status": "PASS",
+        "status": "FAIL",
         "bottom_area_mm2": 1407.4335088082273,
         "rank": [
           1407.4335088082273,
@@ -1125,7 +1126,7 @@
         }
       },
       "4x16/3x20": {
-        "status": "PASS",
+        "status": "FAIL",
         "bottom_area_mm2": 1746.725515395925,
         "rank": [
           1746.725515395925,
@@ -1139,7 +1140,7 @@
         }
       },
       "4x16/3x25": {
-        "status": "PASS",
+        "status": "FAIL",
         "bottom_area_mm2": 2276.8692756892024,
         "rank": [
           2276.8692756892024,
@@ -1237,7 +1238,7 @@
         }
       },
       "4x20/3x16": {
-        "status": "PASS",
+        "status": "FAIL",
         "bottom_area_mm2": 1859.8228509251576,
         "rank": [
           1859.8228509251576,
@@ -1251,7 +1252,7 @@
         }
       },
       "4x20/3x20": {
-        "status": "PASS",
+        "status": "FAIL",
         "bottom_area_mm2": 2199.1148575128555,
         "rank": [
           2199.1148575128555,
@@ -1459,8 +1460,6 @@
       "3x20/2x16",
       "2x16/2x25",
       "2x25/2x16",
-      "3x16/4x16",
-      "4x16/3x16",
       "2x20/4x16",
       "4x16/2x20",
       "3x16/3x20",
@@ -1474,12 +1473,8 @@
       "2x25/2x20",
       "2x16/4x20",
       "4x20/2x16",
-      "3x20/4x16",
-      "4x16/3x20",
       "2x25/4x16",
       "4x16/2x25",
-      "3x16/4x20",
-      "4x20/3x16",
       "2x16/3x25",
       "3x25/2x16",
       "2x20/4x20",
@@ -1494,12 +1489,8 @@
       "3x25/3x16",
       "2x20/3x25",
       "3x25/2x20",
-      "3x20/4x20",
-      "4x20/3x20",
       "2x25/4x20",
       "4x20/2x25",
-      "3x25/4x16",
-      "4x16/3x25",
       "2x16/4x25"
     ],
     "selected_id": "2x20/2x16"

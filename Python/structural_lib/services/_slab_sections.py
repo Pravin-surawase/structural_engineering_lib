@@ -24,6 +24,7 @@ from structural_lib.codes.is456.slab.models import (
     SlabCapacityFailureResult,
     SolidRectangularSlabGeometry,
 )
+from structural_lib.codes.is456.slab.one_way import OneWaySlabFlexureInput
 from structural_lib.codes.is456.slab.one_way_continuous import (
     ContinuousOneWaySlabInput,
     ContinuousSlabCapacityExceededError,
@@ -34,6 +35,7 @@ from structural_lib.codes.is456.slab.serviceability import (
     SlabServiceabilityResult,
     check_slab_span_depth_serviceability,
 )
+from structural_lib.codes.is456.slab.shear import validate_slab_shear_concrete_grade
 from structural_lib.codes.is456.slab.topology import (
     CornerLiftCondition,
     OrientedSlabPanelGeometry,
@@ -59,10 +61,13 @@ from structural_lib.services.contracts.slab_action_set import (
     TwoWaySlabActionSetInputV1,
 )
 from structural_lib.services.slab_api import (
+    CompleteOneWaySlabDesignResult,
     ContinuousOneWaySlabDesignResult,
     TwoWaySlabPanelWorkflowResult,
     _check_continuous_one_way_slab_strength,
+    _complete_one_way_slab,
     _ContinuousOneWaySlabStrengthResult,
+    _one_way_reinforcement,
 )
 
 
@@ -91,21 +96,45 @@ _PLACED_SCOPE = (
 )
 
 
-def _one_way_depth(request: OneWaySlabInputV1) -> float:
-    g, r = request.geometry, request.reinforcement
+def _one_way_section(request: OneWaySlabInputV1) -> CompleteOneWaySlabDesignResult:
+    g, r, mat = request.geometry, request.reinforcement, request.materials
+    distribution_depth = None
     if g.bar_layout is None:
         assert g.effective_depth_mm is not None
-        return g.effective_depth_mm
-    main, _ = _crossed_depths_mm(
-        thickness_mm=g.thickness_mm,
-        cover_mm=g.bar_layout.bottom_clear_cover_mm,
-        first=ProvidedSlabBars(r.main_bar_diameter_mm, r.main_bar_spacing_mm),
-        second=ProvidedSlabBars(
-            r.distribution_bar_diameter_mm, r.distribution_bar_spacing_mm
+        depth = g.effective_depth_mm
+    else:
+        depth, distribution_depth = _crossed_depths_mm(
+            thickness_mm=g.thickness_mm,
+            cover_mm=g.bar_layout.bottom_clear_cover_mm,
+            first=ProvidedSlabBars(r.main_bar_diameter_mm, r.main_bar_spacing_mm),
+            second=ProvidedSlabBars(
+                r.distribution_bar_diameter_mm, r.distribution_bar_spacing_mm
+            ),
+            first_outer=g.bar_layout.bottom_outer_direction == "main",
+        )
+    section = OneWaySlabFlexureInput(
+        geometry=SolidRectangularSlabGeometry(
+            g.short_effective_span_mm,
+            g.long_effective_span_mm,
+            g.thickness_mm,
+            g.strip_width_mm,
         ),
-        first_outer=g.bar_layout.bottom_outer_direction == "main",
+        d_mm=depth,
+        factored_area_load_kn_per_m2=request.actions.factored_area_load_kn_per_m2,
+        fck_n_per_mm2=validate_slab_shear_concrete_grade(mat.fck_nmm2),
+        fy_n_per_mm2=mat.fy_nmm2,
     )
-    return main
+    reinforcement = _one_way_reinforcement(
+        section,
+        r.main_bar_diameter_mm,
+        r.main_bar_spacing_mm,
+        r.distribution_bar_diameter_mm,
+        r.distribution_bar_spacing_mm,
+        d_distribution_mm=distribution_depth,
+    )
+    return _complete_one_way_slab(
+        reinforcement, **request.serviceability_evidence.model_dump(mode="python")
+    )
 
 
 def _continuous_section(

@@ -299,3 +299,26 @@ def test_mixed_orders_preserve_opposite_centroid_and_strip_width(
     assert region.strip_width_mm == 2500
     assert result.engineering_status == region.status == status
     assert (cut.resistance_knm_per_m is None) == (status == "FAIL")
+
+
+def test_mixed_cover_and_largest_crossing_propagate_to_service_and_punching():
+    q = _request(diameter=12, pitch=50)
+    m = q["materials_reinforcement"]
+    m["bar_layout"].update(
+        top_clear_cover_mm=42, bottom_clear_cover_mm=45, bottom_outer_direction="y"
+    )
+    m["y"]["middle_strip_positive_bars"].update(diameter_mm=16, spacing_mm=180)
+    c = fs.design(fs.load_json(json.dumps(q))).calculation
+    a = c.reinforcement
+    # Bottom X clears the largest crossing Ø16, including in the column strip.
+    assert a.x.column_strip_positive.effective_depth_mm == 300 - 45 - 16 - 5
+    assert a.x.column_strip_negative.opposite_depth_mm == 66
+    assert (
+        a.x.column_strip_negative.provided_check.supplied_flexure.neutral_axis_mm
+        == pytest.approx(85.55487461, abs=1e-7)
+    )
+    assert a.x_serviceability.actual_span_depth_ratio == pytest.approx(5000 / 234)
+    assert a.y_serviceability.actual_span_depth_ratio == pytest.approx(5000 / 240)
+    assert a.punching_effective_depth_mm == 240
+    assert c.punching.critical_perimeter_mm == 4 * (500 + 240)
+    assert c.punching.punching_shear_force_kn == pytest.approx(19.5 * (25 - 0.74**2))

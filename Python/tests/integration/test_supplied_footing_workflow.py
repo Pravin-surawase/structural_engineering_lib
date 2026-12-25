@@ -211,3 +211,25 @@ def test_rejected_trial_depth_is_visible_but_cannot_replace_the_selected_mat():
     assert selected.thickness_mm == 550
     assert selected.rows == valid.rows
     assert selected.cost == valid.cost
+
+
+@pytest.mark.parametrize("outer", ["longitudinal", "transverse"])
+def test_cf1_reconstructed_edge_pitch_is_idempotent_at_a_whole_gap_count(outer):
+    # With 50 mm cover and Ø12 the bar centres span 5888 mm. Dividing
+    # by the installed pitch again gives 55.00000000000001 on binary64.
+    exact = 5888 / 55
+    for pitch, n in [
+        (math.nextafter(exact, 0), 57),
+        (exact, 56),
+        (math.nextafter(exact, math.inf), 56),
+    ]:
+        q = combined(outer=outer, diameter_mm=12, pitch_mm=pitch)
+        result = cf.measure(cf.load_json(q.model_dump_json()), rates=rates)
+        row = result.rows[2]
+        assert row.count == n
+        assert row.spacing_mm == 5888 / (n - 1) <= pitch < 5888 / (n - 2)
+        cut = result.result.calculation.strength.transverse_flexure
+        assert cut.provided_steel_area_mm2 == pytest.approx(n * math.pi * 36 / 6)
+        kg = mass(35, 16, 5900) + mass(n, 12, 2500)
+        assert result.mat_steel_kg == pytest.approx(kg)
+        assert result.cost == pytest.approx(8.58 * 4000 + 80 * kg)

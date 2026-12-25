@@ -25,6 +25,16 @@ def test_catalogue_matches_all_independent_candidates():
     assert data["enumeration_complete"]
     assert data["selected_id"] == expected["selected_id"]
     assert data["eligible_ids"] == expected["eligible_ids"]
+    assert len(data["eligible_ids"]) == 43
+    # A centred three-bar row has no middle axis in the four-bar row.
+    # Either order, three diameter choices on each row.
+    misaligned = {
+        key
+        for key, row in data["evaluated"].items()
+        if "GEOMETRY.ALIGNMENT" in row["issue_codes"]
+    }
+    assert len(misaligned) == 2 * 3**2
+    assert all({part[0] for part in key.split("/")} == {"3", "4"} for key in misaligned)
     # Swapping identical groups between the two layers leaves total area equal.
     # Both feasible choices must follow the option-ID tie-break.
     first, second = "2x16/3x20", "3x20/2x16"
@@ -36,10 +46,9 @@ def test_catalogue_matches_all_independent_candidates():
         assert actual["status"] == reference["status"]
         assert actual["governing_row_id"] == reference["governing_row_id"]
         assert actual["bottom_area_mm2"] == pytest.approx(reference["bottom_area_mm2"])
-        if actual["status"] == "PASS":
-            assert actual["capacities_knm"] == pytest.approx(
-                reference["capacities_knm"], rel=1e-8
-            )
+        assert actual["capacities_knm"] == pytest.approx(
+            reference["capacities_knm"], rel=1e-8
+        )
     section = data["selected"]
     assert (
         section["request"]["reinforcement_revision"]

@@ -8,6 +8,9 @@ from typing import Any, Literal
 
 from pydantic import Field, field_validator
 
+from structural_lib.codes.is456.common.reinforcement import (
+    _minimum_is456_bar_clearance_mm,
+)
 from structural_lib.core.result_contract import StructuralIssueV1
 from structural_lib.services.contracts.beam_continuous import (
     BeamLayeredContinuousCheckRequestV1,
@@ -306,10 +309,11 @@ def check_layered_cage_placement(
             horizontal[label].append(gap)
             require(
                 gap
-                >= max(
+                >= _minimum_is456_bar_clearance_mm(
+                    member.aggregate_size_mm,
                     max(a.diameter_mm, b.diameter_mm)
                     + limits.bar_diameter_allowance_mm,
-                    member.aggregate_size_mm + 5,
+                    vertical=False,
                 ),
                 "BEAM.EDIT_SPACING",
                 f"member.bars.{label}",
@@ -322,11 +326,11 @@ def check_layered_cage_placement(
         vertical.append(gap)
         require(
             gap
-            >= max(
-                15,
+            >= _minimum_is456_bar_clearance_mm(
+                member.aggregate_size_mm,
                 max(outer.diameter_mm, bar.diameter_mm)
                 + limits.bar_diameter_allowance_mm,
-                2 * member.aggregate_size_mm / 3,
+                vertical=True,
             )
             and math.isclose(
                 outer.x_from_left_mm, bar.x_from_left_mm, rel_tol=0, abs_tol=1e-6

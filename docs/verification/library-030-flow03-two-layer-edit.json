@@ -3,7 +3,7 @@
   "source_commit": "0969c986f51c46f61c93887ab180bd862cc2b298",
   "catalogue": {
     "fixture": "library-029-flow02-beam-catalogue.json",
-    "sha256": "36fb4bdb03b6c48004e0269ce614d2725966957ed9732e82d0c1425d08318adb",
+    "sha256": "a5dc3cd1bf700a5e24e36f326e4229655b17a36bad8cc56495d56277b5376cbf",
     "accepted_b05_option": "3x20/2x16",
     "physical_companion": "The accepted bottom-inventory option with reseated outer axes and an added middle top bar for the cross-tie."
   },

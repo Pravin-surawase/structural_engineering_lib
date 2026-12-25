@@ -185,6 +185,13 @@ class OneWaySlabDetailingInput:
         )
 
 
+@dataclass(frozen=True)
+class _PlacedOneWayDetailingInput(OneWaySlabDetailingInput):
+    """Distribution centroid from the same crossed rows as the flexural depth."""
+
+    d_distribution_mm: float
+
+
 def _validate_accepted_flexure_result(result: OneWaySlabFlexureResult) -> None:
     """Fail closed unless the retained P7 state is internally consistent."""
     if result.status is not OneWaySlabFlexureStatus.FLEXURE_ONLY_PENDING_P8:
@@ -319,7 +326,11 @@ def check_simply_supported_one_way_slab_detailing(
     )
     maximum_bar_diameter_mm = geometry.thickness_mm / 8.0
     maximum_main_spacing_mm = min(3.0 * flexure.input.d_mm, 300.0)
-    maximum_distribution_spacing_mm = min(5.0 * flexure.input.d_mm, 300.0)
+    # Keep the slab depth cap and check the actual distribution row as well.
+    spacing_depth = flexure.input.d_mm
+    if isinstance(detailing_input, _PlacedOneWayDetailingInput):
+        spacing_depth = min(spacing_depth, detailing_input.d_distribution_mm)
+    maximum_distribution_spacing_mm = min(5.0 * spacing_depth, 300.0)
     basic_span_to_depth_ratio = flexure.effective_short_span_mm / flexure.input.d_mm
     basic_span_to_depth_limit = 20.0
 

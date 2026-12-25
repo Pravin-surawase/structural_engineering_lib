@@ -27,11 +27,14 @@ from structural_lib.beam.flexure import (
 from structural_lib.beam.reinforcement import Face
 from structural_lib.codes.is456.beam.detailing import (
     AnchorageCheckResult,
+    _check_clear_spacing,
     calculate_bar_spacing,
     check_anchorage_at_simple_support,
-    check_min_spacing,
 )
-from structural_lib.codes.is456.common.reinforcement import max_steel_area
+from structural_lib.codes.is456.common.reinforcement import (
+    _minimum_is456_bar_clearance_mm,
+    max_steel_area,
+)
 from structural_lib.services.rebar_optimizer import Objective, optimize_bar_arrangement
 
 __all__ = [
@@ -273,23 +276,28 @@ def _spacing_checks(
     stirrup_dia_mm: float,
     aggregate_size_mm: float,
 ) -> dict[str, object]:
+    """Screen a nominal aligned layout. Counts do not certify site positions."""
+    dia = arrangement.diameter_mm
+    horizontal_limit = _minimum_is456_bar_clearance_mm(
+        aggregate_size_mm, dia, vertical=False
+    )
+    vertical_limit = _minimum_is456_bar_clearance_mm(
+        aggregate_size_mm, dia, vertical=True
+    )
+    # Spread each row over a subset of the fullest row's axes, including
+    # both end bars. Use its shortest interval, even if the gaps are unequal.
+    fullest = max(arrangement.bars_per_layer)
+    pitch = calculate_bar_spacing(b_mm, cover_mm, stirrup_dia_mm, dia, fullest)
     horizontal: list[dict[str, object]] = []
     for index, bar_count in enumerate(arrangement.bars_per_layer, start=1):
-        center_spacing = calculate_bar_spacing(
-            b_mm,
-            cover_mm,
-            stirrup_dia_mm,
-            arrangement.diameter_mm,
-            bar_count,
-        )
-        ok, message = check_min_spacing(
-            center_spacing, arrangement.diameter_mm, aggregate_size_mm
-        )
+        center_spacing = pitch * ((fullest - 1) // (bar_count - 1))
+        ok, message = _check_clear_spacing(center_spacing, dia, horizontal_limit)
         horizontal.append(
             {
                 "layer": index,
                 "bar_count": bar_count,
                 "center_spacing_mm": center_spacing,
+                "minimum_clear_spacing_mm": horizontal_limit,
                 "clear_spacing_mm": center_spacing - arrangement.diameter_mm,
                 "is_adequate": ok,
                 "message": message,
@@ -299,13 +307,12 @@ def _spacing_checks(
     for index, center_spacing in enumerate(
         arrangement.vertical_center_spacings_mm, start=1
     ):
-        ok, message = check_min_spacing(
-            center_spacing, arrangement.diameter_mm, aggregate_size_mm
-        )
+        ok, message = _check_clear_spacing(center_spacing, dia, vertical_limit)
         vertical.append(
             {
                 "between_layers": [index, index + 1],
                 "center_spacing_mm": center_spacing,
+                "minimum_clear_spacing_mm": vertical_limit,
                 "clear_spacing_mm": center_spacing - arrangement.diameter_mm,
                 "is_adequate": ok,
                 "message": message,
@@ -631,6 +638,7 @@ def _evaluate_reinforcement(
     }
     limitations = (
         "Rectangular, non-bundled bars of one diameter per tension/top group only.",
+        "Layer counts assume aligned subsets of the fullest row. Horizontal pitches are minima. Verify actual axes separately.",
         "No curtailment, lap location, joint congestion, construction sequence, or seismic capacity-design claim.",
         (
             "Anchorage uses the maintained conservative simple-support check with zero M1/V enhancement."
@@ -714,13 +722,12 @@ def _evaluate_reinforcement(
         - (tension_centres[-1] + tension.diameter_mm / 2.0)
         - (compression_centres[-1] + compression.diameter_mm / 2.0)
     )
-    group_min_clear_spacing_mm = max(
-        tension.diameter_mm,
-        compression.diameter_mm,
-        selection.nominal_max_aggregate_size_mm + 5.0,
-        25.0,
+    group_min_clear_spacing_mm = _minimum_is456_bar_clearance_mm(
+        selection.nominal_max_aggregate_size_mm,
+        max(tension.diameter_mm, compression.diameter_mm),
+        vertical=True,
     )
-    group_clear_ok = group_clear_spacing_mm >= group_min_clear_spacing_mm
+    group_clear_ok = group_clear_spacing_mm + 1e-9 >= group_min_clear_spacing_mm
 
     tension_area_ok = tension.area_provided_mm2 + 1e-9 >= ast_required_mm2
     compression_area_ok = compression.area_provided_mm2 + 1e-9 >= asc_required_mm2

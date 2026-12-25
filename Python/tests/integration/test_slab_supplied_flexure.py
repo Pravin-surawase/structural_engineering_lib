@@ -453,3 +453,40 @@ def test_placed_requests_do_not_guess_or_override_missing_or_conflicting_data():
     ):
         with pytest.raises(SlabContractError):
             _strip(125, **{"crossing_diameter_mm": 8, **edit})
+
+
+@pytest.mark.parametrize("kind", ["one_way", "continuous_one_way"])
+@pytest.mark.parametrize("outer,main_depth", [("main", 56), ("distribution", 48)])
+def test_distribution_pitch_preserves_both_placed_depths(kind, outer, main_depth):
+    # 80 mm slab, 20 mm cover, touching Ø8 rows. Retain the shallower
+    # 5d cap for distribution in both orders without changing main d.
+    q = _placed(kind)
+    q["materials"]["fy_nmm2"] = 415
+    g, r = q["geometry"], q["reinforcement"]
+    g.update(short_effective_span_mm=950, long_effective_span_mm=2600, thickness_mm=80)
+    g["bar_layout"].update(bottom_outer_direction=outer)
+    if kind == "continuous_one_way":
+        g["bar_layout"].update(top_clear_cover_mm=20, top_outer_direction=outer)
+    for row in (["main"] if kind == "one_way" else ["positive", "negative"]):
+        r[row + "_bar_diameter_mm"] = 8
+        r[row + "_bar_spacing_mm"] = 140
+    r["distribution_bar_diameter_mm"] = 8
+    for pitch, expected in [(240, "PASS"), (240.00001, "FAIL")]:
+        r["distribution_bar_spacing_mm"] = pitch
+        request = getattr(slab, "load_" + kind + "_json")(json.dumps(q))
+        result = getattr(slab, "design_" + kind)(request)
+        assert result.engineering_status == expected
+        assert summarize(result, current_request=request).status == expected
+        c = result.calculation
+        assert c.serviceability.actual_span_depth_ratio == pytest.approx(
+            950 / main_depth
+        )
+        if kind == "one_way":
+            detail = c.reinforcement.detailing
+            assert detail.input.d_distribution_mm == 104 - main_depth
+            assert detail.maximum_distribution_spacing_mm == 240
+            assert detail.supplied_flexure.effective_depth_mm == main_depth
+            assert c.shear.tau_v_n_per_mm2 == pytest.approx(4.75 / main_depth)
+        else:
+            assert c.distribution_reinforcement.maximum_spacing_mm == 240
+            assert slab.check_action_set(_actions(q)).engineering_status == expected

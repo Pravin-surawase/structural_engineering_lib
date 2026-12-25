@@ -80,7 +80,12 @@ def fixture():
             face: section(candidate, face, None, TABLE_19_M30)
             for face in ("top", "bottom")
         }
-        status = "PASS"
+        # Exact nominal axes in this fixture. Two-bar rows share the edge
+        # positions of both larger rows. The 3- and 4-bar grids do not nest.
+        first = set(left["x_from_left_mm"])
+        second = set(right["x_from_left_mm"])
+        aligned = first <= second or second <= first
+        status = "PASS" if aligned else "FAIL"
         row_scores = []
         for action in candidate["actions"]:
             state = results["top" if action["mu_knm"] < 0 else "bottom"]
@@ -115,6 +120,7 @@ def fixture():
         "sources": [
             "BEAM04 rectangular section; finite two-layer positions and diameters.",
             "IS 456 signed independent strain equilibrium and Table 19 interpolation.",
+            "IS 456 Cl 26.3.2(c) vertical alignment of the two bottom rows.",
             "Catalogue rank uses total variable area, number of variable bars and option IDs.",
         ],
         "request": request,

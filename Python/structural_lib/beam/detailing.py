@@ -8,10 +8,13 @@ from dataclasses import dataclass
 from enum import StrEnum
 from itertools import pairwise
 
+from structural_lib.codes.is456.common.reinforcement import (
+    _minimum_is456_bar_clearance_mm,
+)
 from structural_lib.core.geometry import circle_inside_rounded_rectangle
 from structural_lib.core.validation import validate_finite_real, validate_finite_reals
 
-from .reinforcement import _minimum_is456_bar_clearance_mm
+from .reinforcement import _rows_aligned
 from .semantics import (
     ApplicabilityState,
     CompletenessState,
@@ -2466,7 +2469,7 @@ def check_reinforcement_arrangement(
 ) -> OperationResult:
     """Check the declared section cage, bar spacing, and construction clearances."""
     provenance = _provenance(
-        "reinforcement-arrangement-coordinate-check-wp05-v2",
+        "reinforcement-arrangement-coordinate-check-wp05-v3",
         request.code_data_revision_id,
     )
     try:
@@ -2811,6 +2814,16 @@ def check_reinforcement_arrangement(
             key=lambda item: math.fsum(bar.y_from_top_mm for bar in item[1])
             / len(item[1]),
         )
+        if role in full_roles and not _rows_aligned(
+            ([bar.x_from_left_mm for bar in row] for _, row in physical_rows),
+            tolerance_mm=request.vertical_alignment_tolerance_mm,
+        ):
+            fail(
+                "SPACING.ALIGNMENT",
+                "Longitudinal rows on this face do not share vertical bar axes.",
+                f"bars[{role.value}]",
+                "Align the rows within the supplied tolerance under IS 456 Cl 26.3.2(c).",
+            )
         for (upper_layer, upper), (lower_layer, lower) in zip(
             physical_rows, physical_rows[1:], strict=False
         ):
