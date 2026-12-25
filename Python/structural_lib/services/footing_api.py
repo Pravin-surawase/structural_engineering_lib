@@ -16,6 +16,7 @@ from structural_lib.codes.is456.common.supplied_flexure import (
     SuppliedLayerResistance as SuppliedLayerResistance,
 )
 from structural_lib.codes.is456.footing.bearing import size_footing
+from structural_lib.codes.is456.footing.cage import FootingCageCheck as FootingCageCheck
 from structural_lib.codes.is456.footing.detailing import (
     FootingDetailingResult,
     detail_isolated_footing_bottom_steel,
@@ -76,6 +77,7 @@ _EXCLUSIONS = (
     "Settlement and allowable-soil-pressure derivation are excluded.",
     "Lateral, sliding, uplift and global-overturning checks are excluded.",
     "Edge/corner punching and stepped, sloped or arbitrary geometry are excluded.",
+    "Mat checks assume tied elevations and fixed end planes. Transverse shifts only. No erection or fabrication approval.",
 )
 
 
@@ -137,6 +139,8 @@ class ConcentricIsolatedFootingInput:
     bend_geometry_source_reference: str | None = None
     bend_geometry_source_is_approved: bool = False
     dowel_path: FootingDowelPath | None = None
+    mat_grid: Literal["edge", "equal_cells"] | None = None
+    mat_transverse_tolerance_mm: float | None = None
 
 
 @dataclass(frozen=True)
@@ -289,6 +293,16 @@ def _identity_hash(value: Mapping[str, Any]) -> str:
 
 
 def _validate_request(request: ConcentricIsolatedFootingInput) -> None:
+    allowance = request.mat_transverse_tolerance_mm
+    if allowance is not None and (
+        isinstance(allowance, bool)
+        or not isinstance(allowance, (float, int))
+        or not math.isfinite(allowance)
+        or allowance < 0
+    ):
+        raise ValidationError(
+            "mat_transverse_tolerance_mm must be finite and nonnegative"
+        )
     for name in (
         "case_id",
         "service_load_combination_id",
@@ -502,6 +516,7 @@ def _provenance(
         ),
         core_function_ids=(
             "structural_lib.codes.is456.footing.bearing.size_footing",
+            "structural_lib.codes.is456.footing.cage.check_mat_cage",
             "structural_lib.codes.is456.footing.dowel_path.check_dowel_path",
             "structural_lib.codes.is456.common.supplied_flexure.check_supplied_layer",
             "structural_lib.codes.is456.footing.flexure.footing_flexure",
@@ -526,6 +541,7 @@ def _provenance(
             ),
             "punching": "Cl. 31.6.1 and Cl. 34.2.4.1(b); factored axial action",
             "load_transfer": "Cl. 34.4/34.4.1-34.4.3 and Cl. 26.2.1",
+            "mat_cage": "Cl. 26.3.2, 26.4 and 34.3.1. Fixed tied layers, independent transverse bar shifts only.",
             "dowel_path": "Cl. 26.2.2, 26.2.5.1 and 26.3.2. Two rows of contact laps with reviewed restraint.",
             "supplied_steel": "Cl. 38.1 and Table 19 at physical centres. Bottom steel mass uses 7850 kg/m3.",
             "detailing": (
@@ -662,6 +678,8 @@ def _run_detailing(
         bar_type=request.footing_bottom_bar_type,
         load_transfer_result=load_transfer,
         dowel_path=request.dowel_path,
+        mat_grid=request.mat_grid,
+        mat_transverse_tolerance_mm=request.mat_transverse_tolerance_mm,
         bottom_bar_end_arrangement=request.bottom_bar_end_arrangement,
         bend_internal_radius_mm=request.bend_internal_radius_mm,
         extension_after_bend_mm=request.extension_after_bend_mm,
@@ -1032,7 +1050,9 @@ def design_concentric_isolated_footing_is456(
     else:
         calculation_status = "PASS"
     if detailing_status == "FAIL" and (
-        load_transfer.is_safe or one_way_shear_basis != "actual_provided_pt_final"
+        load_transfer.is_safe
+        or one_way_shear_basis != "actual_provided_pt_final"
+        or (detailing and detailing.cage and detailing.cage.status == "FAIL")
     ):
         failed_checks.append("detailing")
     if path_result:

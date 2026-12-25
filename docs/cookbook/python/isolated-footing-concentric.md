@@ -130,7 +130,9 @@ except InputContractError as error:
 
 Start from the copy-paste recipe above. The first variant demonstrates an
 evaluated transfer failure alongside a HOLD for unequal effective depths.
-The second supplies explicit evidence for a bounded 90-degree bend.
+The second supplies a reviewed 90-degree bend that fits each bar
+individually. The two layers clash at all four corners. Missing dowel
+information leaves the dowel check open alongside this failure.
 
 ```python
 held_depth = json.loads(request_json)
@@ -155,8 +157,10 @@ bent["evidence_review"].update(
     bend_geometry_source_is_approved=True,
 )
 checked = isolated_footing.design(isolated_footing.load_json(json.dumps(bent)))
-assert checked.engineering_status.value == "HOLD"
-assert checked.calculation.detailing_status == "PASS"
+assert checked.engineering_status.value == "FAIL"
+assert checked.calculation.detailing_status == "FAIL"
+assert checked.calculation.detailing.cage.clashing_corners == 4
+assert checked.calculation.detailing.cage.end_gap_upper_mm < 0
 assert checked.calculation.dowel_path_check.holds == ("DOWEL_PATH_MISSING",)
 lower = checked.calculation.detailing.lower
 assert lower.end_anchorage.arrangement == "bend_90"
@@ -171,6 +175,7 @@ laps, restraint, placement and the simultaneous splices.
 ```python
 option = json.loads(request_json)
 option["materials_reinforcement"].update(
+    mat_transverse_tolerance_mm=0.0,  # Synthetic nominal positions only
     dowel_count=12, dowel_diameter_mm=10.0,
     available_dowel_development_length_into_footing_mm=410.0,
     dowel_path=dict(
@@ -185,6 +190,20 @@ assert trial.engineering_status.value == "PASS"
 assert trial.calculation.dowel_path_check.mat_clearance_mm == 16.0
 print(trial.calculation.depth_candidates[0].bottom_steel_mass_kg)
 ```
+
+Read `trial.calculation.detailing.cage` alongside `dowel_path_check`.
+The outside rows of the default `mat_grid="edge"` have no spare transverse
+cover. On a square pad, `mat_grid="equal_cells"` puts the first axis half
+a pitch from the edge. Recalculate after changing the grid. Reported
+`end_gap_lower_mm` and `end_gap_upper_mm` bracket the nominal surface
+gap for raised ends. Intended main crossings are counted separately.
+
+Supply `mat_transverse_tolerance_mm` in mm for independent sideways motion
+of each rigid bar. Tied elevations, longitudinal end planes and the dowel
+region stay fixed. Omission holds placement. Zero checks nominal positions
+only. Positive values test cover, both pitch limits and returns. Shape,
+vertical and erection tolerances need separate evidence. Compare costs
+only for passing trials and rerun saved requests on this build.
 
 For a 90-degree dowel, supply `arrangement="bend_90"`, the straight leg to
 the tangent, `inside_radius_mm`, `tail_mm`, `reviewed_min_radius_mm`,

@@ -1,5 +1,6 @@
 """CF1 and F1–F2. Rebuild physical rows and compare only eligible quantities."""
 
+import json
 import math
 import runpy
 from dataclasses import replace
@@ -233,3 +234,76 @@ def test_cf1_reconstructed_edge_pitch_is_idempotent_at_a_whole_gap_count(outer):
         kg = mass(35, 16, 5900) + mass(n, 12, 2500)
         assert result.mat_steel_kg == pytest.approx(kg)
         assert result.cost == pytest.approx(8.58 * 4000 + 80 * kg)
+
+
+def test_changed_bend_or_grid_rebuilds_clearance_strength_and_priced_rows():
+    q = isolated().model_dump(mode="json")
+    q["geometry_topology"]["maximum_overall_thickness_mm"] = 585
+    m = q["materials_reinforcement"]
+    m.update(
+        permitted_bottom_bar_diameters_mm=[20],
+        bottom_bar_end_arrangement="bend_90",
+        bend_internal_radius_mm=40,
+        extension_after_bend_mm=200,
+        mat_transverse_tolerance_mm=2,
+    )
+    q["evidence_review"].update(
+        bend_geometry_source_is_approved=True,
+        bend_geometry_source_reference="Synthetic 40 and 80 mm alternatives",
+    )
+    original = iso.load(q)
+    failed = iso.measure(original, rates=rates)
+    assert failed.result.calculation.detailing.cage.clashing_corners == 4
+    assert not failed.eligible and failed.cost is None
+    assert iso.compare_depths(original, rates=rates).best is None
+
+    m["mat_grid"] = "equal_cells"
+    moved = iso.load_json(json.dumps(q))
+    assert summarize(failed.result, current_request=moved).status == "STALE"
+    good = iso.measure(moved, rates=rates)
+    assert good.eligible and summarize(good.result).eligible
+    det = good.result.calculation.detailing
+    gap = det.cage
+    assert gap.tied_crossings == 121 and gap.clashing_corners == 0
+    # Shortest distance is from the upper straight to the lower quarter circle.
+    exact = math.hypot(1500 / 11 - 110, 20) - 20
+    assert gap.end_gap_lower_mm <= exact <= gap.end_gap_upper_mm
+    assert gap.adverse_end_lower_mm == pytest.approx(
+        gap.end_gap_lower_mm - 2 * math.sqrt(2)
+    )
+    assert gap.adverse_end_lower_mm > 10
+    assert gap.adverse_parallel_return_margin_mm == pytest.approx(
+        math.sqrt(2) * (1500 / 11 - 60 - 2) - 20 - 25
+    )
+    length = 3000 - 2 * 110 + math.pi * 50 + 400
+    for row, d in zip(good.rows, (525, 505), strict=True):
+        assert row.first_axis_mm == pytest.approx(1500 / 11)
+        assert row.end_arrangement == "bend_90"
+        assert row.length_each_mm == pytest.approx(length)
+        assert row.effective_depth_mm == d
+    assert det.lower.end_anchorage.available_straight_length_mm == 1165
+    assert det.upper.supplied_flexure.moment_passed
+    assert good.mat_steel_kg == pytest.approx(mass(22, 20, length))
+    assert good.cost == pytest.approx(9 * 0.585 * 4000 + 80 * mass(22, 20, length))
+    for shape, r, allowance, expected, reason in [
+        ("bend_90", 80, 2, "FAIL", "MAT_END_COLLISION"),
+        ("bend_90", 40, 10, "HOLD", "MAT_END_MOVEMENT_UNRESOLVED"),
+        ("bend_90", 40, 14, "FAIL", "MAT_MAXIMUM_PITCH"),
+        ("u_hook_180", 40, 2, "HOLD", "MAT_END_CONTACT_OR_UNRESOLVED"),
+        ("bend_90", 40, None, "HOLD", "MAT_TRANSVERSE_TOLERANCE_MISSING"),
+    ]:
+        m.update(
+            bottom_bar_end_arrangement=shape,
+            bend_internal_radius_mm=r,
+            mat_transverse_tolerance_mm=allowance,
+        )
+        request = iso.load(q)
+        assert summarize(good.result, current_request=request).status == "STALE"
+        trial = iso.measure(request, rates=rates)
+        assert trial.cost is None and not trial.eligible
+        assert trial.result.engineering_status.value == expected
+        check = trial.result.calculation.detailing.cage
+        assert reason in check.reasons
+        if r == 80:
+            assert check.end_parts == ("2.arc", "1.main")
+            assert check.end_gap_lower_mm <= -1.31585 <= check.end_gap_upper_mm

@@ -51,7 +51,7 @@ class IsolatedActionsV1(StrictPublicModel):
 
 
 class IsolatedMaterialsReinforcementV1(_ExtendedReinforcementV1):
-    _extensions = frozenset(["dowel_path"])
+    _extensions = frozenset(["dowel_path", "mat_grid", "mat_transverse_tolerance_mm"])
 
     footing_concrete_fck_nmm2: float = Field(ge=15, le=40)
     column_concrete_fck_nmm2: float = Field(gt=0)
@@ -72,6 +72,8 @@ class IsolatedMaterialsReinforcementV1(_ExtendedReinforcementV1):
     bottom_bar_end_arrangement: Literal[
         "straight", "bend_90", "u_hook_180", "bend_135", "mechanical"
     ]
+    mat_grid: Literal["edge", "equal_cells"] | None = None
+    mat_transverse_tolerance_mm: float | None = Field(default=None, ge=0)
     bend_internal_radius_mm: float | None = Field(default=None, gt=0)
     extension_after_bend_mm: float | None = Field(default=None, gt=0)
 

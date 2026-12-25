@@ -14208,6 +14208,33 @@
             ],
             "title": "Lower Bottom Bar Direction"
           },
+          "mat_grid": {
+            "anyOf": [
+              {
+                "enum": [
+                  "edge",
+                  "equal_cells"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mat Grid"
+          },
+          "mat_transverse_tolerance_mm": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mat Transverse Tolerance Mm"
+          },
           "maximum_overall_thickness_mm": {
             "exclusiveMinimum": 0.0,
             "title": "Maximum Overall Thickness Mm",
@@ -20431,6 +20458,210 @@
         "title": "FootingBearingResponse",
         "type": "object"
       },
+      "FootingCageCheck": {
+        "description": "Surface gaps exclude intended main crossings. Only transverse shifts vary.",
+        "properties": {
+          "adverse_end_lower_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adverse End Lower Mm"
+          },
+          "adverse_parallel_return_margin_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adverse Parallel Return Margin Mm"
+          },
+          "clashing_corners": {
+            "title": "Clashing Corners",
+            "type": "integer"
+          },
+          "clear_spacing_margin_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Spacing Margin Mm"
+          },
+          "end_gap_lower_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Gap Lower Mm"
+          },
+          "end_gap_upper_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Gap Upper Mm"
+          },
+          "end_parts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "End Parts",
+            "type": "array"
+          },
+          "end_to_dowel_zone_lower_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End To Dowel Zone Lower Mm"
+          },
+          "first_lower_axis_mm": {
+            "title": "First Lower Axis Mm",
+            "type": "number"
+          },
+          "first_upper_axis_mm": {
+            "title": "First Upper Axis Mm",
+            "type": "number"
+          },
+          "mat_grid": {
+            "enum": [
+              "edge",
+              "equal_cells"
+            ],
+            "title": "Mat Grid",
+            "type": "string"
+          },
+          "mat_transverse_tolerance_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mat Transverse Tolerance Mm"
+          },
+          "maximum_pitch_margin_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum Pitch Margin Mm"
+          },
+          "nominal_status": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "HOLD"
+            ],
+            "title": "Nominal Status",
+            "type": "string"
+          },
+          "parallel_return_margin_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parallel Return Margin Mm"
+          },
+          "placement_status": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "HOLD"
+            ],
+            "title": "Placement Status",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "HOLD"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tied_crossings": {
+            "title": "Tied Crossings",
+            "type": "integer"
+          },
+          "transverse_cover_margin_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transverse Cover Margin Mm"
+          }
+        },
+        "required": [
+          "status",
+          "nominal_status",
+          "placement_status",
+          "reasons",
+          "mat_grid",
+          "mat_transverse_tolerance_mm",
+          "first_lower_axis_mm",
+          "first_upper_axis_mm",
+          "tied_crossings",
+          "clashing_corners",
+          "end_parts",
+          "end_gap_lower_mm",
+          "end_gap_upper_mm",
+          "adverse_end_lower_mm",
+          "transverse_cover_margin_mm",
+          "clear_spacing_margin_mm",
+          "maximum_pitch_margin_mm",
+          "end_to_dowel_zone_lower_mm",
+          "parallel_return_margin_mm",
+          "adverse_parallel_return_margin_mm"
+        ],
+        "title": "FootingCageCheck",
+        "type": "object"
+      },
       "FootingDepthCandidateResponse": {
         "properties": {
           "bottom_steel_mass_kg": {
@@ -20560,6 +20791,16 @@
             "title": "Actual Provided Pt Percent",
             "type": "object"
           },
+          "cage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FootingCageCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "clause_refs": {
             "items": {
               "type": "string"
@@ -20683,7 +20924,8 @@
           "actual_provided_pt_percent",
           "final_one_way_shear",
           "dowel_schedule_link",
-          "accepted_load_transfer"
+          "accepted_load_transfer",
+          "cage"
         ],
         "title": "FootingDetailingResponse",
         "type": "object"
@@ -23417,6 +23659,33 @@
               }
             ],
             "title": "Lower Bottom Bar Direction"
+          },
+          "mat_grid": {
+            "anyOf": [
+              {
+                "enum": [
+                  "edge",
+                  "equal_cells"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mat Grid"
+          },
+          "mat_transverse_tolerance_mm": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mat Transverse Tolerance Mm"
           },
           "maximum_overall_thickness_mm": {
             "exclusiveMinimum": 0.0,

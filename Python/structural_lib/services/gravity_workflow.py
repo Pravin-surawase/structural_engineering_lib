@@ -840,11 +840,12 @@ def _aggregate_envelope(
         issue = _governing_component_issue(
             components, frozenset({"HOLD", "NOT_EVALUATED"})
         )
+        failure = _governing_component_issue(components, frozenset({"FAIL"}))
         return _envelope(
             intake=IntakeStatus.PARTIAL,
             calculation=CalculationStatus.NOT_EVALUATED,
             engineering=EngineeringStatus.HOLD,
-            issues=() if issue is None else (issue,),
+            issues=tuple(item for item in (issue, failure) if item is not None),
         )
     issue = _governing_component_issue(components, frozenset({"FAIL"}))
     return _envelope(
@@ -913,6 +914,8 @@ def _footing_request(
         ),
         dowel_bar_type=basis.dowel_bar_type,
         dowel_path=basis.dowel_path,
+        mat_grid=basis.mat_grid,
+        mat_transverse_tolerance_mm=basis.mat_transverse_tolerance_mm,
         nominal_cover_mm=basis.nominal_cover_mm,
         cover_exposure_basis=basis.cover_exposure_basis,
         cover_exposure_basis_is_approved=basis.cover_exposure_basis_is_approved,
@@ -1368,10 +1371,19 @@ def run_gravity_workflow_v1(
                 ),
                 component_id=footing.id,
                 kind=GravityComponentKindV1.FOOTING,
-                message=footing_result.detailing_hold_reason
-                or ", ".join(
-                    footing_result.hold_reasons or footing_result.failed_checks
-                ),
+                message=", ".join(
+                    (
+                        *footing_result.failed_checks,
+                        *(
+                            footing_result.detailing.reasons
+                            if footing_result.detailing
+                            and footing_result.detailing.status == "FAIL"
+                            else ()
+                        ),
+                        *footing_result.hold_reasons,
+                    )
+                )
+                or footing_result.detailing_hold_reason,
             )
             components.append(
                 GravityComponentResultV1(

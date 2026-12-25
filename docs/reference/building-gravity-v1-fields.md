@@ -238,6 +238,8 @@ External basis needed to advance one footing handoff beyond HOLD.
 | `permitted_bottom_bar_diameters_mm` | array of integer | `[]` |
 | `footing_bottom_bar_type` | `'deformed'`, `'plain'` or `None` | `null` |
 | `bottom_bar_end_arrangement` | `'straight'`, `'bend_90'`, `'u_hook_180'`, `'bend_135'`, `'mechanical'` or `None` | `null` |
+| `mat_grid` | `'edge'`, `'equal_cells'` or `None` | `null` |
+| `mat_transverse_tolerance_mm` | number (≥ 0) or `None` | `null` |
 | `bend_internal_radius_mm` | number (> 0) or `None` | `null` |
 | `extension_after_bend_mm` | number (> 0) or `None` | `null` |
 | `bend_geometry_source_reference` | string (length ≥ 1, length ≤ 512) or `None` | `null` |

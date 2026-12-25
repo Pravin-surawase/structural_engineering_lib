@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-19
+last_updated: 2026-12-26
 doc_type: reference
 task: INDIA-1C
 ---
@@ -10,7 +10,10 @@ task: INDIA-1C
 
 INDIA-1C publishes the existing bounded concentric isolated-footing composition
 through `structural_lib.services.api` and the package root. F1 and F2 extend
-the source workflow. Recompute saved inputs before using any earlier PASS.
+the source workflow. [F06](../planning/engineering-verification.md#f06-results)
+adds assembled mat checks. The benchmarks below specify zero transverse
+movement for nominal geometry. Omission holds placement. Use a reviewed
+movement allowance for the actual layout. Recompute saved inputs before using any earlier PASS.
 
 ## Supported outcome
 

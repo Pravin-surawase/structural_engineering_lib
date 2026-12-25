@@ -160,6 +160,8 @@ def isolated_request():
                 "footing_bottom_bar_type": "deformed",
                 "footing_concrete_fck_nmm2": 25.0,
                 "lower_bottom_bar_direction": "L",
+                # Synthetic tied mat at nominal positions only.
+                "mat_transverse_tolerance_mm": 0.0,
                 "nominal_cover_mm": 50.0,
                 "nominal_max_aggregate_size_mm": 20.0,
                 "permitted_bottom_bar_diameters_mm": [12, 16, 20, 25, 32],

@@ -54,6 +54,8 @@ def _payload(*, detailing: bool = True) -> dict[str, object]:
     if detailing:
         payload.update(
             {
+                # Synthetic tied mat at nominal positions only.
+                "mat_transverse_tolerance_mm": 0.0,
                 "nominal_cover_mm": 50.0,
                 "cover_exposure_basis": "approved severe footing schedule",
                 "cover_exposure_basis_is_approved": True,
@@ -144,7 +146,8 @@ def test_concentric_footing_transports_supported_bend_evidence():
 
     assert response.status_code == 200
     data = response.json()["data"]
-    assert data["status"] == "HOLD" and data["detailing_status"] == "PASS"
+    assert data["status"] == data["detailing_status"] == "FAIL"
+    assert data["detailing"]["cage"]["clashing_corners"] == 4
     lower = data["detailing"]["lower"]
     assert lower["end_anchorage"]["arrangement"] == "bend_90"
     assert lower["end_anchorage"]["anchorage_is_adequate"] is True
@@ -347,3 +350,29 @@ def test_dowel_path_changes_http_disposition_with_both_layers_retained():
     assert failed["dowel_path_check"]["failures"] == ["BOTTOM_MAT_CLEARANCE"]
     path["tail_mm"] = 120
     assert client.post(url, json=payload).status_code == 422
+
+
+def test_mat_placement_transport_distinguishes_missing_zero_and_movement():
+    client = TestClient(_app())
+    url = "/api/v1/design/footing/isolated/concentric"
+    payload = _payload()
+    del payload["mat_transverse_tolerance_mm"]
+    held = client.post(url, json=payload).json()["data"]
+    cage = held["detailing"]["cage"]
+    assert cage["nominal_status"] == "PASS" and cage["placement_status"] == "HOLD"
+    assert (
+        held["detailing_status"] == "HOLD"
+        and "MAT_TRANSVERSE_TOLERANCE_MISSING" in held["hold_reasons"]
+    )
+    for value in (True, -1, "1"):
+        assert (
+            client.post(
+                url, json=dict(payload, mat_transverse_tolerance_mm=value)
+            ).status_code
+            == 422
+        )
+    shifted = client.post(
+        url, json=dict(payload, mat_transverse_tolerance_mm=1)
+    ).json()["data"]
+    assert shifted["status"] == "FAIL"
+    assert shifted["detailing"]["cage"]["transverse_cover_margin_mm"] == -1
