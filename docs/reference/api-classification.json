@@ -9833,6 +9833,35 @@
                 "title": "Bottom Bar End Arrangement",
                 "type": "string"
               },
+              "mat_grid": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "edge",
+                      "equal_cells"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Mat Grid"
+              },
+              "mat_transverse_tolerance_mm": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Mat Transverse Tolerance Mm"
+              },
               "bend_internal_radius_mm": {
                 "anyOf": [
                   {
@@ -9916,7 +9945,7 @@
         "title": "IsolatedFootingInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "5859a5218c9a1ffa842ed6d81aaecc0dece6da071745dbe32733f3b14c23a570",
+      "request_schema_sha256": "895ad46031a164941fc46f900e4b42eb2fce85a0c551bad541e6b51534dd384b",
       "request_field_contracts": [
         {
           "path": "$",
@@ -10593,6 +10622,30 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.mat_grid",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "IDENTITY_AND_PROVENANCE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.mat_transverse_tolerance_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": true,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.nominal_cover_mm",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -10663,7 +10716,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 64,
+      "request_field_count": 66,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",

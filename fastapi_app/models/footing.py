@@ -17,6 +17,7 @@ from pydantic import (
 
 from structural_lib.services.footing_api import (
     DowelPathCheck,
+    FootingCageCheck,
     FootingDowelPath,
     SuppliedLayerResistance,
 )
@@ -89,6 +90,8 @@ class ConcentricIsolatedFootingRequest(BaseModel):
     bottom_bar_end_arrangement: (
         Literal["straight", "bend_90", "u_hook_180", "bend_135", "mechanical"] | None
     ) = None
+    mat_grid: Literal["edge", "equal_cells"] | None = None
+    mat_transverse_tolerance_mm: _FootingNumber | None = Field(default=None, ge=0)
     bend_internal_radius_mm: _FootingNumber | None = Field(default=None, gt=0)
     extension_after_bend_mm: _FootingNumber | None = Field(default=None, gt=0)
     bend_geometry_source_reference: str | None = Field(default=None, min_length=1)
@@ -280,6 +283,7 @@ class FootingDetailingResponse(BaseModel):
     final_one_way_shear: FootingOneWayShearResponse | None
     dowel_schedule_link: FootingDowelScheduleLinkResponse
     accepted_load_transfer: FootingLoadTransferResponse
+    cage: FootingCageCheck | None
 
 
 class FootingProvenanceResponse(BaseModel):

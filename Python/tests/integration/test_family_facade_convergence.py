@@ -150,9 +150,10 @@ def test_isolated_footing_typed_facade_accepts_reviewed_bend_geometry():
     )
     request = isolated_footing.load_json(json.dumps(payload))
     result = isolated_footing.design(request)
-    assert result.engineering_status.value == "HOLD"
+    assert result.engineering_status.value == "FAIL"
     assert result.calculation.dowel_path_check.holds == ("DOWEL_PATH_MISSING",)
-    assert result.calculation.detailing_status == "PASS"
+    assert result.calculation.detailing_status == "FAIL"
+    assert result.calculation.detailing.cage.clashing_corners == 4
     detailing = result.calculation.detailing
     assert detailing is not None
     for row in (detailing.lower, detailing.upper):
@@ -256,7 +257,7 @@ def test_slab_layout_null_is_distinct_from_using_only_declared_depth(recipe):
 _NEW_REINFORCEMENT = {
     "staircase": {"lower_landing", "upper_landing"},
     "flat_slab": {"bar_layout"},
-    "isolated_footing": {"dowel_path"},
+    "isolated_footing": {"dowel_path", "mat_grid", "mat_transverse_tolerance_mm"},
     "combined_footing": {
         "bottom_outer_layer",
         "top_longitudinal_bar_count",

@@ -925,6 +925,60 @@ def test_complete_external_footing_basis_calls_canonical_footing_component() -> 
     assert footing.result["status"] == "FAIL"
 
 
+def test_footing_grid_changes_are_bound_and_clashes_survive_other_holds() -> None:
+    base = _request()
+    basis = _footing_basis(service_axial_kn=800, factored_axial_kn=1200).model_dump()
+    basis.update(
+        minimum_overall_thickness_mm=550,
+        maximum_overall_thickness_mm=550,
+        available_dowel_development_length_into_column_mm=1000,
+        available_dowel_development_length_into_footing_mm=1000,
+        nominal_cover_mm=50,
+        cover_exposure_basis="Synthetic nominal",
+        cover_exposure_basis_is_approved=True,
+        nominal_max_aggregate_size_mm=20,
+        lower_bottom_bar_direction="L",
+        upper_bottom_bar_direction="B",
+        permitted_bottom_bar_diameters_mm=(16,),
+        footing_bottom_bar_type="deformed",
+        bottom_bar_end_arrangement="bend_90",
+        bend_internal_radius_mm=32,
+        extension_after_bend_mm=192,
+        bend_geometry_source_reference="Synthetic R32",
+        bend_geometry_source_is_approved=True,
+        mat_transverse_tolerance_mm=1,
+    )
+    hashes = set()
+    for grid in ("edge", "equal_cells"):
+        req = base.model_copy(
+            update={
+                "footing_design_bases": (
+                    GravityFootingDesignBasisV1(**basis, mat_grid=grid),
+                )
+            }
+        )
+        result = run_gravity_workflow_v1(req)
+        hashes.add(result.design_basis_hash)
+        component = next(
+            item for item in result.components if item.component_id == "F1"
+        )
+        cage = component.result["detailing"]["cage"]
+        assert cage["mat_grid"] == grid and cage["mat_transverse_tolerance_mm"] == 1
+        if grid == "edge":
+            assert component.result_envelope["overall_status"] == "FAIL"
+            assert any(
+                "MAT_END_COLLISION" in issue["message"]
+                for issue in result.result_envelope["issues"]
+            )
+        else:
+            assert cage["status"] == "PASS"
+            assert component.result_envelope["overall_status"] == "HOLD"
+            assert component.result["dowel_path_check"]["holds"] == [
+                "DOWEL_PATH_MISSING"
+            ]
+    assert len(hashes) == 2
+
+
 def test_result_and_action_hashes_are_deterministic_for_same_accepted_request() -> None:
     first = run_gravity_workflow_v1(_request())
     second = run_gravity_workflow_v1(_request())

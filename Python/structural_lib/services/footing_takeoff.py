@@ -43,6 +43,8 @@ class FootingBarRow:
     length_each_mm: float
     effective_depth_mm: float
     mass_kg: float
+    first_axis_mm: float | None = None
+    end_arrangement: str | None = None
 
 
 _CheckedFooting = (
@@ -104,6 +106,16 @@ class FootingTakeoff:
                     row.total_bar_length_mm,
                     row.physical_effective_depth_mm,
                     row.steel_mass_kg,
+                    (
+                        (
+                            detail.cage.first_lower_axis_mm
+                            if row.layer == "lower"
+                            else detail.cage.first_upper_axis_mm
+                        )
+                        if detail.cage
+                        else None
+                    ),
+                    row.end_anchorage.arrangement,
                 )
                 for row in (detail.lower, detail.upper)
             )

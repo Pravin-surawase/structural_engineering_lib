@@ -23,6 +23,7 @@ from structural_lib.codes.is456.common.supplied_flexure import (
     check_supplied_layer,
 )
 from structural_lib.codes.is456.footing._common import net_upward_pressure_nmm2
+from structural_lib.codes.is456.footing.cage import FootingCageCheck, check_mat_cage
 from structural_lib.codes.is456.footing.dowel_path import check_dowel_path
 from structural_lib.codes.is456.footing.flexure import footing_flexure
 from structural_lib.codes.is456.footing.load_transfer import (
@@ -78,7 +79,7 @@ _EXCLUSIONS = (
     "Sliding, lateral load, uplift, overturning and seismic approval are excluded.",
     "Edge/corner punching and stepped, sloped or arbitrary geometry are excluded.",
     "Only straight, 90-degree bend and standard U-hook bottom-bar end arrangements are evaluated.",
-    "Other bends, mechanical anchorage, curtailment, laps, bar-to-bar collision modelling, coordinates and bar-bending schedules are excluded.",
+    "Cage fit assumes tied elevations and fixed end planes. Insertion, shape deviations, laps and fabrication approval are excluded.",
 )
 _UNITS = {
     "length": "mm",
@@ -133,7 +134,7 @@ class FootingEndAnchorageDetailV1:
 
 @dataclass(frozen=True)
 class FootingDirectionDetail:
-    """Selected straight-bar schedule for one orthogonal footing direction.
+    """Selected bar schedule for one orthogonal footing direction.
 
     For a central-band layout, ``spacing_mm`` is the largest scheduled zone
     spacing and ``clear_spacing_mm`` is the smallest clear zone spacing.  The
@@ -209,6 +210,7 @@ class FootingDetailingResult:
     final_one_way_shear: FootingOneWayShearResult | None
     dowel_schedule_link: FootingDowelScheduleLink
     accepted_load_transfer: LoadTransferResult
+    cage: FootingCageCheck | None = None
 
 
 def _area(phi_mm: float) -> float:
@@ -255,6 +257,7 @@ def _result(
     lower_direction: Literal["L", "B"],
     upper_direction: Literal["L", "B"],
     *,
+    cage: FootingCageCheck | None = None,
     lower: FootingDirectionDetail | None = None,
     upper: FootingDirectionDetail | None = None,
     actual_provided_pt_percent: dict[str, float] | None = None,
@@ -280,12 +283,14 @@ def _result(
         final_one_way_shear=final_one_way_shear,
         dowel_schedule_link=_dowel_link(receipt),
         accepted_load_transfer=receipt,
+        cage=cage,
     )
 
 
 def _uniform_zone(
     *,
     distribution_width_mm: float,
+    equal_cells: bool,
     cover_mm: float,
     phi_mm: int,
     required_area_mm2: float,
@@ -296,9 +301,14 @@ def _uniform_zone(
     if centre_span_mm <= 0:
         return None
     area_count = math.ceil(required_area_mm2 / _area(phi_mm))
-    spacing_count = math.ceil(centre_span_mm / max_spacing_mm) + 1
-    count = max(2, area_count, spacing_count)
-    spacing_mm = centre_span_mm / (count - 1)
+    if equal_cells:
+        count = max(2, area_count, math.ceil(distribution_width_mm / max_spacing_mm))
+        spacing_mm = distribution_width_mm / count
+        if spacing_mm < 2 * cover_mm + phi_mm:
+            return None
+    else:
+        count = max(2, area_count, math.ceil(centre_span_mm / max_spacing_mm) + 1)
+        spacing_mm = centre_span_mm / (count - 1)
     clear_spacing_mm = spacing_mm - phi_mm
     if clear_spacing_mm + 1e-9 < minimum_clear_spacing_mm:
         return None
@@ -469,7 +479,8 @@ def _end_anchorage_detail(
         angle_degrees = 180
         bend_arc_length_mm = math.pi * centreline_radius_mm
         vertical_required_mm = 2.0 * centreline_radius_mm
-        return_available_mm = max(0.0, edge_axis_available_mm)
+        # The return starts at the upper tangent, one radius in from the upright.
+        return_available_mm = straight_to_tangent_mm
         return_fits = extension_after_bend_mm <= return_available_mm + 1e-9
     geometry_fits = (
         raw_straight_to_tangent_mm >= -1e-9
@@ -550,6 +561,8 @@ def detail_isolated_footing_bottom_steel(
     bar_type: Literal["plain", "deformed"],
     load_transfer_result: LoadTransferResult,
     dowel_path: FootingDowelPath | None = None,
+    mat_grid: Literal["edge", "equal_cells"] | None = None,
+    mat_transverse_tolerance_mm: float | None = None,
     bottom_bar_end_arrangement: (
         Literal["straight", "bend_90", "u_hook_180", "bend_135", "mechanical"] | None
     ) = None,
@@ -563,8 +576,9 @@ def detail_isolated_footing_bottom_steel(
     Service pressure/SBC is not calculated here.  Missing engineering approval
     and unsupported arrangements return ``HOLD``. A complete but inadequate
     anchorage or physical-fit basis returns ``FAIL``. Missing arrangement input
-    retains the legacy straight-bar behavior: adequate straight bars may pass,
-    while an arrangement choice needed to close anchorage remains ``HOLD``.
+    retains the legacy straight-bar geometry. An unspecified per-bar
+    transverse tolerance holds placement. Zero is a nominal-only check.
+    Equal cells distribute bars at half pitch from both edges on a square.
     """
     if (
         load_transfer_result.supported_case != _LOAD_TRANSFER_SUPPORTED_CASE
@@ -579,6 +593,26 @@ def detail_isolated_footing_bottom_steel(
         return _result(
             "HOLD",
             "Load-transfer receipt is stale or inconsistent with the detailing request.",
+            load_transfer_result,
+            lower_direction,
+            upper_direction,
+        )
+    if (
+        mat_grid not in (None, "edge", "equal_cells")
+        or (mat_grid == "equal_cells" and abs(L_mm - B_mm) > 1e-9)
+        or (
+            mat_transverse_tolerance_mm is not None
+            and (
+                not isinstance(mat_transverse_tolerance_mm, (int, float))
+                or isinstance(mat_transverse_tolerance_mm, bool)
+                or not math.isfinite(mat_transverse_tolerance_mm)
+                or mat_transverse_tolerance_mm < 0
+            )
+        )
+    ):
+        return _result(
+            "HOLD",
+            "Use a supported mat grid (equal cells require a square footing) and a finite nonnegative transverse allowance.",
             load_transfer_result,
             lower_direction,
             upper_direction,
@@ -895,6 +929,7 @@ def detail_isolated_footing_bottom_steel(
                     layout: Literal["uniform", "central_band"] = "central_band"
                 else:
                     zones = _uniform_zone(
+                        equal_cells=mat_grid == "equal_cells",
                         distribution_width_mm=distribution_width_mm,
                         cover_mm=nominal_cover_mm,
                         phi_mm=phi,
@@ -1138,15 +1173,33 @@ def detail_isolated_footing_bottom_steel(
             upper=failed_upper,
         )
 
-    (
-        _,
-        l_detail,
-        b_detail,
-        final_one_way_shear,
-        actual_provided_pt_percent,
-    ) = min(
-        candidates,
-        key=lambda candidate: (
+    # Rank only fully checked pairs. Preserve the cheapest diagnostic in
+    # each disposition when no layout passes. Nominal fit is independent
+    # of the scalar transfer receipt and of placement evidence.
+    best_rank = 3
+    selected: FootingDetailingResult | None = None
+    for _, l_detail, b_detail, final, actual in sorted(
+        candidates, key=lambda item: item[0]
+    ):
+        lower, upper = (
+            (l_detail, b_detail) if lower_direction == "L" else (b_detail, l_detail)
+        )
+        cage = check_mat_cage(
+            lower=lower,
+            upper=upper,
+            length_mm=L_mm,
+            width_mm=B_mm,
+            depth_mm=D_mm,
+            cover_mm=nominal_cover_mm,
+            column_length_mm=column_L_mm,
+            column_width_mm=column_B_mm,
+            dowel_path=dowel_path,
+            dowel_diameter_mm=load_transfer_result.provided_dowel_diameter_mm,
+            aggregate_mm=aggregate_size_mm,
+            grid=mat_grid or "edge",
+            tolerance_mm=mat_transverse_tolerance_mm,
+        )
+        blocked = (
             dowel_path is not None
             and "BOTTOM_MAT_CLEARANCE"
             in check_dowel_path(
@@ -1159,26 +1212,38 @@ def detail_isolated_footing_bottom_steel(
                 cover_mm=nominal_cover_mm,
                 aggregate_mm=aggregate_size_mm,
                 fy=fy,
-                bottom_diameters_mm=(
-                    candidate[1].diameter_mm,
-                    candidate[2].diameter_mm,
-                ),
-            ).failures,
-            candidate[0],
-        ),
-    )
-    return _result(
-        "PASS" if load_transfer_result.is_safe else "FAIL",
-        (
-            "Bottom mat checks passed. Verify the dowel path separately."
-            if load_transfer_result.is_safe
-            else "Bottom mat checks passed but scalar dowel transfer failed."
-        ),
-        load_transfer_result,
-        lower_direction,
-        upper_direction,
-        lower=l_detail if lower_direction == "L" else b_detail,
-        upper=b_detail if upper_direction == "B" else l_detail,
-        actual_provided_pt_percent=actual_provided_pt_percent,
-        final_one_way_shear=final_one_way_shear,
-    )
+                bottom_diameters_mm=(lower.diameter_mm, upper.diameter_mm),
+            ).failures
+        )
+        rank = 2 if blocked or cage.status == "FAIL" else int(cage.status == "HOLD")
+        if rank >= best_rank:
+            continue
+        best_rank = rank
+        status = cage.status
+        reason = (
+            ", ".join(cage.reasons)
+            or "Bottom mat checks passed. Verify the dowel path separately."
+        )
+        if not load_transfer_result.is_safe:
+            status = "FAIL"
+            reason = "Scalar dowel transfer failed. " + reason
+        selected = _result(
+            status,
+            reason,
+            load_transfer_result,
+            lower_direction,
+            upper_direction,
+            lower=lower,
+            upper=upper,
+            cage=cage,
+            actual_provided_pt_percent=actual,
+            final_one_way_shear=final,
+        )
+        if rank == 0 or (
+            rank == 1
+            and cage.nominal_status == "PASS"
+            and mat_transverse_tolerance_mm is None
+        ):
+            break
+    assert selected is not None
+    return selected

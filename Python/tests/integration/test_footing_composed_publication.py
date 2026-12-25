@@ -47,6 +47,7 @@ def _benchmark_request() -> services_api.ConcentricIsolatedFootingInput:
         column_longitudinal_bar_diameter_mm=20.0,
         available_dowel_development_length_into_footing_mm=1_000.0,
         available_dowel_development_length_into_column_mm=1_000.0,
+        mat_transverse_tolerance_mm=0.0,
         nominal_cover_mm=50.0,
         cover_exposure_basis="approved severe footing schedule",
         cover_exposure_basis_is_approved=True,

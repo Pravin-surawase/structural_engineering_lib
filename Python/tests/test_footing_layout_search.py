@@ -37,6 +37,7 @@ def _family(n=12, dia=10, declared=410, path=None, column_cap=1000):
     frozen = Path(__file__).parent / "data/benchmark_vectors/family_review_inputs.json"
     q = json.loads(frozen.read_text())["cases"][10]["request"]
     q["materials_reinforcement"].update(
+        mat_transverse_tolerance_mm=0,
         dowel_count=n,
         dowel_diameter_mm=dia,
         available_dowel_development_length_into_footing_mm=declared,
@@ -187,6 +188,7 @@ def _trial(q, depth, choices=(12, 16, 20, 25, 32)):
         column_longitudinal_bar_diameter_mm=20,
         available_dowel_development_length_into_footing_mm=490,
         available_dowel_development_length_into_column_mm=600,
+        mat_transverse_tolerance_mm=0,
         nominal_cover_mm=50,
         cover_exposure_basis="Synthetic",
         cover_exposure_basis_is_approved=True,
@@ -323,3 +325,178 @@ def test_summary_requires_the_original_footing_path_and_review_basis():
         fresh = summarize(design(change), current_request=change)
         assert fresh.status == expected and fresh.eligible == (expected == "PASS")
         assert not any(key.startswith("bottom.") for key in fresh.failed_checks)
+
+
+# F06. The F2 finite integer enumeration above fixes these nominal schedules.
+_F06_ROWS = (
+    (20, 11),
+    (12, 30),
+    (12, 29),
+    (12, 28),
+    (12, 28),
+    (16, 15),
+    (12, 26),
+    (12, 26),
+    (12, 26),
+    (12, 26),
+    (12, 25),
+    (16, 14),
+    (16, 14),
+    (16, 14),
+    (16, 14),
+    (12, 24),
+    (12, 24),
+)
+
+
+def _corner_gap(phi):
+    # Two equal U curves have a symmetric minimum either side of upright.
+    # Bisect the stationarity equation for the continuous curves.
+    radius = 80 + phi / 2
+    lo, hi = 0.0, math.pi / 2
+    for _ in range(60):
+        angle = (lo + hi) / 2
+        if radius * (math.tan(angle) + math.sin(angle)) < phi:
+            lo = angle
+        else:
+            hi = angle
+    return (
+        math.hypot(
+            math.sqrt(2) * radius * (1 - math.cos(hi)), 2 * radius * math.sin(hi) - phi
+        )
+        - phi
+    )
+
+
+@pytest.mark.parametrize("shape", ["straight", "bend_90", "u_hook_180"])
+@pytest.mark.parametrize("order", ["L", "B"])
+def test_original_whole_mat_controls(shape, order):
+    changes = {}
+    if shape != "straight":
+        changes.update(
+            bend_internal_radius_mm=80,
+            extension_after_bend_mm=200,
+            bend_geometry_source_reference="LOCAL-TRIAL-ONLY-R80-E200",
+            bend_geometry_source_is_approved=True,
+        )
+    for depth, (phi, count) in zip(range(585, 666, 5), _F06_ROWS, strict=True):
+        req = replace(
+            _trial(150, depth),
+            lower_bottom_bar_direction=order,
+            upper_bottom_bar_direction="B" if order == "L" else "L",
+            bottom_bar_end_arrangement=shape,
+            mat_transverse_tolerance_mm=None,
+            **changes,
+        )
+        result = design(req)
+        det = result.detailing
+        cage = det.cage
+        assert result.dowel_path_check.mat_clearance_mm == depth - 490 - 2 * phi
+        assert cage.first_lower_axis_mm == pytest.approx(50 + phi / 2)
+        assert cage.first_upper_axis_mm == pytest.approx(50 + phi / 2)
+        assert cage.placement_status == "HOLD" and cage.adverse_end_lower_mm is None
+        for row, offset in ((det.lower, 0), (det.upper, phi)):
+            assert (row.diameter_mm, row.bar_count) == (phi, count)
+            assert row.spacing_mm == pytest.approx((2900 - phi) / (count - 1))
+            assert (
+                row.end_anchorage.anchorage_is_adequate
+                and row.end_anchorage.geometry_fits
+            )
+            d = depth - 50 - phi / 2 - offset
+            assert row.physical_effective_depth_mm == d
+            tangent = 1225 - phi / 2 - (80 + phi / 2 if shape != "straight" else 0)
+            area = count * math.pi * phi**2 / 4 if tangent >= 2 * d else 0
+            assert row.physical_credited_pt_percent == pytest.approx(area / (30 * d))
+        assert (
+            result.status
+            == result.depth_candidates[0].status
+            == det.status
+            == cage.status
+        )
+        if shape == "straight":
+            assert result.status == "HOLD" and cage.nominal_status == "PASS"
+            assert cage.tied_crossings == count**2 and cage.clashing_corners == 0
+            assert cage.end_gap_lower_mm is None
+        else:
+            assert result.status == "FAIL" and cage.clashing_corners == 4
+            assert "bottom.cage" in summarize(result).failed_checks
+            gap = -phi if shape == "bend_90" else _corner_gap(phi)
+            assert cage.end_gap_lower_mm <= gap <= cage.end_gap_upper_mm < 0
+            assert cage.end_gap_upper_mm - cage.end_gap_lower_mm < 0.2
+            assert cage.end_to_dowel_zone_lower_mm > 25
+
+
+def test_independent_transverse_shifts_and_tied_crossings():
+    edge = _trial(150, 585, (20,))
+    fixed = design(edge)
+    assert fixed.is_ok and fixed.detailing.cage.transverse_cover_margin_mm == 0
+    shifted = design(replace(edge, mat_transverse_tolerance_mm=2))
+    assert shifted.status == "FAIL"
+    assert shifted.detailing.cage.reasons == ("MAT_TRANSVERSE_COVER",)
+    assert shifted.detailing.cage.tied_crossings == 121
+    cells = replace(edge, mat_grid="equal_cells")
+    limit = (300 - 3000 / 11) / 2
+    for allowance, state in (
+        (limit - 0.001, "PASS"),
+        (limit, "PASS"),
+        (limit + 0.001, "FAIL"),
+    ):
+        req = replace(cells, mat_transverse_tolerance_mm=allowance)
+        trial = design(req)
+        cage = trial.detailing.cage
+        assert trial.status == state
+        assert cage.maximum_pitch_margin_mm == pytest.approx(
+            300 - 3000 / 11 - 2 * allowance
+        )
+        assert cage.clear_spacing_margin_mm == pytest.approx(
+            3000 / 11 - 45 - 2 * allowance
+        )
+        assert cage.transverse_cover_margin_mm == pytest.approx(
+            1500 / 11 - 60 - allowance
+        )
+        assert summarize(fixed, current_request=req).status == "STALE"
+
+
+def test_clashing_pair_is_rejected_before_selecting_a_mixed_mat():
+    req = replace(
+        _trial(150, 590),
+        mat_grid="equal_cells",
+        mat_transverse_tolerance_mm=2,
+        bottom_bar_end_arrangement="bend_90",
+        bend_internal_radius_mm=40,
+        extension_after_bend_mm=200,
+        bend_geometry_source_is_approved=True,
+        bend_geometry_source_reference="Synthetic R40",
+    )
+    original = design(replace(req, permitted_bottom_bar_diameters_mm=(16,)))
+    assert original.status == "FAIL"
+    assert original.detailing.cage.parallel_return_margin_mm > 0
+    assert original.detailing.cage.adverse_parallel_return_margin_mm < 0
+    result = design(req)
+    assert result.is_ok
+    mat = result.detailing
+    # Upper bend centre at 110 from the edge and 50 + 18 above lower steel.
+    exact = math.hypot(110 - 1500 / 17, 68) - 50 - 18
+    assert mat.cage.end_gap_lower_mm <= exact <= mat.cage.end_gap_upper_mm
+    assert mat.cage.adverse_end_lower_mm > 0
+    assert result.dowel_path_check.mat_clearance_mm == 64
+    for layer, dia, n, d in ((mat.lower, 16, 17, 532), (mat.upper, 20, 11, 514)):
+        assert (
+            layer.diameter_mm,
+            layer.bar_count,
+            layer.physical_effective_depth_mm,
+        ) == (dia, n, d)
+        radius = 40 + dia / 2
+        length = 3000 - 2 * (50 + dia / 2 + radius) + math.pi * radius + 400
+        assert layer.steel_mass_kg == pytest.approx(
+            n * length * math.pi * dia**2 / 4 * 7.85e-6
+        )
+        force = n * math.pi * dia**2 / 4 * 415 / 1.15
+        neutral = force / (0.36 * 25 * 3000)
+        assert layer.supplied_flexure.resistance_kn_m == pytest.approx(
+            force * (d - 0.42 * neutral) / 1e6
+        )
+        assert (
+            layer.end_anchorage.available_straight_length_mm
+            == 1275 - 50 - dia / 2 - radius
+        )

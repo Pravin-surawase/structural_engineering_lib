@@ -78,6 +78,8 @@ def _benchmark_input(**overrides: object) -> ConcentricIsolatedFootingInput:
 
 def _detailed_benchmark_input(**overrides: object) -> ConcentricIsolatedFootingInput:
     values: dict[str, object] = {
+        # Synthetic tied mat at nominal positions only.
+        "mat_transverse_tolerance_mm": 0.0,
         "nominal_cover_mm": 50.0,
         "cover_exposure_basis": "approved severe footing schedule",
         "cover_exposure_basis_is_approved": True,
@@ -265,7 +267,8 @@ def test_supported_bend_basis_is_retained_by_public_footing_result():
         )
     )
 
-    assert result.status == "HOLD" and result.detailing_status == "PASS"
+    assert result.status == result.detailing_status == "FAIL"
+    assert result.detailing.cage.clashing_corners == 4
     assert result.detailing is not None
     assert result.detailing.lower is not None and result.detailing.upper is not None
     for detail in (result.detailing.lower, result.detailing.upper):

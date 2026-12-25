@@ -69,6 +69,8 @@ def request_for(case: str) -> dict[str, Any]:
         "column_longitudinal_bar_diameter_mm": 20.0,
         "available_dowel_development_length_into_footing_mm": 1_000.0,
         "available_dowel_development_length_into_column_mm": 1_000.0,
+        # This reference exercises nominal positions only.
+        "mat_transverse_tolerance_mm": 0.0,
         "nominal_cover_mm": 50.0,
         "cover_exposure_basis": "EXAMPLE-ONLY-SEVERE-FOOTING-SCHEDULE",
         "cover_exposure_basis_is_approved": True,

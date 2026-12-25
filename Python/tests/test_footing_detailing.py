@@ -48,6 +48,8 @@ def _case(**changes):
         "analysis_d_B_mm": 400,
         "fck": 25,
         "fy": 415,
+        # Synthetic tied mat at nominal positions only.
+        "mat_transverse_tolerance_mm": 0.0,
         "nominal_cover_mm": 50,
         "exposure_basis": "approved severe footing schedule",
         "exposure_is_approved": True,
@@ -116,6 +118,9 @@ def test_rectangle_short_direction_has_consistent_buildable_zone_schedule():
         "outer_band_each",
     ]
     central, outer = short.zones
+    assert result.cage.tied_crossings == result.lower.bar_count * result.upper.bar_count
+    assert result.cage.first_upper_axis_mm == pytest.approx(50 + short.diameter_mm / 2)
+    assert _case(L_mm=3000, B_mm=2000, mat_grid="equal_cells").status == "HOLD"
     assert central.width_mm == 2000
     assert outer.width_mm == 500
     assert central.provided_area_mm2 >= central.required_area_mm2
@@ -177,7 +182,9 @@ def test_explicit_90_degree_bend_closes_anchorage_and_geometry():
         bend_geometry_source_is_approved=True,
     )
 
-    assert result.status == "PASS"
+    assert result.status == "FAIL"
+    assert result.cage.clashing_corners == 4
+    assert "MAT_END_COLLISION" in result.cage.reasons
     assert result.lower is not None and result.upper is not None
     for detail in (result.lower, result.upper):
         anchorage = detail.end_anchorage
@@ -208,15 +215,28 @@ def test_standard_u_hook_closes_shorter_footing_anchorage():
         bend_geometry_source_is_approved=True,
     )
 
-    assert result.status == "PASS"
+    assert result.status == "FAIL"
+    assert result.cage.clashing_corners == 4
+    assert "MAT_END_COLLISION" in result.cage.reasons
     assert result.lower is not None and result.upper is not None
     anchorage = result.lower.end_anchorage
     assert anchorage.arrangement == "u_hook_180"
     assert anchorage.available_straight_length_mm == pytest.approx(314)
     assert anchorage.anchorage_value_mm == 192
     assert anchorage.total_available_development_length_mm == pytest.approx(506)
-    assert anchorage.return_extension_available_mm == pytest.approx(344)
+    assert anchorage.return_extension_available_mm == pytest.approx(314)
     assert anchorage.anchorage_is_adequate and anchorage.geometry_fits
+    overrun = _case(
+        L_mm=1200,
+        B_mm=1200,
+        permitted_diameters_mm=(12,),
+        bottom_bar_end_arrangement="u_hook_180",
+        bend_internal_radius_mm=24,
+        extension_after_bend_mm=315,
+        bend_geometry_source_reference="SYNTHETIC",
+        bend_geometry_source_is_approved=True,
+    )
+    assert overrun.status == "FAIL" and not overrun.lower.end_anchorage.geometry_fits
 
 
 def test_complete_bend_basis_fails_inadequate_anchorage_or_physical_fit():

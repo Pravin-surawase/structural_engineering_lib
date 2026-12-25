@@ -457,6 +457,28 @@ def _pad_checks(c: footing_api.ConcentricIsolatedFootingResult) -> list[CheckSum
     checks.extend(CheckSummary(item, "FAIL") for item in c.failed_checks)
     checks.extend(CheckSummary(item, "HOLD") for item in c.hold_reasons)
     if c.detailing:
+        cage = c.detailing.cage
+        if cage:
+            checks.append(
+                CheckSummary(
+                    "bottom.cage",
+                    cage.nominal_status,
+                    cage.end_gap_lower_mm,
+                    "mm",
+                    0.0,
+                    reason=", ".join(cage.end_parts) or None,
+                )
+            )
+            checks.append(
+                CheckSummary(
+                    "bottom.placement",
+                    cage.placement_status,
+                    cage.adverse_end_lower_mm,
+                    "mm",
+                    0.0,
+                    reason=", ".join(cage.reasons) or None,
+                )
+            )
         for mat in (c.detailing.lower, c.detailing.upper):
             if mat:
                 layer = mat.supplied_flexure

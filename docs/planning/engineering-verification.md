@@ -5,17 +5,15 @@
 **Status:** Active
 **Importance:** High
 **Created:** 2026-12-21
-**Last Updated:** 2026-12-25
+**Last Updated:** 2026-12-26
 
 ## Start here
 
-**Next is F06, whole-cage clearance.** Read the [F05 decisions](#f05-results)
-and [footing controls](#footing-controls). Begin with
-`codes/is13920/joint_paths.py` and its geometry dependencies. Freeze
-independent distances for all 102 originals before changes. Verify
-bends, returns, contact and placement reserves. Trace a moved bar to
-depth, strength, development, the schedule and eligibility. Then check
-SE7 and SE9B. Keep the original failed layouts for comparison.
+**Next is F07, development and bond.** Read the [F06 results](#f06-results).
+Start at `codes/is456/footing/dowel_path.py` and `load_transfer.py`.
+Follow the stress basis and length credited through the actual bends,
+hooks, laps and restraint checks. Keep the 102 original cages separate
+from the alternatives. Replay F1–F2 and the D12D/E synthetic controls.
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
 
@@ -23,7 +21,7 @@ Use the [file register](../verification/python-file-review.csv) and
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
 `e2378554` after that release. Rebuild results from requests on the chosen
 build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** F01–F05 are later source changes outside 0.34.0.
+restarts it.** F01–F06 are later source changes outside 0.34.0.
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the
@@ -297,9 +295,9 @@ Keep other member and building cases as regression evidence.
 
 ### Footing controls
 
-The previous priority moves to F06. Keep the limitation visible now.
+The [F06 results](#f06-results) cover these controls. At the historical baseline,
 [Footing detailing](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/codes/is456/footing/detailing.py)
-checks local end fit and explicitly excludes bar-to-bar collision modelling.
+checked local end fit and excluded bar-to-bar collision modelling.
 The [takeoff](https://github.com/Pravin-surawase/structural_engineering_lib/blob/e23785541b76ef693584d3beba398ad16f86d5bf/Python/structural_lib/services/footing_takeoff.py) covers a
 limited material scope. Neither establishes a collision-free cage.
 
@@ -307,7 +305,7 @@ The previous screen used 17 thicknesses from 585 through 665 mm in 5 mm
 steps, both L/B layer orders and three end shapes. The bent trials used
 80 mm internal radius and 200 mm extension. It reported 34 right-angle and
 34 U-hook corner intrusions alongside 34 straight contact controls.
-**The independent whole-cage replay remains pending.**
+The [independent replay](#f06-results) reproduced those failures.
 
 Rebuild the full centreline and steel envelope, including all corners,
 adjacent bars and the dowel region. Check segment ends, arc interiors and
@@ -844,6 +842,123 @@ Recalculate saved requests on the selected build. A section check cannot
 establish fabrication fit or site placement. The [102 whole-cage controls](#footing-controls)
 remain for F06. No release or project approval. D13D stays paused and
 G+1 remains on HOLD.
+
+## F06 results
+
+**26 December 2026.** The source baseline `a3bdfd9e` accepted all 102
+saved requests. The individual bends developed enough length and fit
+the concrete envelope. Both directions used the same corner space.
+A reviewed shape alone cannot establish the fit of the assembled mat.
+
+The [file register](../verification/python-file-review.csv) traces 26
+complete file reads through implementation `48265afe`. Three other files
+routed to F06 were byte-identical to earlier reads of the two beam
+detailing modules and circular column cage. Their earlier scopes stand.
+The register covers 463 tracked Python library files, including two new
+geometry files. The 128 full reads record specific decisions. They do
+not qualify the other calculations in those files.
+
+| Original R80/E200 study | Independent nominal result | Public outcome without a movement allowance |
+|---|---|---|
+| 34 right-angle trials | Uprights share an axis. Overlap equals the diameter, 12, 16 or 20 mm. | 34 FAIL |
+| 34 U-hook trials | Continuous-curve intrusion 11.704, 15.486 or 19.214 mm. | 34 FAIL |
+| 34 straight controls | 17,840 intended tied crossings at zero surface gap. | 34 HOLD for placement, all nominal checks pass |
+
+All **272** affected corners were reproduced. The square F2 grid uses
+a 3,000 mm pad, 450 mm column, 50 mm cover, M25, Fe415, 20 mm aggregate
+and both layer orders at each of 17 depths from 585 to 665 mm. R80 is
+an inside radius in mm and E200 is a straight extension in mm. Retain the
+originals in the F06 evidence bundle. No movement budget was in those inputs.
+
+### Independent checks and limits
+
+- Regenerate the F2 integer schedules and freeze targets before source changes.
+  `reference.py` uses finite line projections and continuous circle
+  minimisation. The repository test independently bisects the symmetric
+  U-hook station. For equal diameter φ and centreline radius R, minimise
+  `2R²(1−cos θ)² + (2R sin θ−φ)²`, then subtract φ from its square root.
+  Curved and straight pairs include tips and intermediate stations.
+- The two orthogonal axes in a symmetric mat reflect into the near quadrant.
+  Parallel rows have identical profiles. Their least centre separation is
+  the transverse pitch. Count each band boundary once. Compare tangent-to-tip
+  runs, surface gaps, parallel clear spacing, maximum pitch, covered edges
+  and the two-row dowel envelope separately. The straight dowel tip lies
+  440 mm below the pad top. At 585 mm two Ø20 layers leave 55 mm to the
+  continuous mat envelope. No weaving through the grid is assumed.
+- The shared finite-segment calculation in `core/_bar_geometry.py`
+  preserves the joint path callers. In `footing/cage.py` every 3° chord
+  contributes at most `R × (1 − cos 1.5°)` to the distance error.
+  All nominal minima were inside their brackets within 0.000001 mm.
+  The widest bracket in these trials was 0.124 mm rounded up. A negative
+  upper bound proves intrusion. Unresolved bounds and unapproved return
+  contact hold. Tied main crossings are intentional. The returned pair
+  locates the upper-bound witness, ordered lower then upper, counted from
+  the nearest edge.
+- The movement model holds elevations, longitudinal end planes and the
+  dowel region fixed. Each bar can move independently sideways by ±t mm.
+  Parallel pitch varies by up to 2t. A perpendicular pair can lose at most
+  √2t of gap. Use separate checks for overlapping parallel uprights.
+  The raised-end projection must clear the complete dowel region or hold
+  for more evidence. The dowel path check still owns the vertical floor,
+  leg, bend, lap and missing evidence. A known failure governs.
+- The basis is [IS 456:2000, 26.3.2, 26.4, 34.3.1 and Table 19](https://www.nfrlyconstruction.org/uploads/File/Codes/17072023-23_147_IS-456-with-all-ammendments.pdf_504314034.pdf).
+  The transverse movement allowance is an explicit trial input. A cover
+  allowance alone cannot specify relative movement at a crossing.
+  The initial straight F2 shear comparison disagreed on bent layouts.
+  Retain the original reference and separate continuation calculation.
+  For example, Ø12 at D = 625 mm gives d = 569 mm. The tangent is
+  1,133 mm from the column face, short of 2d = 1,138 mm. At that
+  physical cut the uncredited M25 comparison gives 0.962669 utilisation.
+  Across both orders 64 bent layer checks lost the increase. The common
+  analysis-depth supplied-area comparison remains a separate calculation.
+
+### Selection, evidence and handoff
+
+`detail_isolated_footing_bottom_steel` checks the assembled candidate
+before ranking. A U return starts at its tangent. Preserve local
+anchorage evidence even when the assembled cage fails. Direct Python,
+saved family requests, gravity components and HTTP carry the same placement
+inputs. Recompute after changing the grid, shape, diameter or allowance.
+A diagnostic schedule can retain quantities. Only eligible results get
+a price. Recheck old requests before relying on any saved PASS.
+
+- The 204 explicit variations replayed the 102 layouts at zero and
+  ±2 mm. All 34 straight layouts pass at zero. Their outer transverse
+  cover falls to 48 mm at the adverse 2 mm position. The 68 bent layouts
+  fail in both sets. Zero describes nominal geometry only.
+- Another 24 square half-pitch trials kept the end planes unchanged.
+  At D = 585 mm, eleven Ø20 per layer, R40/E200 and ±2 mm, a 90° bend
+  has a 13.091 mm nominal minimum. The continuous adverse result is
+  11.521 mm and the conservative bound exceeds 10.245 mm. Pitch is
+  272.727 mm. The two layers weigh 181.054 kg. The same grid with R80
+  produces 1.316 mm intrusion against a straight run. R40 U returns
+  touch and stay on HOLD. At ±14 mm the maximum pitch exceeds 300 mm.
+  The 24 outcomes were 4 PASS, 16 FAIL and 4 HOLD.
+- At D = 590 mm the equal-cell Ø16-only option clashes. With R40/E200,
+  ±2 mm and the full schedule, 17 Ø16 below and 11 Ø20 above give
+  532 and 514 mm depths and 64 mm to the dowel tips. Verify resistance,
+  anchorage and mass using those rows. This is a bounded alternative,
+  with no change to the original inputs.
+- Replayed the F1–F2 reference at explicit nominal positions through
+  Python, saved requests and HTTP (25,805 comparisons), supplied footing
+  quantities and prices (41,244 comparisons), the 1,980 F04 proposals
+  and 81 F05 options (43 eligible). SE7 retained 10 and 6 mm intrusions
+  and the 105 mm blocked interval. Both SE9B connected inputs matched
+  their archives. Independent comparisons covered 343,935 pairs and
+  1,206 groups over 108 node trials, with 96 blocked insertions.
+
+Run the durable regressions from the repository root.
+
+```bash
+./scripts/python_runtime.sh -m pytest Python/tests/test_footing_layout_search.py Python/tests/integration/test_supplied_footing_workflow.py Python/tests/unit/test_gravity_workflow_v1.py fastapi_app/tests/test_footing.py
+```
+
+The external F06 bundle retains the originals, initial mismatch, frozen
+geometry and supplemental shear references, comparisons and replay commands.
+These are synthetic source checks. They provide no installation sequence,
+shape scatter, vertical tolerance, bond approval or site acceptance.
+F07 must revisit development and confinement independently. G+1 stays on
+HOLD. D13D remains paused. No release.
 
 ## First session
 
