@@ -12,6 +12,8 @@ from structural_lib.codes.is456.common.bond import (
     COMPRESSION_BOND_FACTOR,
     MAX_LAP_DIAMETER_MM,
     PLAIN_BOND_NMM2,
+    bond_length_mm,
+    stagger_distance_mm,
     straight_lap_mm,
     tension_bend_credit_mm,
     tension_bond_nmm2,
@@ -604,13 +606,16 @@ def development_length(request: DevelopmentLengthRequest) -> OperationResult:
         )
         * compression_factor
     )
-    unbundled = (
-        request.bar_diameter_mm
-        * request.bar_stress_n_per_mm2
-        / (4 * design_bond_stress)
+    bundle_percent = {1: 100, 2: 110, 3: 120, 4: 133}[request.bundle_size]
+    unbundled = bond_length_mm(
+        request.bar_diameter_mm, request.bar_stress_n_per_mm2, design_bond_stress
     )
-    bundle_factor = {1: 1.0, 2: 1.1, 3: 1.2, 4: 1.33}[request.bundle_size]
-    required = unbundled * bundle_factor
+    required = bond_length_mm(
+        request.bar_diameter_mm,
+        request.bar_stress_n_per_mm2,
+        design_bond_stress,
+        percent=bundle_percent,
+    )
     return completed_result(
         DEVELOPMENT_LENGTH_OPERATION,
         inputs,
@@ -620,7 +625,7 @@ def development_length(request: DevelopmentLengthRequest) -> OperationResult:
             "stress_state_factor": compression_factor,
             "design_bond_stress_n_per_mm2": design_bond_stress,
             "unbundled_development_length_mm": unbundled,
-            "bundle_factor": bundle_factor,
+            "bundle_factor": bundle_percent / 100,
             "required_development_length_mm": required,
         },
         provenance=provenance,
@@ -1010,7 +1015,7 @@ def _lap_required_length(
     bar: LongitudinalBarPath,
     stress_state: StressState,
     direct_tension: bool,
-    tension_factor: float,
+    tension_percent: int,
 ) -> tuple[float | None, OperationResult]:
     development = development_length(
         DevelopmentLengthRequest(
@@ -1035,7 +1040,7 @@ def _lap_required_length(
         required_development,
         compression=stress_state is StressState.COMPRESSION,
         direct_tension=direct_tension,
-        tension_factor=tension_factor,
+        tension_percent=tension_percent,
     )
     return required, development
 
@@ -1076,17 +1081,17 @@ def _lap_run_membership(
     return run_by_bar
 
 
-def _lap_tension_factor(
+def _lap_tension_percent(
     splice: SpliceDetail,
     pairs: dict[str, tuple[LongitudinalBarPath, ...]],
-) -> float:
+) -> int:
     """Apply Cl. 26.2.5.1(c) to visible top, corner and adjacent laps.
 
     This path profile has coordinates from the top and left. The enclosing
     arrangement must establish cover at the other faces.
     """
     if splice.stress_state is StressState.COMPRESSION:
-        return 1.0
+        return 100
     bars = pairs[splice.splice_id]
     diameter = bars[0].diameter_mm
     low_top = min(b.y_from_top_mm for b in bars) - diameter / 2 < 2 * diameter
@@ -1109,7 +1114,7 @@ def _lap_tension_factor(
         for b in others
     )
     conditions = int(top) + int(corner or close)
-    return (1.0, 1.4, 2.0)[conditions]
+    return (100, 140, 200)[conditions]
 
 
 def _lap_station_count(
@@ -1148,7 +1153,7 @@ def _lap_station_count(
         other.run_id
         for other in role_laps
         if abs(lap.centre_mm - other.centre_mm)
-        < 1.3 * max(lap.required_length_mm, other.required_length_mm)
+        < stagger_distance_mm(max(lap.required_length_mm, other.required_length_mm))
     }
     worst: dict[str, int | float] = {"percentage": -1}
     for station in stations_to_check:
@@ -1624,7 +1629,7 @@ def check_laps_and_curtailment(
                 )
                 for zone in request.prohibited_splice_zones
             )
-            tension_factor = _lap_tension_factor(splice, pairs)
+            tension_percent = _lap_tension_percent(splice, pairs)
             required_values: list[float] = []
             for bar in bars:
                 required, development = _lap_required_length(
@@ -1632,7 +1637,7 @@ def check_laps_and_curtailment(
                     bar,
                     splice.stress_state,
                     splice.direct_tension,
-                    tension_factor,
+                    tension_percent,
                 )
                 if required is None:
                     if development.applicability is ApplicabilityState.NOT_APPLICABLE:

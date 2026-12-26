@@ -9,6 +9,7 @@ from typing import Literal
 
 from structural_lib.codes.is456.common.bond import (
     MAX_LAP_DIAMETER_MM,
+    bond_length_mm,
     straight_lap_mm,
     tension_bend_credit_mm,
 )
@@ -112,7 +113,9 @@ def check_dowel_path(
     # Lap demand is for the smaller bar at full stress, even when a
     # reviewed compression force reduces the development demand.
     small = min(phi, main)
-    ld = small * 0.87 * fy / (4 * transfer.supported_concrete_design_bond_stress_nmm2)
+    ld = bond_length_mm(
+        small, 0.87 * fy, transfer.supported_concrete_design_bond_stress_nmm2
+    )
     # Vertical bars include the corner pairs. No horizontal top-cast laps.
     congested = cover < 2 * small or (clear is not None and clear < max(75, 6 * small))
     lap = straight_lap_mm(
@@ -120,7 +123,7 @@ def check_dowel_path(
         ld,
         compression=transfer.compression_only,
         direct_tension=not transfer.compression_only,
-        tension_factor=1.4 if congested else 1.0,
+        tension_percent=140 if congested else 100,
     )
     column_space = path.column_height_mm - cover
     column = min(

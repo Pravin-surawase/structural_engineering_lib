@@ -39,6 +39,7 @@ from ..common.bond import (
     COMPRESSION_BOND_FACTOR,
     MAX_LAP_DIAMETER_MM,
     PLAIN_BOND_NMM2,
+    bond_length_mm,
     straight_lap_mm,
     tension_bend_credit_mm,
     tension_bond_nmm2,
@@ -341,8 +342,9 @@ def calculate_development_length_unrounded(
             clause_ref="Cl. 26.2.1.1",
         )
 
-    ld = (bar_dia * sigma_s) / (4 * tau_bd)
-    return ld / COMPRESSION_BOND_FACTOR if in_compression else ld
+    if in_compression:
+        tau_bd *= COMPRESSION_BOND_FACTOR
+    return bond_length_mm(bar_dia, sigma_s, tau_bd)
 
 
 @clause("26.2.1")
@@ -411,8 +413,8 @@ def calculate_lap_length(
         )
     minimum = straight_lap_mm(bar_dia, ld, compression=not in_tension)
     if in_tension:
-        allowance = 1.5 if is_seismic else 1.3 if splice_percent > 50 else 1.0
-        minimum = max(minimum, allowance * ld)
+        percent = 150 if is_seismic else 130 if splice_percent > 50 else 100
+        minimum = max(minimum, percent * ld / 100)
     return float(math.ceil(minimum))
 
 

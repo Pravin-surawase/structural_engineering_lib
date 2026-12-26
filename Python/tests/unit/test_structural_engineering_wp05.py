@@ -1449,3 +1449,27 @@ def test_support_extension_exact_endpoint_and_adjacent_stations():
         (nextafter(end, inf), "pass"),
     ]:
         assert _f07_anchors(replace(path, path_end_x_mm=x)).engineering == state
+
+
+@pytest.mark.parametrize(
+    "grade,diameter,count,expected",
+    [(30, 20, 2, 797.5), (25, 16, 4, 826.5)],
+)
+def test_compression_bundle_percentages_preserve_exact_lengths(
+    grade, diameter, count, expected
+):
+    # Full Fe500 at 435 MPa with compression bond 3.0 and 2.8 MPa.
+    request = DevelopmentLengthRequest(
+        "IS456-WP05",
+        diameter,
+        435,
+        500,
+        grade,
+        BarSurface.DEFORMED,
+        StressState.COMPRESSION,
+        count,
+    )
+    assert (
+        development_length(request).outputs["required_development_length_mm"]
+        == expected
+    )

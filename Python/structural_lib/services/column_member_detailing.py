@@ -21,6 +21,7 @@ from structural_lib.codes.is456.column.positioned_biaxial import (
 from structural_lib.codes.is456.common.bond import (
     MAX_LAP_DIAMETER_MM,
     compression_contact_lap_mm,
+    stagger_distance_mm,
 )
 from structural_lib.core.result_contract import (
     EngineeringStatus,
@@ -288,7 +289,7 @@ def _check_laps(
         )
     for left, right in pairwise(laps):
         distance = (right.start_mm + right.end_mm - left.start_mm - left.end_mm) / 2
-        if distance < 1.3 * required_mm:
+        if distance < stagger_distance_mm(required_mm):
             record(
                 "COLUMN.LAP_STAGGER",
                 _FAIL,
@@ -296,7 +297,7 @@ def _check_laps(
                 "Lap group centres need at least 1.3 times the required lap length.",
                 _BOND,
                 actual_mm=distance,
-                required_mm=1.3 * required_mm,
+                required_mm=stagger_distance_mm(required_mm),
             )
     max_count = max(
         sum(
