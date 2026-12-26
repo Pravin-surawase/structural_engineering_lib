@@ -15,7 +15,7 @@
 ### Completed
 
 - [F07 evidence](planning/engineering-verification.md#f07-results) covers 6,984 numerical comparisons, 22 decision controls, F1–F2, both B2 continuation studies and the beam and column reference cases.
-- The focused checks cover 59 Python and FastAPI test files. The corrected support and lap controls passed the 267-test recheck. The separate 279 caller tests passed.
+- All 2,886 tests across 59 Python and FastAPI files passed. Verified 12 extra COL07 controls for overlap, ring placement and withheld outputs.
 
 ### Issues encountered
 
@@ -24,7 +24,7 @@
 
 ### Root causes and resolutions
 
-- Centralise the tabulated bond and lap limits. Separate projected compression anchorage and tensile bend allowances. Carry full support stress, actual runs and restraint requirements through the decision and retain the required lengths in estimates.
+- Centralise the tabulated bond and lap limits. Separate projected compression anchorage and tensile bend allowances. Carry full support stress, actual runs and restraint requirements through the decision and retain the required lengths in estimates. Represent the 110% allowance as an integer ratio to keep the exact 797.5 mm contact lap admissible.
 
 ### Rework and recurrence
 

@@ -968,7 +968,7 @@ equivalent anchorage answer different questions. Recompute saved requests
 and regenerate schedules, quantities and prices on the chosen build.
 
 The [file register](../verification/python-file-review.csv) records 21
-complete reads from `81dcc8a0` through the changes in `93945833`. All
+complete reads from `81dcc8a0` through `93945833` and `8ee0d443`. All
 nine original F07 files are included. There are now 464 tracked Python
 library files and 143 complete reads across the project. Each decision
 covers only the recorded topic.
@@ -1003,6 +1003,17 @@ covers only the recorded topic.
   lengths round up again. Separately, 17 of 22 targeted controls disagreed
   with expectations. These include conservative errors and withheld
   evidence as well as false passes. All matched after correction.
+- A separate exact check of the first repair found 76 last-bit differences
+  among 374 quarter-millimetre bundle values. In the circular COL07 case,
+  a 725 mm compression length with 110% allowance rejected an exact
+  797.5 mm overlap. Use the tabulated bond in kPa and integer percentages
+  in `bond_length_mm` and `compression_contact_lap_mm`. Keep the bar
+  stress unrounded. All 3,024 lengths now match the nearest float to the
+  rational result, including 1,065 exactly representable values. All 12
+  additional circular controls match. Moving the start from 1,172.5 mm
+  to the next higher float with the upper end fixed at 1,970 mm fails
+  and withholds both drawing and schedule. Check end distances on both
+  sides of the lap and the 75 mm ring pitch independently.
 - In the Ø20 M20 Fe415 example, 361.05 N/mm² and 1.92 N/mm² give
   940.234375 mm. The compatibility display can still show 940. The zone
   estimate carries 941 mm and rounds the complete 5,482 mm middle cut
@@ -1020,6 +1031,8 @@ covers only the recorded topic.
   The 127 OpenSees and PyNite comparisons preserved the permanent reaction
   and both drifts. Maximum residual was below 3e-13 in reported units for
   this last group. The archived rounded inputs and numeric tolerances stand.
+  Across both archived reviews only development lengths changed, by
+  less than 1.2e-13 mm. No decision changed.
 - Replayed the nine BEAM05 and six COL07 reference programs covering
   62 beam and 66 column controls. Compare the actual overlap, both transfer
   sections, bracket links, tails, stagger, allowed pitch, moment sign,
