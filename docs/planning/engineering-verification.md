@@ -9,11 +9,11 @@
 
 ## Start here
 
-**Next is F07, development and bond.** Read the [F06 results](#f06-results).
-Start at `codes/is456/footing/dowel_path.py` and `load_transfer.py`.
-Follow the stress basis and length credited through the actual bends,
-hooks, laps and restraint checks. Keep the 102 original cages separate
-from the alternatives. Replay F1–F2 and the D12D/E synthetic controls.
+**Next is F08, shear and torsion.** Read the [F07 results](#f07-results).
+Start at `codes/is456/beam/shear.py` with SE8A and the actual link schedule.
+Verify both axes and punching at the physical footing cuts. Preserve the
+113 combined and 72 fixed-pad reversals pending individual checks of the
+support exception. Retain F07 development and restraint decisions.
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
 
@@ -21,7 +21,7 @@ Use the [file register](../verification/python-file-review.csv) and
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
 `e2378554` after that release. Rebuild results from requests on the chosen
 build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** F01–F06 are later source changes outside 0.34.0.
+restarts it.** F01–F07 are later source changes outside 0.34.0.
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the
@@ -959,6 +959,123 @@ These are synthetic source checks. They provide no installation sequence,
 shape scatter, vertical tolerance, bond approval or site acceptance.
 F07 must revisit development and confinement independently. G+1 stays on
 HOLD. D13D remains paused. No release.
+
+## F07 results
+
+F07 follows force transfer through the actual bar
+and the consumer of its length. A printed allowance, a physical cut and
+equivalent anchorage answer different questions. Recompute saved requests
+and regenerate schedules, quantities and prices on the chosen build.
+
+The [file register](../verification/python-file-review.csv) records 21
+complete reads from `81dcc8a0` through the changes in `93945833`. All
+nine original F07 files are included. There are now 464 tracked Python
+library files and 143 complete reads across the project. Each decision
+covers only the recorded topic.
+
+- `development_length`, `check_anchorage`, `check_laps_and_curtailment`
+  and `check_seismic_detailing` now share bond data with the scalar
+  route in `codes/is456/beam/detailing.py` through `common/bond.py`.
+  Follow the result into `create_beam_detailing` and
+  `generate_bbs_from_detailing`. Older anchorage results cannot qualify
+  new cutoffs.
+- `check_nested_lap_placement` and `check_support_lap_continuity` retain
+  physical link and station checks. `check_column_member_detailing` and
+  the circular and mixed contact checks retain the individual transfer
+  sections and enclosure requirements.
+- `check_isolated_footing_load_transfer`, `check_dowel_path` and
+  `detail_isolated_footing_bottom_steel` distinguish bearing, physical
+  development and mat fit. `review_pad_connection_v1` and
+  `apply_resistance` keep the B2 continuation separate from lapped dowels.
+
+### Independent checks
+
+- Freeze F1–F2, both D12 reviews and their targets before changing source.
+  Use steel force divided by transferable force per mm of bonded perimeter,
+  with N, mm and N/mm² throughout. The independent decimal calculation
+  used six concretes, seven diameters, three steel grades, three surfaces,
+  two stress states and four bundle sizes. There were 3,024 combinations
+  and 6,984 comparisons including the applicable scalar lengths and laps.
+  Compare lengths to 1e-9 mm absolute plus 1e-12 relative. Decide against
+  unrounded values. Include equality and ±1e-10 mm controls.
+- Before repair, 11 short straight tension laps missed the 200 mm minimum.
+  Recovering the plain M30 value by division made 20 exact whole-millimetre
+  lengths round up again. Separately, 17 of 22 targeted controls disagreed
+  with expectations. These include conservative errors and withheld
+  evidence as well as false passes. All matched after correction.
+- In the Ø20 M20 Fe415 example, 361.05 N/mm² and 1.92 N/mm² give
+  940.234375 mm. The compatibility display can still show 940. The zone
+  estimate carries 941 mm and rounds the complete 5,482 mm middle cut
+  up to 5,490 mm. A resolved fabrication schedule requires the actual
+  centreline, radius and tail. No bend credit is added to a physical cut.
+- The original 370 mm B2 continuation exceeds the largest calculated
+  compression demand of 101.7102 mm, but fails the independent full-stress
+  check. The tension and compression requirements are 970.9821 and
+  776.7857 mm. D12E's 1,000 mm F2 continuation passes with its supplied
+  synthetic assumptions. Preserve F1, short embed, missing zone, weak
+  restraint and interference controls. No lap occurs in this continuation.
+- D12D matched 314 connection and 36 geometric comparisons. D12E matched
+  193 comparisons across the 13 synthetic outcomes. Independent OpenSees
+  checks covered 36 signed cut components and 72 steel comparisons.
+  The 127 OpenSees and PyNite comparisons preserved the permanent reaction
+  and both drifts. Maximum residual was below 3e-13 in reported units for
+  this last group. The archived rounded inputs and numeric tolerances stand.
+- Replayed the nine BEAM05 and six COL07 reference programs covering
+  62 beam and 66 column controls. Compare the actual overlap, both transfer
+  sections, bracket links, tails, stagger, allowed pitch, moment sign,
+  placement bounds and the schedule. Missing evidence stays incomplete.
+  Retain the [F06 controls](#f06-results), including the 102 originals,
+  204 movement trials, 24 alternatives, F1–F2 and supplied workflows.
+  Preserve the 1,980 F04 and 81 F05 checks. F1–F2 gave 25,805 matches
+  across Python, recomputed saved requests and HTTP. F06 retained 68
+  nominal clashes and 34 incomplete straight controls. At a support
+  station of 4,800 mm, exact Ld/3 passes. The adjacent representable
+  endpoint just below it fails and the one just above passes.
+
+### Changes and limits
+
+- [IS 456:2000 with Amendment 3](https://nfrlyconstruction.org/uploads/File/Codes/17072023-23_147_IS-456-with-all-ammendments.pdf_504314034.pdf),
+  26.2.1–5, 26.5.3 and 34.4, and [BIS Amendment 6](https://services.bis.gov.in/tmp/CED19013804_03062024_1.pdf#page=3)
+  govern the bond and splice checks. [NPTEL Lesson 15](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m6l15.pdf#page=6)
+  supplies a separate force-balance comparison. Compression uses 1.25
+  times the bond stress. The shared table starts at M20. The scalar
+  compatibility route uses the lower row for intermediate grades. The
+  explicit profile still requires a supported grade.
+- An ordinary lap requires **both** diameters at most 32 mm. The smaller
+  diameter governs the footing lap length. Retain the distinct 34.4.4
+  exclusion and the unspliced controls. A reduced compression stress must
+  still transfer the excess force. The 1.10 allowance for the column
+  contact-pair profile modifies development before the 24φ minimum.
+  Use the same requirement in the check, detail and member summary.
+- Tension bend credit is limited to 16φ per path. Compression needs
+  axial projection. The dowel path models the tangent, centre radius,
+  actual arc and tail fit separately. A generic angle cannot supply
+  a missing projection. A measured shortage survives incomplete evidence.
+  At a simple support check full tension, physical extension and M1/V
+  plus anchorage beyond centre. The width screen takes zero moment credit
+  and at most half the support width. A bend must reach the centre to
+  earn credit on the bounded path. Vertical fit still needs a real detail.
+- Check each steel demand against active original runs, counting one
+  transfer through two pieces. The ordinary path uses the visible top
+  and left faces and adjacent laps. Verify other cover faces, casting
+  orientation, link seating and congestion in the enclosing arrangement.
+  Direct tension member confinement needs separate evidence. Under
+  [IS 13920:2016 §6.2.6.1](https://nfrlyconstruction.org/uploads/File/Codes/17072023-29_147_IS_13920-2016_DUCTILE_DETAILING_OF_RC_STRUCTURES.pdf_504314034.pdf#page=7)
+  the generic seismic context can detect short laps and inadequate
+  links. Without physical run and yielding-zone evidence it cannot
+  qualify a seismic lap.
+
+Reproduce the focused engineering checks from the repository root.
+
+```bash
+./scripts/python_runtime.sh -m pytest Python/tests/unit/test_structural_engineering_wp05.py Python/tests/unit/test_detailing.py Python/tests/test_footing_layout_search.py Python/tests/integration/test_{pad_connection,pad_resistance,bbs}.py Python/tests/integration/*{lap,splice}*.py
+./scripts/python_runtime.sh docs/verification/check_library_030_beam05_support_top_lap_reference.py
+./scripts/python_runtime.sh docs/verification/check_library_030_col07_mixed_splice_reference.py
+```
+
+F07 is a source verification. No site or fabrication approval, release,
+helix decision, new soil assumption or extension to the torsional revision.
+**G+1 stays on HOLD. D13D remains paused.**
 
 ## First session
 

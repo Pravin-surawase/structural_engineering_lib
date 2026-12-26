@@ -5,6 +5,37 @@
 
 ---
 
+## 2026-12-26 — Session: F07 bond and anchorage
+
+**Task:** STRUCTLIB-F07
+**Agent:** MAIN
+**Branch:** `codex/f07-bond-anchorage`
+**Focus:** Check the force, actual path, lap, restraint and scheduled length.
+
+### Completed
+
+- [F07 evidence](planning/engineering-verification.md#f07-results) covers 6,984 numerical comparisons, 22 decision controls, F1–F2, both B2 continuation studies and the beam and column reference cases.
+- The focused checks cover 59 Python and FastAPI test files. The corrected support and lap controls passed the 267-test recheck. The separate 279 caller tests passed.
+
+### Issues encountered
+
+- The starting source differed on 31 numerical and 17 targeted controls. Some errors lengthened cuts, others permitted deficient details.
+- Subtracting the support station lost precision at exactly one third of the required length. Compare the submitted endpoint to the limit in the same coordinates.
+
+### Root causes and resolutions
+
+- Centralise the tabulated bond and lap limits. Separate projected compression anchorage and tensile bend allowances. Carry full support stress, actual runs and restraint requirements through the decision and retain the required lengths in estimates.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+Start [F08](planning/engineering-verification.md#start-here) with shear and torsion. D13D stays paused and G+1 remains on HOLD.
+
+---
+
 ## 2026-12-26 — Session: F06 assembled footing cages
 
 **Task:** STRUCTLIB-F06
