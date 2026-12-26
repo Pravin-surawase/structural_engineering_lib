@@ -33,13 +33,14 @@ def _path(**changes):
     return FootingDowelPath(**(fields | changes))
 
 
-def _family(n=12, dia=10, declared=410, path=None, column_cap=1000):
+def _family(n=12, dia=10, declared=410, path=None, column_cap=1000, main=20):
     frozen = Path(__file__).parent / "data/benchmark_vectors/family_review_inputs.json"
     q = json.loads(frozen.read_text())["cases"][10]["request"]
     q["materials_reinforcement"].update(
         mat_transverse_tolerance_mm=0,
         dowel_count=n,
         dowel_diameter_mm=dia,
+        column_longitudinal_bar_diameter_mm=main,
         available_dowel_development_length_into_footing_mm=declared,
         available_dowel_development_length_into_column_mm=column_cap,
         dowel_path=path.model_dump() if path else None,
@@ -500,3 +501,30 @@ def test_clashing_pair_is_rejected_before_selecting_a_mixed_mat():
             layer.end_anchorage.available_straight_length_mm
             == 1275 - 50 - dia / 2 - radius
         )
+
+
+@pytest.mark.parametrize("main,expected", [(32, "PASS"), (34, "FAIL"), (36, "FAIL")])
+def test_physical_lap_limit_applies_to_either_piece_after_scalar_pass(main, expected):
+    path = _path(footing_straight_mm=380, compression_stress_nmm2=180)
+    actual = _family(4, 20, 1000, path, main=main)
+    assert actual.load_transfer.is_safe
+    assert actual.status == expected
+    assert actual.dowel_path_check.required_lap_mm == pytest.approx(
+        20 * 361.05 / (4 * 2.8)
+    )
+    assert actual.dowel_path_check.failures == (() if main == 32 else ("LAP_DIAMETER",))
+
+
+def test_missing_radius_cannot_hide_a_known_tension_deficit():
+    path = _path(
+        footing_straight_mm=100,
+        arrangement="bend_90",
+        stress_basis="full_tension",
+        column_height_mm=2500,
+        column_overlap_mm=2000,
+    )
+    result = _family(4, 20, 1000, path, column_cap=2100)
+    assert result.status == "FAIL"
+    assert result.dowel_path_check.failures == ("FOOTING_DEVELOPMENT",)
+    assert "BEND_GEOMETRY_MISSING" in result.dowel_path_check.holds
+    assert result.dowel_path_check.usable_footing_mm is None

@@ -14,7 +14,6 @@ from dataclasses import dataclass
 from typing import Literal
 
 from structural_lib.codes.is456.beam.detailing import (
-    calculate_development_length,
     evaluate_tension_bar_anchorage_v1,
 )
 from structural_lib.codes.is456.beam.flexure import calculate_ast_required
@@ -958,7 +957,7 @@ def detail_isolated_footing_bottom_steel(
                     geometry_source_reference=bend_geometry_source_reference,
                     geometry_source_is_approved=bend_geometry_source_is_approved,
                 )
-                ld_mm = calculate_development_length(phi, fck, fy, bar_type)
+                ld_mm = math.ceil(end_anchorage.required_development_length_mm)
                 if not end_anchorage.anchorage_is_adequate:
                     pair_anchorage_failure = True
                 if not end_anchorage.bounded_constructability_is_adequate:

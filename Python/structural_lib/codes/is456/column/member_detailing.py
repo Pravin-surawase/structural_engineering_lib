@@ -10,6 +10,10 @@ from structural_lib.codes.is456.beam.detailing import (
     calculate_development_length_unrounded,
 )
 from structural_lib.codes.is456.beam.shear import shear_reinforcement_component_kn
+from structural_lib.codes.is456.common.bond import (
+    COMPRESSION_BOND_FACTOR,
+    straight_lap_mm,
+)
 
 
 @dataclass(frozen=True)
@@ -75,4 +79,6 @@ def straight_column_bond_lengths(
     """Full design tension development and equal-bar compression lap minima."""
     tension = calculate_development_length_unrounded(diameter_mm, fck_nmm2, fy_nmm2)
     # Cl. 26.2.1.1 permits 25% higher bond stress in compression.
-    return tension, max(tension / 1.25, 24 * diameter_mm)
+    return tension, straight_lap_mm(
+        diameter_mm, tension / COMPRESSION_BOND_FACTOR, compression=True
+    )

@@ -752,7 +752,7 @@ class TestExactTensionBarAnchorageV1:
 
 
 class TestStirrupAnchorage:
-    """Tests for stirrup anchorage hooks per IS 456 Cl 26.2.2.2."""
+    """Tests for stirrup anchorage hooks per IS 456 Cl 26.2.2.4(b)."""
 
     def test_regular_stirrup(self):
         """Regular stirrup: 90° hook, 8d extension."""
@@ -792,3 +792,27 @@ def test_unknown_longitudinal_bar_type_is_rejected_by_both_hook_imports():
         for helper in (route.get_min_bend_radius, route.calculate_standard_hook):
             with pytest.raises(ValueError, match="bar_type"):
                 helper(32, bar_type="deformd")
+
+
+def test_bond_domain_and_straight_lap_floors():
+    from structural_lib.core.errors import MaterialError
+
+    with pytest.raises(MaterialError, match="M20"):
+        get_bond_stress(15)
+    with pytest.raises(ValueError, match="32 mm"):
+        calculate_lap_length(36, 25, 415)
+    assert calculate_lap_length(6, 40, 250) == 200
+    assert calculate_lap_length(6, 40, 250, in_tension=False) == 144
+    assert calculate_lap_length(20, 30, 500, "plain") == 1450
+    demand = 940.234375
+    for angle in (45, 90, 135, 180):
+        credit = 4 * 20 * (angle // 45)
+        for delta in [-1e-10, 0, 1e-10]:
+            result = evaluate_tension_bar_anchorage_v1(
+                bar_dia=20,
+                fck=20,
+                fy=415,
+                available_straight_length_mm=demand - credit + delta,
+                arrangement=f"bend_{angle}",
+            )
+            assert result.is_adequate == (delta >= 0)

@@ -4,10 +4,20 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from itertools import pairwise
 
+from structural_lib.codes.is456.common.bond import (
+    COMPRESSION_BOND_FACTOR,
+    MAX_LAP_DIAMETER_MM,
+    PLAIN_BOND_NMM2,
+    bond_length_mm,
+    stagger_distance_mm,
+    straight_lap_mm,
+    tension_bend_credit_mm,
+    tension_bond_nmm2,
+)
 from structural_lib.codes.is456.common.reinforcement import (
     _minimum_is456_bar_clearance_mm,
 )
@@ -40,6 +50,7 @@ LAP_CURTAILMENT_CHECK_OPERATION = "is456.beam.lap_curtailment.check/v1"
 SEISMIC_DETAILING_CHECK_OPERATION = "is456.beam.seismic_detailing.check/v1"
 ARRANGEMENT_CHECK_OPERATION = "structural.reinforcement_arrangement.check/v1"
 IS456_CODE_DATA_REVISION = "is456-amd6-wp05-v1"
+_ANCHORAGE_METHOD = "is456-anchorage-path-check-wp05-v3"
 IS13920_CODE_DATA_REVISION = "is13920-2016-amd2-wp05-v1"
 
 
@@ -489,23 +500,9 @@ def _not_evaluated(
     )
 
 
-def _bond_stress_plain_tension(concrete_grade: float) -> float | None:
-    if concrete_grade == 20:
-        return 1.2
-    if concrete_grade == 25:
-        return 1.4
-    if concrete_grade == 30:
-        return 1.5
-    if concrete_grade == 35:
-        return 1.7
-    if concrete_grade >= 40:
-        return 1.9
-    return None
-
-
 def development_length(request: DevelopmentLengthRequest) -> OperationResult:
     provenance = _provenance(
-        "is456-development-length-amd6-wp05-v1",
+        "is456-development-length-amd6-wp05-v2",
         request.code_data_revision_id,
     )
     errors = validate_finite_reals(
@@ -541,7 +538,7 @@ def development_length(request: DevelopmentLengthRequest) -> OperationResult:
         or not _positive(request.concrete_grade_n_per_mm2)
         or not isinstance(request.bar_surface, BarSurface)
         or not isinstance(request.stress_state, StressState)
-        or not isinstance(request.bundle_size, int)
+        or type(request.bundle_size) is not int
         or request.bundle_size not in (1, 2, 3, 4)
     ):
         return rejected_result(
@@ -575,7 +572,7 @@ def development_length(request: DevelopmentLengthRequest) -> OperationResult:
             ),
             provenance=provenance,
         )
-    plain_tension = _bond_stress_plain_tension(request.concrete_grade_n_per_mm2)
+    plain_tension = PLAIN_BOND_NMM2.get(min(request.concrete_grade_n_per_mm2, 40))
     if plain_tension is None:
         return not_applicable_result(
             DEVELOPMENT_LENGTH_OPERATION,
@@ -597,16 +594,28 @@ def development_length(request: DevelopmentLengthRequest) -> OperationResult:
         BarSurface.FUSION_BONDED_EPOXY_DEFORMED: 1.6 * 0.8,
     }[request.bar_surface]
     compression_factor = (
-        1.25 if request.stress_state is StressState.COMPRESSION else 1.0
+        COMPRESSION_BOND_FACTOR
+        if request.stress_state is StressState.COMPRESSION
+        else 1.0
     )
-    design_bond_stress = plain_tension * surface_factor * compression_factor
-    unbundled = (
-        request.bar_diameter_mm
-        * request.bar_stress_n_per_mm2
-        / (4 * design_bond_stress)
+    design_bond_stress = (
+        tension_bond_nmm2(
+            plain_tension,
+            deformed=request.bar_surface is not BarSurface.PLAIN,
+            epoxy=request.bar_surface is BarSurface.FUSION_BONDED_EPOXY_DEFORMED,
+        )
+        * compression_factor
     )
-    bundle_factor = {1: 1.0, 2: 1.1, 3: 1.2, 4: 1.33}[request.bundle_size]
-    required = unbundled * bundle_factor
+    bundle_percent = {1: 100, 2: 110, 3: 120, 4: 133}[request.bundle_size]
+    unbundled = bond_length_mm(
+        request.bar_diameter_mm, request.bar_stress_n_per_mm2, design_bond_stress
+    )
+    required = bond_length_mm(
+        request.bar_diameter_mm,
+        request.bar_stress_n_per_mm2,
+        design_bond_stress,
+        percent=bundle_percent,
+    )
     return completed_result(
         DEVELOPMENT_LENGTH_OPERATION,
         inputs,
@@ -616,7 +625,7 @@ def development_length(request: DevelopmentLengthRequest) -> OperationResult:
             "stress_state_factor": compression_factor,
             "design_bond_stress_n_per_mm2": design_bond_stress,
             "unbundled_development_length_mm": unbundled,
-            "bundle_factor": bundle_factor,
+            "bundle_factor": bundle_percent / 100,
             "required_development_length_mm": required,
         },
         provenance=provenance,
@@ -636,25 +645,34 @@ def _anchorage_bend_value(
             f"paths[{path.bar_id}].bend_schedule_reference",
             "Bind the bends to the current fabrication detail.",
         )
-    if any(
-        not bend.bend_id or bend.angle_degrees not in (45, 90, 135, 180)
-        for bend in path.bends
+    ids = [bend.bend_id.strip() for bend in path.bends]
+    if (
+        not all(ids)
+        or len(ids) != len(set(ids))
+        or any(bend.angle_degrees not in (45, 90, 135, 180) for bend in path.bends)
     ):
         return 0.0, _diagnostic(
             ANCHORAGE_CHECK_OPERATION,
             "BEND.INVALID",
-            "Every credited bend requires identity and a supported 45-degree increment.",
+            "Every credited bend requires a unique identity and a supported 45-degree increment.",
             f"paths[{path.bar_id}].bends",
             "Correct the actual bend schedule.",
         )
-    diameter = path.development.bar_diameter_mm
-    value = math.fsum(4 * diameter * bend.angle_degrees / 45 for bend in path.bends)
-    return min(16 * diameter, value), None
+    if path.development.stress_state is StressState.COMPRESSION:
+        # Angles alone cannot establish axial projection under Cl. 26.2.2.2.
+        return 0.0, None
+    return (
+        tension_bend_credit_mm(
+            path.development.bar_diameter_mm,
+            sum(bend.angle_degrees for bend in path.bends),
+        ),
+        None,
+    )
 
 
 def check_anchorage(request: AnchorageCheckRequest) -> OperationResult:
     provenance = _provenance(
-        "is456-anchorage-path-check-wp05-v2",
+        _ANCHORAGE_METHOD,
         request.code_data_revision_id,
     )
     try:
@@ -715,6 +733,7 @@ def check_anchorage(request: AnchorageCheckRequest) -> OperationResult:
     checks: list[dict[str, object]] = []
     utilizations: list[float] = []
     diagnostics: list[Diagnostic] = []
+    pending: list[Diagnostic] = []
     for path in request.paths:
         if (
             not path.critical_section_id
@@ -822,50 +841,83 @@ def check_anchorage(request: AnchorageCheckRequest) -> OperationResult:
                 development.diagnostics[0],
                 provenance=provenance,
             )
+        simple = path.location is AnchorageLocation.SIMPLE_SUPPORT
+        compression = path.development.stress_state is StressState.COMPRESSION
+        if simple and not compression:
+            # Cl. 26.2.3.3(c) uses fd even when the supplied local stress
+            # is smaller. Keep the full-stress result ID with the check.
+            fd = 0.87 * path.development.steel_yield_strength_n_per_mm2
+            if path.development.bar_stress_n_per_mm2 < fd:
+                development = development_length(
+                    replace(path.development, bar_stress_n_per_mm2=fd)
+                )
         required = float(development.outputs["required_development_length_mm"])
-        if path.direction is AnchorageDirection.INCREASING_X:
-            straight = path.path_end_x_mm - path.critical_section_x_mm
-        else:
-            straight = path.critical_section_x_mm - path.path_start_x_mm
+        increasing = path.direction is AnchorageDirection.INCREASING_X
+        sign = 1 if increasing else -1
+        tangent = path.path_end_x_mm if increasing else path.path_start_x_mm
+        straight = sign * (tangent - path.critical_section_x_mm)
         available = straight + bend_value
         criterion = "direct_development"
         moment_shear_contribution = 0.0
         anchorage_beyond_centre = 0.0
-        if path.location is AnchorageLocation.SIMPLE_SUPPORT:
+        if compression and (simple or (path.bends and straight < required)):
+            pending.append(
+                _diagnostic(
+                    ANCHORAGE_CHECK_OPERATION,
+                    "ANCHORAGE.COMPRESSION_BASIS",
+                    "The positive support rule is tension-only. A compression bend needs its actual axial projection.",
+                    f"paths[{path.bar_id}]",
+                    "Supply the physical compression detail or demonstrate straight development.",
+                )
+            )
+            continue
+        if simple:
+            # Compare in the submitted station coordinates. Subtracting a
+            # large station from an exact face + Ld/3 loses low bits. Only
+            # that exact endpoint earns equality, with no tolerance band.
+            boundary = path.critical_section_x_mm + sign * (required / 3)
+            extension = required if tangent == boundary else 3 * straight
             evidence = path.simple_support_evidence
-            if (
+            missing_actions = (
                 evidence is None
                 or not _nonnegative(evidence.moment_resistance_nmm)
                 or not _positive(evidence.support_shear_n)
                 or not evidence.action_row_ids
                 or not all(evidence.action_row_ids)
-            ):
-                return _not_evaluated(
-                    ANCHORAGE_CHECK_OPERATION,
-                    inputs,
-                    provenance,
-                    "Simple-support anchorage requires moment resistance, support shear, and source action rows.",
-                    f"paths[{path.bar_id}].simple_support_evidence",
+            )
+            if missing_actions:
+                pending.append(
+                    _diagnostic(
+                        ANCHORAGE_CHECK_OPERATION,
+                        "EVIDENCE.REQUIRED",
+                        "Simple-support anchorage requires moment resistance, support shear, and source action rows.",
+                        f"paths[{path.bar_id}].simple_support_evidence",
+                        "Provide the current support actions.",
+                    )
+                )
+                if extension >= required:
+                    continue
+                # M1/V is unknown, but the extension already fails.
+                available = extension
+                criterion = "simple_support_extension"
+            else:
+                assert evidence is not None
+                moment_shear_contribution = (
+                    evidence.moment_resistance_nmm / evidence.support_shear_n
                 )
             assert support_centre is not None
-            centre = support_centre
-            anchorage_beyond_centre = (
-                path.path_end_x_mm - centre
-                if path.direction is AnchorageDirection.INCREASING_X
-                else centre - path.path_start_x_mm
-            )
+            anchorage_beyond_centre = sign * (tangent - support_centre)
+            # A scheduled turn before the centre cannot establish a
+            # developed length beyond it on this tangent-only profile.
+            if anchorage_beyond_centre < 0:
+                bend_value = 0.0
             anchorage_beyond_centre = max(0.0, anchorage_beyond_centre) + bend_value
-            moment_shear_contribution = (
-                evidence.moment_resistance_nmm / evidence.support_shear_n
-            )
-            # Cl 26.2.3.3(a) requires physical extension into the support as
-            # well as the diameter/development criterion in (c). Express both
-            # against Ld; M1/V cannot compensate for a missing bar extension.
-            available = min(
-                moment_shear_contribution + anchorage_beyond_centre, 3 * straight
-            )
-            criterion = "simple_support_extension_and_moment_shear_plus_lo"
-        passed = required <= available + 1e-9
+            if not missing_actions:
+                available = min(
+                    moment_shear_contribution + anchorage_beyond_centre, extension
+                )
+                criterion = "simple_support_extension_and_moment_shear_plus_lo"
+        passed = required <= available
         if not passed:
             diagnostics.append(
                 _diagnostic(
@@ -898,17 +950,27 @@ def check_anchorage(request: AnchorageCheckRequest) -> OperationResult:
             }
         )
 
-    passed = not diagnostics
+    passed = not diagnostics and not pending
+    outputs = {
+        "member_id": request.member_id,
+        "reinforcement_revision_id": request.reinforcement_revision_id,
+        "checks": checks,
+        "governing_utilization": max(utilizations) if utilizations else None,
+        "passed": None if pending and not diagnostics else passed,
+    }
+    if pending:
+        return partial_result(
+            ANCHORAGE_CHECK_OPERATION,
+            inputs,
+            outputs,
+            (*diagnostics, *pending),
+            provenance=provenance,
+            known_failure=bool(diagnostics),
+        )
     return completed_result(
         ANCHORAGE_CHECK_OPERATION,
         inputs,
-        {
-            "member_id": request.member_id,
-            "reinforcement_revision_id": request.reinforcement_revision_id,
-            "checks": checks,
-            "governing_utilization": max(utilizations) if utilizations else None,
-            "passed": passed,
-        },
+        outputs,
         engineering=EngineeringState.PASS if passed else EngineeringState.FAIL,
         diagnostics=diagnostics,
         provenance=provenance,
@@ -953,6 +1015,7 @@ def _lap_required_length(
     bar: LongitudinalBarPath,
     stress_state: StressState,
     direct_tension: bool,
+    tension_percent: int,
 ) -> tuple[float | None, OperationResult]:
     development = development_length(
         DevelopmentLengthRequest(
@@ -972,13 +1035,14 @@ def _lap_required_length(
     if development.applicability is not ApplicabilityState.APPLICABLE:
         return None, development
     required_development = float(development.outputs["required_development_length_mm"])
-    if stress_state is StressState.COMPRESSION:
-        return max(required_development, 24 * bar.diameter_mm), development
-    development_factor = 2.0 if direct_tension else 1.0
-    return (
-        max(development_factor * required_development, 30 * bar.diameter_mm),
-        development,
+    required = straight_lap_mm(
+        bar.diameter_mm,
+        required_development,
+        compression=stress_state is StressState.COMPRESSION,
+        direct_tension=direct_tension,
+        tension_percent=tension_percent,
     )
+    return required, development
 
 
 def _lap_run_membership(
@@ -1017,6 +1081,42 @@ def _lap_run_membership(
     return run_by_bar
 
 
+def _lap_tension_percent(
+    splice: SpliceDetail,
+    pairs: dict[str, tuple[LongitudinalBarPath, ...]],
+) -> int:
+    """Apply Cl. 26.2.5.1(c) to visible top, corner and adjacent laps.
+
+    This path profile has coordinates from the top and left. The enclosing
+    arrangement must establish cover at the other faces.
+    """
+    if splice.stress_state is StressState.COMPRESSION:
+        return 100
+    bars = pairs[splice.splice_id]
+    diameter = bars[0].diameter_mm
+    low_top = min(b.y_from_top_mm for b in bars) - diameter / 2 < 2 * diameter
+    low_side = min(b.x_from_left_mm for b in bars) - diameter / 2 < 2 * diameter
+    top = bars[0].role is ReinforcementRole.TOP_LONGITUDINAL and (low_top or low_side)
+    corner = low_side or (bars[0].role is ReinforcementRole.CORNER and low_top)
+    start = max(b.start_station_mm for b in bars)
+    end = min(b.end_station_mm for b in bars)
+    close = any(
+        math.hypot(
+            a.x_from_left_mm - b.x_from_left_mm, a.y_from_top_mm - b.y_from_top_mm
+        )
+        - (diameter + b.diameter_mm) / 2
+        < max(75, 6 * diameter)
+        for key, others in pairs.items()
+        if key != splice.splice_id
+        and max(b.start_station_mm for b in others) <= end
+        and min(b.end_station_mm for b in others) >= start
+        for a in bars
+        for b in others
+    )
+    conditions = int(top) + int(corner or close)
+    return (100, 140, 200)[conditions]
+
+
 def _lap_station_count(
     lap: _MeasuredLap,
     laps: list[_MeasuredLap],
@@ -1053,7 +1153,7 @@ def _lap_station_count(
         other.run_id
         for other in role_laps
         if abs(lap.centre_mm - other.centre_mm)
-        < 1.3 * max(lap.required_length_mm, other.required_length_mm)
+        < stagger_distance_mm(max(lap.required_length_mm, other.required_length_mm))
     }
     worst: dict[str, int | float] = {"percentage": -1}
     for station in stations_to_check:
@@ -1093,6 +1193,10 @@ def _cutoff_source(
         or reference != QualifiedCheckReference.from_result(source)
         or source.operation_semantic_id != operation
         or source.provenance.code_data_revision_id != revision
+        or (
+            operation == ANCHORAGE_CHECK_OPERATION
+            and source.provenance.method_revision_id != _ANCHORAGE_METHOD
+        )
         or source.execution is not ExecutionState.COMPLETED
         or source.applicability is not ApplicabilityState.APPLICABLE
         or source.completeness is not CompletenessState.COMPLETE_FOR_SCOPE
@@ -1250,10 +1354,8 @@ def check_laps_and_curtailment(
     """Check bar paths and laps, and trace terminations to their source checks."""
     has_laps = any(splice.kind is SpliceKind.LAP for splice in request.splices)
     method = "is456-lap-curtailment-evidence-check-wp05-v2"
-    if request.curtailments:
-        method = "is456-lap-curtailment-evidence-check-wp05-v4"
-    elif has_laps:
-        method = "is456-lap-curtailment-evidence-check-wp05-v3"
+    if request.curtailments or has_laps:
+        method = "is456-lap-curtailment-evidence-check-wp05-v5"
     provenance = _provenance(method, request.code_data_revision_id)
     sources = {source.result_id: source for source in source_results}
     try:
@@ -1407,20 +1509,6 @@ def check_laps_and_curtailment(
                 "An interior bar end requires explicit splice or curtailment evidence.",
                 "splices,curtailments",
             )
-        for demand in request.demands:
-            supplied = math.fsum(
-                bar.area_mm2 for bar in request.bars if bar.role is demand.role
-            )
-            if supplied + 1e-9 < demand.required_area_mm2:
-                diagnostics.append(
-                    _diagnostic(
-                        LAP_CURTAILMENT_CHECK_OPERATION,
-                        "CONTINUITY.STEEL_DEFICIT",
-                        "Continuous bars do not supply the required station steel area.",
-                        f"demands[{demand.station_id}]",
-                        "Revise the actual continuous reinforcement or demand basis.",
-                    )
-                )
     for splice in request.splices:
         if (
             not isinstance(splice.kind, SpliceKind)
@@ -1476,8 +1564,31 @@ def check_laps_and_curtailment(
             "lap_bar_runs",
         )
 
+    # Both pieces of an overlap occupy space, but transfer only one
+    # original run. Check even stations with no adjacent cutoff.
+    for demand in request.demands:
+        active_by_run = {
+            run_by_bar[bar.bar_id] if run_by_bar else bar.bar_id: bar.area_mm2
+            for bar in _active_role_bars(request.bars, demand.role, demand.station_x_mm)
+        }
+        if math.fsum(active_by_run.values()) < demand.required_area_mm2:
+            diagnostics.append(
+                _diagnostic(
+                    LAP_CURTAILMENT_CHECK_OPERATION,
+                    "CONTINUITY.STEEL_DEFICIT",
+                    "Active bar runs do not supply the required station steel area.",
+                    f"demands[{demand.station_id}]",
+                    "Revise the actual continuous reinforcement or demand basis.",
+                )
+            )
+
     splice_checks: list[dict[str, object]] = []
     measured_laps: list[_MeasuredLap] = []
+    pairs = {
+        splice.splice_id: tuple(bar_by_id[bar_id] for bar_id in splice.bar_ids)
+        for splice in request.splices
+        if splice.kind is SpliceKind.LAP
+    }
     for splice in request.splices:
         zone_allowed = not any(
             _intervals_overlap(
@@ -1495,7 +1606,7 @@ def check_laps_and_curtailment(
         required_length: float | None = None
         development_result_ids: list[str] = []
         lap_permitted = (
-            all(bar.diameter_mm <= 36 for bar in bars)
+            maximum_diameter <= MAX_LAP_DIAMETER_MM
             if splice.kind is SpliceKind.LAP
             else True
         )
@@ -1518,6 +1629,7 @@ def check_laps_and_curtailment(
                 )
                 for zone in request.prohibited_splice_zones
             )
+            tension_percent = _lap_tension_percent(splice, pairs)
             required_values: list[float] = []
             for bar in bars:
                 required, development = _lap_required_length(
@@ -1525,6 +1637,7 @@ def check_laps_and_curtailment(
                     bar,
                     splice.stress_state,
                     splice.direct_tension,
+                    tension_percent,
                 )
                 if required is None:
                     if development.applicability is ApplicabilityState.NOT_APPLICABLE:
@@ -1543,7 +1656,7 @@ def check_laps_and_curtailment(
                 required_values.append(required)
                 development_result_ids.append(development.result_id)
             required_length = max(required_values)
-            qualification_ok = actual_length + 1e-9 >= required_length
+            qualification_ok = actual_length >= required_length
             if physical_start < physical_end and run_by_bar is not None:
                 measured_laps.append(
                     _MeasuredLap(
@@ -1604,7 +1717,17 @@ def check_laps_and_curtailment(
             )
 
     curtailment_checks: list[dict[str, object]] = []
-    held_diagnostics: list[Diagnostic] = []
+    held_diagnostics = [
+        _diagnostic(
+            LAP_CURTAILMENT_CHECK_OPERATION,
+            "SPLICE.RESTRAINT_REQUIRED",
+            "A direct tension splice needs verified spiral confinement.",
+            f"splices[{splice.splice_id}]",
+            "Check the enclosure separately under Cl. 26.2.5.1(c).",
+        )
+        for splice in request.splices
+        if splice.kind is SpliceKind.LAP and splice.direct_tension
+    ]
     for cutoff in request.curtailments:
         if (
             cutoff.bar_id not in bar_by_id
@@ -1701,8 +1824,8 @@ def check_laps_and_curtailment(
             ):
                 area_by_run[run_id] = bar.area_mm2
         continuing_area = math.fsum(area_by_run.values())
-        extension_ok = actual_extension + 1e-9 >= required_extension
-        remaining_steel_ok = continuing_area + 1e-9 >= demand.required_area_mm2
+        extension_ok = actual_extension >= required_extension
+        remaining_steel_ok = continuing_area >= demand.required_area_mm2
         anchorage_ok = _cutoff_anchorage_ok(request, cutoff, terminated_bar, sources)
         shear_ok = _cutoff_shear_ok(
             request,
@@ -1796,13 +1919,14 @@ def check_laps_and_curtailment(
         "curtailment_checks": curtailment_checks,
         "passed": passed,
     }
-    if held_diagnostics and not diagnostics:
+    if held_diagnostics:
         return partial_result(
             LAP_CURTAILMENT_CHECK_OPERATION,
             inputs,
             outputs,
-            held_diagnostics,
+            (*diagnostics, *held_diagnostics),
             provenance=provenance,
+            known_failure=bool(diagnostics),
         )
     return completed_result(
         LAP_CURTAILMENT_CHECK_OPERATION,
@@ -1832,7 +1956,7 @@ def check_seismic_detailing(
 ) -> OperationResult:
     inputs = effective_inputs(request=request)
     provenance = _provenance(
-        "is13920-beam-detailing-amd2-wp05-v1",
+        "is13920-beam-detailing-amd2-wp05-v2",
         request.code_data_revision_id,
         seismic=True,
     )
@@ -2280,6 +2404,7 @@ def check_seismic_detailing(
         context.right_joint_face_x_mm,
     )
     splice_checks: list[dict[str, object]] = []
+    has_seismic_lap = any(s.kind is SpliceKind.LAP for s in context.splices)
     for splice in context.splices:
         outside_end_zones = not (
             _intervals_overlap(
@@ -2294,26 +2419,60 @@ def check_seismic_detailing(
             )
         )
         percentage_ok = 0 < splice.percentage_spliced_at_section <= 50
-        evidence_ok = splice.kind is SpliceKind.LAP or bool(
-            splice.coupler_qualification_reference and splice.installation_reference
-        )
+        if splice.kind is SpliceKind.LAP:
+            # IS 13920 Cl. 6.2.6.1. Only the physical common run can
+            # transfer force. The bare deformed-bar length is a lower
+            # bound here because the profile has no coating schedule.
+            pieces = [b for b in context.bars if b.bar_id in splice.bar_ids]
+            start = max(splice.start_x_mm, *(b.start_station_mm for b in pieces))
+            end = min(splice.end_x_mm, *(b.end_station_mm for b in pieces))
+            largest = max(b.diameter_mm for b in context.bars)
+            bond = development_length(
+                DevelopmentLengthRequest(
+                    request.profile_id,
+                    largest,
+                    0.87 * context.steel_yield_strength_n_per_mm2,
+                    context.steel_yield_strength_n_per_mm2,
+                    context.concrete_grade_n_per_mm2,
+                    BarSurface.DEFORMED,
+                    StressState.TENSION,
+                )
+            )
+            lower_bound = bond.outputs.get("required_development_length_mm")
+            evidence_ok = (
+                all(b.diameter_mm <= MAX_LAP_DIAMETER_MM for b in pieces)
+                and (lower_bound is None or end - start >= lower_bound)
+                and start >= context.left_joint_face_x_mm
+                and end <= context.right_joint_face_x_mm
+                and not any(
+                    (not zone.closed or zone.spacing_mm > 150)
+                    and _intervals_overlap(start, end, zone.start_x_mm, zone.end_x_mm)
+                    for zone in context.link_zones
+                )
+            )
+        else:
+            evidence_ok = bool(
+                splice.coupler_qualification_reference and splice.installation_reference
+            )
         passed = outside_end_zones and percentage_ok and evidence_ok
         splice_checks.append(
             {
                 "splice_id": splice.splice_id,
                 "outside_end_zones": outside_end_zones,
                 "percentage_ok": percentage_ok,
-                "qualification_and_installation_evidence": evidence_ok,
-                "passed": passed,
+                "qualification_and_installation_evidence": (
+                    evidence_ok if splice.kind is not SpliceKind.LAP else None
+                ),
+                "passed": None if passed and splice.kind is SpliceKind.LAP else passed,
             }
         )
         add_rule(
             f"SPLICE_{splice.splice_id}",
             passed,
             splice_checks[-1],
-            "outside end zones, at most 50 percent, qualified if mechanical",
+            "permitted zone, percentage, lap geometry and links or mechanical qualification",
             f"context.splices[{splice.splice_id}]",
-            "A longitudinal splice is in an end zone, exceeds the permitted percentage, or lacks mechanical-splice evidence.",
+            "The splice fails a zone, percentage, development, link or qualification limit.",
         )
 
     clear_span = context.right_joint_face_x_mm - context.left_joint_face_x_mm
@@ -2361,6 +2520,30 @@ def check_seismic_detailing(
         "The qualified provided shear capacity is below the governing imported or capacity-design shear.",
     )
 
+    if has_seismic_lap:
+        # This context lacks a complete run inventory, contact and
+        # yielding-zone evidence. Never promote the screen to acceptance.
+        return partial_result(
+            SEISMIC_DETAILING_CHECK_OPERATION,
+            inputs,
+            {
+                "rule_checks": rule_checks,
+                "splice_checks": splice_checks,
+                "passed": False if diagnostics else None,
+            },
+            [
+                *diagnostics,
+                _diagnostic(
+                    SEISMIC_DETAILING_CHECK_OPERATION,
+                    "SEISMIC.LAP_EVIDENCE",
+                    "A seismic lap needs the run inventory, full link coverage and yielding zones.",
+                    "context.splices",
+                    "Verify the complete IS 13920 Cl. 6.2.6.1 lap detail.",
+                ),
+            ],
+            provenance=provenance,
+            known_failure=bool(diagnostics),
+        )
     passed = not diagnostics
     return completed_result(
         SEISMIC_DETAILING_CHECK_OPERATION,

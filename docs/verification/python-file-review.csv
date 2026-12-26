@@ -78,7 +78,7 @@ F05,codes/is456/flat_slab/reinforcement.py,652,17,4e597c59,full_text,strip width
 F05,codes/is456/staircase/geometry.py,61,1,4e597c59,full_text,horizontal projection and inclined flight,separate,../planning/engineering-verification.md#f05-results
 F05,codes/is456/strap_footing/placement.py,133,3,4e597c59,full_text,top datum and opposite face depths for separate strap model,keep,../planning/engineering-verification.md#f05-results
 F05,codes/is456/wall/reinforcement.py,161,5,4e597c59,full_text,minimum directional wall grids,separate,../planning/engineering-verification.md#f05-results
-F05,core/footing.py,60,1,48265afe,full_text,dowel path inputs and F06 whole cage boundary | fixed dowel envelope and declared bar path,separate,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f06-results
+F05,core/footing.py,60,1,81dcc8a0,full_text,"dowel path inputs and F06 whole cage boundary | fixed dowel envelope and declared bar path | physical dowel stress, review and bend inputs",keep,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f07-results
 F05,core/geometry.py,328,25,4e597c59,full_text,single layer and gross section estimates from actual group centroids,separate,../planning/engineering-verification.md#f05-results
 F05,rebar.py,12,0,4e597c59,full_text,compatibility forwarding to preview,keep,../planning/engineering-verification.md#f05-results
 F05,services/_slab_sections.py,290,4,4e597c59,full_text,retain both crossed depths through placed slab workflows,correct,../planning/engineering-verification.md#f05-results
@@ -88,17 +88,17 @@ F05,services/beam_physical_flange_geometry.py,819,21,4e597c59,full_text,tied ass
 F05,services/beam_reinforcement.py,922,21,4e597c59,full_text,layer geometry and incomplete area evaluations | aligned count grid and directional limits through opposite groups,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f05-results
 F05,services/rebar.py,272,6,4e597c59,full_text,preview geometry outside section acceptance,separate,../planning/engineering-verification.md#f05-results
 F06,beam/bar_paths.py,987,23,48265afe,full_text,resolved path identity and finite cuts stay with beam schedules,separate,../planning/engineering-verification.md#f06-results
-F06,beam/detailing.py,3025,31,4e597c59,full_text,alignment tolerance and rounding of enclosing links,correct,../planning/engineering-verification.md#f05-results
+F06,beam/detailing.py,3025,31,8ee0d443,full_text,alignment tolerance and rounding of enclosing links | support development and physical lap demand by run with restraint limits,mixed,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f07-results
 F06,codes/is13920/exterior_joint_cage.py,478,17,48265afe,full_text,share segment bounds and distances and retain local return rules,merge,../planning/engineering-verification.md#f06-results
 F06,codes/is13920/joint_cage.py,551,6,48265afe,full_text,tied contacts and adverse assembly checks,keep,../planning/engineering-verification.md#f06-results
 F06,codes/is13920/joint_paths.py,307,9,48265afe,full_text,corner arc station and sagitta conventions,keep,../planning/engineering-verification.md#f06-results
 F06,codes/is13920/joint_routing.py,633,9,48265afe,full_text,termination alternatives and connected route checks,keep,../planning/engineering-verification.md#f06-results
 F06,codes/is456/beam/connected_detail.py,416,9,48265afe,full_text,connected beam end approval and actual reinforcement,separate,../planning/engineering-verification.md#f06-results
-F06,codes/is456/beam/detailing.py,1767,26,4e597c59,full_text,legacy horizontal floor from actual directional comparisons,separate,../planning/engineering-verification.md#f05-results
+F06,codes/is456/beam/detailing.py,1767,26,8ee0d443,full_text,legacy horizontal floor from actual directional comparisons | scalar bond and path limits plus conservative scheduled lengths,mixed,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f07-results
 F06,codes/is456/column/circular_cage.py,253,2,758af7e8,full_text,helical grade limit only,merge,../planning/engineering-verification.md#f02-results
 F06,codes/is456/column/positioned_cage.py,462,9,48265afe,full_text,positioned rows and column containment,separate,../planning/engineering-verification.md#f06-results
 F06,codes/is456/footing/cage.py,305,6,48265afe,full_text,whole mat contacts and finite returns with transverse shifts,correct,../planning/engineering-verification.md#f06-results
-F06,codes/is456/footing/detailing.py,1184,8,48265afe,full_text,U tangent and assembled pair qualification before ranking,correct,../planning/engineering-verification.md#f06-results
+F06,codes/is456/footing/detailing.py,1184,8,93945833,full_text,U tangent and assembled pair qualification before ranking | retain exact end check and round scheduled requirement upwards,correct,../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f07-results
 F06,core/_bar_geometry.py,101,9,48265afe,full_text,joint and mat finite segment distances in mm,merge,../planning/engineering-verification.md#f06-results
 F06,services/beam_detailing_binding.py,910,11,48265afe,full_text,generated cage evidence and binding to physical inputs,keep,../planning/engineering-verification.md#f06-results
 F06,services/beam_layered_edit_paths.py,101,1,48265afe,full_text,centre cross tie shape and stations,separate,../planning/engineering-verification.md#f06-results
@@ -106,15 +106,16 @@ F06,services/beam_link_zones.py,362,4,48265afe,full_text,single ownership of sha
 F06,services/beam_member_detailing.py,3959,36,48265afe,full_text,placement and cage evidence before paths and schedules,separate,../planning/engineering-verification.md#f06-results
 F06,services/interior_joint.py,517,7,48265afe,full_text,trace connected geometry and missing assembly evidence,keep,../planning/engineering-verification.md#f06-results
 F06,services/joint_routes.py,256,3,48265afe,full_text,connected route comparison and blocked insertions,keep,../planning/engineering-verification.md#f06-results
-F07,beam/lap_placement.py,423,5,,queued,,,
-F07,codes/is456/column/contact_splice.py,95,5,,queued,,,
-F07,codes/is456/footing/dowel_path.py,201,1,48265afe,full_text,vertical clearance to both mat layers only,keep,../planning/engineering-verification.md#f06-results
-F07,codes/is456/footing/load_transfer.py,421,2,,queued,,,
-F07,services/beam_support_lap.py,195,2,,queued,,,
-F07,services/column_circular_lap.py,450,5,,queued,,,
-F07,services/column_contact_splice.py,570,9,,queued,,,
-F07,services/column_mixed_contact_splice.py,408,4,,queued,,,
-F07,services/gravity_anchorage.py,342,4,ad1e7bf4,full_text,preserve measured failures during anchorage composition,keep,../planning/engineering-verification.md#f01-results
+F07,beam/lap_placement.py,423,5,81dcc8a0,full_text,lap seat clearance and tolerance at returned links,keep,../planning/engineering-verification.md#f07-results
+F07,codes/is456/column/contact_splice.py,95,5,81dcc8a0,full_text,contact pair and return link envelope,keep,../planning/engineering-verification.md#f07-results
+F07,codes/is456/common/bond.py,75,6,8ee0d443,full_text,"plain table and shared surface factors, lap limits and bend credit",merge,../planning/engineering-verification.md#f07-results
+F07,codes/is456/footing/dowel_path.py,201,1,8ee0d443,full_text,vertical clearance to both mat layers only | both lap diameters and projected compression versus tension credit,correct,../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f07-results
+F07,codes/is456/footing/load_transfer.py,421,2,8ee0d443,full_text,bond on both sides of the bearing cut and reduced stress boundary,mixed,../planning/engineering-verification.md#f07-results
+F07,services/beam_support_lap.py,195,2,81dcc8a0,full_text,actual negative steel through transfer and lap stations,keep,../planning/engineering-verification.md#f07-results
+F07,services/column_circular_lap.py,450,5,93945833,full_text,closed ring overlap and contact development,merge,../planning/engineering-verification.md#f07-results
+F07,services/column_contact_splice.py,570,9,93945833,full_text,one requirement shared by overlap and transfer checks,merge,../planning/engineering-verification.md#f07-results
+F07,services/column_mixed_contact_splice.py,408,4,81dcc8a0,full_text,mixed cage restraints and overlap using the caller requirement,keep,../planning/engineering-verification.md#f07-results
+F07,services/gravity_anchorage.py,342,4,81dcc8a0,full_text,preserve measured failures during anchorage composition | physical tangent and action binding at both ends,keep,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f07-results
 F08,beam/edge_torsion.py,347,3,,queued,,,
 F08,beam/physical_torsion.py,1183,8,,queued,,,
 F08,beam/section_shear.py,288,4,ad1e7bf4,full_text,downstream station effective depth,keep,../planning/engineering-verification.md#f01-results
@@ -173,7 +174,7 @@ F11,beam/t_member_basis.py,490,7,,queued,,,
 F11,codes/is456/column/_common.py,137,4,4a5511bd,full_text,material bounds and high strength warning | Puz and exponent basis,merge,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results
 F11,codes/is456/column/detailing.py,662,10,,queued,,,
 F11,codes/is456/column/four_corner.py,338,3,,queued,,,
-F11,codes/is456/column/member_detailing.py,78,2,,queued,,,
+F11,codes/is456/column/member_detailing.py,78,2,93945833,full_text,straight compression development and lap floor,merge,../planning/engineering-verification.md#f07-results
 F11,codes/is456/column/midpoint_ties.py,139,1,,queued,,,
 F11,codes/is456/combined_footing/analysis.py,466,9,,queued,,,
 F11,codes/is456/combined_footing/models.py,638,11,,queued,,,
@@ -239,7 +240,7 @@ F11,services/column_circular_detailing.py,1218,19,,queued,,,
 F11,services/column_circular_member.py,378,6,758af7e8,full_text,trace spiral steel and applicability to cage,keep,../planning/engineering-verification.md#f02-results
 F11,services/column_end_actions.py,120,2,,queued,,,
 F11,services/column_member.py,292,5,4a5511bd,full_text,high strength material hold and failure precedence | four-corner load ray to member report,correct,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results
-F11,services/column_member_detailing.py,1508,16,,queued,,,
+F11,services/column_member_detailing.py,1508,16,8ee0d443,full_text,lap admissibility and actual contact requirement through summaries,mixed,../planning/engineering-verification.md#f07-results
 F11,services/column_positioned_member.py,326,4,,queued,,,
 F11,services/column_tied_member.py,465,8,,queued,,,
 F11,services/combined_footing_api.py,256,6,,queued,,,
@@ -284,8 +285,8 @@ F12,codes/is13920/project03_frame_cage.py,605,9,,queued,,,
 F12,codes/is13920/project03_member_strength.py,325,7,758af7e8,full_text,minimum tensile strain for section checks,merge,../planning/engineering-verification.md#f02-results
 F12,codes/is456/beam/concurrent.py,296,8,,queued,,,
 F12,codes/is456/ductile.py,29,0,,queued,,,
-F12,codes/is456/footing/column_connection.py,366,5,,queued,,,
-F12,codes/is456/footing/connection_resistance.py,266,6,,queued,,,
+F12,codes/is456/footing/column_connection.py,366,5,81dcc8a0,full_text,compression demand and continuous embed at the B2 cut,keep,../planning/engineering-verification.md#f07-results
+F12,codes/is456/footing/connection_resistance.py,266,6,81dcc8a0,full_text,full stress end zone and slip restraint on the synthetic path,keep,../planning/engineering-verification.md#f07-results
 F12,core/beam_line.py,239,1,,queued,,,
 F12,core/beam_line_calibration.py,204,1,,queued,,,
 F12,core/building_gravity.py,813,20,,queued,,,
@@ -314,8 +315,8 @@ F12,services/gravity_builder.py,576,7,,queued,,,
 F12,services/gravity_calculation_book.py,585,8,,queued,,,
 F12,services/gravity_loads.py,885,7,,queued,,,
 F12,services/gravity_workflow.py,1411,22,48265afe,full_text,forward the grid and retain failed component reasons with holds,correct,../planning/engineering-verification.md#f06-results
-F12,services/pad_connection.py,320,3,,queued,,,
-F12,services/pad_resistance.py,370,4,,queued,,,
+F12,services/pad_connection.py,320,3,81dcc8a0,full_text,signed D12D transfer with restraint limits,keep,../planning/engineering-verification.md#f07-results
+F12,services/pad_resistance.py,370,4,81dcc8a0,full_text,D12E development and restraint outcomes,keep,../planning/engineering-verification.md#f07-results
 F12,services/pad_transfer.py,387,5,,queued,,,
 F12,services/slab_action_set.py,644,12,,queued,,,
 F12,services/slab_beam_line.py,285,5,,queued,,,
@@ -418,7 +419,7 @@ F14,result_base.py,13,0,,queued,,,
 F14,services/__init__.py,109,2,,queued,,,
 F14,services/_physical_dxf.py,379,8,,queued,,,
 F14,services/_report_projection.py,524,6,,queued,,,
-F14,services/bbs.py,1461,30,,queued,,,
+F14,services/bbs.py,1461,30,93945833,full_text,round estimated cuts upwards after development and tail allowances,correct,../planning/engineering-verification.md#f07-results
 F14,services/beam_haunch_outputs.py,188,4,,queued,,,
 F14,services/beam_layered_edit_outputs.py,87,3,,queued,,,
 F14,services/beam_physical_flange_outputs.py,272,7,,queued,,,

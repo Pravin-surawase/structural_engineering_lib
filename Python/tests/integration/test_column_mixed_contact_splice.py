@@ -271,3 +271,17 @@ def test_mixed_contact_splice_fail_and_hold_controls_withhold_artifacts(name):
         actual = _actions(calculation)["U1"]["shear"]
         _approx(actual, {key: expected[key] for key in actual if key in expected})
         assert actual["demand_kn"] == expected["signed_demand_kn"]
+
+
+def test_contact_allowance_applies_to_development_before_the_lap_floor():
+    raw = {
+        **_CASES["mixed_contact_splice"]["request"],
+        "materials": {"fck_nmm2": 40, "fy_nmm2": 250},
+    }
+    report = column.check_column_member_detailing(
+        column.load_positioned_column_member_detailing(raw)
+    )
+    calc = report.calculation
+    # Ø16 contact Ld = 1.10 × 16 × 217.5 / (4 × 3.8) < 24φ.
+    assert calc["lap_required_mm"] == calc["laps"][0]["required_mm"] == 384
+    assert calc["contact_splice"]["required_lap_mm"] == 384

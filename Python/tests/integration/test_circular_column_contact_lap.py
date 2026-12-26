@@ -258,3 +258,27 @@ def _assert_pass_artifacts(
     assert sum(float(row["total_weight_kg"]) for row in rows) == pytest.approx(
         expected["bbs"]["mass_kg"], abs=_TOL["mass_kg"]
     )
+
+
+def test_contact_pair_limit_includes_exact_overlap_and_withholds_short_cuts():
+    from math import inf, nextafter
+
+    # Ø20, M30, Fe500. 20 × 435 / (4 × 3) = 725. 110% gives 797.5 mm.
+    # Keep the original upper end, ring grid and signed actions.
+    raw = deepcopy(_CASES[_PASS]["request"])
+    start = raw["laps"][0]["end_mm"] - 797.5
+    for x, status in (
+        (nextafter(start, -inf), "PASS"),
+        (start, "PASS"),
+        (nextafter(start, inf), "FAIL"),
+    ):
+        raw["laps"][0]["start_mm"] = x
+        result = column.check_circular_column_detailing(
+            column.load_circular_column_detailing(raw)
+        )
+        assert result.calculation["lap"]["lap_required_mm"] == 797.5
+        assert result.engineering_status.value == status
+        assert bool(column.render_circular_detailing_bbs_csv(result)) == (
+            status == "PASS"
+        )
+        assert bool(column.render_circular_detailing_svg(result)) == (status == "PASS")

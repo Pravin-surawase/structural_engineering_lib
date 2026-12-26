@@ -15,6 +15,10 @@ from structural_lib.codes.is456.column.circular import (
     circular_bars,
 )
 from structural_lib.codes.is456.column.positioned_biaxial import PositionedColumnBar
+from structural_lib.codes.is456.common.bond import (
+    COMPRESSION_BOND_FACTOR,
+    compression_contact_lap_mm,
+)
 from structural_lib.core.result_contract import EngineeringStatus
 from structural_lib.services.contracts.column_circular import (
     CircularColumnCageV1,
@@ -267,8 +271,8 @@ def check_circular_contact_lap(
     )
     clear_required = regular_section["detail"]["minimum_clear_spacing_mm"]
     start, end = lap.start_mm, lap.end_mm
-    compression_ld = end_required_mm / 1.25
-    lap_required = max(1.10 * compression_ld, 24 * diameter)
+    compression_ld = end_required_mm / COMPRESSION_BOND_FACTOR
+    lap_required = compression_contact_lap_mm(diameter, end_required_mm)
     hoop_radius = regular_section["detail"]["transverse_centreline_diameter_mm"] / 2
     gaps = {
         mark: hoop_radius - (ring.diameter_mm + diameter) / 2 - math.hypot(*point)

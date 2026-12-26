@@ -61,7 +61,7 @@ BAR_SHAPES = {
 }
 
 # Rounding rules (per SP 34 / site practice)
-LENGTH_ROUND_MM = 10  # Round cut lengths to nearest 10mm
+LENGTH_ROUND_MM = 10  # Round estimated cuts up to a 10 mm increment
 WEIGHT_ROUND_KG = 0.01  # Round weights to 2 decimal places
 WEIGHT_ROUND_DECIMALS = 2
 
@@ -199,21 +199,13 @@ def calculate_hook_length(
     hook_angle: float = 90.0,
 ) -> float:
     """
-    Calculate hook length per IS 456 Cl 26.2.2.1.
+    Return a legacy schedule allowance in mm, including the 135° link tail.
 
-    Standard hooks:
-    - 90° hook: 8d minimum
-    - 180° hook: 4d beyond bend + 4d radius = 8d equivalent
-
-    Args:
-        diameter_mm: Bar diameter (mm)
-        hook_angle: Hook angle in degrees
-
-    Returns:
-        Hook length (mm)
+    This estimate supplies neither a centreline arc nor tension anchorage
+    credit. Use the physical path or tension check for those quantities.
     """
     if hook_angle == 180:
-        return 8 * diameter_mm  # U-bend equivalent
+        return 8 * diameter_mm  # Legacy fabrication allowance
     elif hook_angle == 90:
         return 8 * diameter_mm  # Standard 90° hook
     elif hook_angle == 135:
@@ -283,7 +275,7 @@ def calculate_straight_bar_length(
     else:
         cut_length = span_mm + 2 * ld_mm
 
-    return round(cut_length / LENGTH_ROUND_MM) * LENGTH_ROUND_MM
+    return math.ceil(cut_length / LENGTH_ROUND_MM) * LENGTH_ROUND_MM
 
 
 def calculate_stirrup_cut_length(
@@ -322,7 +314,7 @@ def calculate_stirrup_cut_length(
 
     cut_length = perimeter + 2 * hook_length_mm
 
-    return round(cut_length / LENGTH_ROUND_MM) * LENGTH_ROUND_MM
+    return math.ceil(cut_length / LENGTH_ROUND_MM) * LENGTH_ROUND_MM
 
 
 # =============================================================================

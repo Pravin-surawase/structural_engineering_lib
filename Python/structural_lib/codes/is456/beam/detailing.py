@@ -35,6 +35,15 @@ from structural_lib.core.validation import (
 )
 
 from .._validation import require_finite_real
+from ..common.bond import (
+    COMPRESSION_BOND_FACTOR,
+    MAX_LAP_DIAMETER_MM,
+    PLAIN_BOND_NMM2,
+    bond_length_mm,
+    straight_lap_mm,
+    tension_bend_credit_mm,
+    tension_bond_nmm2,
+)
 from ..common.reinforcement import _minimum_is456_bar_clearance_mm
 from ..traceability import clause
 
@@ -78,17 +87,9 @@ __all__ = [
 
 # Design bond stress (τbd), IS 456 Cl 26.2.1.1 (60% increase for deformed bars).
 BOND_STRESS_DEFORMED = {
-    15: 1.60,  # M15
-    20: 1.92,  # M20
-    25: 2.24,  # M25
-    30: 2.40,  # M30
-    35: 2.72,  # M35
-    40: 3.04,  # M40
-    45: 3.04,  # Retained grade key; the source row is M40 and above.
-    50: 3.04,  # Retained grade key; the source row is M40 and above.
+    grade: tension_bond_nmm2(PLAIN_BOND_NMM2[min(grade, 40)], deformed=True)
+    for grade in (*PLAIN_BOND_NMM2, 45, 50)
 }
-# IS 456 Cl. 26.2.1.1 compression bond-stress factor.
-_COMPRESSION_BOND_STRESS_FACTOR = 1.25
 
 # Standard bar diameters (mm)
 STANDARD_BAR_DIAMETERS = [8, 10, 12, 16, 20, 25, 32]
@@ -244,7 +245,7 @@ def get_bond_stress(fck: float, bar_type: str = "deformed") -> float:
     Notes:
         - Uses the nearest lower grade from IS 456 Cl 26.2.1.1.
         - M40 and above use the same bond stress; no extrapolation is made.
-        - "deformed" bars use the table value; "plain" bars reduce τbd by 1.6.
+        - The first grade is M20. Deformed bars use 1.6 times the plain value.
     """
     fck = require_finite_real("fck", fck)
     if fck <= 0:
@@ -256,21 +257,14 @@ def get_bond_stress(fck: float, bar_type: str = "deformed") -> float:
     if bar_type not in {"plain", "deformed"}:
         raise ValueError("bar_type must be either 'plain' or 'deformed'")
 
-    # Use nearest lower grade
-    available_grades = sorted(BOND_STRESS_DEFORMED.keys())
-    grade = available_grades[0]
-    for g in available_grades:
-        if g <= fck:
-            grade = g
-        else:
-            break
-
-    tau_bd = BOND_STRESS_DEFORMED[grade]
-
-    if bar_type == "plain":
-        tau_bd = tau_bd / 1.6  # Deformed bars have 60% increase
-
-    return tau_bd
+    if fck < 20:
+        raise MaterialError(
+            "IS 456 design bond stress requires at least M20 concrete.",
+            details={"fck": fck, "minimum": 20},
+            clause_ref="Cl. 26.2.1.1",
+        )
+    grade = max(g for g in PLAIN_BOND_NMM2 if g <= fck)
+    return tension_bond_nmm2(PLAIN_BOND_NMM2[grade], deformed=bar_type == "deformed")
 
 
 @clause("26.2.1")
@@ -343,13 +337,14 @@ def calculate_development_length_unrounded(
     if tau_bd <= 0:
         raise ComplianceError(
             f"Invalid bond stress tau_bd = {tau_bd:.2f} N/mm² for fck={fck} N/mm², bar_type='{bar_type}'. "
-            "Bond stress must be positive per IS 456 Table 21. Check input parameters. [Cl. 26.2.1.1]",
+            "Bond stress must be positive per IS 456 Cl. 26.2.1.1. Check input parameters. [Cl. 26.2.1.1]",
             details={"tau_bd": tau_bd, "fck": fck, "bar_type": bar_type},
             clause_ref="Cl. 26.2.1.1",
         )
 
-    ld = (bar_dia * sigma_s) / (4 * tau_bd)
-    return ld / _COMPRESSION_BOND_STRESS_FACTOR if in_compression else ld
+    if in_compression:
+        tau_bd *= COMPRESSION_BOND_FACTOR
+    return bond_length_mm(bar_dia, sigma_s, tau_bd)
 
 
 @clause("26.2.1")
@@ -387,7 +382,11 @@ def calculate_lap_length(
     in_tension: bool = True,
 ) -> float:
     """
-    Calculate lap splice length per IS 456 Cl 26.2.5.
+    Estimate a straight lap from IS 456 Cl 26.2.5.1 minima.
+
+    Tension assumes flexure with adequate cover and spacing. The legacy
+    1.5 and 1.3 estimating allowances do not qualify a seismic splice or
+    replace checks of stagger, location, congestion and confinement.
 
     Args:
         bar_dia: Bar diameter (mm)
@@ -395,7 +394,7 @@ def calculate_lap_length(
         fy: Steel yield strength (N/mm²)
         bar_type: "plain" or "deformed"
         splice_percent: Percentage of bars spliced at section
-        is_seismic: If True, use IS 13920 requirements (1.5×Ld)
+        is_seismic: If True, include the seismic estimating allowance
         in_tension: If True, tension splice; else compression splice
 
     Returns:
@@ -408,18 +407,15 @@ def calculate_lap_length(
         bar_dia, fck, fy, bar_type, in_compression=not in_tension
     )
 
-    if not in_tension:
-        return float(math.ceil(max(ld, 24 * bar_dia)))
-
-    # Tension lap with enhancement factor
-    if is_seismic:
-        alpha = 1.5  # IS 13920 requirement
-    elif splice_percent > 50:
-        alpha = 1.3  # More than 50% bars spliced
-    else:
-        alpha = 1.0  # 50% or less bars spliced
-
-    return float(math.ceil(max(alpha * ld, 30 * bar_dia)))
+    if bar_dia > MAX_LAP_DIAMETER_MM:
+        raise ValueError(
+            "IS 456 Cl. 26.2.5.1(a), Amendment 3 limits lap splices to 32 mm."
+        )
+    minimum = straight_lap_mm(bar_dia, ld, compression=not in_tension)
+    if in_tension:
+        percent = 150 if is_seismic else 130 if splice_percent > 50 else 100
+        minimum = max(minimum, percent * ld / 100)
+    return float(math.ceil(minimum))
 
 
 # =============================================================================
@@ -475,20 +471,9 @@ class TensionBarAnchorageResultV1:
 @clause("26.2.2.1")
 def get_min_bend_radius(bar_dia: float, bar_type: str = "deformed") -> float:
     """
-    Get minimum internal bend radius per IS 456 Cl 26.2.2.1.
+    Return the estimating convention for internal bend radius in mm.
 
-    Args:
-        bar_dia: Bar diameter (mm)
-        bar_type: "deformed" or "plain"
-
-    Returns:
-        Minimum internal radius (mm)
-
-    Reference:
-        IS 456:2000, Clause 26.2.2.1
-        - Bars ≤ 25mm: 2φ
-        - Bars > 25mm: 3φ
-        - Plain bars: 2φ (all sizes)
+    A real bend requires its reviewed fabrication radius and a fit check.
     """
     if bar_dia <= 0:
         raise MaterialError(
@@ -568,7 +553,7 @@ def calculate_standard_hook(
         extension = 12 * bar_dia  # Min 12φ
 
     # IS 456 Cl. 26.2.2.1 anchorage value: 4φ per 45 degrees, max 16φ.
-    equivalent_length = min(int(hook_type) / 45.0 * 4.0, 16.0) * bar_dia
+    equivalent_length = tension_bend_credit_mm(bar_dia, int(hook_type))
 
     # Total length of bar consumed by hook
     # Arc length + extension
@@ -581,7 +566,7 @@ def calculate_standard_hook(
         bar_dia=bar_dia,
         internal_radius=round(r, 0),
         extension=round(extension, 0),
-        equivalent_length=round(equivalent_length, 0),
+        equivalent_length=equivalent_length,
         total_length=round(total_length, 0),
     )
 
@@ -630,10 +615,7 @@ def evaluate_tension_bar_anchorage_v1(
         raise ValueError(
             f"Unsupported tension-bar anchorage arrangement: {arrangement}"
         )
-    anchorage_value_mm = min(
-        bend_angles[arrangement] / 45.0 * 4.0 * bar_dia,
-        16.0 * bar_dia,
-    )
+    anchorage_value_mm = tension_bend_credit_mm(bar_dia, bend_angles[arrangement])
     total_available_mm = available_straight_length_mm + anchorage_value_mm
     shortfall_mm = max(0.0, required_mm - total_available_mm)
     utilization_ratio = (
@@ -647,7 +629,7 @@ def evaluate_tension_bar_anchorage_v1(
         total_available_development_length_mm=total_available_mm,
         shortfall_mm=shortfall_mm,
         utilization_ratio=utilization_ratio,
-        is_adequate=total_available_mm + 1e-9 >= required_mm,
+        is_adequate=total_available_mm >= required_mm,
         clause_refs=("26.2.1", "26.2.2.1"),
     )
 
@@ -740,7 +722,7 @@ def calculate_anchorage_length(
     }
 
 
-@clause("26.2.2.2")
+@clause("26.2.2.4(b)")
 def calculate_stirrup_anchorage(
     stirrup_dia: float,
     is_seismic: bool = False,
@@ -762,14 +744,14 @@ def calculate_stirrup_anchorage(
             - remarks: Code requirement notes
 
     Reference:
-        IS 456:2000, Clause 26.2.2.2 (stirrup bends)
+        IS 456:2000, Clause 26.2.2.4(b) (stirrup bends)
         IS 13920:2016, Clause 6.3.1 with Amendment 1 (seismic stirrups)
     """
     if stirrup_dia <= 0:
         raise MaterialError(
             positive_value_required("stirrup diameter", stirrup_dia, unit="mm"),
             details={"stirrup_dia": stirrup_dia, "minimum_exclusive": 0},
-            clause_ref="Cl. 26.2.2.2",
+            clause_ref="Cl. 26.2.2.4(b)",
         )
 
     # Stirrups always use 2φ internal radius
@@ -782,7 +764,7 @@ def calculate_stirrup_anchorage(
     else:
         hook_type = "90"
         extension = max(8 * stirrup_dia, 75)  # IS 456: 8d for 90° stirrup hook
-        remarks = "IS 456 Cl 26.2.2.2: 90° hook, 8d extension"
+        remarks = "IS 456 Cl 26.2.2.4(b): 90° hook, 8d extension"
 
     return {
         "hook_type": hook_type,
@@ -882,7 +864,8 @@ def check_anchorage_at_simple_support(
              compute from provided As.
         V = Shear force at the support (kN)
         Lo = Sum of anchorage beyond center of support:
-             - For standard bend: 8φ or support_width/2, whichever is greater
+             - Standard bend: covered straight to tangent plus 8φ, capped
+               at half the width for this conservative estimate
              - For straight extension: support_width/2 - cover
 
     Args:
@@ -941,21 +924,23 @@ def check_anchorage_at_simple_support(
     # Calculate development length required
     ld_required = calculate_development_length_unrounded(bar_dia, fck, fy, bar_type)
 
-    # Calculate Lo (anchorage beyond center of support)
+    # A nominal 90° turn needs cover, its inside radius and a full bar
+    # diameter between the tangent and the outside face. This width-only
+    # screen assumes the standard return fits vertically. Physical paths
+    # must use their own bend schedule and the actual M1/V evidence.
+    tangent = support_width / 2 - cover
     if has_standard_bend:
-        # With 90° bend: 8φ or support_width/2, whichever is greater
-        lo_bend = 8 * bar_dia
-        lo_support = support_width / 2
-        lo = max(lo_bend, lo_support)
+        tangent -= get_min_bend_radius(bar_dia, bar_type) + bar_dia
+    if tangent < 0:
+        warnings.append(
+            "Cover or bend geometry leaves no tangent beyond the support centre."
+        )
+        lo = 0.0
     else:
-        # Straight extension: support_width/2 - cover
-        lo = (support_width / 2) - cover
-        if lo < 0:
-            warnings.append(
-                f"Cover ({cover}mm) exceeds half support width ({support_width / 2}mm), "
-                "standard bend recommended"
-            )
-            lo = 0.0
+        # Retain the half-width ceiling of the conservative screen.
+        # Only a resolved path can claim a larger equivalent extension.
+        credit = tension_bend_credit_mm(bar_dia, 90) if has_standard_bend else 0.0
+        lo = min(support_width / 2, tangent + credit)
 
     # For a conservative check, we assume M1/V contribution is zero
     # (This is the strictest interpretation)
@@ -1720,10 +1705,8 @@ def create_beam_detailing(
         )
 
     exact_ld_tension = calculate_development_length_unrounded(max_dia, fck, fy)
-    ld_tension = round(exact_ld_tension, 0)
-    ld_compression = float(
-        math.ceil(exact_ld_tension / _COMPRESSION_BOND_STRESS_FACTOR)
-    )
+    ld_tension = float(math.ceil(exact_ld_tension))
+    ld_compression = float(math.ceil(exact_ld_tension / COMPRESSION_BOND_FACTOR))
     lap_length = calculate_lap_length(max_dia, fck, fy, is_seismic=is_seismic)
 
     # Spacing sanity-check (horizontal clear spacing). Vertical layer clearance is not modeled.

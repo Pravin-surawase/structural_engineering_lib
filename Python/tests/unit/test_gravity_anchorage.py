@@ -54,8 +54,10 @@ def test_hall_width_screen_still_uses_zero_moment_credit(diameter, bent):
         has_standard_bend=bent,
     )
     assert screen.m1_enhancement == 0
-    bent_lengths = {12: 150, 16: 150, 20: 160, 25: 200, 32: 256}
-    assert screen.ld_available == (bent_lengths[diameter] if bent else 125)
+    # Tangent lies 125 - 3φ beyond the centre (4φ above Ø25).
+    # Ø32 cannot reach it. Other turns reach the screen's 150 mm cap.
+    bent_length = 0 if diameter == 32 else 150
+    assert screen.ld_available == (bent_length if bent else 125)
     assert screen.ld_required == pytest.approx(diameter * 0.87 * 415 / (4 * 1.4 * 1.6))
     assert not screen.is_adequate
 

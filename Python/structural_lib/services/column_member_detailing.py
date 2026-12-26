@@ -18,6 +18,11 @@ from structural_lib.codes.is456.column.positioned_biaxial import (
     PositionedColumnBar,
     positioned_biaxial_strength,
 )
+from structural_lib.codes.is456.common.bond import (
+    MAX_LAP_DIAMETER_MM,
+    compression_contact_lap_mm,
+    stagger_distance_mm,
+)
 from structural_lib.core.result_contract import (
     EngineeringStatus,
     FreshnessStatus,
@@ -203,7 +208,15 @@ def _check_laps(
                 _BOND,
             )
         seen.update(ids)
-        if diameter > 32 or lap.stress_basis != "compression":
+        if diameter > MAX_LAP_DIAMETER_MM:
+            record(
+                "COLUMN.LAP_DIAMETER",
+                _FAIL,
+                path,
+                "A lapped bar exceeds the 32 mm limit.",
+                "IS 456:2000 Cl. 26.2.5.1(a), Amendment 3",
+            )
+        elif lap.stress_basis != "compression":
             record(
                 "COLUMN.LAP_SCOPE",
                 _HOLD,
@@ -276,7 +289,7 @@ def _check_laps(
         )
     for left, right in pairwise(laps):
         distance = (right.start_mm + right.end_mm - left.start_mm - left.end_mm) / 2
-        if distance < 1.3 * required_mm:
+        if distance < stagger_distance_mm(required_mm):
             record(
                 "COLUMN.LAP_STAGGER",
                 _FAIL,
@@ -284,7 +297,7 @@ def _check_laps(
                 "Lap group centres need at least 1.3 times the required lap length.",
                 _BOND,
                 actual_mm=distance,
-                required_mm=1.3 * required_mm,
+                required_mm=stagger_distance_mm(required_mm),
             )
     max_count = max(
         sum(
@@ -1296,13 +1309,12 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
     if positioned_seat is not None and isinstance(
         request, PositionedColumnMemberDetailingInputV1
     ):
-        lap_required = bond[16][1]
-        contact_required = max(1.1 * lap_required, 24 * 16)
+        lap_required = compression_contact_lap_mm(16, bond[16][0])
         laps = _check_laps(
             request,
             zones,
             {bar["bar_id"] for bar in bars},
-            contact_required,
+            lap_required,
             16,
             record,
         )
@@ -1311,14 +1323,14 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
             bars_positioned,
             positioned_seat,
             transverse,
-            contact_required,
+            lap_required,
             record,
         )
         if splice is not None:
             transverse = splice.transverse
     elif isinstance(request, SlenderColumnMemberDetailingInputV1) and request.laps:
         diameter = request.reinforcement.longitudinal_bar_diameter_mm
-        lap_required = max(1.10 * end_required / 1.25, 24 * diameter)
+        lap_required = compression_contact_lap_mm(diameter, end_required)
         laps = [
             {
                 **lap.model_dump(),
@@ -1366,12 +1378,15 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
                 _BOND,
             )
     else:
+        diameter = request.reinforcement.longitudinal_bar_diameter_mm
+        if len(request.laps) == 1 and request.laps[0].contact_assembly is not None:
+            lap_required = compression_contact_lap_mm(diameter, end_required)
         laps = _check_laps(
             request,
             zones,
             {bar["bar_id"] for bar in bars},
             lap_required,
-            request.reinforcement.longitudinal_bar_diameter_mm,
+            diameter,
             record,
         )
         splice = check_contact_splice(
@@ -1379,7 +1394,6 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
         )
         if splice is not None:
             transverse = splice.transverse
-            laps[0]["required_mm"] = splice.required_lap_mm
     slender = None
     if isinstance(request, SlenderColumnMemberDetailingInputV1):
         actions, slender = _slender_detailing_actions(

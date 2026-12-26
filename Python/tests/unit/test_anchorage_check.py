@@ -35,7 +35,7 @@ class TestAnchorageCheckAtSimpleSupport:
 
         assert isinstance(result, AnchorageCheckResult)
         assert result.ld_available > 0
-        # With 12mm bar: Lo = max(8*12=96, 450/2=225) = 225mm
+        # Tangent + bend = 225 - 40 - 36 + 96. Screen capped at 225.
         assert result.ld_available == 225.0
 
     def test_anchorage_inadequate_small_support(self):
@@ -216,7 +216,7 @@ class TestAnchorageCheckEdgeCases:
             has_standard_bend=True,
         )
 
-        # 8mm bar: Lo = max(8*8=64, 230/2=115) = 115mm
+        # Tangent + bend = 115 - 40 - 24 + 64 = 115 mm.
         assert result.ld_available == 115.0
         # Should still need to check if adequate
         assert isinstance(result.is_adequate, bool)
@@ -294,3 +294,9 @@ def test_support_screen_does_not_accept_invalid_geometry(field, value):
     assert public_result == result
     assert not public_check(**public_inputs).is_adequate
     assert public_check(**(public_inputs | {"support_width_mm": 726})).is_adequate
+
+
+def test_large_cover_reduces_the_covered_support_tangent():
+    result = check_anchorage_at_simple_support(10, 25, 415, 40, 820, cover=100)
+    assert result.ld_available == 410 - 100 - 30 + 80
+    assert not result.is_adequate
