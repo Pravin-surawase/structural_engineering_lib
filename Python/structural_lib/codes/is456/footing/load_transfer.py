@@ -19,6 +19,7 @@ import math
 from dataclasses import dataclass
 
 from structural_lib.codes.is456.beam.detailing import get_bond_stress
+from structural_lib.codes.is456.common.bond import COMPRESSION_BOND_FACTOR
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.errors import ValidationError
 from structural_lib.core.footing import FootingDowelPath
@@ -51,7 +52,8 @@ class LoadTransferResult:
 
     All force values are factored design actions/capacities.  ``is_safe`` is
     true only when the provided dowels meet the area, count, diameter and
-    development-length conditions for this supported case.
+    development-length conditions for this supported case. A scalar transfer
+    does not check physical overlap, bend fit or restraint.
     """
 
     source_ids: tuple[str, str]
@@ -275,8 +277,8 @@ def check_isolated_footing_load_transfer(
         supported_concrete_fck_nmm2, dowel_bar_type
     )
     if compression:
-        supporting_bond_stress_nmm2 *= 1.25
-        supported_bond_stress_nmm2 *= 1.25
+        supporting_bond_stress_nmm2 *= COMPRESSION_BOND_FACTOR
+        supported_bond_stress_nmm2 *= COMPRESSION_BOND_FACTOR
     required_footing_development_length_mm = (
         dowel_diameter_mm * development_stress / (4.0 * supporting_bond_stress_nmm2)
     )

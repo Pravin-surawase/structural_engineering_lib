@@ -4,6 +4,7 @@ from math import pi, sqrt
 import pytest
 
 from structural_lib.beam import (
+    AnchorageBend,
     AnchorageCheckRequest,
     AnchorageDirection,
     AnchorageLocation,
@@ -1242,3 +1243,209 @@ def test_placement_matches_axes_within_declared_tolerance(offset, passed):
     )
     assert (result.engineering == "pass") is passed
     assert ("SPACING.ALIGNMENT" in {d.code for d in result.diagnostics}) is not passed
+
+
+def _f07_path(**changes):
+    return replace(
+        AnchoragePath(
+            "P",
+            "cut",
+            AnchorageLocation.DISCONTINUITY,
+            AnchorageDirection.INCREASING_X,
+            -500,
+            650,
+            0,
+            None,
+            None,
+            None,
+            (AnchorageBend("A", 90),),
+            "detail 4",
+            _development(),
+        ),
+        **changes,
+    )
+
+
+def _f07_anchors(*paths):
+    return check_anchorage(AnchorageCheckRequest("IS456-WP05", "B1", "r1", paths))
+
+
+def test_angular_credit_cannot_develop_compression_or_reuse_a_turn():
+    duplicate = (AnchorageBend("A", 90),) * 2
+    assert _f07_anchors(_f07_path(bends=duplicate)).execution == "rejected_input"
+    comp = _f07_path(development=_development(stress_state=StressState.COMPRESSION))
+    assert _f07_anchors(comp).engineering == "not_evaluated"
+    long = _f07_anchors(replace(comp, path_end_x_mm=760))
+    assert (
+        long.engineering == "pass"
+        and long.outputs["checks"][0]["bend_anchorage_value_mm"] == 0
+    )
+    # A known tension shortage must survive an unresolved compression detail.
+    short = _f07_path(bar_id="S", bends=())
+    for paths in ((short, comp), (comp, short)):
+        result = _f07_anchors(*paths)
+        assert (result.engineering, result.completeness) == ("fail", "partial")
+        assert result.outputs["checks"][0]["deficit_mm"] == pytest.approx(
+            940.234375 - 650
+        )
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_support_requires_full_tensile_stress_and_verified_tangent(sign):
+    # Ø20 M20 Fe415 needs 940.234375 mm. M1/V gives 800 mm.
+    path = _f07_path(
+        location=AnchorageLocation.SIMPLE_SUPPORT,
+        direction=(
+            AnchorageDirection.INCREASING_X
+            if sign > 0
+            else AnchorageDirection.DECREASING_X
+        ),
+        path_start_x_mm=-375,
+        path_end_x_mm=375,
+        support_id="S",
+        support_near_face_x_mm=0,
+        support_centre_x_mm=sign * 400,
+        simple_support_evidence=SimpleSupportAnchorageEvidence(80e6, 100e3, ("U",)),
+        development=replace(_development(), bar_stress_n_per_mm2=100),
+    )
+    result = _f07_anchors(path)
+    assert result.engineering == "fail"
+    row = result.outputs["checks"][0]
+    assert row["required_development_length_mm"] == 940.234375
+    assert row["anchorage_beyond_support_centre_mm"] == 0
+    assert (
+        _f07_anchors(replace(path, support_centre_x_mm=375 * sign)).engineering
+        == "pass"
+    )
+    assert (
+        _f07_anchors(
+            replace(
+                path, development=_development(stress_state=StressState.COMPRESSION)
+            )
+        ).engineering
+        == "not_evaluated"
+    )
+
+
+@pytest.mark.parametrize(
+    "delta, state", [(-1e-10, "fail"), (0, "pass"), (1e-10, "pass")]
+)
+def test_unrounded_straight_and_lap_limits(delta, state):
+    length = 940.234375 + delta
+    assert _f07_anchors(_f07_path(path_end_x_mm=length, bends=())).engineering == state
+    req, sources = _cutoff_with_sources(
+        _lap_curtailment_request(splice_end_mm=2500 + length)
+    )
+    assert check_laps_and_curtailment(req, source_results=sources).engineering == state
+
+
+@pytest.mark.parametrize(
+    "station, required, expected",
+    [(3000, 950, "fail"), (3000, 940, "pass"), (5300, 630, "fail")],
+)
+def test_lap_demand_counts_active_runs_only(station, required, expected):
+    # Three independent Ø20 runs in the overlap, only two after the cutoff.
+    req, sources = _cutoff_with_sources(_lap_curtailment_request())
+    extra = replace(
+        req.demands[0],
+        station_id="extra",
+        station_x_mm=station,
+        required_area_mm2=required,
+    )
+    result = check_laps_and_curtailment(
+        replace(req, demands=(*req.demands, extra)), source_results=sources
+    )
+    assert result.engineering == expected
+    if expected == "fail":
+        assert result.diagnostics[0].code == "CONTINUITY.STEEL_DEFICIT"
+
+
+@pytest.mark.parametrize(
+    "dia,length,expected", [(32, 1600, "pass"), (34, 1800, "fail"), (36, 2000, "fail")]
+)
+def test_lap_diameter_limit_does_not_ban_continuous_bars(dia, length, expected):
+    req = _lap_curtailment_request(splice_end_mm=2500 + length)
+    # Isolate the diameter limit from low cover at the corner.
+    bars = (
+        replace(req.bars[0], diameter_mm=dia, x_from_left_mm=100),
+        replace(req.bars[1], diameter_mm=dia, x_from_left_mm=165),
+        *req.bars[2:],
+    )
+    result = check_laps_and_curtailment(replace(req, bars=bars, curtailments=()))
+    assert result.engineering == expected
+    assert result.outputs["splice_checks"][0]["lap_permitted_for_diameter"] == (
+        dia <= 32
+    )
+
+
+def test_tension_lap_cover_and_unverified_spiral_are_distinct():
+    base = _lap_curtailment_request(splice_end_mm=4500)
+    splice = base.splices[0]
+    request = replace(base, curtailments=())
+    direct = check_laps_and_curtailment(
+        replace(request, splices=(replace(splice, direct_tension=True),))
+    )
+    assert direct.engineering == "not_evaluated"
+    assert direct.outputs["splice_checks"][0]["required_length_mm"] == 2 * 940.234375
+    for x, factor in [(80, 1.4), (40, 2.0)]:
+        top = tuple(
+            replace(bar, role=ReinforcementRole.TOP_LONGITUDINAL, y_from_top_mm=40)
+            for bar in base.bars
+        )
+        top = (replace(top[0], x_from_left_mm=x), *top[1:])
+        req = replace(
+            request, bars=top, demands=(replace(request.demands[0], role=top[0].role),)
+        )
+        result = check_laps_and_curtailment(req)
+        assert result.outputs["splice_checks"][0][
+            "required_length_mm"
+        ] == pytest.approx(factor * 940.234375)
+
+
+@pytest.mark.parametrize(
+    "length,pitch,expected",
+    [(100, 100, "fail"), (1000, 160, "fail"), (1000, 150, "not_evaluated")],
+)
+def test_seismic_lap_does_not_qualify_by_location_alone(length, pitch, expected):
+    context = _seismic_context()
+    splice = SpliceDetail(
+        "L",
+        SpliceKind.LAP,
+        ("B1", "B2"),
+        2200,
+        2200 + length,
+        StressState.TENSION,
+        False,
+        50,
+        "A",
+    )
+    zone = SeismicLinkZone("lap", 1100, 4900, pitch, 10, True, 135, None)
+    detail = replace(context, splices=(splice,), link_zones=(*context.link_zones, zone))
+    result = check_seismic_detailing(
+        SeismicDetailingCheckRequest(
+            "IS13920-WP05", SeismicApplicability.IS13920_2016, detail
+        )
+    )
+    assert result.engineering == expected
+    assert result.completeness == "partial"
+
+
+def test_support_extension_exact_endpoint_and_adjacent_stations():
+    from math import inf, nextafter
+
+    end = 4800 + 940.234375 / 3
+    path = _f07_path(
+        critical_section_x_mm=4800,
+        support_near_face_x_mm=4800,
+        support_centre_x_mm=5000,
+        support_id="S",
+        location=AnchorageLocation.SIMPLE_SUPPORT,
+        bends=(),
+        simple_support_evidence=SimpleSupportAnchorageEvidence(90e6, 30e3, ("U",)),
+    )
+    for x, state in [
+        (nextafter(end, -inf), "fail"),
+        (end, "pass"),
+        (nextafter(end, inf), "pass"),
+    ]:
+        assert _f07_anchors(replace(path, path_end_x_mm=x)).engineering == state

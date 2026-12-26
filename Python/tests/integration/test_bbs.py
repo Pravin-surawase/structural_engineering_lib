@@ -196,7 +196,7 @@ class TestCutLengths:
         assert cut == 1410
 
     def test_cut_length_rounded(self):
-        """Cut lengths should be rounded to nearest 10mm."""
+        """Estimated cuts must round upwards to 10 mm."""
         cut = calculate_straight_bar_length(
             span_mm=4005,
             cover_mm=40,
@@ -246,7 +246,7 @@ def test_legacy_detailing_reports_compression_length_without_shortening_bbs(face
     assert longitudinal == {
         (location, zone): cut_length
         for location in ("top", "bottom")
-        for zone, cut_length in (("start", 3880), ("mid", 5150), ("end", 3880))
+        for zone, cut_length in (("start", 3880), ("mid", 5160), ("end", 3880))
     }
 
 
@@ -1101,3 +1101,16 @@ class TestGenerateSummaryTable:
         # Should still be valid markdown with TOTAL row
         assert "TOTAL" in table
         assert "**0**" in table
+
+
+def test_bar_cuts_cannot_round_away_development_or_link_tails():
+    detail = _legacy_beam_detailing(
+        fck_nmm2=20, fy_nmm2=415, preferred_tension_bar_dia_mm=20
+    )
+    # 20 × 361.05 / (4 × 1.92) = 940.234375 mm.
+    assert detail.ld_tension == 941
+    for item in generate_bbs_from_detailing(detail):
+        if item.location in {"top", "bottom"}:
+            assert item.cut_length_mm == (5490 if item.zone == "mid" else 4050)
+            assert item.total_length_mm == item.no_of_bars * item.cut_length_mm
+    assert calculate_stirrup_cut_length(304, 500, 25, 8, 80) == 1540

@@ -11,6 +11,7 @@ from typing import Any
 from structural_lib.codes.is456.column.contact_splice import ReturnLink, return_link
 from structural_lib.codes.is456.column.four_corner import FourCornerBar, FourCornerCage
 from structural_lib.codes.is456.column.positioned_biaxial import PositionedColumnBar
+from structural_lib.codes.is456.common.bond import compression_contact_lap_mm
 from structural_lib.core.geometry import circle_inside_rounded_rectangle
 from structural_lib.core.result_contract import EngineeringStatus
 from structural_lib.services.contracts.column_member_detailing import (
@@ -288,16 +289,7 @@ def check_contact_splice(
         "The two matched pairs are tangent with unchanged section width.",
         actual_separation_mm=dia,
     )
-    # Retain the contact-pair allowance of Cl. 26.2.1.2 throughout the lap.
-    required = max(1.1 * end_required_mm / 1.25, 24 * dia)
-    report(
-        "LAP_LENGTH",
-        end - start >= required,
-        "Check the compression lap including the contact-pair allowance.",
-        actual_mm=end - start,
-        required_mm=required,
-    )
-
+    required = compression_contact_lap_mm(dia, end_required_mm)
     mates = {mark: replace(ordinary[mark], y_from_top_mm=far) for mark in pair}
     upper = replace(cage, bars=tuple(mates.get(bar.bar_id, bar) for bar in cage.bars))
     overlap = (
