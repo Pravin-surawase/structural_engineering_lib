@@ -33,7 +33,7 @@ def report():
 
 def test_independent_search_and_full_replays(report):
     verified = CHECK["verify"](report)
-    assert verified["numeric_comparisons"] == 3373
+    assert verified["numeric_comparisons"] == 3373 + 5 * 3 * 2 * 2
     fine = report["fine"]
     assert fine["counts"] == {"ELIGIBLE": 5, "REJECTED": 99, "HOLD": 0}
     rows = fine["candidates"]

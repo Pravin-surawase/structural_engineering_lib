@@ -103,7 +103,9 @@ def test_square_benchmark_selects_buildable_12mm_layers():
     }
     assert result.final_one_way_shear is not None
     assert result.final_one_way_shear.is_safe
-    assert result.final_one_way_shear.utilization_ratio == pytest.approx(0.95648558)
+    assert result.final_one_way_shear.utilization_ratio == pytest.approx(
+        0.3 * (800 - 432) / (432 * 0.29)
+    )
 
 
 def test_rectangle_short_direction_has_consistent_buildable_zone_schedule():

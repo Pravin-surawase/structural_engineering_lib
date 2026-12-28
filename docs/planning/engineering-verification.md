@@ -5,15 +5,15 @@
 **Status:** Active
 **Importance:** High
 **Created:** 2026-12-21
-**Last Updated:** 2026-12-26
+**Last Updated:** 2026-12-28
 
 ## Start here
 
-**Next is F08, shear and torsion.** Read the [F07 results](#f07-results).
-Start at `codes/is456/beam/shear.py` with SE8A and the actual link schedule.
-Verify both axes and punching at the physical footing cuts. Preserve the
-113 combined and 72 fixed-pad reversals pending individual checks of the
-support exception. Retain F07 development and restraint decisions.
+**Next is F09, serviceability.** Read the [F08 results](#f08-results).
+Start at `codes/is456/beam/serviceability.py`. Freeze P1 and P3 immediate,
+final and post-finish deflections. Separate support movement, cracking,
+creep and shrinkage. Preserve the two Y-span failures at 0.20 mm in the
+separate seven-panel study. Retain F07 restraint and F08 cut decisions.
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
 
@@ -21,7 +21,7 @@ Use the [file register](../verification/python-file-review.csv) and
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
 `e2378554` after that release. Rebuild results from requests on the chosen
 build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** F01–F07 are later source changes outside 0.34.0.
+restarts it.** F01–F08 are later source changes outside 0.34.0.
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the
@@ -285,7 +285,7 @@ Keep other member and building cases as regression evidence.
 | F05 · Placed geometry | Bar area, centroids, layer order, cover and actual depths | Rebuild positions independently. Reverse layer order and change link diameter. Compare depth, extreme strain and dependent bending and shear for beam, S1, CF1 and FS1. |
 | F06 · Whole cages | Finite straight segments, arcs, return tails, surface gaps and tolerances | Run the [102 footing controls](#footing-controls), then the SE7 and SE9B connected examples. Preserve intended contact. Demonstrate a non-clashing bent alternative before generalising. |
 | F07 · Development and bond | Bends, hooks, laps, confinement and dowels | Trace straight segments, credited bends and physical extensions without double counting. Recheck F1–F2 and the D12D/E synthetic controls, including the original failure. |
-| F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | Retain SE8A controls. Compare footing cuts with and without the support exception. The 113 combined and 72 fixed-pad reversals require a physical applicability decision at each cut. |
+| F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | Recover P1/P3 immediate, final and post-finish checks. Keep the seven-panel alternative separate until support and load ownership are justified. Preserve both Y-span failures at 0.20 mm in that study. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | Recheck SE9 with signed concurrent forces. For CL01/CL02 compare rectangular restraint and spiral diameter, pitch and grade independently. |
 | F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | Close the path from demand to placed section for each maintained workflow. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
@@ -1089,6 +1089,150 @@ Reproduce the focused engineering checks from the repository root.
 F07 is a source verification. No site or fabrication approval, release,
 helix decision, new soil assumption or extension to the torsional revision.
 **G+1 stays on HOLD. D13D remains paused.**
+
+## F08 results
+
+The starting source was `f9c1e0f2`. All 15 F08 files and 13 supporting
+library files were read in full. [The register](../verification/python-file-review.csv)
+now has 163 complete reads across 464 library files. The readings cover the
+recorded decisions. The two FastAPI combined-footing files and the package
+probe were also checked. See source `3a2be9f3` and probe `b1fe1caa`.
+
+The pre-edit worksheets used the original SE8A grid, the earlier shear
+audit, the D12 records and separate signed link controls. The local F08
+evidence bundle retains inputs, no-library calculations, before and after
+comparisons and the pre-edit manifest (SHA-256 prefix `07a906ceb4af`).
+Controls use N, mm and N/mm² internally, with explicit conversion from kN
+and kNm. Thresholds use unrounded values. Agreement tolerances govern
+comparisons against a reference, never a construction allowance.
+
+### Shear and torsion at the actual section
+
+Use [IS 456 including amendments](https://nfrlyconstruction.org/uploads/File/Codes/17072023-23_147_IS-456-with-all-ammendments.pdf_504314034.pdf#page=74)
+Tables 19 and 20, 26.5.1.5–7, 40 and 41 with
+[BIS Amendment 6](https://services.bis.gov.in/tmp/CED19013804_03062024_1.pdf#page=3).
+The [IIT Kharagpur worked lesson](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m11l29.pdf#page=7)
+is a separate hand check. Retain the longitudinal torsion requirements
+when checking the links.
+
+- All 78 Table 19 knots, 72 midpoints, 65 intermediate-grade controls,
+  12 derived end rows and 11 Table 20 knots and midpoints matched.
+  The scalar lookup rejects out-of-range inputs. Derived percentages
+  use the end rows. Twenty-one additional controls straddled concrete,
+  crushing, slab and punching limits. Ordinary solid slab depth factors
+  and the half-Table-20 ceiling stay specific to that check.
+- The station check capped the grade of the direct torsion terms at
+  415 MPa and could treat additional legs as closed hoop steel.
+  At nonzero torque, check one proved perimeter hoop with two active
+  legs in each direction. Use the actual transverse grade for
+  `(|T|/b1 + |V|/2.5)/(0.87 fy d1)` in mm²/mm, with corner-bar
+  dimensions b1 and d1 and concurrent actions in N mm and N. Separately
+  check equivalent shear, crushing, minimum steel and the 415 MPa cap
+  on ordinary shear steel. Hoop centreline dimensions govern the
+  additional pitch bound. Zero torque removes the torsion terms and
+  spacing restriction. A maximum below 75 mm has no catalogue selection.
+- On a 300 × 400 mm section with d = 350 mm, 200 × 300 mm corner
+  dimensions and Ø8 links, compare both signs of 15 kNm against
+  −60, 60 and 150 kN for Fe250, Fe415 and Fe500 over six pitches.
+  Of 108 controls, 24 rates disagreed before correction, including
+  12 false transverse rejections. All now agree. An unproven four-leg
+  hoop cannot pass this torsion route. An incomplete companion axis
+  retains a proved shear failure. An over-limit pitch remains a failure.
+- At each end of the supported single span, reversing V2 now fails
+  equilibrium. Wrong span or nonzero unresolved V3 cannot qualify.
+  All six previously passed. Left and right upward reactions bind to
+  +V2 and −V2 respectively with opposite torque signs. Verify action
+  identity before using the snapshot. This transfer model cannot
+  resolve arbitrary concurrent actions.
+- SE8A checked 1,680 requests and another 288 grade and leg variants.
+  Rebuild d from cover and both diameters, solve equilibrium, enumerate
+  75–300 mm pitches in 25 mm steps and check link area and capacity.
+  Compare Python, reports, HTTP and the scalar checks. The original
+  rounded hand sizing retained 1,439. The current F04 steel plateau
+  and strain limit already changed two pitches and rejected 14 more
+  flexural cases before F08. Both sides of F08 retained 1,425,
+  rejected 227 without a pitch and kept 28 other failures. The extra
+  set retained 229 and rejected 59. Largest capacity difference was
+  1.14 × 10⁻¹³ kN. Keep physical schedule and joint binding tests.
+
+### Directional footing cuts and punching
+
+For soil-supported pads take the one-way section d from the face per
+34.2.4.1(a). Count a continuous row only when it runs another d past
+that section. The Table 19 support exception needs an at-support section
+and the relevant 26.2.2 and 26.2.3 detailing evidence. None of these
+offset cuts meets that location condition. Keep a full-credit calculation
+for comparison only. The scalar APIs require eligible steel as input.
+
+Previously the combined and fixed routes used all provided steel. The
+isolated route checked the actual bars, then replaced that evidence with
+a common-depth result. Use covered straight ends or first bend tangents.
+Cap the declared exterior run by physical space. Keep through rows at the
+inner cuts in the supported continuous layout. Distinguish provided
+percentage, credited percentage and the table row. Zero credit uses
+the lowest row, without inventing reinforcement. Retain both physical
+axes and publish the governing one. The common depth still supplies
+the isolated screening and direct punching basis.
+
+| Synthetic study | Earlier pass | Retained | Newly failed | Already failed |
+|---|---:|---:|---:|---:|
+| 2,160 combined | 1,246 | 1,087 | 159 | 914 |
+| 1,230 fixed | 959 | 887 | 72 | 271 |
+
+- Combined had 44 transverse-only, 69 transverse and exterior, and 46
+  additional exterior-only failures. The original 113 counted transverse
+  reversals only. Both inner cuts retained credit throughout. The fixed
+  series had 71 failures in both directions and one in X alone. Each axis
+  retained credit on 420 trials. All comparisons matched to 2.28 × 10⁻¹³
+  or better in the reported units. These counts apply to the synthetic
+  grids only.
+- Reproduce the combined grid with a 4,800 × 2,400 mm M30 pad, two
+  500 mm square columns at quarter points and 50 mm cover. Use 550,
+  575 and 600 mm thickness, transverse Ø12/16/20 at 100/125/150/175 mm,
+  both mesh orders and 1,200–1,925 kN per column in 25 kN steps.
+  Keep the Fe500 longitudinal rows at Ø16/175 bottom and Ø16/140
+  top, declared runs of 800 mm longitudinal and 1,000 mm transverse,
+  and service load equal to the factored load divided by 1.5.
+  At 550 mm with Ø16 longitudinal outermost and Ø16 at 125 transverse,
+  d = 476 mm across the pad. The remaining 424 mm is short. At 1,800 kN
+  the stress 0.31119 exceeds 0.29 N/mm². Full credit gave 0.41846.
+  The exterior longitudinal cuts also fail. At 1,500 kN both pass.
+  The fixed grid uses 2,400 mm square M25, a 450 × 500 mm column,
+  Ø12 at 120, 50 mm cover, 450–650 mm depth in 5 mm steps and the
+  same force range.
+- Integrate net pressure outside the d/2 perimeter per 31.6 and 34.2.4.
+  Check perimeter, force, stress and aspect ratio. All 4,320 combined
+  perimeters passed and one fixed pad at 450 mm and 1,925 kN failed
+  as before. Combined uses the shallower placed depth and fixed uses
+  mean mesh depth. Keep incomplete perimeters out of the direct check.
+  D12 also tests the pressure-plane contribution to eccentric punching.
+  Neither that contribution nor a concentric pass settles connection
+  moments, horizontal actions or base torque.
+- On the [isolated reference](../verification/india-1c-isolated-footing-workflow-evidence.md),
+  444/432 mm replace 400 mm for final one-way shear. B governs at
+  220.8 kN and 0.881226 utilization. The rectangle governs in L.
+  The three hand checks matched 80 quantities. The package probe
+  rejects the old result. Recompute saved requests on the chosen build.
+- Preserve the 102 original cage decisions and 228 additional F06
+  controls. Recheck 60 F1 and 272 F2 trials and eight ranges with
+  explicitly declared nominal placement. Compare all 168 CF1 inputs
+  in four modes with saved and HTTP replays. The placed orders still
+  reject the original 24 in each order. The 104 D13A options retained
+  the five qualifying meshes and the 20@215 winner tied with 20@220
+  across 3,433 comparisons. The D12 checks retained 96 structural,
+  36 gravity and transfer and 90 connected comparisons. D12D/E
+  solver checks retained the failure and HOLD controls.
+
+Run the focused checks from the repository root.
+
+```bash
+./scripts/python_runtime.sh -m pytest Python/tests/unit/test_{shear,torsion,structural_engineering_wp02}.py Python/tests/integration/test_{torsion_corner_geometry,physical_torsion_member,combined_footing_supplied,connected_pad,pad_candidate_search}.py Python/tests/test_footing_{api,layout_search}.py
+./scripts/python_runtime.sh Python/examples/g1_reference/pad_search.py | ./scripts/python_runtime.sh docs/verification/check_g1_d13a_reference.py /dev/stdin
+```
+
+This is source evidence for the stated configurations. The separate
+maximum-shear classification review remains open. No release or professional
+approval. **G+1 remains on HOLD. D13D stays paused.**
 
 ## First session
 

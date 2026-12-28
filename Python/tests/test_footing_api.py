@@ -314,7 +314,9 @@ def test_actual_provided_pt_closes_the_detailing_to_shear_acceptance_loop():
     assert result.status == "HOLD" and result.detailing_status == "PASS"
     assert result.one_way_shear_basis == "actual_provided_pt_final"
     assert result.one_way_shear is not None and result.one_way_shear.is_safe
-    assert result.one_way_shear.utilization_ratio == pytest.approx(0.95648558)
+    assert result.one_way_shear.utilization_ratio == pytest.approx(
+        0.3 * (800 - 432) / (432 * 0.29)
+    )
     assert result.one_way_shear_screening is not None
     assert result.one_way_shear_screening.utilization_ratio == pytest.approx(
         0.9843139475
@@ -333,14 +335,13 @@ def test_actual_provided_pt_closes_the_detailing_to_shear_acceptance_loop():
         "L": selected["L"].provided_area_mm2 / (2_000 * 400) * 100,
         "B": selected["B"].provided_area_mm2 / (2_000 * 400) * 100,
     }
-    assert result.pt_passed_to_one_way_shear_percent == pytest.approx(
-        expected_actual_pt
-    )
+    assert result.pt_passed_to_one_way_shear_percent == {"L": 0, "B": 0}
+    assert result.one_way_shear.governing_direction == "B"
+    assert result.one_way_shear.d_mm == 432
     for demand in result.reinforcement_demands:
-        assert demand.provided_steel_area_mm2 is not None
         assert demand.provided_steel_area_mm2 >= demand.required_steel_area_mm2
         assert demand.provided_steel_percent == pytest.approx(
-            result.pt_passed_to_one_way_shear_percent[demand.direction]
+            expected_actual_pt[demand.direction]
         )
 
 
@@ -395,10 +396,9 @@ def test_rectangular_sizing_and_provenance_keep_load_and_soil_roles_explicit():
         "rectangular-footing central-band distribution"
     )
     assert result.provenance.clause_bases["one_way_shear"] == (
-        "Cl. 34.2.4.1(a) and IS 456 Table 19; factored axial action using "
-        "actual selected provided directional pt for a completed detailed "
-        "result; required directional pt remains explicitly labelled screening "
-        "evidence while detailing is pending"
+        "Cl. 34.2.4.1(a) and Table 19. Final checks use each physical "
+        "layer depth and steel continuing d past that cut. Required pt "
+        "at the common analysis depth is screening evidence only."
     )
     assert result.provenance.qualified_review_requirement
 

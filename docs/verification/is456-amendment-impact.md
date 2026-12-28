@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-10-01
+last_updated: 2026-12-28
 doc_type: reference
 ---
 
@@ -209,7 +209,7 @@ factor. Therefore selecting a hypothetical half-Table-20 ceiling cannot fail
 an already accepted demand in this exact current owner. This conditional bound
 does not prove that the slab ceiling governs this physical member.
 
-The composed final detailed-PASS grade set is necessarily within M20/M25/M30/
+In the recorded revision, the composed final detailed-PASS grade set was within M20/M25/M30/
 M35/M40; broader positive intake is not material eligibility. Screening and
 final provided-steel calls retain the common analysis depth; detailing checks
 the physical bar depths separately. The Table-19 qualifying longitudinal-area
@@ -219,10 +219,15 @@ of these physical meanings is established by the scalar bound.
 Main recorded 55 supporting lookup observations, three positive-demand
 primitive controls, a zero-demand control and the existing composed/canonical
 benchmark replays. Finite observations corroborate the analytic bound; they
-do not substitute for it. The existing M25 benchmark gives `tau_v=0.3 N/mm²`,
+do not substitute for it. The archived M25 benchmark gave `tau_v=0.3 N/mm²`,
 actual provided-steel `tau_c=0.31364821916450203 N/mm²` and utilization
 `0.9564855837509352`; the hypothetical half-table value is `1.55 N/mm²`.
-Required-steel screening and final provided-steel receipts remain distinct.
+[F08](../planning/engineering-verification.md#f08-results) supersedes that
+common-depth final result. The physical B cut at 432 mm has stress
+0.255556 N/mm² against 0.29 N/mm² and utilization 0.881226. Neither
+direction qualifies for increased strength from continued steel. The
+previous review remains tied to its recorded revision. The separate
+classification question stays open.
 Approval flags in these authored fixtures are not new real-project evidence.
 
 Separate source and caller inventories agree on the HOLD and conditional

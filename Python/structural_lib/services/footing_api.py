@@ -534,10 +534,9 @@ def _provenance(
                 "rectangular-footing central-band distribution"
             ),
             "one_way_shear": (
-                "Cl. 34.2.4.1(a) and IS 456 Table 19; factored axial action "
-                "using actual selected provided directional pt for a completed "
-                "detailed result; required directional pt remains explicitly "
-                "labelled screening evidence while detailing is pending"
+                "Cl. 34.2.4.1(a) and Table 19. Final checks use each physical "
+                "layer depth and steel continuing d past that cut. Required pt "
+                "at the common analysis depth is screening evidence only."
             ),
             "punching": "Cl. 31.6.1 and Cl. 34.2.4.1(b); factored axial action",
             "load_transfer": "Cl. 34.4/34.4.1-34.4.3 and Cl. 26.2.1",
@@ -720,8 +719,8 @@ def design_concentric_isolated_footing_is456(
     Check the mat and dowel path at every eligible trial. Prefer the first
     complete PASS. A retained HOLD or FAIL thickness is diagnostic only.
     Differing directional design depths return ``HOLD`` because
-    the maintained shear/punching core accepts one effective depth; no hidden
-    averaging or minimum-depth substitution is made.
+    the flexure and punching screens require a common design depth. Final
+    one-way checks retain the individual physical depths and eligible steel.
     """
     if not isinstance(request, ConcentricIsolatedFootingInput):
         raise TypeError("request must be a ConcentricIsolatedFootingInput")
@@ -1027,11 +1026,14 @@ def design_concentric_isolated_footing_is456(
             detailing_hold_reason = _DETAILING_INPUT_HOLD_REASON
             hold_reasons = (detailing_hold_reason,)
     else:
-        if detailing.final_one_way_shear is not None and set(
-            detailing.actual_provided_pt_percent
-        ) == {"L", "B"}:
+        physical_pt: dict[str, float] = {
+            layer.direction: layer.physical_credited_pt_percent
+            for layer in (detailing.lower, detailing.upper)
+            if layer is not None
+        }
+        if detailing.final_one_way_shear is not None and set(physical_pt) == {"L", "B"}:
             authoritative_one_way = detailing.final_one_way_shear
-            authoritative_pt_percent = dict(detailing.actual_provided_pt_percent)
+            authoritative_pt_percent = physical_pt
             one_way_shear_basis = "actual_provided_pt_final"
         if detailing_status == "HOLD":
             detailing_hold_reason = detailing.reasons[0]

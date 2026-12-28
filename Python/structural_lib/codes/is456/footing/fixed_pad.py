@@ -16,12 +16,15 @@ from structural_lib.codes.is456.beam.detailing import (
 )
 from structural_lib.codes.is456.common.stress_blocks import concrete_moment_capacity
 from structural_lib.codes.is456.materials import get_xu_max_d
-from structural_lib.codes.is456.tables import _get_tc_value_for_derived_reinforcement
+from structural_lib.codes.is456.tables import (
+    _continuing_tension_percent,
+    _get_tc_value_for_derived_reinforcement,
+)
 from structural_lib.core.data_types import FootingOneWayShearResult
 
 from ._common import require_finite_real, validate_footing_inputs
 from .contact import PadContact
-from .one_way_shear import _section, footing_one_way_shear_directions
+from .one_way_shear import _section
 from .punching_shear import footing_punching_shear
 
 _Record = dict[str, Any]
@@ -109,6 +112,7 @@ def _direction(
     p: FixedPadSection,
     d: float,
     cant: float,
+    credited_pt: float,
     faces: dict[str, tuple[float, FootingOneWayShearResult]],
 ) -> _Record:
     """Capacity of the supplied 1 m strip. Keep both face checks before ranking."""
@@ -138,7 +142,9 @@ def _direction(
         "xu_mm": xu,
         "xu_limit_mm": limit,
         "resistance_knm_m": resistance,
-        "pt_percent": 100 * steel / (1000 * d),
+        "pt_percent": steel / (10 * d),
+        "continuation_beyond_cut_mm": max(0.0, cant - p.cover_mm - d),
+        "credited_pt_percent": credited_pt,
         "tau_c_mpa": faces["+"][1].tau_c_nmm2,
         "sides": sides,
         "governing_flexure": [
@@ -234,20 +240,6 @@ def check_fixed_pad(p: FixedPadSection, contact: PadContact) -> _Record:
     gx, gy = -12 * my / side**4, 12 * mx / side**4
     if q - (abs(gx) + abs(gy)) * side / 2 <= 0:
         return {"status": "HOLD", "reason": "NET_REVERSAL_REQUIRES_TWO_FACE_CHECK"}
-    uniform = None
-    if contact.concentric:
-        uniform = footing_one_way_shear_directions(
-            Pu_kN=pu,
-            L_mm=p.side_mm,
-            B_mm=p.side_mm,
-            d_L_mm=p.dx,
-            d_B_mm=p.dy,
-            a_mm=p.column_x_mm,
-            b_mm=p.column_y_mm,
-            fck=p.fck,
-            pt_L_percent=p.steel_mm2_m / (10 * p.dx),
-            pt_B_percent=p.steel_mm2_m / (10 * p.dy),
-        )
     axes = {}
     for key, d, col, gradient in (
         ("X", p.dx, p.column_x_mm, gx),
@@ -256,27 +248,29 @@ def check_fixed_pad(p: FixedPadSection, contact: PadContact) -> _Record:
         cant = (p.side_mm - col) / 2
         projection = cant / 1000
         face = col / 2000
+        credited_pt = _continuing_tension_percent(
+            p.steel_mm2_m / (10 * d), cant - p.cover_mm - d, d
+        )
         faces = {}
         for label, sign in (("-", -1), ("+", 1)):
             # Average over the full transverse width cancels the orthogonal
             # gradient. Integrate q*s from the column face to this edge.
             slope = sign * gradient
             moment = (q + slope * face) * projection**2 / 2 + slope * projection**3 / 3
-            if uniform is not None:
-                section = uniform.along_length if key == "X" else uniform.along_breadth
-            else:
-                midpoint = (face + d / 1000 + side / 2) / 2
-                section = _section(
-                    (q + slope * midpoint) / 1000,
-                    cant,
-                    d,
-                    p.side_mm,
-                    p.fck,
-                    p.steel_mm2_m / (10 * d),
-                    "L" if key == "X" else "B",
-                )
+            # The mean of a linear pressure over the outside strip is
+            # its midpoint value, including when both gradients vanish.
+            midpoint = (face + d / 1000 + side / 2) / 2
+            section = _section(
+                (q + slope * midpoint) / 1000,
+                cant,
+                d,
+                p.side_mm,
+                p.fck,
+                credited_pt,
+                "L" if key == "X" else "B",
+            )
             faces[label] = (moment, section)
-        axes[key] = _direction(p, d, cant, faces)
+        axes[key] = _direction(p, d, cant, credited_pt, faces)
     punch = _punch(p, pu, gx, gy, not contact.concentric)
     ratios = {
         k: max(v["shear_ratio"] for v in axis["sides"].values())

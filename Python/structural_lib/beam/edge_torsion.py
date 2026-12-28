@@ -46,7 +46,7 @@ from .shear_torsion import (
 EDGE_TORSION_OPERATION = "is456.beam.equilibrium-torsion.check/v1"
 _PROVENANCE = Provenance(
     "is456-amd6",
-    "is456-edge-equilibrium-torsion-v1",
+    "is456-edge-equilibrium-torsion-v2",
     (
         "IS 456:2000 Cl. 26.2 and 41",
         "Concurrent source actions and signed receiving-crosshead force and torque equilibrium",
@@ -147,6 +147,7 @@ def check_edge_beam_torsion(request: EdgeBeamTorsionRequest) -> OperationResult:
 
     if (
         snapshot.operation_semantic_id != ACTION_NORMALIZE_OPERATION
+        or not snapshot._has_valid_result_identity()
         or snapshot.engineering is not EngineeringState.PASS
         or snapshot.freshness is not FreshnessState.CURRENT
         or snapshot.completeness is not CompletenessState.COMPLETE_FOR_SCOPE

@@ -115,7 +115,7 @@ def footing_one_way_shear(
         a_mm: Column dimension parallel to L (mm)
         b_mm: Column dimension parallel to B (mm)
         fck: Characteristic concrete strength (N/mm²)
-        pt: Legacy steel percentage fallback for Table 19 lookup (default 0.15%)
+        pt: Eligible continuing steel for Table 19 (default lower row 0.15%).
         pt_L_percent: L-direction steel percentage for Table 19 lookup;
             defaults to ``pt`` when omitted.
         pt_B_percent: B-direction steel percentage for Table 19 lookup;
@@ -188,7 +188,11 @@ def footing_one_way_shear_directions(
     pt_L_percent: float | None = None,
     pt_B_percent: float | None = None,
 ) -> FootingShearDirections:
-    """Uniform net loading. Each axis uses its own depth, steel and transverse width."""
+    """Uniform net loading at two cuts with independent depths and widths.
+
+    Each supplied pt is the eligible percentage after the Table 19
+    continuation check. This numerical API has no bar path evidence.
+    """
     for d_mm in (d_L_mm, d_B_mm):
         validate_footing_inputs(L_mm, B_mm, d_mm, a_mm, b_mm)
     require_finite_real("fck", fck)

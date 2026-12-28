@@ -47,7 +47,7 @@ def test_public_supplied_shear_reference(case):
     result = beam.supplied_section_shear_capacity(_request(case))
     assert result.execution == "completed"
     assert result.engineering == case["engineering"]
-    assert result.provenance.method_revision_id == "is456-supplied-section-shear-v1"
+    assert result.provenance.method_revision_id == "is456-supplied-section-shear-v2"
     for key, expected in case["expected"].items():
         assert result.outputs[key] == pytest.approx(
             expected, rel=0, abs=FIXTURE["shear_abs_tolerances"][key]

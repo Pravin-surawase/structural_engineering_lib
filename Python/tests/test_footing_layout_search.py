@@ -238,8 +238,9 @@ def test_first_feasible_depth_and_all_fixed_trials(q):
                         layers.append((area, count, bar))
                         break
             area, n, phi = min(layers)
+            upper = depth - 50 - 1.5 * phi
             assert result.one_way_shear.utilization_ratio == pytest.approx(
-                stress / _tc(area, d)
+                pressure * (1275 - upper) / upper / _tc(area, upper)
             )
             assert result.depth_candidates[0].bottom_steel_mass_kg == pytest.approx(
                 2 * area * 2.9 * 0.00785
@@ -405,9 +406,17 @@ def test_original_whole_mat_controls(shape, order):
             )
             d = depth - 50 - phi / 2 - offset
             assert row.physical_effective_depth_mm == d
-            tangent = 1225 - phi / 2 - (80 + phi / 2 if shape != "straight" else 0)
+            tangent = 1225 - (80 + phi if shape != "straight" else 0)
             area = count * math.pi * phi**2 / 4 if tangent >= 2 * d else 0
             assert row.physical_credited_pt_percent == pytest.approx(area / (30 * d))
+        assert result.one_way_shear.utilization_ratio == max(
+            layer.physical_one_way_shear.utilization_ratio
+            for layer in (det.lower, det.upper)
+        )
+        assert result.pt_passed_to_one_way_shear_percent == {
+            layer.direction: layer.physical_credited_pt_percent
+            for layer in (det.lower, det.upper)
+        }
         assert (
             result.status
             == result.depth_candidates[0].status

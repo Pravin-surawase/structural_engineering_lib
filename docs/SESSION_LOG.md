@@ -5,6 +5,38 @@
 
 ---
 
+## 2026-12-28 — Session: F08 shear and torsion
+
+**Task:** STRUCTLIB-F08
+**Agent:** MAIN
+**Branch:** `codex/f08-shear-torsion`
+**Focus:** Check actual stirrups, signed end transfer, footing shear cuts and punching.
+
+### Completed
+
+- [F08 evidence](planning/engineering-verification.md#f08-results) covers 1,968 beam requests, 108 supplied stations, 3,390 footing trials, the F06 and CF1 replays and D12 and D13A controls.
+- Focused checks covered 2,218 Python tests and 96 FastAPI tests including the affected reruns. The package probe rejected the old physical shear result.
+
+### Issues encountered
+
+- The audit predicted 113 transverse reversals. Checking exterior cuts independently found 46 additional combined footing failures. The fixed series reproduced all 72 reversals.
+- The first focused run exposed a rounding mismatch in reported fixed-pad percentage and full steel credit in the D13A reference. Use one percentage calculation and recompute the reference from its own geometry. Both affected tests passed on replay.
+
+### Root causes and resolutions
+
+- Separate the closed hoop from additional legs and grade limits. Bind both support reactions to signed actions on the correct span. Preserve known failures when another axis is missing.
+- Apply Table 19 eligibility at each physical cut. Preserve both placed depths through publication and verify the same quantities in saved inputs, HTTP and package checks.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+Start [F09](planning/engineering-verification.md#start-here) with P1 and P3 service histories. D13D stays paused and G+1 remains on HOLD.
+
+---
+
 ## 2026-12-26 — Session: F07 bond and anchorage
 
 **Task:** STRUCTLIB-F07

@@ -290,3 +290,54 @@ def test_signed_longitudinal_envelope_and_inner_cut_follow_the_tension_face():
         s.longitudinal_one_way_shear[1].tension_reinforcement_area_mm2
         == s.bottom_longitudinal_flexure.provided_steel_area_mm2
     )
+
+
+@pytest.mark.parametrize(
+    "load,order,outer_ok,transverse_ok",
+    [
+        (1500, "longitudinal", True, True),
+        (1700, "longitudinal", True, False),
+        (1725, "transverse", False, True),
+        (1800, "longitudinal", False, False),
+    ],
+)
+def test_continuation_at_all_five_combined_cuts(load, order, outer_ok, transverse_ok):
+    q = _request(p=load, dia=12, pitch=100)
+    q["geometry_topology"].update(
+        footing_length_mm=4800,
+        footing_width_mm=2400,
+        left_column_center_x_mm=1200,
+        right_column_center_x_mm=3600,
+    )
+    q["actions"]["allowable_gross_bearing_pressure_kn_per_m2"] = 250
+    q["materials_reinforcement"].update(
+        bottom_outer_layer=order,
+        available_bottom_longitudinal_anchorage_each_end_mm=800,
+    )
+    out = cf.measure(cf.load_json(json.dumps(q))).result
+    s = out.calculation.strength
+    lo, li, ri, ro = s.longitudinal_one_way_shear
+    dx, dy = (492, 478) if order == "longitudinal" else (480, 494)
+    q_net = load * 1000 / 2400**2
+    for section, d, ok in (
+        (lo, dx, outer_ok),
+        (ro, dx, outer_ok),
+        (s.transverse_one_way_shear, dy, transverse_ok),
+    ):
+        assert section.nominal_shear_stress_nmm2 == pytest.approx(q_net * (950 - d) / d)
+        assert section.tension_reinforcement_percent > 0.15
+        assert section.continuation_beyond_cut_mm < d
+        assert section.credited_tension_reinforcement_percent == 0
+        assert section.concrete_design_shear_strength_nmm2 == 0.29
+        assert section.is_safe_without_shear_reinforcement is ok
+    for section in (li, ri):
+        assert section.continuation_beyond_cut_mm == 3300 - dx
+        assert section.credited_tension_reinforcement_percent == pytest.approx(
+            100 * 15 * 64 * math.pi / (2400 * dx)
+        )
+        assert section.is_safe_without_shear_reinforcement
+    for section in s.punching:
+        assert section.factored_punching_shear_kn == pytest.approx(
+            load - q_net * (500 + min(dx, dy)) ** 2 / 1000
+        )
+    assert out.is_ok is (outer_ok and transverse_ok)

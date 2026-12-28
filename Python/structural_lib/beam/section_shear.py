@@ -6,7 +6,10 @@ import math
 from dataclasses import dataclass
 
 from structural_lib.codes.is456 import tables
-from structural_lib.codes.is456.beam.shear import shear_reinforcement_component_kn
+from structural_lib.codes.is456.beam.shear import (
+    _meets_shear_limit,
+    shear_reinforcement_component_kn,
+)
 
 from .semantics import (
     Diagnostic,
@@ -22,7 +25,7 @@ from .semantics import (
 _OPERATION = "is456.beam.supplied_section_shear_capacity/v1"
 _PROVENANCE = Provenance(
     "is456-2000-a5-section-shear-v1",
-    "is456-supplied-section-shear-v1",
+    "is456-supplied-section-shear-v2",
     (
         "IS 456:2000 Cl. 26.5.1.5–26.5.1.6",
         "IS 456:2000 Cl. 40.2, Cl. 40.4 and Tables 19–20",
@@ -234,7 +237,7 @@ def supplied_section_shear_capacity(
         maximum_spacing = min(
             300.0, 0.75 * d if stirrups.inclination_deg == 90.0 else d
         )
-        if spacing > maximum_spacing + 1e-9:
+        if spacing > maximum_spacing:
             diagnostics.append(
                 _diagnostic(
                     "SHEAR.SPACING",
@@ -243,8 +246,8 @@ def supplied_section_shear_capacity(
                     "Reduce the spacing.",
                 )
             )
-        if (stirrups.area_mm2 / b) / spacing + 1e-12 < 0.4 / (
-            0.87 * min(415.0, stirrups.fy_nmm2)
+        if not _meets_shear_limit(
+            stirrups.area_mm2 / spacing, 0.4 * b / (0.87 * min(415.0, stirrups.fy_nmm2))
         ):
             diagnostics.append(
                 _diagnostic(
@@ -254,9 +257,7 @@ def supplied_section_shear_capacity(
                     "Increase the active area or reduce the spacing.",
                 )
             )
-    if bent_raw_kn > stirrup_kn and not math.isclose(
-        bent_raw_kn, stirrup_kn, rel_tol=1e-12, abs_tol=1e-9
-    ):
+    if not _meets_shear_limit(stirrup_kn, bent_raw_kn):
         diagnostics.append(
             _diagnostic(
                 "SHEAR.BENT_UP_LIMIT",

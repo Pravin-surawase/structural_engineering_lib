@@ -729,7 +729,7 @@
         "Table19",
         "31.6.3.2"
       ],
-      "independent_method": "Concentric footing equilibrium; face flexure; actual 13T12 pt interpolated between M25 .15/.25 anchors; critical punching perimeter. The declared dowel lengths have no path or lap evidence.",
+      "independent_method": "Concentric pad with 13T12 per direction. The covered 750 mm run is shorter than twice either placed depth. Table 19 lower row governs at the 432 mm cut. Common-depth punching and missing dowel path remain separate.",
       "metrics": [
         {
           "path": "calculation.bearing.q_max_kPa",
@@ -754,21 +754,21 @@
         },
         {
           "path": "calculation.one_way_shear.Vu_kN",
-          "expected": 240.0,
+          "expected": 220.8,
           "unit": "kN",
           "absolute_tolerance": 1e-07,
           "relative_tolerance": 1e-10
         },
         {
           "path": "calculation.one_way_shear.tau_c_nmm2",
-          "expected": 0.31364821916450203,
+          "expected": 0.29,
           "unit": "N/mm2",
           "absolute_tolerance": 1e-07,
           "relative_tolerance": 1e-10
         },
         {
           "path": "calculation.one_way_shear.utilization_ratio",
-          "expected": 0.9564855837509352,
+          "expected": 0.8812260536398467,
           "unit": "ratio",
           "absolute_tolerance": 1e-07,
           "relative_tolerance": 1e-10

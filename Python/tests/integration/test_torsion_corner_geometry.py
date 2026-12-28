@@ -118,7 +118,7 @@ def test_station_rejects_zero_tension_bar_area():
 def test_station_uses_longitudinal_corner_centres(case):
     result = beam.check_torsion(request(case))
     assert result.engineering == case["engineering"]
-    assert result.provenance.method_revision_id == "is456-torsion-check-wp02-v3"
+    assert result.provenance.method_revision_id == "is456-torsion-check-wp02-v4"
     for field, expected in case["expected"].items():
         assert result.outputs[field] == pytest.approx(expected, abs=1e-9, rel=0)
     assert result.outputs["longitudinal_pass"] is True
@@ -203,7 +203,7 @@ def test_dimensionally_possible_link_retains_calculation_and_holds_physical_fit(
 
 
 @pytest.mark.parametrize("top_left_depth", (50, 60))
-def test_zero_torsion_retains_the_existing_ordinary_check_method(top_left_depth):
+def test_zero_torsion_uses_ordinary_shear(top_left_depth):
     original = request(REFERENCE["cases"][0])
     result = beam.check_torsion(
         replace(
@@ -223,7 +223,7 @@ def test_zero_torsion_retains_the_existing_ordinary_check_method(top_left_depth)
         )
     )
     assert result.engineering == "pass"
-    assert result.provenance.method_revision_id == "is456-torsion-check-wp02-v2"
+    assert result.provenance.method_revision_id == "is456-torsion-check-wp02-v4"
     assert "corner_width_mm" not in result.outputs
     assert result.outputs["equivalent_shear_kn"] == 60
     assert result.outputs["perimeter_pass"] is True
@@ -241,4 +241,49 @@ def test_both_equivalent_bending_faces_use_the_same_concurrent_row(moment):
     )
     assert result.outputs["opposite_equivalent_moment_knm"] == pytest.approx(
         5.588235294117645
+    )
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+@pytest.mark.parametrize("grade", [250, 415, 500])
+def test_physical_hoop_grade_and_equivalent_shear_floor(grade, sign):
+    from math import pi
+
+    station = request(REFERENCE["cases"][1])
+    # 2T20 on the tension face. Solve for the maximum pitch from each
+    # resistance, distinguishing the 200 x 300 corner rectangle from the hoop.
+    tc = 0.49 + 0.08 * (200 * pi / 1050 - 0.5) / 0.25
+    for v in (60, 150):
+        direct = (15e6 / 200 + v * 400) / (300 * 0.87 * grade)
+        shear = ((v + 80) * 1000 / 350 - 300 * tc) / (0.87 * min(grade, 415))
+        limit = 32 * pi / max(shear, direct)
+        for pitch in (limit, limit + 1e-7, 125):
+            out = beam.check_torsion(
+                replace(
+                    station,
+                    action=replace(
+                        station.action, torsion_knm=sign * 15, v2_kn=-sign * v
+                    ),
+                    link=replace(
+                        station.link,
+                        steel_yield_strength_n_per_mm2=grade,
+                        spacing_mm=pitch,
+                    ),
+                )
+            )
+            assert out.outputs["required_link_area_per_spacing_mm"] == pytest.approx(
+                max(shear, direct)
+            )
+            assert out.outputs["transverse_pass"] is (pitch <= min(limit, 146))
+
+
+def test_internal_legs_cannot_double_closed_hoop_area():
+    station = request(REFERENCE["cases"][1])
+    assert beam.check_torsion(station).engineering == "fail"
+    result = beam.check_torsion(replace(station, link=replace(station.link, legs_v2=4)))
+    assert result.applicability == "not_applicable"
+    assert result.diagnostics[0].code == "TORSION.HOOP_UNRESOLVED"
+    assert (
+        beam.check_torsion(replace(station, profile_id="different")).execution
+        == "rejected_input"
     )

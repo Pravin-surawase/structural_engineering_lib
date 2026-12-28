@@ -7,6 +7,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from structural_lib.codes.is456 import tables
+from structural_lib.codes.is456.beam.shear import (
+    _meets_shear_limit,
+    shear_reinforcement_component_kn,
+)
 from structural_lib.codes.is456.beam.torsion import calculate_torsion_stirrup_area
 from structural_lib.core.validation import validate_finite_real, validate_finite_reals
 
@@ -29,6 +33,7 @@ from .semantics import (
     effective_inputs,
     not_applicable_result,
     not_evaluated_result,
+    partial_result,
     rejected_result,
 )
 
@@ -256,7 +261,7 @@ def _capacity_inputs(request: ShearCapacityRequest) -> dict[str, dict[str, objec
 
 def shear_capacity(request: ShearCapacityRequest) -> OperationResult:
     provenance = _provenance(
-        "is456-shear-capacity-wp02-v1", request.code_data_revision_id
+        "is456-shear-capacity-wp02-v2", request.code_data_revision_id
     )
     issues = _shear_capacity_input_issues(request, SHEAR_CAPACITY_OPERATION)
     if issues:
@@ -360,7 +365,9 @@ def shear_capacity(request: ShearCapacityRequest) -> OperationResult:
     asv = _link_area(link, request.axis)
     design_fy = min(415.0, link.steel_yield_strength_n_per_mm2)
     concrete_capacity_kn = tau_c * b * d / 1000.0
-    link_capacity_kn = 0.87 * design_fy * asv * d / link.spacing_mm / 1000.0
+    link_capacity_kn = shear_reinforcement_component_kn(
+        asv, design_fy, d, 90.0, link.spacing_mm
+    )
     limiting_capacity_kn = tau_c_max * b * d / 1000.0
     provided_capacity_kn = min(
         concrete_capacity_kn + link_capacity_kn, limiting_capacity_kn
@@ -368,8 +375,8 @@ def shear_capacity(request: ShearCapacityRequest) -> OperationResult:
     maximum_spacing_mm = min(0.75 * d, 300.0)
     provided_ratio = asv / (b * link.spacing_mm)
     required_minimum_ratio = 0.4 / (0.87 * design_fy)
-    spacing_pass = link.spacing_mm <= maximum_spacing_mm + 1e-9
-    minimum_link_pass = provided_ratio + 1e-12 >= required_minimum_ratio
+    spacing_pass = link.spacing_mm <= maximum_spacing_mm
+    minimum_link_pass = _meets_shear_limit(provided_ratio, required_minimum_ratio)
     diagnostics: list[Diagnostic] = []
     if not spacing_pass:
         diagnostics.append(
@@ -421,7 +428,7 @@ def shear_capacity(request: ShearCapacityRequest) -> OperationResult:
 
 
 def check_shear(request: ShearCheckRequest) -> OperationResult:
-    provenance = _provenance("is456-shear-check-wp02-v1")
+    provenance = _provenance("is456-shear-check-wp02-v2")
     issues = [
         issue
         for index, capacity in enumerate(request.capacities)
@@ -535,22 +542,19 @@ def check_shear(request: ShearCheckRequest) -> OperationResult:
                 ),
                 provenance=provenance,
             )
-    # Resolve each state across all axes before considering the next priority.
-    # Unsupported scope is known even though its engineering is not evaluated.
-    for capacity_result in capacity_by_axis.values():
-        if capacity_result.applicability is ApplicabilityState.NOT_APPLICABLE:
-            return not_applicable_result(
-                SHEAR_CHECK_OPERATION,
-                inputs,
-                capacity_result.diagnostics[0],
-                provenance=provenance,
-            )
-    for capacity_result in capacity_by_axis.values():
-        if capacity_result.engineering is EngineeringState.NOT_EVALUATED:
-            diagnostic = capacity_result.diagnostics[0]
-            return not_evaluated_result(
-                SHEAR_CHECK_OPERATION, inputs, diagnostic, provenance=provenance
-            )
+    # A missing or unsupported companion cannot clear a known failure.
+    # Invalid requests above still have no trustworthy calculation.
+    unsupported = [
+        c.diagnostics[0]
+        for c in capacity_by_axis.values()
+        if c.applicability is ApplicabilityState.NOT_APPLICABLE
+    ]
+    unresolved = [
+        c.diagnostics[0]
+        for c in capacity_by_axis.values()
+        if c.engineering is EngineeringState.NOT_EVALUATED
+        and c.applicability is not ApplicabilityState.NOT_APPLICABLE
+    ]
     checks: list[dict[str, object]] = []
     utilizations: list[float] = []
     diagnostics: list[Diagnostic] = []
@@ -558,24 +562,23 @@ def check_shear(request: ShearCheckRequest) -> OperationResult:
     for demand in request.demands:
         capacity = capacity_by_axis.get(demand.axis)
         if capacity is None:
-            return not_evaluated_result(
-                SHEAR_CHECK_OPERATION,
-                inputs,
+            unresolved.append(
                 _diagnostic(
                     SHEAR_CHECK_OPERATION,
                     "SHEAR.CAPACITY_MISSING",
                     "No supplied capacity basis exists for a demanded axis.",
                     demand.axis,
                     "Supply the actual section and link capacity basis for this axis.",
-                ),
-                provenance=provenance,
+                )
             )
+            continue
+        if capacity.engineering is EngineeringState.NOT_EVALUATED:
+            continue
         output = capacity.outputs
         magnitude = abs(demand.shear_kn)
         capacity_kn = float(output["provided_capacity_kn"])
         passed = (
-            capacity.engineering is EngineeringState.PASS
-            and magnitude <= capacity_kn + 1e-9
+            capacity.engineering is EngineeringState.PASS and magnitude <= capacity_kn
         )
         all_pass = all_pass and passed
         utilization = magnitude / capacity_kn
@@ -601,13 +604,31 @@ def check_shear(request: ShearCheckRequest) -> OperationResult:
                     "Revise the section or actual transverse reinforcement.",
                 )
             )
+    outputs = {
+        "checks": checks,
+        "governing_utilization": max(utilizations, default=None),
+    }
+    if not all_pass and (unsupported or unresolved):
+        return partial_result(
+            SHEAR_CHECK_OPERATION,
+            inputs,
+            outputs,
+            [*diagnostics, *unsupported, *unresolved],
+            known_failure=True,
+            provenance=provenance,
+        )
+    if unsupported:
+        return not_applicable_result(
+            SHEAR_CHECK_OPERATION, inputs, unsupported[0], provenance=provenance
+        )
+    if unresolved:
+        return not_evaluated_result(
+            SHEAR_CHECK_OPERATION, inputs, unresolved[0], provenance=provenance
+        )
     return completed_result(
         SHEAR_CHECK_OPERATION,
         inputs,
-        {
-            "checks": checks,
-            "governing_utilization": max(utilizations),
-        },
+        outputs,
         engineering=EngineeringState.PASS if all_pass else EngineeringState.FAIL,
         diagnostics=diagnostics,
         provenance=provenance,
@@ -632,12 +653,7 @@ def check_torsion(request: TorsionCheckRequest) -> OperationResult:
         _capacity_input_issues(request.flexural_capacity, TORSION_CHECK_OPERATION)
     )
     provenance = _provenance(
-        (
-            "is456-torsion-check-wp02-v3"
-            if invalid or action.torsion_knm != 0
-            else "is456-torsion-check-wp02-v2"
-        ),
-        request.code_data_revision_id,
+        "is456-torsion-check-wp02-v4", request.code_data_revision_id
     )
     if invalid:
         return rejected_result(
@@ -688,7 +704,22 @@ def check_torsion(request: TorsionCheckRequest) -> OperationResult:
             ),
             provenance=provenance,
         )
-    if abs(action.v3_kn) > 1e-12 or abs(action.m2_knm) > 1e-12:
+    if request.profile_id != request.flexural_capacity.profile_id:
+        return rejected_result(
+            TORSION_CHECK_OPERATION,
+            inputs,
+            (
+                _diagnostic(
+                    TORSION_CHECK_OPERATION,
+                    "INPUT.CONFLICT",
+                    "The flexural section belongs to a different profile.",
+                    "flexural_capacity.profile_id",
+                    "Use the same beam profile for every action.",
+                ),
+            ),
+            provenance=provenance,
+        )
+    if action.v3_kn != 0 or action.m2_knm != 0:
         return not_applicable_result(
             TORSION_CHECK_OPERATION,
             inputs,
@@ -784,6 +815,20 @@ def check_torsion(request: TorsionCheckRequest) -> OperationResult:
                 "Link grade is outside the WP02 torsion domain.",
                 "link.steel_yield_strength_n_per_mm2",
                 "Use fy from 250 through 500 N/mm2 or another profile.",
+                "information",
+            ),
+            provenance=provenance,
+        )
+    if action.torsion_knm and (link.legs_v2 != 2 or link.legs_v3 != 2):
+        return not_applicable_result(
+            TORSION_CHECK_OPERATION,
+            inputs,
+            _diagnostic(
+                TORSION_CHECK_OPERATION,
+                "TORSION.HOOP_UNRESOLVED",
+                "Extra active legs do not establish the area of the closed perimeter hoop.",
+                "link",
+                "Supply one two-legged closed hoop for the torsion check.",
                 "information",
             ),
             provenance=provenance,
@@ -977,12 +1022,7 @@ def check_torsion(request: TorsionCheckRequest) -> OperationResult:
             flexure_result.diagnostics[0],
             provenance=provenance,
         )
-    tension_area = sum(
-        math.pi * bar.diameter_mm**2 / 4.0
-        for bar in bars
-        if bar.face is active_tension_face
-    )
-    pt_table = min(3.0, max(0.15, 100.0 * tension_area / (b * d)))
+    pt_table = min(3.0, max(0.15, 100.0 * active_area / (b * d)))
     tau_c = tables.get_tc_value(
         request.flexural_capacity.concrete_strength_n_per_mm2, pt_table
     )
@@ -997,28 +1037,35 @@ def check_torsion(request: TorsionCheckRequest) -> OperationResult:
     if torsion:
         required_torsion, required_shear, required_combined = (
             calculate_torsion_stirrup_area(
-                torsion, shear, b, d, corner_width, corner_depth, design_fy, tau_c
+                torsion,
+                shear,
+                b,
+                d,
+                corner_width,
+                corner_depth,
+                link.steel_yield_strength_n_per_mm2,
+                tau_c,
             )
         )
     else:
-        required_torsion = 0.0
-        required_shear = (
-            shear * 1000.0 / (2.5 * link.centre_depth_mm * 0.87 * design_fy)
-        )
-        required_combined = max(required_shear, required_floor)
-    required_area_per_spacing = max(required_combined, 0.4 * b / (0.87 * design_fy))
-    provided_area_per_spacing = _link_area(link, ShearAxis.V2) / link.spacing_mm
-    maximum_spacing = min(
-        0.75 * d,
-        300.0,
-        link.centre_width_mm,
-        link.centre_depth_mm,
-        (link.centre_width_mm + link.centre_depth_mm) / 4.0,
+        # A zero-torque station has only the ordinary shear and minimum rates.
+        required_torsion = required_shear = required_combined = 0.0
+    required_area_per_spacing = max(
+        required_combined, required_floor, 0.4 * b / (0.87 * design_fy)
     )
-    stress_pass = tau_ve <= tau_c_max + 1e-12
+    provided_area_per_spacing = _link_area(link, ShearAxis.V2) / link.spacing_mm
+    maximum_spacing = min(0.75 * d, 300.0)
+    if torsion:
+        maximum_spacing = min(
+            maximum_spacing,
+            link.centre_width_mm,
+            link.centre_depth_mm,
+            (link.centre_width_mm + link.centre_depth_mm) / 4.0,
+        )
+    stress_pass = tau_ve <= tau_c_max
     transverse_pass = (
-        provided_area_per_spacing + 1e-12 >= required_area_per_spacing
-        and link.spacing_mm <= maximum_spacing + 1e-9
+        _meets_shear_limit(provided_area_per_spacing, required_area_per_spacing)
+        and link.spacing_mm <= maximum_spacing
     )
     flexure_pass = flexure_result.engineering is EngineeringState.PASS
     passed = stress_pass and transverse_pass and flexure_pass and perimeter_pass
