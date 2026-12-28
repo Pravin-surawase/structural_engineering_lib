@@ -934,7 +934,7 @@
     {
       "case_id": "GC-HE1",
       "category": "column_helical",
-      "description": "Adequate helical reinforcement — D=450mm, D_core=380mm, 8mm helix, p=50mm",
+      "description": "Spiral screen with 450 mm column, 380 mm axis, 388 mm outside core and 8 mm bar at 50 mm",
       "source": "IS 456:2000, Cl 39.4, Cl 26.5.3.2",
       "tolerance": 0.001,
       "inputs": {
@@ -949,10 +949,10 @@
       "expected": {
         "is_adequate": true,
         "Pu_enhanced_kN": 1890.0,
-        "helical_ratio_provided": 0.010582,
-        "helical_ratio_required": 0.008726,
+        "helical_ratio_provided": 0.010159224755645983,
+        "helical_ratio_required": 0.007484566814393294,
         "pitch_ok": true,
-        "_note": "1.05 enhancement applicable, ratio 0.0106 > required 0.0087"
+        "_note": "One developed turn per pitch, outside core area and Fe415. Conditional multiplier only."
       }
     }
   ]

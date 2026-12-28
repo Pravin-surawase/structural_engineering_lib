@@ -121,7 +121,7 @@ def test_ash_rejects_invalid_numeric_inputs(field: str, value: float):
         calculate_ash_required(**kwargs)
 
 
-def test_explicit_benchmark_passes_bounded_contract():
+def test_original_420_mm_panel_fails_despite_adequate_area():
     result = check_column_ductility(**_benchmark_kwargs())
     assert isinstance(result, DuctileColumnResult)
     assert result.is_geometry_valid is True
@@ -132,8 +132,8 @@ def test_explicit_benchmark_passes_bounded_contract():
     assert result.spacing_passed is True
     assert result.length_passed is True
     assert result.ash_passed is True
-    assert result.is_compliant is True
-    assert result.errors == []
+    assert not result.is_compliant and result.layout_status == "FAIL"
+    assert "COLUMN.PANEL_WIDTH" in {error.code for error in result.errors}
 
 
 def test_second_expression_is_reported_as_governing():
@@ -152,7 +152,7 @@ def test_second_expression_is_reported_as_governing():
     assert result.ash_expression_2_mm2 == pytest.approx(277.10843373493975)
     assert result.ash_required_mm2 == pytest.approx(277.10843373493975)
     assert result.governing_ash_expression == "0.05_MINIMUM"
-    assert result.is_compliant is True
+    assert not result.is_compliant and result.layout_status == "FAIL"
 
 
 @pytest.mark.parametrize(
@@ -234,10 +234,108 @@ def test_result_provenance_and_compliance_scope_are_explicit():
     assert result.standard == "IS 13920:2016"
     assert "Amendment 1" in result.source_reference
     assert "Amendment 2" in result.source_reference
-    assert result.clause_refs == ("7.1.1", "7.1.2", "7.6.1", "7.6.1(c)(2)")
+    assert result.clause_refs == ("7.1.1", "7.1.2", "7.4.2", "7.6.1", "7.6.1(c)(2)")
     assert result.companion_standard == "IS 456:2000"
     assert result.companion_clause_refs == ("26.5.3.1(a)",)
     assert result.result_kind == "BOUNDED_RECTANGULAR_SPECIAL_CONFINEMENT_CHECK"
     assert result.compliance_scope == "GEOMETRY_AND_PROVIDED_SPECIAL_CONFINEMENT"
     assert result.longitudinal_reinforcement_status.startswith("NOT_EVALUATED")
     assert result.applicability_status == "CONFIRMED_BY_CALLER"
+
+
+def _split(b=400, depth=500, dia=8, pitch=40):
+    x, y = b - 80, depth - 80
+    return {
+        **_benchmark_kwargs(),
+        "b_mm": b,
+        "D_mm": depth,
+        "Ag_mm2": b * depth,
+        "Ak_mm2": x * y,
+        "h_mm": (max(x, y) + dia) / 2,
+        "provided_confining_spacing_mm": pitch,
+        "provided_confining_length_mm": max(500, depth),
+        "provided_ash_mm2": math.pi * dia**2 / 4,
+        "link_layout": {
+            "core_width_mm": x,
+            "core_depth_mm": y,
+            "link_diameter_mm": dia,
+            "largest_longitudinal_mm": 20,
+            "cross_tie_x_mm": [x / 2],
+            "cross_tie_y_mm": [y / 2],
+            "engagement_reference": "CL01 synthetic engaged and alternated links",
+        },
+    }
+
+
+def _reference_area(gross, core, panel, pitch):
+    return max(0.18 * (gross - core), 0.05 * core) * pitch * panel * 25 / (415 * core)
+
+
+def test_cl01_outside_panel_and_core_across_original_grid():
+    from itertools import product
+
+    from structural_lib import check_column_ductility_is13920
+
+    passed = flips = unsupported = 0
+    for b, depth, dia, pitch in product(
+        (400, 450, 500), (500, 550, 600), (8, 10, 12), range(40, 101, 5)
+    ):
+        inputs = _split(b, depth, dia, pitch)
+        x, y = b - 80, depth - 80
+        area = math.pi * dia**2 / 4
+        h = (y + dia) / 2
+
+        expected = _reference_area(b * depth, x * y, h, pitch)
+        actual = check_column_ductility(**inputs)
+        assert actual.ash_required_mm2 == pytest.approx(expected, abs=1e-9)
+        assert actual.is_compliant is (area >= expected)
+        assert actual.outside_panel_mm == h and actual.outside_core_area_mm2 == x * y
+        passed += actual.is_compliant
+        # Centreline area cannot replace the overall confined area even if
+        # both scalar checks would pass. Neither can unrestrained legs.
+        kw = dict(inputs)
+        kw.update(fck_nmm2=kw.pop("fck"), fy_nmm2=kw.pop("fy"))
+        ak = (x - dia) * (y - dia)
+        wrong = check_column_ductility_is13920(**{**kw, "Ak_mm2": ak})
+        assert wrong["layout_status"] == "FAIL" and not wrong["is_compliant"]
+        flips += (area >= _reference_area(b * depth, ak, h, pitch)) != actual.ash_passed
+        inputs["link_layout"].update(cross_tie_x_mm=[], cross_tie_y_mm=[])
+        unsplit = check_column_ductility(**{**inputs, "h_mm": y})
+        assert not unsplit.is_compliant and unsplit.layout_status == "FAIL"
+        unsupported += unsplit.ash_passed
+    assert (passed, flips, unsupported) == (186, 53, 28)
+
+
+def test_panel_limit_needs_engaged_legs_and_matching_bar_area():
+    kw = _split(500, 668, 12, 40)
+    # h=300 on the long side. Removing the other tie leaves 420 mm.
+    assert check_column_ductility(**kw).is_compliant
+    layout = kw["link_layout"]
+    for change in (
+        {"cross_tie_y_mm": [294.001]},
+        {"cross_tie_x_mm": []},
+        {"link_diameter_mm": 10},
+    ):
+        result = check_column_ductility(**{**kw, "link_layout": {**layout, **change}})
+        assert result.layout_status == "FAIL" and not result.is_compliant
+    for missing in (None, {**layout, "engagement_reference": " "}):
+        result = check_column_ductility(**{**kw, "link_layout": missing})
+        assert result.confinement_status == "HOLD" and not result.is_compliant
+        bad = check_column_ductility(
+            **{**kw, "link_layout": missing, "provided_confining_length_mm": 100}
+        )
+        assert bad.confinement_status == "FAIL"
+    assert not check_column_ductility(
+        **{**kw, "provided_ash_mm2": 2 * kw["provided_ash_mm2"]}
+    ).is_compliant
+
+
+def test_actual_link_diameter_and_finite_internal_axes():
+    kw = _split()
+    kw["link_layout"]["largest_longitudinal_mm"] = 36
+    result = check_column_ductility(**kw)
+    assert "COLUMN.LINK_DIAMETER" in {e.code for e in result.errors}
+    for axes in ([160, 160], [0], [320], [math.nan]):
+        kw["link_layout"]["cross_tie_x_mm"] = axes
+        with pytest.raises(ValueError):
+            check_column_ductility(**kw)

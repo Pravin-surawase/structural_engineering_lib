@@ -227,7 +227,7 @@ class ColumnAxialResponse(BaseModel):
         description="Reinforcement ratio Asc/Ag",
     )
     is_safe: bool = Field(
-        description="Whether steel ratio is within IS 456 limits (0.8%–6%)",
+        description="Within the 0.8–4% analysis domain. No applied load is checked.",
     )
     warnings: list[str] = Field(
         default_factory=list,
@@ -329,10 +329,10 @@ class ColumnUniaxialResponse(BaseModel):
     """Response model for short column uniaxial bending design."""
 
     ok: bool = Field(
-        description="True if (Pu, Mu) is within the P-M interaction capacity envelope",
+        description="Short about both axes and within the P-M capacity envelope",
     )
     utilization: float = Field(
-        description="Radial utilization ratio (applied / capacity). < 1.0 means safe.",
+        description="Radial section utilization. Check classification and ok separately.",
         examples=[0.72, 0.95, 1.15],
     )
     Pu_cap_kN: float = Field(
@@ -797,6 +797,13 @@ class LongColumnRequest(BaseModel):
                 f"d_prime_mm ({self.d_prime_mm}) must be less than "
                 f"D_mm/2 ({self.D_mm / 2})"
             )
+        for axis in ("x", "y"):
+            if (f"M1{axis}_kNm" in self.model_fields_set) != (
+                f"M2{axis}_kNm" in self.model_fields_set
+            ):
+                raise ValueError(
+                    f"Supply both signed end moments about {axis}, including explicit zeros"
+                )
         return self
 
 
@@ -859,7 +866,10 @@ class HelicalCheckRequest(BaseModel):
         ..., gt=0, description="Column outer diameter (mm)", examples=[450.0]
     )
     D_core_mm: float = Field(
-        ..., gt=0, description="Core diameter inside helix (mm)", examples=[350.0]
+        ...,
+        gt=0,
+        description="Spiral centreline diameter (mm). Outside core equals D_core_mm + d_helix_mm.",
+        examples=[350.0],
     )
     fck_nmm2: float = Field(
         ...,
@@ -886,15 +896,18 @@ class HelicalCheckRequest(BaseModel):
     @model_validator(mode="after")
     def validate_cross_fields(self) -> "HelicalCheckRequest":
         """Validate cross-field constraints."""
-        if self.D_core_mm >= self.D_mm:
+        if (
+            self.D_core_mm + self.d_helix_mm >= self.D_mm
+            or self.D_core_mm <= self.d_helix_mm
+        ):
             raise ValueError(
-                f"D_core_mm ({self.D_core_mm}) must be less than D_mm ({self.D_mm})"
+                "D_core_mm must leave positive inside diameter and outside cover"
             )
         return self
 
 
 class HelicalCheckResponse(BaseModel):
-    """Response for helical reinforcement check."""
+    """Conditional volume and pitch check. Member eligibility requires the cage."""
 
     is_adequate: bool
     enhancement_factor: float
@@ -1150,6 +1163,23 @@ class ColumnDetailingResponse(BaseModel):
 # =============================================================================
 
 
+class RectangularLinkLayoutRequest(BaseModel):
+    """Equal-diameter perimeter link and engaged cross-ties in mm.
+
+    Interior leg axes are measured from the left and top outside core faces.
+    The reference must establish hook engagement and alternation.
+    """
+
+    model_config = ConfigDict(strict=True, allow_inf_nan=False, extra="forbid")
+    core_width_mm: float
+    core_depth_mm: float
+    link_diameter_mm: float
+    largest_longitudinal_mm: float
+    cross_tie_x_mm: list[float]
+    cross_tie_y_mm: list[float]
+    engagement_reference: str
+
+
 class ColumnDuctileDetailingRequest(BaseModel):
     """Explicit rectangular-column special-confinement check request."""
 
@@ -1208,13 +1238,13 @@ class ColumnDuctileDetailingRequest(BaseModel):
     Ak_mm2: float = Field(
         ...,
         gt=0,
-        description="Actual confined-core area to hoop centerline (mm²)",
+        description="Overall outside area of the perimeter link (mm²)",
         examples=[134400.0],
     )
     h_mm: float = Field(
         ...,
         gt=0,
-        description="Longer hoop dimension measured to its outer face (mm)",
+        description="Largest restrained panel measured outside to outside (mm)",
         examples=[420.0],
     )
     provided_confining_spacing_mm: float = Field(
@@ -1232,7 +1262,7 @@ class ColumnDuctileDetailingRequest(BaseModel):
     provided_ash_mm2: float = Field(
         ...,
         gt=0,
-        description="Provided confining-hoop area within the spacing (mm²)",
+        description="Section area of one link bar (mm²)",
         examples=[225.0],
     )
     is_is13920_applicable: StrictBool = Field(
@@ -1247,6 +1277,7 @@ class ColumnDuctileDetailingRequest(BaseModel):
         description="Basis used by the caller to establish IS 13920 applicability",
         examples=["Project seismic design basis"],
     )
+    link_layout: RectangularLinkLayoutRequest | None = None
     is_rectangular_section: StrictBool = Field(
         ...,
         description="Must be true; non-rectangular sections are unsupported",
@@ -1293,6 +1324,11 @@ class ColumnDuctileDetailingResponse(BaseModel):
     spacing_passed: bool
     length_passed: bool
     ash_passed: bool
+    confinement_status: Literal["HOLD", "FAIL", "PASS"]
+    layout_status: Literal["NOT_EVALUATED", "HOLD", "FAIL", "PASS"]
+    outside_panel_mm: float | None
+    outside_core_area_mm2: float | None
+    engagement_reference: str | None
     is_compliant: bool
     applicability_basis: str
     errors: list[ColumnDuctileDetailingError]

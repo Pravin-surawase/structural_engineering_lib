@@ -4642,6 +4642,10 @@ assert result.steel_ratio == 0.02
 Check compression and bending about one axis for a short rectangular column
 with equal steel areas on opposite faces. The returned capacity is the
 intersection of the demand ray and the section's interaction envelope.
+The common effective length must be below 12 times each dimension.
+Otherwise the section ratio remains visible with `is_safe=False`.
+Use the long-column workflow to include slenderness. The four-corner
+member also checks the orthogonal minimum and reports it separately.
 
 | Param | Default | Description |
 |-------|---------|-------------|
@@ -4905,41 +4909,34 @@ assert not result.is_safe
 
 ---
 
-### `check_helical_reinforcement_is456(D_mm, D_core_mm, fck, fy, d_helix_mm, pitch_mm, Pu_axial_kN) → dict`
+### `check_helical_reinforcement_is456(D_mm, D_core_mm, fck_nmm2, fy_nmm2, d_helix_mm, pitch_mm, Pu_axial_kN) → HelicalReinforcementResult`
 
-Check a supplied circular helix and apply the 1.05 multiplier to a caller-supplied
-short-axial capacity. This function does not calculate circular-column capacity
-from longitudinal reinforcement and does not compare an applied axial demand.
+This numerical screen takes a caller-supplied short axial capacity in kN.
+`D_core_mm` is the diameter at the **bar centreline** in mm. From a clear
+inside diameter add one spiral diameter. From an outside diameter subtract
+one. Check the convention before replaying older HTTP requests.
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `D_mm` | `float` | Overall column diameter (mm). Typical: 200–2000 |
-| `D_core_mm` | `float` | Core diameter to centerline of helix (mm). Must be < D_mm |
-| `fck` | `float` | Concrete strength (N/mm²). IS 456 range: 15–80 |
-| `fy` | `float` | Steel yield strength (N/mm²). IS 456 range: 250–550 |
-| `d_helix_mm` | `float` | Diameter of helical bar (mm). Typical: 8–20 |
-| `pitch_mm` | `float` | Pitch of helix (mm). Must satisfy: 25mm ≤ pitch ≤ 75mm per Cl 26.5.3.2(c) |
-| `Pu_axial_kN` | `float` | Caller-supplied short-column axial capacity (kN); legacy parameter name |
+The developed steel length includes the rise in one turn. The outside
+diameter controls core volume and the sixth-diameter pitch limit.
+The lower limit is the greater of 25 mm and three bar diameters.
+The upper limit is the lesser of 75 mm and one sixth of the outside
+diameter. The spiral grade receives at most 415 N/mm² credit.
+See IS 456:2000 Cl. 26.5.3.2(d) and 39.4.1.
 
-**Returns:** `HelicalReinforcementResult` with helix adequacy, provided/required
-helical ratios, pitch limits, and `Pu_enhanced_kN`. It has no demand utilization
-or overall circular-column design result.
-
-**Reference:** IS 456 Cl 39.4, Cl 26.5.3.2(c)
-
-**Usage:**
 ```python
 from structural_lib import api
 
 result = api.check_helical_reinforcement_is456(
-    D_mm=500.0, D_core_mm=440.0,
-    fck=25.0, fy=415.0,
-    d_helix_mm=10.0, pitch_mm=50.0, Pu_axial_kN=2000.0,
+    D_mm=450, D_core_mm=362, fck_nmm2=30, fy_nmm2=500,
+    d_helix_mm=8, pitch_mm=45, Pu_axial_kN=2000,
 )
-print(f"Safe: {result['is_safe']}, Capacity: {result['Pu_capacity_kN']:.1f} kN")
+assert not result.is_adequate and result.Pu_enhanced_kN == 2000
 ```
 
-**FastAPI Endpoint:** `POST /api/v1/design/column/helical-check`
+At 40 mm the conditional multiplier is 1.05. Apply credit to a member
+only through `column.check_circular_member` with actual bars, cover,
+contact, both extra-turn counts, restraints and actions. Bending uses
+the unenhanced section. HTTP uses `POST /api/v1/design/column/helical-check`.
 
 ---
 
@@ -4985,51 +4982,47 @@ assert precheck.is_valid is False
 
 ---
 
-### `check_column_ductility_is13920(*, b_mm, D_mm, clear_height_mm, bar_dia_mm, Ag_mm2, Ak_mm2, h_mm, provided_confining_spacing_mm, provided_confining_length_mm, provided_ash_mm2, is_is13920_applicable, applicability_basis, is_rectangular_section, fck_nmm2=None, fy_nmm2=None, fck=None, fy=None) → dict`
+### `check_column_ductility_is13920`
 
-Check one rectangular-column geometry and explicitly provided special-confinement detail after the caller has established IS 13920 applicability. No cover, gross area, or confined-core geometry is inferred. Provided longitudinal reinforcement is not an input and is explicitly reported as not evaluated.
+Confirm the project basis for IS 13920:2016 with Amendments 1 and 2.
+The rectangular check covers section proportions, one closed link family,
+engaged equal-diameter cross-ties and special confinement under Cl. 7.1,
+7.4.2 and 7.6.1. Keep the overall outside core area even when cross-ties
+reduce the panel width. Measure internal leg axes from the left and top
+outside core faces. Use one bar area. Spacing also retains the library's
+conservative quarter-width and 100 mm limits.
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `b_mm` | `float` | One rectangular column dimension (mm). Range: 200–5000 |
-| `D_mm` | `float` | Other rectangular column dimension (mm). Range: 200–5000 |
-| `clear_height_mm` | `float` | Clear height between floors (mm) |
-| `bar_dia_mm` | `float` | Smallest longitudinal bar diameter (mm). Range: 8–50 |
-| `Ag_mm2` | `float` | Actual gross rectangular area (mm²); must equal b×D |
-| `Ak_mm2` | `float` | Actual confined-core area to hoop centerline (mm²) |
-| `h_mm` | `float` | Longer hoop dimension measured to its outer face (mm) |
-| `provided_confining_spacing_mm` | `float` | Provided special-confinement hoop spacing (mm) |
-| `provided_confining_length_mm` | `float` | Provided special-confinement zone length (mm) |
-| `provided_ash_mm2` | `float` | Provided hoop area within the spacing (mm²) |
-| `is_is13920_applicable` | `bool` | Caller-confirmed applicability decision; must be a real boolean |
-| `applicability_basis` | `str` | Non-empty basis for the applicability decision |
-| `is_rectangular_section` | `bool` | Must be true; other section topologies are unsupported |
-| `fck_nmm2` / `fck` | `float` | Concrete strength (N/mm²). Range: 15–80; `fck` is deprecated |
-| `fy_nmm2` / `fy` | `float` | Hoop steel yield strength (N/mm²). Range: 250–600; `fy` is deprecated |
-
-**Returns:** `dict` with the geometry verdict; maximum spacing; minimum confinement length; both rectangular `Ash` expression results and the governing requirement; provided-value verdicts; bounded `is_compliant`; applicability, standard, amendment-chain, clause, companion-standard, and not-evaluated-longitudinal provenance; and structured errors.
-
-**Reference:** IS 13920:2016 with Amendments 1 and 2, Cl 7.1.1, 7.1.2, 7.6.1, and 7.6.1(c)(2). The separately reported 0.8% and 4.0% longitudinal limits reference IS 456:2000 Cl 26.5.3.1(a) and do not constitute a provided-steel check.
-
-**Usage:**
 ```python
+from math import pi
 from structural_lib import api
 
 result = api.check_column_ductility_is13920(
     b_mm=400, D_mm=500, clear_height_mm=3000,
-    bar_dia_mm=20, fck=25, fy=415,
-    Ag_mm2=200000, Ak_mm2=134400, h_mm=420,
-    provided_confining_spacing_mm=100,
+    bar_dia_mm=20, fck_nmm2=25, fy_nmm2=415,
+    Ag_mm2=200000, Ak_mm2=320*420, h_mm=214,
+    provided_confining_spacing_mm=40,
     provided_confining_length_mm=500,
-    provided_ash_mm2=223,
+    provided_ash_mm2=pi*8**2/4,
     is_is13920_applicable=True,
-    applicability_basis="Project seismic design basis",
+    applicability_basis="Synthetic seismic example",
     is_rectangular_section=True,
+    link_layout={
+        "core_width_mm": 320, "core_depth_mm": 420,
+        "link_diameter_mm": 8, "largest_longitudinal_mm": 20,
+        "cross_tie_x_mm": [160], "cross_tie_y_mm": [210],
+        "engagement_reference": "CL01 synthetic engaged and alternating hooks",
+    },
 )
-print(f"Compliant: {result['is_compliant']}")
+assert result["is_compliant"] and result["outside_panel_mm"] == 214
 ```
 
-**FastAPI Endpoint:** `POST /api/v1/design/column/ductile-detailing`
+Omitting `link_layout` preserves the area calculation. Read
+`confinement_status` for PASS, FAIL or HOLD. A 420 mm undivided panel
+fails even with 223 mm² supplied. A plausible smaller panel without
+evidence stays on HOLD. The reference is supplied by the caller.
+Hook fit, actual engagement, connected beam bars, member forces, shear
+and longitudinal reinforcement require separate verification.
+HTTP uses `POST /api/v1/design/column/ductile-detailing`.
 
 ---
 
@@ -5056,11 +5049,11 @@ is not a stable design-decision API.
 cover the independently declared applied magnitude (`Mux`/`Muy`), with an
 absolute tolerance of 1e-9 kNm. A larger explicit end moment governs even
 when the applied magnitude is smaller. An applied peak outside that end
-envelope is rejected with `COLUMN_ACTION_CONFLICT`; the workflow does not
-infer its location or second-order history. Each omitted legacy end value
-retains its existing default `max(applied magnitude, minimum-eccentricity
-moment)`. Explicit zero remains different from omission. Short-column
-checks use the applied magnitudes; their signed-end fields are unused.
+envelope is rejected with `COLUMN_ACTION_CONFLICT`. Supply both signed ends
+on an axis, including explicit zeros. Omitting both uses equal end moments
+at the larger of the applied and minimum magnitudes. A partial slender pair
+raises `COLUMN_END_INCOMPLETE`. The short route checks supplied concurrent
+end pairs and applied magnitudes as distinct stations.
 
 | Param | Type | Description |
 |-------|------|-------------|

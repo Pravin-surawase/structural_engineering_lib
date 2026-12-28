@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from itertools import pairwise
+from typing import TypedDict
 
 from structural_lib.codes.is456.common.constants import (
     COLUMN_MAX_STEEL_RATIO,
@@ -32,10 +34,12 @@ from structural_lib.core.errors import (
     E_DUCTILE_COL_006,
     E_DUCTILE_COL_007,
     DesignError,
+    Severity,
 )
 
 __all__ = [
     "DuctileColumnResult",
+    "RectangularLinkLayout",
     "check_column_geometry",
     "get_min_longitudinal_steel",
     "get_max_longitudinal_steel",
@@ -50,7 +54,7 @@ _STANDARD = "IS 13920:2016"
 _SOURCE_REFERENCE = (
     "IS 13920:2016 First Revision with Amendment 1 (2017) " "and Amendment 2 (2020)"
 )
-_CLAUSE_REFS = ("7.1.1", "7.1.2", "7.6.1", "7.6.1(c)(2)")
+_CLAUSE_REFS = ("7.1.1", "7.1.2", "7.4.2", "7.6.1", "7.6.1(c)(2)")
 _COMPANION_STANDARD = "IS 456:2000"
 _COMPANION_CLAUSE_REFS = ("26.5.3.1(a)",)
 _RESULT_KIND = "BOUNDED_RECTANGULAR_SPECIAL_CONFINEMENT_CHECK"
@@ -59,12 +63,29 @@ _LONGITUDINAL_STATUS = "NOT_EVALUATED_NO_PROVIDED_LONGITUDINAL_STEEL"
 _APPLICABILITY_STATUS = "CONFIRMED_BY_CALLER"
 
 
+class RectangularLinkLayout(TypedDict):
+    """One closed perimeter link with equal-diameter engaged cross-ties.
+
+    Give internal leg centre coordinates from the left and top OUTSIDE
+    core faces. A referenced detail must establish engagement of peripheral
+    bars and hook alternation. This check cannot establish hook fit itself.
+    """
+
+    core_width_mm: float
+    core_depth_mm: float
+    link_diameter_mm: float
+    largest_longitudinal_mm: float
+    cross_tie_x_mm: list[float]
+    cross_tie_y_mm: list[float]
+    engagement_reference: str
+
+
 @dataclass
 class DuctileColumnResult:
     """Bounded rectangular-column special-confinement result.
 
     ``is_compliant`` covers geometry and the explicitly provided confinement
-    spacing, length, and area only. Longitudinal reinforcement is not provided
+    layout, spacing, length, and area only. Longitudinal reinforcement is not provided
     to this contract and is therefore reported separately as not evaluated.
     """
 
@@ -95,10 +116,20 @@ class DuctileColumnResult:
     clause_refs: tuple[str, ...] = _CLAUSE_REFS
     companion_standard: str = _COMPANION_STANDARD
     companion_clause_refs: tuple[str, ...] = _COMPANION_CLAUSE_REFS
+    confinement_status: str = "FAIL"
+    layout_status: str = "NOT_EVALUATED"
+    outside_panel_mm: float | None = None
+    outside_core_area_mm2: float | None = None
+    engagement_reference: str | None = None
 
 
 def _require_positive_finite(value: float, field: str) -> None:
-    if isinstance(value, bool) or not math.isfinite(value) or value <= 0:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (float, int))
+        or not math.isfinite(value)
+        or value <= 0
+    ):
         raise ValueError(f"{field} must be a finite value > 0, got {value}")
 
 
@@ -176,7 +207,7 @@ def get_max_longitudinal_steel() -> float:
 @clause("7.6.1", standard="IS 13920")
 def calculate_special_confining_spacing(b_mm: float, bar_dia_mm: float) -> float:
     """
-    Calculate the amended maximum special-confinement spacing.
+    Return the maintained conservative special-confinement spacing screen.
 
     Spacing shall not exceed:
     1. b/4 (short dimension of column)
@@ -196,7 +227,7 @@ def calculate_special_confining_spacing(b_mm: float, bar_dia_mm: float) -> float
     _require_positive_finite(b_mm, "b_mm")
     _require_positive_finite(bar_dia_mm, "bar_dia_mm")
 
-    # IS 13920 Cl 7.6.1 with Amendments 1 and 2.
+    # Amended Cl. 7.6.1(b) gives 6db. The project also retains b/4 and 100 mm.
     s1 = b_mm / 4.0
     s2 = 6.0 * bar_dia_mm
     s3 = 100.0
@@ -256,7 +287,7 @@ def calculate_ash_required(
               Not to be taken greater than 500 N/mm².
         Ag_mm2: Gross area of column cross-section (mm²).
         Ak_mm2: Area of confined concrete core, measured to
-                centerline of confining hoop (mm²).
+                the outside of the perimeter link (mm²).
 
     Returns:
         Required area of confining bar Ash (mm²).
@@ -278,15 +309,125 @@ def calculate_ash_required(
             f"Confined core area Ak_mm2 ({Ak_mm2}) must be < Ag_mm2 ({Ag_mm2})"
         )
 
-    # The accepted expression limits the reinforcement yield strength to 500.
-    fy_eff = min(fy, 500.0)
-
-    ash_expression_1 = 0.18 * s_mm * h_mm * (fck / fy_eff) * (Ag_mm2 / Ak_mm2 - 1.0)
-    ash_expression_2 = 0.05 * s_mm * h_mm * (fck / fy_eff)
-    return max(ash_expression_1, ash_expression_2)
+    return max(_ash_terms(s_mm, h_mm, fck, fy, Ag_mm2, Ak_mm2))
 
 
-@clause("7.1.1", "7.1.2", "7.6.1", "7.6.1(c)(2)", standard="IS 13920")
+def _ash_terms(
+    s_mm: float, h_mm: float, fck: float, fy: float, gross_mm2: float, core_mm2: float
+) -> tuple[float, float]:
+    """Area demand per link bar, independent of panel admissibility."""
+    factor = fck / min(fy, 500.0)
+    return (
+        0.18 * s_mm * h_mm * factor * (gross_mm2 / core_mm2 - 1),
+        0.05 * s_mm * h_mm * factor,
+    )
+
+
+def _outside_panel(span: float, diameter: float, internal: list[float]) -> float:
+    """Maximum outer-to-outer width of adjacent effective legs in one direction."""
+    if not isinstance(internal, (tuple, list)):
+        raise ValueError("Give a sequence of internal cross-tie axes in mm")
+    for axis in internal:
+        _require_positive_finite(axis, "cross-tie axis")
+    axes = [diameter / 2, *sorted(internal), span - diameter / 2]
+    gaps = [right - left for left, right in pairwise(axes)]
+    if min(gaps) < diameter:
+        raise ValueError(
+            "Cross-tie axes must fit inside the core without overlapping parallel legs"
+        )
+    return max(gaps) + diameter
+
+
+def _check_layout(
+    layout: RectangularLinkLayout | None,
+    b_mm: float,
+    depth_mm: float,
+    smallest_bar_mm: float,
+    core_area: float,
+    panel: float,
+    supplied: float,
+    errors: list[DesignError],
+) -> tuple[str, float | None, float | None, str | None]:
+    """Check the declared arithmetic against a particular link arrangement."""
+
+    def issue(code: str, message: str, field_name: str = "link_layout") -> None:
+        errors.append(
+            DesignError(
+                code,
+                Severity.ERROR,
+                message,
+                field=field_name,
+                clause="IS 13920:2016 Cl. 7.4.2 and 7.6.1(c)(2)",
+            )
+        )
+
+    actual_panel = actual_core = reference = None
+    if layout is not None:
+        if not isinstance(layout, dict) or set(layout) != set(
+            RectangularLinkLayout.__annotations__
+        ):
+            raise ValueError("Supply the complete rectangular link_layout or omit it")
+        width, depth = layout["core_width_mm"], layout["core_depth_mm"]
+        dia, largest = layout["link_diameter_mm"], layout["largest_longitudinal_mm"]
+        for key, value in (
+            ("core_width_mm", width),
+            ("core_depth_mm", depth),
+            ("link_diameter_mm", dia),
+            ("largest_longitudinal_mm", largest),
+        ):
+            _require_positive_finite(value, key)
+        if width >= b_mm or depth >= depth_mm or largest < smallest_bar_mm:
+            raise ValueError(
+                "Check outside core dimensions and longitudinal diameter range"
+            )
+        detail = layout["engagement_reference"]
+        if not isinstance(detail, str):
+            raise ValueError("engagement_reference must be a string")
+        reference = detail.strip() or None
+        actual_core = width * depth
+        actual_panel = max(
+            _outside_panel(width, dia, layout["cross_tie_x_mm"]),
+            _outside_panel(depth, dia, layout["cross_tie_y_mm"]),
+        )
+        if not math.isclose(actual_core, core_area, rel_tol=0, abs_tol=1e-6):
+            issue(
+                "COLUMN.CORE_AREA",
+                "Ak must use the full outside dimensions of the link.",
+                "Ak_mm2",
+            )
+        if not math.isclose(actual_panel, panel, rel_tol=0, abs_tol=1e-9):
+            issue(
+                "COLUMN.PANEL_MISMATCH",
+                "Use the largest restrained outside panel in either direction.",
+                "h_mm",
+            )
+        if not math.isclose(supplied, math.pi * dia**2 / 4, rel_tol=0, abs_tol=1e-6):
+            issue(
+                "COLUMN.LINK_AREA",
+                "Provide the area of one actual link bar.",
+                "provided_ash_mm2",
+            )
+        if dia < max(8 if largest <= 32 else 10, largest / 4):
+            issue(
+                "COLUMN.LINK_DIAMETER",
+                "Link diameter is too small for the longitudinal bars.",
+            )
+    if max(panel, actual_panel or 0) > 300:
+        issue(
+            "COLUMN.PANEL_WIDTH",
+            "Each outside link panel must be at most 300 mm.",
+            "h_mm",
+        )
+    status = "FAIL" if errors else "PASS" if reference else "HOLD"
+    if not reference:
+        issue(
+            "COLUMN.LINK_EVIDENCE",
+            "Supply the link layout and a reference confirming bar engagement and hook arrangement.",
+        )
+    return status, actual_panel, actual_core, reference
+
+
+@clause("7.1.1", "7.1.2", "7.4.2", "7.6.1", "7.6.1(c)(2)", standard="IS 13920")
 def check_column_ductility(
     b_mm: float,
     D_mm: float,
@@ -304,6 +445,7 @@ def check_column_ductility(
     is_is13920_applicable: bool,
     applicability_basis: str,
     is_rectangular_section: bool,
+    link_layout: RectangularLinkLayout | None = None,
 ) -> DuctileColumnResult:
     """Check one explicitly applicable rectangular special-confinement detail.
 
@@ -376,31 +518,27 @@ def check_column_ductility(
     maximum_spacing = calculate_special_confining_spacing(short_dim, bar_dia_mm)
     minimum_length = calculate_confining_length(long_dim, clear_height_mm)
 
-    fy_eff = min(fy, 500.0)
-    ash_expression_1 = (
-        0.18
-        * provided_confining_spacing_mm
-        * h_mm
-        * (fck / fy_eff)
-        * (Ag_mm2 / Ak_mm2 - 1.0)
+    errors: list[DesignError] = []
+    layout_status, panel, core, reference = _check_layout(
+        link_layout, b_mm, D_mm, bar_dia_mm, Ak_mm2, h_mm, provided_ash_mm2, errors
     )
-    ash_expression_2 = 0.05 * provided_confining_spacing_mm * h_mm * (fck / fy_eff)
-    ash_required = calculate_ash_required(
-        provided_confining_spacing_mm,
-        h_mm,
-        fck,
-        fy,
-        Ag_mm2,
-        Ak_mm2,
+    ash_expression_1, ash_expression_2 = _ash_terms(
+        provided_confining_spacing_mm, h_mm, fck, fy, Ag_mm2, Ak_mm2
     )
+    ash_required = max(ash_expression_1, ash_expression_2)
     governing_expression = (
         "0.18_CORE_RATIO" if ash_expression_1 >= ash_expression_2 else "0.05_MINIMUM"
     )
 
     spacing_passed = provided_confining_spacing_mm <= maximum_spacing + 1e-9
     length_passed = provided_confining_length_mm >= minimum_length - 1e-9
-    ash_passed = provided_ash_mm2 >= ash_required - 1e-9
-    errors: list[DesignError] = []
+    # Allow a rounded input area to identify the bar, never to buy resistance.
+    available = (
+        provided_ash_mm2
+        if link_layout is None
+        else min(provided_ash_mm2, math.pi * link_layout["link_diameter_mm"] ** 2 / 4)
+    )
+    ash_passed = available >= ash_required - 1e-9
     if not spacing_passed:
         errors.append(E_DUCTILE_COL_006)
     if not length_passed:
@@ -424,7 +562,16 @@ def check_column_ductility(
         spacing_passed=spacing_passed,
         length_passed=length_passed,
         ash_passed=ash_passed,
-        is_compliant=(spacing_passed and length_passed and ash_passed),
+        is_compliant=(
+            layout_status == "PASS" and spacing_passed and length_passed and ash_passed
+        ),
+        confinement_status=(
+            layout_status if spacing_passed and length_passed and ash_passed else "FAIL"
+        ),
+        layout_status=layout_status,
+        outside_panel_mm=panel,
+        outside_core_area_mm2=core,
+        engagement_reference=reference,
         applicability_basis=applicability_basis.strip(),
         errors=errors,
     )
