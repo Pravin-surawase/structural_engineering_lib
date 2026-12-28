@@ -10,9 +10,13 @@ from typing import Any
 from structural_lib.codes.is456.column.axial import (
     classify_column,
     effective_length,
+    short_axial_capacity,
     unsupported_length_limit,
 )
-from structural_lib.codes.is456.column.four_corner import evaluate_four_corner_cage
+from structural_lib.codes.is456.column.four_corner import (
+    check_unlocated_four_corner_bars,
+    evaluate_four_corner_cage,
+)
 from structural_lib.codes.is456.column.uniaxial import design_short_column_uniaxial
 from structural_lib.core.data_types import (
     ColumnClassification,
@@ -22,12 +26,25 @@ from structural_lib.core.data_types import (
 from structural_lib.core.result_contract import EngineeringStatus, StructuralIssueV1
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
+    _require_bound_family_artifact,
     canonical_family_result,
     require_request_type,
 )
-from structural_lib.services.contracts.column_member import FourCornerColumnInputV1
+from structural_lib.services.contracts.column_member import (
+    FourCornerColumnInputV1,
+    validate_four_corner_input,
+)
 
 _WORKFLOW = "is456.column.four-corner-member-check/v1"
+
+
+def combined_column_status(*statuses: EngineeringStatus) -> EngineeringStatus:
+    """Keep a known failure visible even when another check lacks evidence."""
+    if EngineeringStatus.FAIL in statuses:
+        return EngineeringStatus.FAIL
+    if EngineeringStatus.HOLD in statuses:
+        return EngineeringStatus.HOLD
+    return EngineeringStatus.PASS
 
 
 def record_member_length_failure(
@@ -52,6 +69,7 @@ def check_four_corner_member(
 ) -> CanonicalFamilyResultV1[dict[str, Any]]:
     """Compose physical cage checks and the existing principal-axis P–M owner."""
     require_request_type(request, FourCornerColumnInputV1)
+    request = validate_four_corner_input(request)
     geometry, actions = request.geometry, request.actions
     steel, materials = request.reinforcement, request.materials
     checks: list[dict[str, Any]] = []
@@ -86,6 +104,27 @@ def check_four_corner_member(
         slenderness_y=le / geometry.b_mm,
         source_reference="IS 456:2000 Cl. 25.1.2, Cl. 25.2 Table 28",
     )
+    column_limit = 3 * min(geometry.b_mm, geometry.D_mm)
+    if le <= column_limit:
+        record(
+            "COLUMN.PEDESTAL",
+            EngineeringStatus.HOLD,
+            "geometry",
+            "The effective length is in the pedestal range. A column result is unavailable.",
+            actual=le,
+            limit=column_limit,
+            source_reference="IS 456:2000 Cl. 25.1.1",
+        )
+    if materials.fck_nmm2 < 20:
+        record(
+            "COLUMN.MINIMUM_GRADE",
+            EngineeringStatus.FAIL,
+            "materials.fck_nmm2",
+            "Reinforced concrete requires at least M20. Exposure may require more.",
+            actual=materials.fck_nmm2,
+            limit=20,
+            source_reference="IS 456:2000 Cl. 6.1.2, Table 5",
+        )
     if materials.fck_nmm2 > 60:
         # Retain the numerical screen below so a known failure still governs.
         record(
@@ -103,10 +142,25 @@ def check_four_corner_member(
         "effective_length_mm": le,
         "cage": None,
         "strength": None,
+        "orthogonal_minimum": None,
+        "governing_axis": None,
+        "governing_utilization": None,
         "checks": checks,
     }
+    profile_status = combined_column_status(*(item["status"] for item in checks))
+    first_detail = len(checks)
     tie = steel.tie
+    cage = None
+    ratio_supported = False
     if tie is None:
+        area, ratio_supported, cage_checks = check_unlocated_four_corner_bars(
+            b_mm=geometry.b_mm,
+            D_mm=geometry.D_mm,
+            bar_diameter_mm=steel.longitudinal_bar_diameter_mm,
+            nominal_cover_mm=steel.nominal_cover_mm,
+            project_required_cover_mm=steel.project_required_cover_mm,
+            corner_inset_mm=steel.corner_inset_mm,
+        )
         record(
             "COLUMN.TIE_REQUIRED",
             EngineeringStatus.HOLD,
@@ -131,108 +185,158 @@ def check_four_corner_member(
             tie_hook_tail_mm=tie.hook_tail_mm,
         )
         calculation["cage"] = asdict(cage)
-        for check in cage.checks:
-            record(
-                check.code,
-                EngineeringStatus.PASS if check.passed else EngineeringStatus.FAIL,
-                "reinforcement",
-                check.code.replace("COLUMN.", "").replace("_", " ").lower(),
-                actual=check.actual,
-                limit=check.limit,
-                source_reference=check.source_reference,
-            )
-        offset = cage.bar_centroid_offset_mm
-        capacity_basis_valid = (
-            short
-            and 0.008 <= cage.steel_ratio <= 0.04
-            and 0 < offset < min(geometry.b_mm, geometry.D_mm) / 2
+        cage_checks = cage.checks
+        area = cage.supplied_steel_area_mm2
+    calculation["supplied_steel_area_mm2"] = area
+    for check in cage_checks:
+        record(
+            check.code,
+            EngineeringStatus.PASS if check.passed else EngineeringStatus.FAIL,
+            "reinforcement",
+            check.code.removeprefix("COLUMN.").replace("_", " ").lower(),
+            actual=check.actual,
+            limit=check.limit,
+            source_reference=check.source_reference,
         )
-        if capacity_basis_valid:
-            width, depth = geometry.b_mm, geometry.D_mm
-            if actions.bending_axis == "y":
-                width, depth = depth, width
-
-            def check_axis(
-                width_mm: float, depth_mm: float, moment_knm: float
-            ) -> ColumnUniaxialResult:
-                return design_short_column_uniaxial(
-                    Pu_kN=actions.pu_kn,
-                    Mu_kNm=moment_knm,
-                    b_mm=width_mm,
-                    D_mm=depth_mm,
-                    le_mm=le,
-                    fck=materials.fck_nmm2,
-                    fy=materials.fy_nmm2,
-                    Asc_mm2=cage.supplied_steel_area_mm2,
-                    d_prime_mm=offset,
-                    l_unsupported_mm=geometry.unsupported_length_mm,
+    restraint_status = combined_column_status(
+        *(item["status"] for item in checks[first_detail:])
+    )
+    strength_status = EngineeringStatus.HOLD
+    column_profile = short and le > column_limit
+    if cage is None:
+        # A missing link leaves both lever arms unknown. The P–M owner's
+        # nominal ceiling can still disprove adequacy, never establish it.
+        if column_profile and ratio_supported:
+            ceiling = short_axial_capacity(
+                materials.fck_nmm2,
+                materials.fy_nmm2,
+                geometry.b_mm * geometry.D_mm,
+                area,
+            ).Pu_kN
+            if actions.pu_kn > ceiling:
+                strength_status = EngineeringStatus.FAIL
+                record(
+                    "COLUMN.AXIAL_CEILING",
+                    strength_status,
+                    "actions.pu_kn",
+                    "Compression exceeds the nominal P–M ceiling even before locating the bars.",
+                    actual=actions.pu_kn,
+                    limit=ceiling,
+                    source_reference="IS 456:2000 Cl. 39.3 nominal ceiling in the short-column P–M model",
                 )
+    elif column_profile and cage.strength_supported:
+        offset = cage.bar_centroid_offset_mm
+        width, depth = geometry.b_mm, geometry.D_mm
+        if actions.bending_axis == "y":
+            width, depth = depth, width
 
-            strength = check_axis(width, depth, actions.moment_knm)
-            # Cl. 25.4, one principal axis at a time. The four equal
-            # corner bars give the same centroid inset in both planes.
-            other_axis = "y" if actions.bending_axis == "x" else "x"
-            orthogonal = check_axis(depth, width, 0.0)
-            calculation["orthogonal_minimum"] = {
-                **asdict(orthogonal),
-                "classification": orthogonal.classification.name,
-                "axis": other_axis,
-            }
-            record(
+        def check_axis(
+            width_mm: float, depth_mm: float, moment_knm: float
+        ) -> ColumnUniaxialResult:
+            return design_short_column_uniaxial(
+                Pu_kN=actions.pu_kn,
+                Mu_kNm=moment_knm,
+                b_mm=width_mm,
+                D_mm=depth_mm,
+                le_mm=le,
+                fck=materials.fck_nmm2,
+                fy=materials.fy_nmm2,
+                Asc_mm2=area,
+                d_prime_mm=offset,
+                l_unsupported_mm=geometry.unsupported_length_mm,
+            )
+
+        strength = check_axis(width, depth, actions.moment_knm)
+        # Cl. 25.4, one principal axis at a time. The four equal
+        # corner bars give the same centroid inset in both planes.
+        other_axis = "y" if actions.bending_axis == "x" else "x"
+        orthogonal = check_axis(depth, width, 0.0)
+        for key, code, axis, response, b_mm, depth_mm in (
+            (
+                "orthogonal_minimum",
                 "COLUMN.ORTHOGONAL_MINIMUM",
-                (
-                    EngineeringStatus.PASS
-                    if orthogonal.is_safe
-                    else EngineeringStatus.FAIL
-                ),
-                "geometry.unsupported_length_mm",
-                f"Separate {other_axis.upper()} minimum eccentricity at {orthogonal.Mu_kNm:g} kNm.",
-                actual=orthogonal.utilization_ratio,
-                limit=1,
-                source_reference=f"IS 456:2000 Cl. 25.4 and Cl. 39.5, {orthogonal.method}",
-            )
-            calculation["strength"] = asdict(strength)
-            calculation["strength"]["classification"] = strength.classification.name
-            record(
+                other_axis,
+                orthogonal,
+                depth,
+                width,
+            ),
+            (
+                "strength",
                 "COLUMN.PM_STRENGTH",
-                EngineeringStatus.PASS if strength.is_safe else EngineeringStatus.FAIL,
-                "actions",
-                "The applied compression and design moment must lie inside the P–M envelope.",
-                actual=strength.utilization_ratio,
-                limit=1,
-                equivalent_width_mm=width,
-                equivalent_depth_mm=depth,
-                source_reference=f"IS 456:2000 Cl. 25.4 and Cl. 39.5; {strength.method}",
+                actions.bending_axis,
+                strength,
+                width,
+                depth,
+            ),
+        ):
+            calculation[key] = {
+                **asdict(response),
+                "classification": response.classification.name,
+                "axis": axis,
+            }
+            basis = (
+                "Separate minimum"
+                if response is orthogonal
+                else "Applied action with minimum"
             )
-        else:
             record(
-                "COLUMN.PM_BASIS",
-                EngineeringStatus.HOLD,
-                "reinforcement",
-                "The short-column P–M owner requires ordered bar centres and 0.8–4% steel.",
+                code,
+                EngineeringStatus.PASS if response.is_safe else EngineeringStatus.FAIL,
+                "actions",
+                f"{basis} about {axis.upper()} at {response.Mu_kNm:g} kNm.",
+                actual=response.utilization_ratio,
+                limit=1,
+                equivalent_width_mm=b_mm,
+                equivalent_depth_mm=depth_mm,
+                source_reference=f"IS 456:2000 Cl. 25.4 and Cl. 39.5, {response.method}",
             )
-    statuses = {item["status"] for item in checks}
-    status = (
-        EngineeringStatus.FAIL
-        if EngineeringStatus.FAIL in statuses
-        else (
-            EngineeringStatus.HOLD
-            if EngineeringStatus.HOLD in statuses
-            else EngineeringStatus.PASS
+        # Compare decisions before the display ratios, which can both
+        # round to unity on opposite sides of the acceptance boundary.
+        strength_status = (
+            profile_status
+            if strength.is_safe and orthogonal.is_safe
+            else EngineeringStatus.FAIL
         )
+        governing = max(
+            (strength, orthogonal), key=lambda r: (not r.is_safe, r.utilization_ratio)
+        )
+        governing_axis: str = (
+            other_axis if governing is orthogonal else actions.bending_axis
+        )
+        if (
+            strength.is_safe == orthogonal.is_safe
+            and strength.utilization_ratio == orthogonal.utilization_ratio
+        ):
+            governing_axis = "both"
+        calculation["governing_axis"] = governing_axis
+        calculation["governing_utilization"] = governing.utilization_ratio
+    else:
+        record(
+            "COLUMN.PM_BASIS",
+            EngineeringStatus.HOLD,
+            "reinforcement",
+            "P–M requires a short column with separate, non-overlapping bar circles and 0.8–4% steel.",
+        )
+    calculation["strength_status"] = strength_status
+    calculation["restraint_status"] = restraint_status
+    status = combined_column_status(
+        strength_status, *(item["status"] for item in checks)
     )
     result = canonical_family_result(
         request,
         calculation,
         workflow_id=_WORKFLOW,
+        bind_artifact=True,
         engineering_status=status,
         limitations=(
             "The selected action is compression plus a moment magnitude about one principal axis.",
+            "The other axis is checked separately at minimum eccentricity. Simultaneous biaxial demand requires a different check.",
+            "The supported 0–2 mm corner gap is a placement assumption. It does not establish as-built restraint.",
             "Project cover and internal bend-radius requirements are supplied with a detailing reference.",
             "Joint anchorage, splices, serviceability, fire assessment and seismic confinement require their own evidence.",
         ),
         assumptions=(
-            "Four equal bars are placed at the explicit inset inside one rectangular tie family.",
+            "The actual tie diameter is required to locate the four equal bars at their supplied inset.",
             "The two pairs are equivalent to equal opposite-face steel for the selected principal axis.",
             "The supplied project cover accounts for exposure and fire requirements.",
         ),
@@ -257,8 +361,14 @@ def render_four_corner_member_html(
     def text(value: Any) -> str:
         return escape(str(value))
 
+    _require_bound_family_artifact(result)
     request = result.request
-    status = result.engineering_status.value
+    overall = result.envelope.overall_status.value
+    heading = (
+        f"Engineering status {overall}"
+        if overall == result.engineering_status.value
+        else f"Overall status {overall}"
+    )
     payload = result.to_dict()
     identity = payload["envelope"]["result_identity"]
     check_rows = "".join(
@@ -308,10 +418,41 @@ def render_four_corner_member_html(
         for key, value in request.model_dump(mode="json")[group].items()
         if key != "tie"
     )
-    strength_rows = "".join(
-        f"<tr><td>{text(key)}</td><td>{text(value)}</td></tr>"
-        for key, value in (payload["calculation"]["strength"] or {}).items()
-    )
+    calculation = payload["calculation"]
+    strength_rows = ""
+    for key, label in (
+        ("strength", "Applied"),
+        ("orthogonal_minimum", "Separate minimum"),
+    ):
+        section = calculation[key]
+        if section is None:
+            continue
+        strength_rows += (
+            "<tr>"
+            + "".join(
+                f"<td>{text(value)}</td>"
+                for value in (
+                    label,
+                    section["axis"].upper(),
+                    section["e_min_mm"],
+                    section["eccentricity_mm"],
+                    section["Pu_kN"],
+                    section["Mu_kNm"],
+                    section["Pu_cap_kN"],
+                    section["Mu_cap_kNm"],
+                    section["utilization_ratio"],
+                    "PASS" if section["is_safe"] else "FAIL",
+                )
+            )
+            + "</tr>"
+        )
+    if strength_rows:
+        strength_rows = f"""<p>Governing axis {text(calculation["governing_axis"].upper())} · utilization {text(calculation["governing_utilization"])}</p>
+<p>Capacity pairs are on each demand ray. Values are rounded for display. Decisions use unrounded results.</p>
+<table><tr><th>Demand</th><th>Axis</th><th>Minimum e (mm)</th><th>Design e (mm)</th><th>P (kN)</th><th>Design M (kN·m)</th>
+<th>Capacity P (kN)</th><th>Capacity M (kN·m)</th><th>Utilization</th><th>P–M check</th></tr>{strength_rows}</table>"""
+    else:
+        strength_rows = "<p>No P–M result available. See the checks above.</p>"
     references = "".join(f"<li>{text(value)}</li>" for value in result.provenance)
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Four-corner column check</title>
@@ -319,17 +460,19 @@ def render_four_corner_member_html(
 table{{border-collapse:collapse;width:100%;margin:1rem 0}}td,th{{border:1px solid #c4ceda;padding:.45rem;text-align:left}}
 th{{background:#eef3f8}}code{{overflow-wrap:anywhere}}h1,h2{{color:#183f65}}</style></head>
 <body><h1>Four-corner column member check</h1>
-<p>Member {text(request.identity.member_id)} · Case {text(request.identity.case_id)}</p>
-<p><strong>Engineering status {text(status)}</strong> · {text(result.envelope.review_status.value)}</p>
+<p>Member {text(request.identity.member_id or "unspecified")} · Case {text(request.identity.case_id)} · Storey {text(request.identity.story or "unspecified")}</p>
+<p>Source {text(request.identity.source_reference or "unspecified")}</p>
+<p><strong>{text(heading)}</strong> · {text(result.envelope.review_status.value)}</p>
+<p>Strength {text(calculation["strength_status"])} · Restraint {text(calculation["restraint_status"])}</p>
 <p>{text(payload["calculation"]["scope"])}</p>
 <p>Input SHA-256 <code>{text(identity["input_hash"])}</code></p>
 <p>Workflow <code>{text(result.workflow_id)}</code> · Library {text(identity["library_version"])}</p>
 <h2>Checked inputs</h2><table><tr><th>Field and unit</th><th>Value</th></tr>{input_rows}</table>
 <h2>Actual tie</h2><table><tr><th>Field and unit</th><th>Value</th></tr>{tie_rows}</table>
-<h2>Resolved longitudinal bars</h2><p>Coordinates are mm from the left and top concrete faces.</p>
+<h2>Resolved longitudinal bars</h2><p>Supplied area {text(calculation["supplied_steel_area_mm2"])} mm². Coordinates are mm from the left and top concrete faces.</p>
 <table><tr><th>Bar</th><th>Diameter mm</th><th>Area mm²</th><th>x mm</th><th>y mm</th></tr>{bar_rows}</table>
 <h2>Checks</h2><table><tr><th>Check</th><th>Status</th><th>Actual</th><th>Limit</th><th>Meaning</th><th>Source</th></tr>{check_rows}</table>
-<h2>Principal-axis strength</h2><table><tr><th>Quantity and unit</th><th>Value</th></tr>{strength_rows}</table>
+<h2>Principal-axis strength</h2>{strength_rows}
 <h2>Calculation sources</h2><ul>{references}</ul>
 <h2>Scope</h2><ul>{"".join(f"<li>{text(value)}</li>" for value in result.limitations)}</ul>
 </body></html>"""

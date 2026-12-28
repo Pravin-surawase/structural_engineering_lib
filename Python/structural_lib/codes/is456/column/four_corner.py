@@ -6,13 +6,17 @@ from dataclasses import dataclass
 from math import pi
 from typing import Literal
 
-from structural_lib.codes.is456.beam.detailing import check_min_spacing
+from structural_lib.codes.is456.beam.detailing import (
+    check_min_spacing,
+    ordinary_link_anchorage_limits,
+)
 from structural_lib.core.geometry import circle_inside_rounded_rectangle
 
 from .detailing import (
     calculate_tie_spacing,
     check_longitudinal_limits,
     check_min_bar_diameter,
+    minimum_tie_diameter,
 )
 
 
@@ -44,6 +48,7 @@ class FourCornerCage:
     tie_centreline_depth_mm: float
     minimum_tie_diameter_mm: float
     maximum_tie_spacing_mm: float
+    strength_supported: bool
     checks: tuple[ColumnCageCheck, ...]
 
 
@@ -57,6 +62,86 @@ class RectangularBarLayout:
     bars: tuple[FourCornerBar, ...]
     strength_supported: bool
     checks: tuple[ColumnCageCheck, ...]
+
+
+def _longitudinal_checks(
+    gross_area_mm2: float, bar_diameter_mm: float, count: int
+) -> tuple[float, float, bool, tuple[ColumnCageCheck, ...]]:
+    steel = count * (pi * bar_diameter_mm**2 / 4)
+    ratio, minimum_ok, maximum_ok, _ = check_longitudinal_limits(gross_area_mm2, steel)
+    return (
+        steel,
+        ratio,
+        minimum_ok and maximum_ok,
+        (
+            ColumnCageCheck(
+                "COLUMN.STEEL_MIN", minimum_ok, ratio, 0.008, "IS 456:2000 Cl. 26.5.3.1"
+            ),
+            ColumnCageCheck(
+                "COLUMN.STEEL_MAX",
+                maximum_ok,
+                ratio,
+                0.04,
+                "Supported 0.8–4% supplied-steel member profile",
+            ),
+            ColumnCageCheck(
+                "COLUMN.BAR_DIAMETER",
+                check_min_bar_diameter(bar_diameter_mm),
+                bar_diameter_mm,
+                12,
+                "IS 456:2000 Cl. 26.5.3.1",
+            ),
+        ),
+    )
+
+
+def _perimeter_checks(
+    nominal_cover_mm: float,
+    project_required_cover_mm: float,
+    bar_diameter_mm: float,
+    inset_mm: float,
+) -> tuple[ColumnCageCheck, ...]:
+    required_cover = max(40.0, bar_diameter_mm, project_required_cover_mm)
+    return (
+        ColumnCageCheck(
+            "COLUMN.COVER",
+            nominal_cover_mm >= required_cover,
+            nominal_cover_mm,
+            required_cover,
+            "IS 456:2000 Cl. 26.4.2.1 and project cover requirement",
+        ),
+        ColumnCageCheck(
+            "COLUMN.PERIMETER_RESTRAINT_INSET",
+            -1e-9 <= inset_mm <= 2 + 1e-9,
+            inset_mm,
+            2,
+            "Supported 0–2 mm gap from bar surface to inside tie face",
+        ),
+    )
+
+
+def check_unlocated_four_corner_bars(
+    *,
+    b_mm: float,
+    D_mm: float,
+    bar_diameter_mm: float,
+    nominal_cover_mm: float,
+    project_required_cover_mm: float,
+    corner_inset_mm: float,
+) -> tuple[float, bool, tuple[ColumnCageCheck, ...]]:
+    """Check the known specifications without assuming a missing link diameter."""
+    steel, _, supported, checks = _longitudinal_checks(b_mm * D_mm, bar_diameter_mm, 4)
+    return (
+        steel,
+        supported,
+        checks
+        + _perimeter_checks(
+            nominal_cover_mm,
+            project_required_cover_mm,
+            bar_diameter_mm,
+            corner_inset_mm,
+        ),
+    )
 
 
 def resolve_rectangular_bars(
@@ -89,8 +174,9 @@ def resolve_rectangular_bars(
         FourCornerBar(bar_id, bar_diameter_mm, area, x, y)
         for bar_id, x, y in bar_coordinates
     )
-    steel = len(bars) * area
-    ratio, minimum_ok, maximum_ok, _ = check_longitudinal_limits(b_mm * D_mm, steel)
+    steel, ratio, supported, steel_checks = _longitudinal_checks(
+        b_mm * D_mm, bar_diameter_mm, len(bars)
+    )
     centre_gaps = (
         (b_mm - 2 * offset) / (2 if "y" in midpoint_axes else 1),
         (D_mm - 2 * offset) / (2 if "x" in midpoint_axes else 1),
@@ -104,23 +190,7 @@ def resolve_rectangular_bars(
         for gap in centre_gaps
     )
     checks = (
-        ColumnCageCheck(
-            "COLUMN.STEEL_MIN", minimum_ok, ratio, 0.008, "IS 456:2000 Cl. 26.5.3.1"
-        ),
-        ColumnCageCheck(
-            "COLUMN.STEEL_MAX",
-            maximum_ok,
-            ratio,
-            0.04,
-            "Supported 0.8–4% supplied-steel member profile",
-        ),
-        ColumnCageCheck(
-            "COLUMN.BAR_DIAMETER",
-            check_min_bar_diameter(bar_diameter_mm),
-            bar_diameter_mm,
-            12,
-            "IS 456:2000 Cl. 26.5.3.1",
-        ),
+        *steel_checks,
         ColumnCageCheck(
             "COLUMN.BAR_CENTRES",
             min(centre_gaps) > 0,
@@ -155,7 +225,7 @@ def resolve_rectangular_bars(
         ratio,
         offset,
         bars,
-        strength_supported=minimum_ok and maximum_ok and fits,
+        strength_supported=supported and fits,
         checks=checks,
     )
 
@@ -228,9 +298,16 @@ def evaluate_rectangular_restraint(
     """Check a closed hoop against the same coordinates used for strength."""
     bars = layout.bars
     bar_diameter_mm = bars[0].diameter_mm
-    required_cover = max(40.0, bar_diameter_mm, project_required_cover_mm)
+    inset = (
+        layout.bar_centroid_offset_mm
+        - nominal_cover_mm
+        - tie_diameter_mm
+        - bar_diameter_mm / 2
+    )
+    minimum_tail, minimum_radius = ordinary_link_anchorage_limits(tie_diameter_mm, 135)
+    required_radius = max(minimum_radius, project_required_bend_radius_mm)
     maximum_spacing = calculate_tie_spacing(b_mm, D_mm, bar_diameter_mm)
-    minimum_tie_dia = max(6.0, bar_diameter_mm / 4)
+    minimum_tie_dia = minimum_tie_diameter(bar_diameter_mm)
     centre_width = b_mm - 2 * nominal_cover_mm - tie_diameter_mm
     centre_depth = D_mm - 2 * nominal_cover_mm - tie_diameter_mm
     minimum_bend_extent = 2 * tie_internal_bend_radius_mm + tie_diameter_mm
@@ -254,12 +331,8 @@ def evaluate_rectangular_restraint(
     )
     checks = (
         *layout.checks,
-        ColumnCageCheck(
-            "COLUMN.COVER",
-            nominal_cover_mm >= required_cover,
-            nominal_cover_mm,
-            required_cover,
-            "IS 456:2000 Cl. 26.4.2.1 and project cover requirement",
+        *_perimeter_checks(
+            nominal_cover_mm, project_required_cover_mm, bar_diameter_mm, inset
         ),
         ColumnCageCheck(
             "COLUMN.TIE_DIAMETER",
@@ -276,6 +349,13 @@ def evaluate_rectangular_restraint(
             "IS 456:2000 Cl. 26.5.3.2",
         ),
         ColumnCageCheck(
+            "COLUMN.TIE_LEVELS",
+            tie_spacing_mm >= tie_diameter_mm,
+            tie_spacing_mm,
+            tie_diameter_mm,
+            "Non-overlapping successive tie levels",
+        ),
+        ColumnCageCheck(
             "COLUMN.TIE_CLOSED",
             tie_closed,
             tie_closed,
@@ -284,10 +364,10 @@ def evaluate_rectangular_restraint(
         ),
         ColumnCageCheck(
             "COLUMN.TIE_BEND_RADIUS",
-            tie_internal_bend_radius_mm >= project_required_bend_radius_mm,
+            tie_internal_bend_radius_mm >= required_radius,
             tie_internal_bend_radius_mm,
-            project_required_bend_radius_mm,
-            "Declared project bend schedule",
+            required_radius,
+            "Ordinary link mandrel and declared project bend schedule",
         ),
         ColumnCageCheck(
             "COLUMN.TIE_BEND_FIT",
@@ -312,9 +392,9 @@ def evaluate_rectangular_restraint(
         ),
         ColumnCageCheck(
             "COLUMN.TIE_HOOK_TAIL",
-            tie_hook_tail_mm >= 6 * tie_diameter_mm,
+            tie_hook_tail_mm >= minimum_tail,
             tie_hook_tail_mm,
-            6 * tie_diameter_mm,
+            minimum_tail,
             "IS 456:2000 Cl. 26.2.2.4(b)",
         ),
         ColumnCageCheck(
@@ -334,5 +414,6 @@ def evaluate_rectangular_restraint(
         centre_depth,
         minimum_tie_dia,
         maximum_spacing,
+        layout.strength_supported,
         checks,
     )

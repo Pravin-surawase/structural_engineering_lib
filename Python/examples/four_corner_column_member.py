@@ -78,9 +78,10 @@ def main() -> None:
         summaries[name] = {
             "status": result.engineering_status.value,
             "input_hash": result.envelope.result_identity.input_hash,
-            "utilization": (result.calculation["strength"] or {}).get(
-                "utilization_ratio"
-            ),
+            "strength_status": result.calculation["strength_status"],
+            "restraint_status": result.calculation["restraint_status"],
+            "governing_axis": result.calculation["governing_axis"],
+            "utilization": result.calculation["governing_utilization"],
         }
     print(json.dumps(summaries, indent=2, allow_nan=False))
 

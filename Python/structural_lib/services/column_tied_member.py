@@ -29,6 +29,9 @@ from structural_lib.services.canonical_family import (
     canonical_family_result,
     require_request_type,
 )
+from structural_lib.services.column_member import (
+    combined_column_status as combined_column_status,
+)
 from structural_lib.services.column_member import record_member_length_failure
 from structural_lib.services.contracts.column_member import (
     FourCornerColumnGeometryV1,
@@ -44,15 +47,6 @@ _MIDPOINT_AXES: dict[str, tuple[Literal["x", "y"], ...]] = {
     "six_bar_omit_x_face_midpoints": ("y",),
     "six_bar_omit_y_face_midpoints": ("x",),
 }
-
-
-def combined_column_status(*statuses: EngineeringStatus) -> EngineeringStatus:
-    """Keep a known failure visible even when another check lacks evidence."""
-    if EngineeringStatus.FAIL in statuses:
-        return EngineeringStatus.FAIL
-    if EngineeringStatus.HOLD in statuses:
-        return EngineeringStatus.HOLD
-    return EngineeringStatus.PASS
 
 
 def resolve_tied_rectangular_layout(
@@ -81,7 +75,6 @@ def evaluate_tied_rectangular_cage(
     cage = None
     paths: tuple[dict[str, Any], ...] = ()
     tie = steel.tie
-    inset_supported = False
     if tie is None:
         record(
             "COLUMN.TIE_REQUIRED",
@@ -90,25 +83,6 @@ def evaluate_tied_rectangular_cage(
             "The perimeter tie and its shared open cross-tie schedule are required.",
         )
     else:
-        inset = (
-            steel.bar_center_offset_mm
-            - steel.nominal_cover_mm
-            - tie.diameter_mm
-            - steel.longitudinal_bar_diameter_mm / 2
-        )
-        # This profile only admits the checked near-perimeter placement.
-        # A large gap between the corner bars and link would leave them
-        # inside the hoop without establishing lateral restraint.
-        inset_supported = -1e-9 <= inset <= 2 + 1e-9
-        record(
-            "COLUMN.PERIMETER_RESTRAINT_INSET",
-            EngineeringStatus.PASS if inset_supported else EngineeringStatus.FAIL,
-            "reinforcement.bar_center_offset_mm",
-            "The supported corner inset beyond the inside tie face and bar radius is 0–2 mm.",
-            actual=inset,
-            limit=2,
-            source_reference="Bounded COL02 perimeter restraint profile",
-        )
         cage = evaluate_rectangular_restraint(
             b_mm=b_mm,
             D_mm=D_mm,
@@ -129,7 +103,11 @@ def evaluate_tied_rectangular_cage(
         record(
             check.code,
             EngineeringStatus.PASS if check.passed else EngineeringStatus.FAIL,
-            "reinforcement",
+            (
+                "reinforcement.bar_center_offset_mm"
+                if check.code == "COLUMN.PERIMETER_RESTRAINT_INSET"
+                else "reinforcement"
+            ),
             check.code.removeprefix("COLUMN.").replace("_", " ").lower(),
             actual=check.actual,
             limit=check.limit,
@@ -138,7 +116,6 @@ def evaluate_tied_rectangular_cage(
     if (
         tie is not None
         and cage is not None
-        and inset_supported
         and all(check.passed for check in cage.checks)
     ):
         restraint = check_midpoint_ties(

@@ -106,6 +106,9 @@ from structural_lib.services.contracts.column_member import (
     RectangularColumnCageV1,
     TiedRectangularColumnInputV1,
 )
+from structural_lib.services.contracts.column_member import (
+    validate_four_corner_input as _validate_four_corner_input,
+)
 from structural_lib.services.contracts.column_member_detailing import (
     ColumnMemberDetailingInputV1,
     PositionedColumnMemberDetailingInputV1,
@@ -1089,7 +1092,7 @@ def load_four_corner_member(
     """
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(FourCornerColumnInputV1, value)
-    return model_validate_or_error(FourCornerColumnInputV1, value)
+    return _validate_four_corner_input(value)
 
 
 def check_four_corner_member(
@@ -1115,11 +1118,11 @@ def check_four_corner_member(
     Examples
     --------
     Use check_four_corner_member(load_four_corner_member(payload)).
-    See docs/cookbook/python/column-supplied-steel-check.md for the complete recipe.
+    See docs/cookbook/python/column-four-corner-member-check.md for the complete recipe.
 
     Limitations
     -----------
-    PASS covers the selected strength and cage checks. The result records the
+    PASS requires the selected axis, the other minimum and cage checks. The result records the
     remaining joint, splice, serviceability, fire and seismic evidence boundaries.
 
     Provenance
@@ -1149,6 +1152,8 @@ def render_four_corner_member_html(
     ------
     TypeError
         The result belongs to another workflow.
+    InputContractError
+        The original bound request, calculation or decision has changed.
 
     Examples
     --------
