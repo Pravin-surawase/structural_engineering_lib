@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-16
+last_updated: 2026-12-29
 doc_type: guide
 ---
 
@@ -9,7 +9,7 @@ doc_type: guide
 
 Use `column.load_column_member_detailing` and
 `column.check_column_member_detailing` for an ordinary short braced
-rectangular member with eight equal bars. The workflow checks section
+rectangular member with six or eight equal bars. The workflow checks section
 strength and principal-plane shear at the supplied factored stations,
 resolves the tie and cross-tie levels, and checks straight end development.
 It evaluates proposed compression laps and checks one physical contact
@@ -18,8 +18,9 @@ produce a BBS with the required transverse cut data.
 
 ## Run the worked example
 
-Use the audited source wheel, version `0.34.0`. Run `python -m structural_lib
-install-preflight --json` to confirm its version and origin. Copy the
+Use the matching source checkout. The [F11 corrections](../../planning/engineering-verification.md#f11-rectangular-column-results)
+follow published 0.34.0. Regenerate results and schedules from the original
+requests. For the commands below, install the current source and copy the
 [example script](../../../Python/examples/column_member_detailing.py) and
 [frozen fixture](../../verification/library-029-col07-column-member.json)
 to a working directory.
@@ -183,6 +184,17 @@ Shear credits only two closed hoop legs. The section drawing and schedule
 retain all actual bar identities. Run the `stale_register`, `short_anchor`
 and `unresolved_splice` cases to see how the report withholds the BBS.
 
+The mixed shear model takes the area centroid of each credited outer
+row and uses the greater setback of each opposing pair. This modelling
+choice gives no depth credit for inner bars. At the X station, each
+side has two Ø20 bars at 62 mm and one Ø16 at 60 mm. The depth is
+`450 − (2 × 400 × 62 + 256 × 60) / (2 × 400 + 256)` = 388.485 mm.
+For Y each face has two Ø16 intermediates and d = 488.780 mm.
+With the actual pitches, the respective limits are 219.694 and
+361.609 kN. Separate trials at −220 and +362 kN fail. Both previously
+passed using the single outermost centre. A simultaneous pair here
+still needs a combined basis. A known component failure survives that hold.
+
 ## Replay the mixed Ø16 contact splice
 
 The [frozen reference](../../verification/library-030-col07-mixed-splice.json)
@@ -216,12 +228,19 @@ and `column.load_slender_column_member_detailing` for a continuous
 tied rectangle with supplied second-order actions.
 
 ```bash
-python column_member_detailing.py --slender --reference library-029-col07-slender-member.json   --case slender --output-dir slender-member
+python column_member_detailing.py --slender --reference library-029-col07-slender-member.json   --case slender_revised_cuts --output-dir slender-member
 ```
 
 The 6 m case binds the physical station actions to the independent COL04
 second-order rows. MID governs at a utilization of about 0.6266. The checked
-schedule includes eight Ø20 bars of 7,700 mm each and 52 hoop levels.
+D2 schedule includes eight Ø20 bars of 7,700 mm each and 52 hoop levels.
+Run `--case slender` in a separate directory for the original D1 failure.
+The shared Ø8 midpoint links need 180 or 280 mm between hooked centres
+plus two arcs and tails, each `16 × 3π/4 + 60` mm. The 365 and 465 mm cuts
+fall short. The revised cuts of 380 and 480 mm give 164 pieces and
+194.593 kg. The hoop check screens the rounded perimeter plus tails.
+An approved register still governs the actual closure and cut.
+
 The [independent replay](../../verification/check_library_029_col07_slender_reference.py)
 uses the frozen COL04 strength and independently computes the full-length
 quantities. A stale analysis, disagreement between station rows or short
@@ -270,6 +289,12 @@ same two side faces. The upper bar centres are one diameter towards the
 bottom face. The lower and upper section checks use the appropriate
 physical bar locations, and both eight-bar layouts are checked through
 the overlap.
+
+After transfer the shifted partners break symmetry. At 500 kN the pure
+Y resistance of the upper side-spliced section is 102.7171 kN·m with
+zero X moment. The previous 102.7379 kN·m left 0.1127 kN·m about X.
+Use the signed equilibrium checks even when the applied X moment is zero.
+The 102.73 kN·m control fails and withholds the schedule.
 
 ```bash
 python column_member_detailing.py --reference library-029-col07-contact-splice.json \

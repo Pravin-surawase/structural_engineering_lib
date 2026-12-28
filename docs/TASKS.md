@@ -3,7 +3,10 @@
 > **Single source of truth for active work.** Keep it short and current.
 
 **Updated 2026-12-29.** [0.34.0 is published and verified](getting-started/releases.md#v0340-published-and-verified).
-[F11 four-corner columns](planning/engineering-verification.md#f11-four-corner-results) and [supplied beams](planning/engineering-verification.md#f11-supplied-beam-results) are checked in source. Continue [F11 with tied and positioned columns](planning/engineering-verification.md#start-here).
+F11 now covers [four-corner columns](planning/engineering-verification.md#f11-four-corner-results),
+[supplied beams](planning/engineering-verification.md#f11-supplied-beam-results) and
+[tied and positioned rectangles](planning/engineering-verification.md#f11-rectangular-column-results) in source.
+Continue [F11 with slender rectangles](planning/engineering-verification.md#start-here).
 D13D remains paused. The building stays on HOLD. [Session 5](cookbook/python/column-four-corner-member-check.md#reading-simultaneous-strength-and-restraint-results)
 preserves column strength failures alongside tie issues.
 [Session 6](guides/review-one-floor.md#check-a-supplied-column-separately)
@@ -83,7 +86,7 @@ trials reproduced on 0.34.0. None of three connected layouts qualified.
 [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234)
 corrected BM01, JT01 and RP01 after publication. The
 [engineering review](planning/engineering-verification.md) now moves
-from supplied beams to tied and positioned columns within F11. Defer unrelated helper cleanup and optional acceleration.
+from short to slender rectangular columns within F11. Defer unrelated helper cleanup and optional acceleration.
 D13D stays paused.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
@@ -664,7 +667,7 @@ write-back/nightly work remain outside E1.
 
 | ID | Task | Agent | Est | Priority | Status |
 |----|------|-------|-----|----------|--------|
-| F11 | [Members](planning/engineering-verification.md#start-here) | Python library | Supplied member decisions | P0 | In progress. [Four-corner column](planning/engineering-verification.md#f11-four-corner-results) and [supplied beam](planning/engineering-verification.md#f11-supplied-beam-results) checked. Next compare tied and positioned columns. Keep D13D paused. |
+| F11 | [Members](planning/engineering-verification.md#start-here) | Python library | Supplied member decisions | P0 | In progress. [Four-corner column](planning/engineering-verification.md#f11-four-corner-results) and [supplied beam](planning/engineering-verification.md#f11-supplied-beam-results) checked. [Short rectangles](planning/engineering-verification.md#f11-rectangular-column-results) checked. Next verify slender rectangles, then circular detailing. Keep D13D paused. |
 | F10 | [Columns](planning/engineering-verification.md#f10-results) | Python library | SE9 and CL01/CL02 | P0 | Verified in source. Preserve both principal minima, 92 C2 disagreements and the independent link checks. |
 | F09 | [Serviceability](planning/engineering-verification.md#f09-results) | Python library | P1 and P3 histories | P0 | Verified in source. Preserve the four creep holds and 24 staged failures. |
 | F08 | [Shear and torsion](planning/engineering-verification.md#f08-results) | Python library | Physical links and cuts | P0 | Verified in source. Replayed SE8A, 3,390 footing trials, punching and the D12 controls. |

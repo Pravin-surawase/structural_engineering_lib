@@ -13,11 +13,11 @@ from structural_lib.codes.is456.column.member_detailing import (
     ordinary_column_shear,
     straight_column_bond_lengths,
 )
-from structural_lib.codes.is456.column.positioned import positioned_member_strength
 from structural_lib.codes.is456.column.positioned_biaxial import (
     PositionedColumnBar,
     positioned_biaxial_strength,
 )
+from structural_lib.codes.is456.column.positioned_cage import outer_row_setback_mm
 from structural_lib.codes.is456.common.bond import (
     MAX_LAP_DIAMETER_MM,
     compression_contact_lap_mm,
@@ -38,6 +38,7 @@ from structural_lib.services.column_contact_splice import (
     ContactSplice,
     check_contact_splice,
 )
+from structural_lib.services.column_member import combined_column_status
 from structural_lib.services.column_mixed_contact_splice import (
     _check_mixed_contact_splice,
     _mixed_splice_link,
@@ -72,6 +73,7 @@ from structural_lib.services.contracts.column_member_detailing import (
 from structural_lib.services.contracts.column_slender import (
     SlenderRectangularColumnInputV1,
 )
+from structural_lib.services.contracts.common import _validate_copied_input
 
 WORKFLOW = "is456.column.member-detailing/v1"
 Result = CanonicalFamilyResultV1[dict[str, Any]]
@@ -409,16 +411,23 @@ def _check_actions(
                     "fck_nmm2": materials.fck_nmm2,
                     "fy_nmm2": materials.fy_nmm2,
                 }
-                upper_strength = (
-                    positioned_biaxial_strength(**section_inputs, bars=splice.upper)
-                    if isinstance(splice.upper, tuple)
-                    else positioned_member_strength(**section_inputs, cage=splice.upper)
+                # Moving even one symmetric pair breaks the section symmetry.
+                # Solve for zero cross moment on each signed principal ray.
+                upper_strength = positioned_biaxial_strength(
+                    **section_inputs, bars=splice.upper_bars
                 )
-                layouts["upper"] = (
-                    {"governing_ratio": None}
-                    if upper_strength is None
-                    else asdict(upper_strength)
+                upper: dict[str, Any] = (
+                    asdict(upper_strength)
+                    if upper_strength is not None
+                    else {"governing_ratio": None}
                 )
+                if upper_strength is not None and not mixed_splice:
+                    # Retain the short tied result's x/y keys for the supplied signs.
+                    for axis, moment in (("x", action.mx_knm), ("y", action.my_knm)):
+                        upper["axes"][axis] = upper["axes"][
+                            axis + ("_negative" if moment < 0 else "_positive")
+                        ]
+                layouts["upper"] = upper
             ratios = [layout["governing_ratio"] for layout in layouts.values()]
             utilization = max(
                 (ratio for ratio in ratios if ratio is not None), default=None
@@ -431,13 +440,16 @@ def _check_actions(
                 status = _HOLD
             else:
                 status = _PASS
+            restraint_status = local.calculation["restraint_status"]
             summary["section"] = {
-                "status": status.value,
+                "status": combined_column_status(status, restraint_status).value,
+                "strength_status": status.value,
+                "restraint_status": restraint_status.value,
                 "input_hash": None,
                 "utilization": utilization,
                 "splice_layouts": layouts,
             }
-            if mixed_splice:
+            if layouts:
                 summary["section"]["governing_layout"] = next(
                     (
                         label
@@ -454,8 +466,16 @@ def _check_actions(
                 "Check the applicable transfer layouts without crediting both partners.",
                 "IS 456:2000 Cl. 39.6 and checked contact assembly",
             )
-        elif local.engineering_status is not _PASS:
+        if local.engineering_status is not _PASS:
             for check in local.calculation["checks"]:
+                if (
+                    splice is not None
+                    and strength is not None
+                    and check["code"]
+                    in {"COLUMN.PM_STRENGTH", "COLUMN.PM_BASIS", "COLUMN.AXIAL_LIMIT"}
+                ):
+                    # The applicable transfer layouts above own the strength decision.
+                    continue
                 if check["status"] is _PASS:
                     continue
                 if zone is None and check["code"] == "COLUMN.TIE_REQUIRED":
@@ -490,8 +510,7 @@ def _check_rectangular_shear(
     splice: ContactSplice | None = None,
 ) -> dict[str, Any] | None:
     two_plane = bool(action.vx_kn and action.vy_kn)
-    if two_plane and not _admit_two_plane_shear(request, path, record):
-        return None
+    admitted = not two_plane or _admit_two_plane_shear(request, path, record)
     if request.materials.fck_nmm2 not in (20, 25, 30, 35, 40):
         record(
             "COLUMN.SHEAR_MATERIAL",
@@ -506,6 +525,14 @@ def _check_rectangular_shear(
             request, action, zone, "x" if action.vx_kn else "y", path, record, splice
         )
 
+    # Even without an admitted interaction, one component can fail with
+    # the entire hoop. Never credit two separate passes as a combined pass.
+    if not admitted and (
+        isinstance(request, SlenderColumnMemberDetailingInputV1)
+        or request.basis.analysis_revision != request.basis.current_analysis_revision
+        or request.basis.action_source_reference is None
+    ):
+        return None
     planes = []
     directions: tuple[Literal["x", "y"], ...] = ("x", "y")
     for direction in directions:
@@ -516,12 +543,13 @@ def _check_rectangular_shear(
             direction,
             f"{path}.v{direction}_kn",
             record,
+            splice,
             shared_hoop=True,
         )
         if plane is None:
             return None
         planes.append(plane)
-    return _shared_hoop_result(planes, path, record)
+    return _shared_hoop_result(planes, path, record) if admitted else None
 
 
 def _shared_hoop_result(
@@ -644,12 +672,14 @@ def _check_shear_plane(
     else:
         width, depth, demand = geometry.b_mm, geometry.D_mm, action.vy_kn
     if isinstance(steel, PositionedColumnCageV1):
-        coords = [
-            bar.x_from_left_mm if direction == "x" else bar.y_from_top_mm
-            for bar in steel.bars
-            if bar.row == "outer"
-        ]
-        if not coords:
+        offset = outer_row_setback_mm(
+            tuple(PositionedColumnBar(**bar.model_dump()) for bar in steel.bars),
+            geometry.b_mm,
+            geometry.D_mm,
+            steel.nominal_cover_mm + tie.diameter_mm,
+            direction,
+        )
+        if offset is None:
             record(
                 "COLUMN.SHEAR_SETBACK_HELD",
                 _HOLD,
@@ -658,7 +688,7 @@ def _check_shear_plane(
                 _SHEAR,
             )
             return None
-        setback = max(min(coords), depth - max(coords))
+        setback = offset
     else:
         setback = steel.bar_center_offset_mm
     if (
@@ -752,7 +782,7 @@ def _hoop_plane(
         code,
         status,
         path,
-        "Check signed shear magnitude against the two closed hoop legs and concrete.",
+        f"Check V{direction} = {demand:g} kN against {shear.capacity_kn:.6f} kN from the two closed hoop legs and concrete.",
         _SHEAR,
         **(
             {
@@ -875,16 +905,7 @@ def _slender_detailing_actions(
     upper_section = None
     if splice is not None and section is not None:
         assert not isinstance(splice.upper, tuple)
-        upper_bars = tuple(
-            PositionedColumnBar(
-                bar.bar_id,
-                bar.x_from_left_mm,
-                bar.y_from_top_mm,
-                bar.diameter_mm,
-                "outer",
-            )
-            for bar in splice.upper.bars
-        )
+        upper_bars = splice.upper_bars
         upper_rows = {
             identifier: row
             for identifier, row in result.calculation["action_rows"].items()
@@ -1059,18 +1080,25 @@ def _bar_schedule(
             "Checked bar schedule",
         )
         return None
-    if any(
-        cut.cut_lengths_mm[item["bar_id"]] < item["minimum_path_mm"]
-        for item in transverse
-        if item["bar_id"] in supplied_marks
-    ):
-        record(
-            "COLUMN.TRANSVERSE_CUT_LENGTH",
-            _FAIL,
-            "transverse_cut_schedule",
-            "A supplied cut is shorter than its checked centreline projection.",
-            cut.reference,
-        )
+    inadequate = False
+    for item in transverse:
+        mark = item["bar_id"]
+        if mark not in supplied_marks:
+            continue
+        supplied = cut.cut_lengths_mm[mark]
+        minimum = item["minimum_path_mm"]
+        if supplied < minimum - 1e-8:
+            inadequate = True
+            record(
+                "COLUMN.TRANSVERSE_CUT_LENGTH",
+                _FAIL,
+                f"transverse_cut_schedule.cut_lengths_mm.{mark}",
+                f"{mark} supplies {supplied:g} mm. The checked centreline needs at least {minimum:.3f} mm including the returns.",
+                cut.reference,
+                actual_mm=supplied,
+                required_mm=minimum,
+            )
+    if inadequate:
         return None
     length = (
         request.geometry.unsupported_length_mm
@@ -1123,6 +1151,7 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
         (PositionedColumnMemberDetailingInputV1, SlenderColumnMemberDetailingInputV1),
     ):
         require_request_type(request, ColumnMemberDetailingInputV1)
+    request = _validate_copied_input(type(request), request)
     checks: list[dict[str, Any]] = []
     issues = []
 
@@ -1189,6 +1218,7 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
     cage: dict[str, Any] | None = None
     cross_ties: tuple[dict[str, Any], ...] = ()
     tied_cage = None
+    bars: list[dict[str, Any]] = []
     valid_zones = set()
     positioned = isinstance(request, PositionedColumnMemberDetailingInputV1)
     bars_positioned = (
@@ -1225,17 +1255,20 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
             )
             cross_ties = tuple(asdict(link) for link in positioned_links)
         else:
-            _, tied_cage, cross_ties = evaluate_tied_rectangular_cage(
+            layout, tied_cage, cross_ties = evaluate_tied_rectangular_cage(
                 b_mm=geometry.b_mm,
                 D_mm=geometry.D_mm,
                 steel=_zone_cage(steel, zone),
                 record=record_zone,
             )
             cage = asdict(tied_cage) if tied_cage is not None else None
+            if cage is None:
+                bars = [asdict(bar) for bar in layout.bars]
         if all(check["status"] == _PASS.value for check in checks[first:]):
             valid_zones.add(zone.zone_id)
 
-    bars = list(cage["bars"]) if cage is not None else []
+    if cage is not None:
+        bars = list(cage["bars"])
     transverse = []
     if cage is not None and steel.tie is not None:
         hoop = steel.tie
@@ -1243,13 +1276,17 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
             cage["tie_centreline_width_mm"] + cage["tie_centreline_depth_mm"]
         )
         radius = hoop.internal_bend_radius_mm + hoop.diameter_mm / 2
+        cage["tie_centreline_bend_radius_mm"] = radius
         transverse = [
             {
                 "bar_id": hoop.tie_id,
                 "role": "hoop",
                 "diameter_mm": hoop.diameter_mm,
                 "stations_mm": grid,
-                "minimum_path_mm": perimeter + (2 * pi - 8) * radius,
+                # Necessary lower bound only. The cut register still owns the closure.
+                "minimum_path_mm": perimeter
+                + (2 * pi - 8) * radius
+                + 2 * hoop.hook_tail_mm,
             }
         ]
         for item in cross_ties:
@@ -1260,10 +1297,7 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
                 "stations_mm": [
                     station + item["station_offset_mm"] for station in grid
                 ],
-                "minimum_path_mm": max(
-                    abs(a - b)
-                    for a, b in zip(item["start_mm"], item["end_mm"], strict=True)
-                ),
+                "minimum_path_mm": item["centreline_length_mm"],
             }
             if positioned:
                 link.update(
@@ -1282,10 +1316,13 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
             diameter, materials.fck_nmm2, materials.fy_nmm2
         )
         for diameter in sorted(diameters)
+        if materials.fck_nmm2 >= 20
     }
-    end_required = max(item[0] for item in bond.values())
-    lap_required = max(item[1] for item in bond.values())
+    end_required = max((item[0] for item in bond.values()), default=None)
+    lap_required = max((item[1] for item in bond.values()), default=None)
     for end in ("start", "end"):
+        if end_required is None:
+            break
         length = getattr(request.end_detail, f"{end}_straight_mm")
         record(
             "COLUMN.END_DEVELOPMENT",
@@ -1306,7 +1343,23 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
         if isinstance(request, PositionedColumnMemberDetailingInputV1)
         else None
     )
-    if positioned_seat is not None and isinstance(
+    if end_required is None or lap_required is None:
+        record(
+            "COLUMN.BOND_GRADE",
+            _FAIL,
+            "materials.fck_nmm2",
+            "Below M20, bond and splice lengths are unavailable.",
+            _BOND,
+        )
+        laps = [
+            {
+                **lap.model_dump(),
+                "provided_mm": lap.end_mm - lap.start_mm,
+                "required_mm": None,
+            }
+            for lap in request.laps
+        ]
+    elif positioned_seat is not None and isinstance(
         request, PositionedColumnMemberDetailingInputV1
     ):
         lap_required = compression_contact_lap_mm(16, bond[16][0])
@@ -1401,22 +1454,24 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
         )
     else:
         actions = _check_actions(request, zones, grid, valid_zones, record, splice)
-    if grid and cage is not None and (not slender_lap_requested or splice is not None):
+    if (
+        grid
+        and cage is not None
+        and steel.tie is not None
+        and (not slender_lap_requested or splice is not None)
+    ):
         schedule = _bar_schedule(request, bars, transverse, record, splice)
     else:
         schedule = None
-    statuses = {item["status"] for item in checks}
-    status = (
-        _FAIL
-        if _FAIL.value in statuses
-        else _HOLD if _HOLD.value in statuses else _PASS
+    status = combined_column_status(
+        *(EngineeringStatus(item["status"]) for item in checks)
     )
     if status is not _PASS:
         schedule = None
     shear_rows = [row for row in actions if row["shear"] is not None]
-    two_plane_requested = isinstance(request, ColumnMemberDetailingInputV1) and any(
-        action.vx_kn and action.vy_kn for action in request.actions
-    )
+    two_plane_requested = not isinstance(
+        request, SlenderColumnMemberDetailingInputV1
+    ) and any(action.vx_kn and action.vy_kn for action in request.actions)
     governing = max(
         shear_rows,
         key=lambda row: (
@@ -1436,8 +1491,8 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
             key=lambda row: row["section"]["utilization"],
             default=None,
         )
-        if splice is not None
-        and (slender_lap_requested or isinstance(splice.upper, tuple))
+        if not isinstance(request, SlenderColumnMemberDetailingInputV1)
+        or slender_lap_requested
         else None
     )
     result = canonical_family_result(
@@ -1465,6 +1520,7 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
             "hoop_stations_mm": grid,
             "tie_zones": [zone.model_dump() for zone in zones],
             "cage": cage,
+            **({"longitudinal_bars": bars} if cage is None else {}),
             "transverse": transverse,
             "cross_ties": cross_ties,
             "bbs": schedule,
@@ -1495,10 +1551,12 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
                 else ()
             ),
             "Straight end projections require separately checked adjoining concrete. The physical contact splice profiles cover one straight side group on admitted six-, eight- or mixed twelve-bar cages or one eight-bar C1/C2 group.",
-            "The schedule uses approved cut data for the closed hoop. Admitted contact links use their checked centreline lengths.",
+            "The hoop cut must cover the rounded perimeter and both tails. The closure geometry and final cut require a fabrication register.",
+            "Open midpoint links use the supplied cut with both bends and tails as a lower bound. Contact links use their checked centreline lengths.",
         ),
         assumptions=(
             "Positive Mx compresses the top face; positive My compresses the left face. Vy uses D and Vx uses b as overall depth.",
+            "Mixed-cage shear uses the less favourable area centroid of the two opposing outer rows in each plane. Inner bars receive no shear credit.",
             "The stated tie grade, nonseismic application, project end clearances and straight development basis apply to this member.",
         ),
         provenance=(

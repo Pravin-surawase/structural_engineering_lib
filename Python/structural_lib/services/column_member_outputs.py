@@ -200,8 +200,9 @@ def render_column_member_detailing_svg(result: Result) -> str | None:
         return None
     revisions = f"analysis {request.basis.analysis_revision} · detailing {request.basis.detailing_revision}"
     title = f"{status} · {request.identity.member_id or request.identity.case_id}"
+    longitudinal = data["cage"]["bars"] if data["cage"] else data["longitudinal_bars"]
     section, _ = rectangular_section_markup(
-        data["cage"], data["cross_ties"], width, depth
+        data["cage"], data["cross_ties"], width, depth, longitudinal_bars=longitudinal
     )
     top, bottom, left, right = 65, 480, 45, 135
     total = length + ends.start_straight_mm + ends.end_straight_mm
@@ -252,9 +253,9 @@ def render_column_member_detailing_svg(result: Result) -> str | None:
                 f'data-piece-id="{mark}" data-start-mm="{lo:g}" data-end-mm="{hi:g}">'
                 f"<title>{mark} · {lo:g} to {hi:g} mm</title></line>"
             )
-    elif cage is not None:
+    else:
         dashed = ' stroke-dasharray="3 2"' if data["laps"] else ""
-        for bar in cage["bars"]:
+        for bar in longitudinal:
             x = left + (right - left) * bar["x_from_left_mm"] / width
             projection.append(
                 f'<line x1="{x}" x2="{x}" y1="{top}" y2="{bottom}" stroke="#2a3d5c"{dashed}>'
@@ -370,6 +371,7 @@ def render_column_member_detailing_html(result: Result) -> str:
     status = _artifact_status_label(result)
     splice = data.get("contact_splice")
     mixed_splice = splice is not None and "transverse_level_clear_mm" in splice
+    show_layouts = splice is not None or bool(data.get("slender_lap_requested"))
     two_plane_requested = bool(data.get("two_plane_shear_requested"))
     slender_lap_requested = bool(data.get("slender_lap_requested"))
     two_plane_gate_reasons = [
@@ -458,7 +460,7 @@ def render_column_member_detailing_html(result: Result) -> str:
         section_hash = section["input_hash"] if section else ""
         shear = row["shear"]
         if shear is None:
-            if two_plane_requested:
+            if two_plane_requested and a["vx_kn"] and a["vy_kn"]:
                 reasons = "; ".join(escape(reason) for reason in two_plane_gate_reasons)
                 shear_text = (
                     "<td colspan='5'>Unavailable — requested two-plane shared-hoop screen. "
@@ -471,13 +473,9 @@ def render_column_member_detailing_html(result: Result) -> str:
         else:
             shear_text = (
                 f"<td>{shear['status']} · {shear['direction']}</td><td>{shear['pitch_mm']:g}</td>"
-                f"<td>{shear['d_mm']:g}</td><td>{shear['vc_kn']:.2f} / {shear['vus_kn']:.2f}</td><td>{shear['utilization']:.4f}</td>"
+                f"<td>{shear['d_mm']:.6g}</td><td>{shear['vc_kn']:.2f} / {shear['vus_kn']:.2f}</td><td>{shear['utilization']:.4f}</td>"
             )
-        phase = (
-            f"<td>{phase_summary(section)}</td>"
-            if mixed_splice or slender_lap_requested
-            else ""
-        )
+        phase = f"<td>{phase_summary(section)}</td>" if show_layouts else ""
         station_id = row.get("station_id")
         station_text = (
             f"{row['station_mm']:g} <small>({escape(str(station_id))})</small>"
@@ -575,7 +573,7 @@ def render_column_member_detailing_html(result: Result) -> str:
         f"<p>Governing supplied section: {escape(governing_section['combination_id'])} at "
         f"{governing_section['station_mm']:g} mm"
         f"{' (' + escape(str(governing_section['station_id'])) + ')' if governing_section.get('station_id') else ''}, "
-        f"{escape(governing_section_detail.get('governing_layout', 'declared layout'))} "
+        f"{escape(governing_section_detail.get('governing_layout', 'declared'))} "
         f"layout, utilization {governing_section_ratio:.4f}.</p>"
         if governing_section and governing_section_ratio is not None
         else ""
@@ -604,12 +602,22 @@ def render_column_member_detailing_html(result: Result) -> str:
         )
         diameter = max(lengths, key=lengths.__getitem__)
         end_governor = f"The Ø{diameter:g} bars govern end development. "
-    phase_header = (
-        "<th>Section layouts and axes</th>"
-        if mixed_splice or slender_lap_requested
-        else ""
-    )
+    phase_header = "<th>Section layouts and axes</th>" if show_layouts else ""
     limits = "".join(f"<li>{escape(item)}</li>" for item in result.limitations)
+    end_length = data["end_required_mm"]
+    lap_length = data["lap_required_mm"]
+    end_text = f"{end_length:.2f} mm" if end_length is not None else "unavailable"
+    lap_text = f"{lap_length:.2f} mm" if lap_length is not None else "unavailable"
+    geometry = request.geometry
+    dimensions = f"{geometry.b_mm:g} × {geometry.D_mm:g} mm · Unsupported length {geometry.unsupported_length_mm:g} mm"
+    if not isinstance(request, SlenderColumnMemberDetailingInputV1):
+        dimensions += f" · {escape(geometry.end_condition)}"
+    assumptions = "".join(f"<li>{escape(item)}</li>" for item in result.assumptions)
+    bars = data["cage"]["bars"] if data["cage"] else data["longitudinal_bars"]
+    bar_info = "".join(
+        f"<li>{escape(bar['bar_id'])} · Ø{bar['diameter_mm']:g} mm · x {bar['x_from_left_mm']:g} mm · y {bar['y_from_top_mm']:g} mm</li>"
+        for bar in bars
+    )
     drawing = render_column_member_detailing_svg(result)
     drawing_text = (
         drawing
@@ -622,16 +630,16 @@ def render_column_member_detailing_html(result: Result) -> str:
         f"<h1>Column member detailing · {status}</h1><p>Member {escape(request.identity.member_id or request.identity.case_id)}. Qualified review required.</p>"
         f"<p>Analysis revision {escape(request.basis.analysis_revision)} · detailing revision {escape(request.basis.detailing_revision)}.</p>"
         f"<p>Input <code>{input_hash}</code>.</p>"
-        f"{drawing_text}"
-        f"<p>Straight end development required {data['end_required_mm']:.2f} mm. "
+        f"{drawing_text}<h2>Declared section centres from left and top</h2><ul>{bar_info}</ul>"
+        f"<p>{dimensions}</p><p>Straight end development required {end_text}. "
         f"Provided {request.end_detail.start_straight_mm:g} mm at the start and "
         f"{request.end_detail.end_straight_mm:g} mm at the end. "
-        f"{end_governor}Base compression lap requirement {data['lap_required_mm']:.2f} mm.</p>"
+        f"{end_governor}Base compression lap requirement {lap_text}.</p>"
         f"{slender_lap_basis}{governing_text}{governing_section_text}<h2>Supplied concurrent actions</h2><table><thead><tr>"
         "<th>Combination</th><th>Station (mm)</th><th>Pu / Mx / My (kN / kNm / kNm)</th><th>Vx / Vy (kN)</th>"
         f"<th>Section</th><th>Zone</th>{phase_header}<th>Shear</th><th>Pitch (mm)</th><th>d (mm)</th><th>Vc / Vus (kN)</th><th>Utilization</th>"
         f"</tr></thead><tbody>{''.join(action_rows)}</tbody></table>"
         f"{lap_table}{splice_details}<h2>Bar bending schedule</h2>{schedule}<h2>Checks</h2>"
         f"<table><thead><tr><th>Code</th><th>Input</th><th>Status</th><th>Basis</th></tr></thead><tbody>{checks}</tbody></table>"
-        f"<h2>Scope</h2><ul>{limits}</ul></html>"
+        f"<h2>Scope</h2><ul>{assumptions}{limits}</ul></html>"
     )

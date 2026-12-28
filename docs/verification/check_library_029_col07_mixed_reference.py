@@ -12,6 +12,13 @@ ROOT = Path(__file__).resolve().parent
 FIXTURE = ROOT / "library-029-col07-mixed-member.json"
 
 
+def mixed_setback_mm(intermediate_count):
+    """Two 20 mm corners at 62 mm and the credited 16 mm bars at 60 mm."""
+    return (2 * 20**2 * 62 + intermediate_count * 16**2 * 60) / (
+        2 * 20**2 + intermediate_count * 16**2
+    )
+
+
 def fixture():
     member = json.loads((ROOT / "library-029-col03-mixed-column.json").read_text())[
         "cases"
@@ -85,7 +92,10 @@ def fixture():
         "status": "PASS",
         "end_required_mm": 20 * 0.87 * 500 / (4 * 1.5 * 1.6),
         "hoop_stations_mm": grid,
-        "shear": [shear(450, 490, 100), shear(550, 390, 160)],
+        "shear": [
+            shear(450, 550 - mixed_setback_mm(2), 100),
+            shear(550, 450 - mixed_setback_mm(1), 160),
+        ],
         "cross_tie_cut_mm": cut_links,
         "quantity": sum(count for count, _, _ in diameter_lengths),
         "total_length_mm": sum(count * length for count, _, length in diameter_lengths),
@@ -121,7 +131,7 @@ def fixture():
         "fixture_version": "library-029-col07-mixed-member-reference/v1",
         "sources": [
             "Admitted COL03 twelve-bar mixed cage and its independently checked section strength.",
-            "IS 456 Clause 40 lowest Table 19 M30 shear row, two closed hoop legs and conservative face setback.",
+            "IS 456 Clause 40 lowest Table 19 M30 shear row, two closed hoop legs and opposing outer-row centroids. F11 corrects the 60 mm extreme-bar assumption at 671013e3.",
             "IS 456 Clause 26.2 full tension development and independently summed actual straight bars, link arcs and supplied hoop cut.",
         ],
         "cases": cases,

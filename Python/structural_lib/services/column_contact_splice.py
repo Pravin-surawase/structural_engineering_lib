@@ -52,6 +52,22 @@ class ContactSplice:
     corner_level_clear_mm: float | None
     corner_end_cover_mm: float | None
 
+    @property
+    def upper_bars(self) -> tuple[PositionedColumnBar, ...]:
+        """One upper partner per transferred mark, with its shifted physical centre."""
+        if isinstance(self.upper, tuple):
+            return self.upper
+        return tuple(
+            PositionedColumnBar(
+                bar.bar_id,
+                bar.x_from_left_mm,
+                bar.y_from_top_mm,
+                bar.diameter_mm,
+                "outer",
+            )
+            for bar in self.upper.bars
+        )
+
     def to_dict(self) -> dict[str, Any]:
         """Project the physical data, with the section strengths checked separately."""
         return {key: value for key, value in vars(self).items() if key != "upper"}

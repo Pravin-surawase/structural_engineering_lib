@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import json
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -12,6 +13,7 @@ import pytest
 
 from structural_lib import get_supported_is456_capability_document
 from structural_lib.core.errors import InputContractError
+from structural_lib.core.result_contract import FreshnessStatus
 from structural_lib.design.is456 import column
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -193,3 +195,45 @@ def test_physical_column_profiles_are_discoverable_and_resolve():
     result = getattr(module, profile["operation"])(request)
     assert result.workflow_id == profile["workflow_id"]
     assert result.engineering_status == "PASS"
+
+
+@pytest.mark.parametrize("name", ["both_short", "mixed"])
+def test_axis_specific_input_cannot_bypass_the_rectangular_member_checks(name):
+    data = deepcopy(_CASES[name]["request"])
+    load = column.load_slender_rectangular_member
+    check = column.check_slender_rectangular_member
+    member = load(data)
+    result = check(member)
+    assert result.is_ok
+    bad = member.model_copy(
+        update={"geometry": member.geometry.model_copy(update={"braced": False})}
+    )
+    for op in (load, check):
+        with pytest.raises(InputContractError):
+            op(bad)
+    stale = replace(
+        result,
+        envelope=replace(result.envelope, freshness_status=FreshnessStatus.STALE),
+    )
+    for render in (
+        column.render_slender_rectangular_member_svg,
+        column.render_slender_rectangular_member_html,
+    ):
+        assert "STALE" in render(stale)
+    result.calculation["cage"]["bars"][0]["diameter_mm"] = 99
+    for render in (
+        column.render_slender_rectangular_member_svg,
+        column.render_slender_rectangular_member_html,
+    ):
+        with pytest.raises(InputContractError):
+            render(result)
+    g = data["geometry"]
+    for axis in ("x", "y"):
+        g[axis]["effective_length_mm"] = 3 * min(g["b_mm"], g["D_mm"])
+    held = check(load(data))
+    assert held.engineering_status == "HOLD"
+    assert "COLUMN.PEDESTAL" in {i.code for i in held.issues}
+    data["materials"]["fck_nmm2"] = 15
+    failed = check(load(data))
+    assert failed.engineering_status == "FAIL"
+    assert "COLUMN.MINIMUM_GRADE" in {i.code for i in failed.issues}

@@ -3,6 +3,7 @@
   "frozen_production_base": "e07528f2baf757079d3e5e458541b1fad634f571",
   "sources": [
     "IS 456:2000 Cl. 26.1.1, 26.2.1.2, 26.2.2.4(b), 26.2.5.1, 26.3.2, 26.4 and 26.5.3.",
+    "F11 correction from 671013e3. COL03 horizontal strips enforce zero orthogonal moment after transfer.",
     "https://www.cracindia.in/admin/uploads/IS-456.pdf"
   ],
   "method": "Analytic bar circles, quadrant extrema, mirrored upper returns, independent fixed-compression sections and hand-counted station grids. The reduced y-plane effective depth uses the innermost credited face corner after transfer. Centreline cut lengths are from actual segment and arc lengths; the hoop cut remains supplied.",
@@ -245,8 +246,8 @@
             "station_mm": 150,
             "capacities_knm": {
               "lower": {
-                "x": 152.54080194281187,
-                "y": 102.73794604190624
+                "x": 152.54080194277478,
+                "y": 102.73794604189386
               }
             }
           },
@@ -254,12 +255,12 @@
             "station_mm": 1500,
             "capacities_knm": {
               "lower": {
-                "x": 152.54080194281187,
-                "y": 102.73794604190624
+                "x": 152.54080194277478,
+                "y": 102.73794604189386
               },
               "upper": {
-                "x": 147.4065243283057,
-                "y": 102.73794604190624
+                "x": 147.40652432834983,
+                "y": 102.71662277383918
               }
             }
           },
@@ -267,8 +268,8 @@
             "station_mm": 2850,
             "capacities_knm": {
               "upper": {
-                "x": 147.3247298491417,
-                "y": 102.73794604190624
+                "x": 147.3247298491352,
+                "y": 102.71662277383919
               }
             }
           },
@@ -276,8 +277,8 @@
             "station_mm": 2850,
             "capacities_knm": {
               "upper": {
-                "x": 147.3247298491417,
-                "y": 102.73794604190624
+                "x": 147.3247298491352,
+                "y": 102.71662277383919
               }
             }
           }

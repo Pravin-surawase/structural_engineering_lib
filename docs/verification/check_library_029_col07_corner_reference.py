@@ -196,6 +196,7 @@ def main():
         "frozen_production_base": "e07528f2baf757079d3e5e458541b1fad634f571",
         "sources": [
             "IS 456:2000 Cl. 26.1.1, 26.2.1.2, 26.2.2.4(b), 26.2.5.1, 26.3.2, 26.4 and 26.5.3.",
+            "F11 correction from 671013e3. COL03 horizontal strips enforce zero orthogonal moment after transfer.",
             "https://www.cracindia.in/admin/uploads/IS-456.pdf",
         ],
         "method": "Analytic bar circles, quadrant extrema, mirrored upper returns, independent fixed-compression sections and hand-counted station grids. The reduced y-plane effective depth uses the innermost credited face corner after transfer. Centreline cut lengths are from actual segment and arc lengths; the hoop cut remains supplied.",

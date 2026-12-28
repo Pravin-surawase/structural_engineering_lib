@@ -5,7 +5,7 @@
 **Status:** active
 **Importance:** Medium
 **Created:** 2026-11-07
-**Last Updated:** 2026-12-28
+**Last Updated:** 2026-12-29
 **Related Tasks:** LIB-027-CLOSURE-C, STRUCTLIB-F11
 **Abstract:** Run the physical column API with explicit bars, closed ties and independent principal-axis references
 
@@ -140,14 +140,14 @@ python docs/verification/check_library_027_four_corner_reference.py
 
 ## Six- and eight-bar tied rectangles
 
-The 0.29 source supports eight equal longitudinal bars, six bars with the
+The tied workflow supports eight equal longitudinal bars, six bars with the
 left/right face midpoints omitted, and six bars with the top/bottom face
 midpoints omitted. Use the separate `column.load_tied_rectangular_member` and
 `column.check_tied_rectangular_member` entry points. Inspect the complete
 request schema through `column.TiedRectangularColumnInputV1.model_json_schema()`.
 
 Run the [example](../../../Python/examples/tied_rectangular_column_member.py)
-against the 0.29 checkout or a local 0.29 installation.
+against the matching source checkout.
 
 ```bash
 python Python/examples/tied_rectangular_column_member.py --layout eight_bar --mx 50 --my 35 --output-dir column-output
@@ -168,6 +168,15 @@ two opposite midpoint bars and axial offset within the pitch. The perimeter
 tie and links occupy separate levels. The supported corner inset past the
 inside tie face and bar radius is 0–2 mm. The checks cover bar fit, restraint
 span, hook fit and clear spacing.
+
+The [F11 source changes](../../planning/engineering-verification.md#f11-rectangular-column-results)
+follow 0.34.0. Both the tied and positioned routes apply the short-column
+length and material limits above. A single station checks compression,
+biaxial bending and local restraint. For signed shear, pitch zones,
+laps and cuts use [member detailing](column-member-detailing.md).
+Rebuild saved requests on the current source. An unbraced edit or an
+unrecognised action in a copied model fails validation. The HTML checks
+the result binding and identifies stale calculations.
 
 ### Reading simultaneous strength and restraint results
 
@@ -205,6 +214,11 @@ axis lacks a converged partial-compression solution below that limit, the
 strength result stays on HOLD. The four-corner input above derives its bar
 positions from the tie itself, so omitting that tie leaves the positions
 unresolved.
+
+For either explicit layout, missing hoop data still allows a necessary
+fit check. With 40 mm nominal cover and Ø20 longitudinal bars, even a
+minimum Ø6 perimeter tie needs 46 mm to the nearest longitudinal bar
+surface. Less fails. Having the space alone leaves restraint on HOLD.
 
 The JSON and HTML share the request hash, bar IDs and restraint paths. The
 section schematic shows the checked cross section. Member-wide scheduling,
@@ -248,7 +262,7 @@ centreline lengths, and an HTML section schematic via
 member-wide fabrication quantities require separate checks.
 
 Run the [example](../../../Python/examples/positioned_rectangular_column_member.py)
-from the 0.29 checkout, or use it with a local 0.29 installation.
+from the matching source checkout.
 
 ```bash
 python Python/examples/positioned_rectangular_column_member.py --case admitted_12_bar --output-dir column-output
@@ -262,6 +276,14 @@ for positive and negative My. The original 50 mm layout fails local
 restraint. The [independent case record](../../verification/library-029-col03-mixed-column.json)
 includes the geometry, centre-reflected cage and fivefold action case.
 
+For (+75, −45) kN·m the governing ratio is 0.357145. Move I2 from
+(270, 425) to (270, 345) mm and it becomes 0.361411. Increasing I2
+alone from Ø16 to Ø20 at its original centre gives 0.350870. Removing
+link X1 instead leaves the original strength and holds local restraint.
+The two inward 135° tails of a link must clear one another as well as
+the bars. Contact is the geometric limit. Supply independent placement
+tolerances and a reviewed fabrication detail before construction.
+
 ## Slender rectangular columns with actual bars
 
 Use this workflow for one factored compression combination on a prismatic,
@@ -271,6 +293,12 @@ cage and the positioned cage with aligned links. Use
 `column.check_slender_rectangular_member` to check it, and the HTML and SVG
 renderers to view the same result. The field schema is available through
 `column.SlenderRectangularColumnInputV1.model_json_schema()`.
+
+This input also accepts two short axes. The current source uses the
+same grade and pedestal limits on both entry points. When both supplied
+effective lengths are at most three times the lesser side, the result
+is held. Recalculate after editing a request. Both SVG and HTML keep
+the overall status and reject an altered calculation.
 
 Verify the version and origin of the package with
 `python -m structural_lib install-preflight --json`. The candidate

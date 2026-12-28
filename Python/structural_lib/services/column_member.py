@@ -31,6 +31,7 @@ from structural_lib.services.canonical_family import (
     require_request_type,
 )
 from structural_lib.services.contracts.column_member import (
+    FourCornerColumnGeometryV1,
     FourCornerColumnInputV1,
     validate_four_corner_input,
 )
@@ -64,26 +65,10 @@ def record_member_length_failure(
         )
 
 
-def check_four_corner_member(
-    request: FourCornerColumnInputV1,
-) -> CanonicalFamilyResultV1[dict[str, Any]]:
-    """Compose physical cage checks and the existing principal-axis P–M owner."""
-    require_request_type(request, FourCornerColumnInputV1)
-    request = validate_four_corner_input(request)
-    geometry, actions = request.geometry, request.actions
-    steel, materials = request.reinforcement, request.materials
-    checks: list[dict[str, Any]] = []
-    issues: list[StructuralIssueV1] = []
-
-    def record(
-        code: str, status: EngineeringStatus, path: str, message: str, **values: Any
-    ) -> None:
-        checks.append(
-            {"code": code, "status": status, "path": path, "message": message, **values}
-        )
-        if status is not EngineeringStatus.PASS:
-            issues.append(StructuralIssueV1(code, path, message))
-
+def _short_rectangular_profile(
+    geometry: FourCornerColumnGeometryV1, fck_nmm2: float, record: Callable[..., None]
+) -> tuple[float, bool]:
+    """Apply one physical length, grade and two-axis gate to the short rectangles."""
     record_member_length_failure(
         geometry.unsupported_length_mm, geometry.b_mm, geometry.D_mm, record
     )
@@ -104,7 +89,17 @@ def check_four_corner_member(
         slenderness_y=le / geometry.b_mm,
         source_reference="IS 456:2000 Cl. 25.1.2, Cl. 25.2 Table 28",
     )
-    column_limit = 3 * min(geometry.b_mm, geometry.D_mm)
+    column = _rectangular_column_scope(
+        le, min(geometry.b_mm, geometry.D_mm), fck_nmm2, record
+    )
+    return le, short and column
+
+
+def _rectangular_column_scope(
+    le: float, least_dimension_mm: float, fck_nmm2: float, record: Callable[..., None]
+) -> bool:
+    """Screen grade and pedestal applicability even for explicitly restrained axes."""
+    column_limit = 3 * least_dimension_mm
     if le <= column_limit:
         record(
             "COLUMN.PEDESTAL",
@@ -115,27 +110,52 @@ def check_four_corner_member(
             limit=column_limit,
             source_reference="IS 456:2000 Cl. 25.1.1",
         )
-    if materials.fck_nmm2 < 20:
+    if fck_nmm2 < 20:
         record(
             "COLUMN.MINIMUM_GRADE",
             EngineeringStatus.FAIL,
             "materials.fck_nmm2",
             "Reinforced concrete requires at least M20. Exposure may require more.",
-            actual=materials.fck_nmm2,
+            actual=fck_nmm2,
             limit=20,
             source_reference="IS 456:2000 Cl. 6.1.2, Table 5",
         )
-    if materials.fck_nmm2 > 60:
-        # Retain the numerical screen below so a known failure still governs.
+    if fck_nmm2 > 60:
         record(
             "COLUMN.CONCRETE_PROFILE",
             EngineeringStatus.HOLD,
             "materials.fck_nmm2",
             "Above M60 the member requires independent material evidence.",
-            actual=materials.fck_nmm2,
+            actual=fck_nmm2,
             limit=60,
             source_reference="IS 456:2000 Amendment 4, Table 2 Note 2",
         )
+    return le > column_limit
+
+
+def check_four_corner_member(
+    request: FourCornerColumnInputV1,
+) -> CanonicalFamilyResultV1[dict[str, Any]]:
+    """Compose physical cage checks and the existing principal-axis P–M owner."""
+    require_request_type(request, FourCornerColumnInputV1)
+    request = validate_four_corner_input(request)
+    geometry, actions = request.geometry, request.actions
+    steel, materials = request.reinforcement, request.materials
+    checks: list[dict[str, Any]] = []
+    issues: list[StructuralIssueV1] = []
+
+    def record(
+        code: str, status: EngineeringStatus, path: str, message: str, **values: Any
+    ) -> None:
+        checks.append(
+            {"code": code, "status": status, "path": path, "message": message, **values}
+        )
+        if status is not EngineeringStatus.PASS:
+            issues.append(StructuralIssueV1(code, path, message))
+
+    le, column_profile = _short_rectangular_profile(
+        geometry, materials.fck_nmm2, record
+    )
     calculation: dict[str, Any] = {
         "scope": "short braced column, principal bending and the orthogonal minimum on the four-corner cage",
         "bending_axis": actions.bending_axis,
@@ -202,7 +222,6 @@ def check_four_corner_member(
         *(item["status"] for item in checks[first_detail:])
     )
     strength_status = EngineeringStatus.HOLD
-    column_profile = short and le > column_limit
     if cage is None:
         # A missing link leaves both lever arms unknown. The P–M owner's
         # nominal ceiling can still disprove adequacy, never establish it.

@@ -25,9 +25,11 @@ from structural_lib.codes.is456.column.slender_positioned import (
 from structural_lib.core.result_contract import EngineeringStatus, StructuralIssueV1
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
+    _require_bound_family_artifact,
     canonical_family_result,
     require_request_type,
 )
+from structural_lib.services.column_member import _rectangular_column_scope
 from structural_lib.services.column_positioned_member import (
     evaluate_positioned_rectangular_cage,
 )
@@ -41,6 +43,7 @@ from structural_lib.services.contracts.column_slender import (
     FirstOrderColumnActionsV1,
     SlenderRectangularColumnInputV1,
 )
+from structural_lib.services.contracts.common import _validate_copied_input
 
 _WORKFLOW = "is456.column.slender-rectangular-member-check/v1"
 _SOURCE = "IS 456:2000 Cl. 25.1–25.4, 38.1 and 39.1–39.7"
@@ -221,6 +224,7 @@ def _check_slender_rectangular_member(
 ) -> _Result:
     """Bind the full action inventory and evaluate the applicable cage stations."""
     require_request_type(request, SlenderRectangularColumnInputV1)
+    request = _validate_copied_input(SlenderRectangularColumnInputV1, request)
     geometry, actions = request.geometry, request.actions
     checks: list[dict[str, Any]] = []
     issues: list[StructuralIssueV1] = []
@@ -333,13 +337,14 @@ def _check_slender_rectangular_member(
             "analysis_revision",
             "Refresh the actions to match the current analysis revision.",
         )
-    if request.materials.fck_nmm2 > 60:
-        record(
-            "COLUMN.CONCRETE_PROFILE",
-            _HOLD,
-            "materials.fck_nmm2",
-            "This profile admits concrete through M60.",
-        )
+    # With axis-specific restraint, the longer effective length controls
+    # whether both axes fall in the pedestal range.
+    _rectangular_column_scope(
+        max(geometry.x.effective_length_mm, geometry.y.effective_length_mm),
+        min(geometry.b_mm, geometry.D_mm),
+        request.materials.fck_nmm2,
+        record,
+    )
 
     action_status = combined_column_status(
         *(check["status"] for check in checks[first_action:])
@@ -396,6 +401,7 @@ def _check_slender_rectangular_member(
             "checks": checks,
         },
         workflow_id=_WORKFLOW,
+        bind_artifact=True,
         engineering_status=combined_column_status(
             restraint_status, action_status, strength_status
         ),
@@ -420,15 +426,11 @@ def _check_slender_rectangular_member(
 
 def _checked_result(result: _Result) -> tuple[SlenderRectangularColumnInputV1, str]:
     request = result.request
-    identity = result.envelope.result_identity
-    if (
-        result.workflow_id != _WORKFLOW
-        or not isinstance(request, SlenderRectangularColumnInputV1)
-        or identity is None
-        or identity.input_hash is None
+    if result.workflow_id != _WORKFLOW or not isinstance(
+        request, SlenderRectangularColumnInputV1
     ):
         raise TypeError("A slender rectangular column member result is required")
-    return request, identity.input_hash
+    return request, _require_bound_family_artifact(result)
 
 
 def render_slender_rectangular_member_svg(result: _Result) -> str:
@@ -447,7 +449,7 @@ def render_slender_rectangular_member_svg(result: _Result) -> str:
     hoop = request.reinforcement.tie
     hoop_label = escape(hoop.tie_id) if hoop is not None else "not supplied"
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {depth}" width="320" role="img" aria-labelledby="title">
-<title id="title">{case} checked column section · {result.engineering_status.value}</title>
+<title id="title">{case} checked column section · {result.envelope.overall_status.value}</title>
 <desc>{width:g} × {depth:g} mm · Hoop {hoop_label} · Input SHA-256 {input_hash} · Local restraint {calculation['restraint_status']}</desc>
 <rect x="0" y="0" width="{width}" height="{depth}" fill="#f4f7fa" stroke="#172b4d"/>
 {''.join(section)}
@@ -459,6 +461,12 @@ def render_slender_rectangular_member_html(result: _Result) -> str:
     """Render member actions, governing check and the same checked section."""
     request, input_hash = _checked_result(result)
     calc = result.calculation
+    status = result.envelope.overall_status.value
+    heading = (
+        "Engineering status"
+        if status == result.engineering_status.value
+        else "Overall status"
+    )
     strength = calc["strength"]
     evaluated = strength["evaluated"] if strength else {}
     axis_rows = "".join(
@@ -514,7 +522,7 @@ th,td{{padding:.45rem;border:1px solid #c4ceda}}svg{{max-width:100%;height:auto}
 <p>Case {escape(request.identity.case_id)} · Combination {escape(calc['combination_id'])} · Pu {request.actions.pu_kn:g} kN</p>
 <p>Analysis revision {escape(calc['analysis_revision'])} · Current revision {escape(calc['current_analysis_revision'])} · Basis {escape(calc['basis'])}</p>
 {analysis_basis}
-<p><strong>Engineering status {result.engineering_status.value}</strong> · {result.envelope.review_status.value}</p>
+<p><strong>{heading} {status}</strong> · {result.envelope.review_status.value}</p>
 <p>Section strength {calc['strength_status']} · Local restraint {calc['restraint_status']}</p>
 <p>Input SHA-256 <code>{input_hash}</code></p>
 <h2>Member restraint and additions</h2><table>

@@ -66,6 +66,17 @@ def fixture():
     hoop_mark = request["reinforcement"]["tie"]["tie_id"]
     register = request["transverse_cut_schedule"]
     register["cut_lengths_mm"][hoop_mark] = register["cut_lengths_mm"].pop("H")
+    # Keep the original specimen as a failure. The 60 mm tails are longer
+    # than the 48 mm tails in the continuous specimen supplying the cuts.
+    original = deepcopy(request)
+    minima = [span + 2 * (16 * math.radians(135) + 60) for span in (180, 280)]
+    assert 365 < minima[0] < 380 and 465 < minima[1] < 480
+    request["identity"]["case_id"] = "COL07-slender-revised-cuts"
+    request["basis"]["detailing_revision"] = "D2"
+    register.update(
+        detailing_revision="D2", reference="F11 revised 135 degree cuts for 60 mm tails"
+    )
+    register["cut_lengths_mm"].update(XT=380, YT=480)
     grid = sorted(
         {
             p
@@ -91,7 +102,13 @@ def fixture():
             q * math.pi * dia**2 / 4 * cut * 7850e-9 for q, dia, cut in cuts
         ),
     }
-    cases = {"slender": {"request": request, "expected": expected}}
+    cases = {
+        "slender": {
+            "request": original,
+            "expected": {"status": "FAIL", "issue": "COLUMN.TRANSVERSE_CUT_LENGTH"},
+        },
+        "slender_revised_cuts": {"request": request, "expected": expected},
+    }
     for name, status in (
         ("stale_analysis", "HOLD"),
         ("unmatched_second_order", "HOLD"),
@@ -141,6 +158,7 @@ def fixture():
     return {
         "fixture_version": "library-029-col07-slender-member-reference/v1",
         "sources": [
+            "F11 at 671013e3. Retain the short D1 cuts as a failure and use D2 for the separate station controls.",
             "COL04 independent secant beam-column second-order actions and signed strength targets.",
             "COL07 independent straight tension development, tie placement and cut registers.",
             "The independently supplied principal shear uses COL07 two-leg hoop resistance and the COL04 concurrent axial force.",
