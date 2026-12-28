@@ -37,6 +37,7 @@ from structural_lib.codes.is456.beam.serviceability import calculate_cracking_mo
 from structural_lib.codes.is456.beam.torsion_serviceability import (
     cracked_service_section,
 )
+from structural_lib.codes.is456.serviceability_limits import annex_f_stress_limit_mpa
 from structural_lib.core.result_contract import (
     CalculationStatus,
     EngineeringStatus,
@@ -47,6 +48,7 @@ from structural_lib.services.beam_continuous import _bar_positions, _section_geo
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
     FamilyIdentityV1,
+    _require_bound_family_artifact,
     canonical_family_result,
     require_request_type,
 )
@@ -56,7 +58,10 @@ from structural_lib.services.contracts.beam_continuous import (
     Identifier,
     Reference,
 )
-from structural_lib.services.contracts.common import StrictPublicModel
+from structural_lib.services.contracts.common import (
+    StrictPublicModel,
+    _validate_copied_input,
+)
 
 WORKFLOW = "is456.beam.instantaneous-service/v1"
 
@@ -149,6 +154,24 @@ def _service_domain(
             "BEAM.SERVICE_REVISION_STALE",
             "service_load",
             "The service load and physical member revisions must agree and be current.",
+        )
+    if any(
+        combo.kind == "ULS" and combo.combination_id == load.combination_id
+        for combo in member.combinations
+    ):
+        return StructuralIssueV1(
+            "BEAM.SERVICE_CASE_HELD",
+            "service_load.combination_id",
+            "Use a service combination distinct from every declared factored combination.",
+        )
+    if (
+        isinstance(member, BeamSectionCheckRequestV1)
+        and member.stations[0].x_mm > request.span_mm
+    ):
+        return StructuralIssueV1(
+            "BEAM.SERVICE_STATION_HELD",
+            "member.stations",
+            "The supplied section station lies outside the service span.",
         )
     if (
         request.instantaneous_deflection_limit_mm is None
@@ -420,7 +443,9 @@ def check_instantaneous_service(
     Euler-Bernoulli stiffness, transformed cracked section and IS 456 Annex F.
     """
     require_request_type(request, BeamInstantaneousServiceInputV1)
-    return _evaluate_instantaneous_service(request)
+    return _evaluate_instantaneous_service(
+        _validate_copied_input(BeamInstantaneousServiceInputV1, request)
+    )
 
 
 def _evaluate_instantaneous_service(
@@ -446,6 +471,7 @@ def _evaluate_instantaneous_service(
         data,
         workflow_id=WORKFLOW,
         engineering_status=status,
+        bind_artifact=True,
         limitations=(
             "Uses a fully cracked flexural inertia for the instantaneous beam-line calculation.",
             "Flexural crack width uses the unmodified surface strain and gives no tension-stiffening credit.",
@@ -457,11 +483,18 @@ def _evaluate_instantaneous_service(
     )
     if issue is None:
         return result
+    issues: tuple[StructuralIssueV1, ...] = (issue,)
+    if status is EngineeringStatus.FAIL and any(
+        section["crack"] is not None
+        and section["crack"]["engineering"] == "not_evaluated"
+        for section in data["instantaneous"]["sections"]
+    ):
+        issues += (_CRACK_HELD,)
     return replace(
         result,
         envelope=replace(
             result.envelope,
-            issues=(issue,),
+            issues=issues,
             freshness_status=(
                 FreshnessStatus.STALE
                 if issue.code == "BEAM.SERVICE_REVISION_STALE"
@@ -487,7 +520,7 @@ def _critical_response(
     ei: float,
     udl: float,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    """Include extrema between output stations from the element's exact polynomials."""
+    """The line includes moment extrema. Add deflection extrema at zero slope."""
     samples: list[dict[str, Any]] = line.outputs["stations"]
     extremes = list(samples)
     for left, right in zip(samples[:-1], samples[1:], strict=True):
@@ -516,8 +549,6 @@ def _critical_response(
                 else:
                     b = mid
             positions.append((a + b) / 2)
-        if udl > 0 and 0 < shear / udl < length:
-            positions.append(shear / udl)
         for x in positions:
             extremes.append(
                 {
@@ -537,6 +568,13 @@ def _critical_response(
         max(extremes, key=lambda item: item["m3_nmm"]),
         min(extremes, key=lambda item: item["m3_nmm"]),
     )
+
+
+_CRACK_HELD = StructuralIssueV1(
+    "BEAM.SERVICE_CRACK_HELD",
+    "crack_width",
+    "The service stress or reinforcement falls outside the admitted crack-width model.",
+)
 
 
 def _check_response(
@@ -600,11 +638,7 @@ def _check_response(
         )
     elif any(item["engineering"] != "pass" for item in cracks):
         status = EngineeringStatus.HOLD
-        issue = StructuralIssueV1(
-            "BEAM.SERVICE_CRACK_HELD",
-            "crack_width",
-            "The service stress or reinforcement falls outside the admitted crack-width model.",
-        )
+        issue = _CRACK_HELD
     return (
         status,
         issue,
@@ -657,6 +691,7 @@ def render_instantaneous_service_html(
         or result.workflow_id != WORKFLOW
     ):
         raise TypeError("result must be an instantaneous beam service result")
+    _require_bound_family_artifact(result)
     envelope = result.envelope
     identity = envelope.result_identity
     review = envelope.review_status.value.replace("_", " ").capitalize()
@@ -671,20 +706,31 @@ def render_instantaneous_service_html(
         rows = []
         for section in data["sections"]:
             crack = section["crack"]
-            width = crack["outputs"].get("calculated_crack_width_mm") if crack else 0
-            width_text = f"{width:.5f}" if width is not None else "HOLD"
+            width_text = "Uncracked"
+            if crack:
+                width = crack["outputs"].get("calculated_crack_width_mm")
+                width_text = (
+                    f"{width:.5f} · {crack['engineering'].upper()}"
+                    if width is not None
+                    else "HOLD"
+                )
+            peak = max(
+                -bar["stress_nmm2_compression_positive"] for bar in section["bars"]
+            )
             rows.append(
                 f"<tr><th>{html.escape(section['station_id'])}</th>"
                 f"<td>{section['moment_knm']:.3f}</td><td>{section['tension_face']}</td>"
-                f"<td>{section['neutral_axis_mm']:.3f}</td><td>{width_text}</td></tr>"
+                f"<td>{section['neutral_axis_mm']:.3f}</td><td>{peak:.3f}</td><td>{width_text}</td></tr>"
             )
         body = f"""<p>Service case {html.escape(load.combination_id)} · {load.uniform_load_kn_per_m:g} kN/m and {load.midpoint_load_kn:g} kN at midspan per span.
 Analysis revision {html.escape(load.analysis_revision)} · Reinforcement revision {html.escape(load.reinforcement_revision)}.
 Source {html.escape(load.source_reference)}.</p>
+<p>Member {html.escape(request.member.member_id)} · span {request.span_mm:g} mm · {request.exposure} exposure.
+Crack limit {data['crack_width_limit_mm']:g} mm. Annex F steel stress limit {annex_f_stress_limit_mpa(request.member.fy_nmm2):g} MPa.</p>
 <p>Instantaneous deflection {data['deflection_mm']:.4f} mm
 at {data['deflection_x_mm']:.1f} mm. Limit {data['deflection_limit_mm']:.4f} mm.</p>
 <table><thead><tr><th>Station</th><th>M (kN·m)</th><th>Tension face</th>
-<th>Cracked neutral axis (mm)</th><th>Flexural crack width (mm)</th></tr></thead>
+<th>Cracked neutral axis (mm)</th><th>Peak tensile steel stress (MPa)</th><th>Flexural crack width (mm)</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table>"""
     issues = "".join(
         f"<li>{html.escape(issue.message)}</li>" for issue in result.issues

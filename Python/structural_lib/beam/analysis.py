@@ -258,7 +258,11 @@ def _diagnostic(operation: str, code: str, message: str, field: str) -> Diagnost
 
 
 def _finite(value: float) -> bool:
-    return isinstance(value, (int, float)) and math.isfinite(value)
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(value)
+    )
 
 
 def _covers_centreline_without_gaps(
@@ -273,6 +277,7 @@ def _covers_centreline_without_gaps(
     return bool(regions) and (
         abs(regions[0].start_x_mm - start_x_mm) <= tolerance
         and abs(regions[-1].end_x_mm - end_x_mm) <= tolerance
+        and all(item.start_x_mm < item.end_x_mm for item in regions)
         and all(
             abs(a.end_x_mm - b.start_x_mm) <= tolerance
             for a, b in zip(regions, regions[1:], strict=False)
@@ -821,15 +826,16 @@ def _solve_positive_definite(
 
 
 def solve_beam_line(request: BeamLineRequest) -> OperationResult:
-    """Solve a bounded prismatic planar beam line by direct stiffness."""
+    """Solve a planar beam line, retaining load jumps and bending extrema."""
 
     inputs = effective_inputs(request=request)
-    provenance = _provenance("euler-bernoulli-direct-stiffness-wp03-v1")
+    provenance = _provenance("euler-bernoulli-direct-stiffness-wp03-v2")
     if (
         not request.model_id
         or not request.load_case_id
         or not 2 <= len(request.nodes) <= 20
         or len(request.elements) != len(request.nodes) - 1
+        or type(request.station_intervals) is not int
         or not 2 <= request.station_intervals <= 100
     ):
         return rejected_result(
@@ -901,6 +907,8 @@ def solve_beam_line(request: BeamLineRequest) -> OperationResult:
         )
         if (
             not all(_finite(value) for value in values)
+            or not isinstance(node.vertical_restraint, bool)
+            or not isinstance(node.rotation_restraint, bool)
             or (not node.vertical_restraint and node.vertical_displacement_mm != 0)
             or (not node.rotation_restraint and node.prescribed_rotation_rad != 0)
         ):
@@ -1079,7 +1087,7 @@ def solve_beam_line(request: BeamLineRequest) -> OperationResult:
             }
         )
     station_results: list[dict[str, Any]] = []
-    for data in element_data:
+    for index, data in enumerate(element_data):
         element = data.element
         local_d = [displacement[dof] for dof in data.dofs]
         end_actions = [
@@ -1094,6 +1102,23 @@ def solve_beam_line(request: BeamLineRequest) -> OperationResult:
         }
         point_positions = {point.distance_from_start_mm for point in data.points}
         positions.update(point_positions)
+        # In each open interval M' = V = V0 + q*x. The requested grid
+        # alone can miss the governing moment, even with no point load.
+        q = element.uniform_load_n_per_mm
+        if q:
+            left, v0 = 0.0, end_actions[0]
+            for right in sorted(point_positions | {data.length}):
+                root = -v0 / q
+                if left < root < right and not any(
+                    math.isclose(root, x, rel_tol=0, abs_tol=1e-9) for x in positions
+                ):
+                    positions.add(root)
+                v0 += math.fsum(
+                    point.vertical_force_n
+                    for point in data.points
+                    if point.distance_from_start_mm == right
+                )
+                left = right
         for x in sorted(positions):
             moment = (
                 -end_actions[1]
@@ -1164,7 +1189,18 @@ def solve_beam_line(request: BeamLineRequest) -> OperationResult:
                     }
                 )
             else:
-                station_results.append({**base, "side": "continuous"})
+                side = "continuous"
+                if x == 0 or x == data.length:
+                    at = index if x == 0 else index + 1
+                    node = nodes[at]
+                    if 0 < at < len(nodes) - 1 and (
+                        node.vertical_restraint
+                        or node.rotation_restraint
+                        or node.nodal_force_n
+                        or node.nodal_moment_nmm
+                    ):
+                        side = "right" if x == 0 else "left"
+                station_results.append({**base, "side": side})
     applied_force = (
         math.fsum(node.nodal_force_n for node in nodes)
         + math.fsum(

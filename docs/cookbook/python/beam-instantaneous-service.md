@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-13
+last_updated: 2026-12-29
 doc_type: guide
 complexity: advanced
 tags: [beam, serviceability, deflection, cracking, is456]
@@ -13,6 +13,16 @@ Use `beam.load_instantaneous_service` and `beam.check_instantaneous_service`
 with one current service load case. The input includes the physical section,
 bar positions, member and reinforcement revisions, and explicit deflection
 and crack limits.
+
+On the current source after 0.34.0, use a service combination ID distinct
+from the declared ULS combinations. A single section must lie on the
+declared span. The declared link bends must enclose the bars. Supply
+centroid stress in the lower-level check. Plane sections give the stress
+at the outer tensile layer for the Annex F applicability check. An
+out-of-range stress leaves crack width on HOLD even if deflection already
+fails. An uncracked station has no calculated crack width. The HTML and
+`summarize` outputs retain the checked values and their limits.
+Recalculate from the saved request when the input, result or build changes.
 
 ## Run the worked example
 

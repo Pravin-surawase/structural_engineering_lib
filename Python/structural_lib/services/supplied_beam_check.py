@@ -19,6 +19,7 @@ from structural_lib.core.result_contract import (
     StructuralIssueV1,
     StructuralResultEnvelopeV2,
 )
+from structural_lib.services._beam_result import _CheckedBeamResult
 from structural_lib.services.beam_api import check_beam_is456
 from structural_lib.services.beam_reinforcement import (
     BeamReinforcementEvaluationV1,
@@ -33,7 +34,7 @@ from structural_lib.services.contracts.beam_supplied_check import (
     BEAM_SUPPLIED_CHECK_SCHEMA_VERSION,
     BeamSuppliedCheckRequestV2,
 )
-from structural_lib.services.contracts.common import _input_hash
+from structural_lib.services.contracts.common import _input_hash, _validate_copied_input
 from structural_lib.services.project_beam import (
     CentroidCoverDepthBasisV1,
     resolve_effective_depth_v1,
@@ -171,7 +172,7 @@ class BeamSuppliedShearEvaluationV2:
 
 
 @dataclass(frozen=True)
-class BeamSuppliedCheckResultV2:
+class BeamSuppliedCheckResultV2(_CheckedBeamResult):
     """One terminal, correlated result for the V2 supplied-beam check."""
 
     correlation_id: str
@@ -185,7 +186,7 @@ class BeamSuppliedCheckResultV2:
     limitations: tuple[str, ...]
     schema_version: str = BEAM_SUPPLIED_CHECK_RESULT_SCHEMA_VERSION
 
-    def to_dict(self) -> dict[str, Any]:
+    def _payload(self) -> dict[str, Any]:
         """Return the stable Python/REST/WebSocket representation."""
 
         return {
@@ -453,6 +454,7 @@ def check_supplied_beam_v2(
 
     if not isinstance(request, BeamSuppliedCheckRequestV2):
         raise TypeError("request must be BeamSuppliedCheckRequestV2")
+    request = _validate_copied_input(BeamSuppliedCheckRequestV2, request)
     declared = request.section.resolve_effective_depth()
     reinforcement = request.reinforcement
     supplied = reinforcement.to_service()
@@ -562,4 +564,4 @@ def check_supplied_beam_v2(
             "Torsion, serviceability, seismic capacity design, curtailment, laps, and construction sequencing are outside this check.",
             "A software PASS is not professional approval; qualified review remains required.",
         ),
-    )
+    )._bind()

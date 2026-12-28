@@ -48,6 +48,8 @@ from structural_lib.core.result_contract import (
     StructuralIssueV1,
     StructuralResultEnvelopeV2,
 )
+from structural_lib.services._beam_result import _CheckedBeamResult
+from structural_lib.services.beam_reinforcement import _missing_side_steel
 from structural_lib.services.contracts.beam_continuous import (
     BeamCantileverCheckRequestV1,
     BeamContinuousActionV1,
@@ -59,6 +61,7 @@ from structural_lib.services.contracts.beam_continuous import (
     _BeamStationCheckRequest,
     _ContinuousBeamCheckRequest,
 )
+from structural_lib.services.contracts.common import _validate_copied_input
 
 _COMMON_LIMITATIONS = (
     "Checks only the declared supplied action rows on a prismatic rectangular beam.",
@@ -117,7 +120,7 @@ class BeamContinuousRowResultV1:
 
 
 @dataclass(frozen=True)
-class _BeamStationCheckResult(Generic[_Request]):
+class _BeamStationCheckResult(_CheckedBeamResult, Generic[_Request]):
     """Revision-bound checks and a declared-coverage disposition."""
 
     request: _Request
@@ -157,7 +160,7 @@ class _BeamStationCheckResult(Generic[_Request]):
             else _CONTINUOUS_LIMITATIONS
         )
 
-    def to_dict(self) -> dict[str, Any]:
+    def _payload(self) -> dict[str, Any]:
         """Serialize numeric checks, exact rows and the shared result envelope."""
         return {
             "schema_version": self.request.schema_version.replace(
@@ -211,9 +214,9 @@ class BeamSectionCheckResultV1(_BeamStationCheckResult[BeamSectionCheckRequestV1
         value = sagging.effective_inputs["flange_width_mm"]["value"]
         return float(value) if value is not None else None
 
-    def to_dict(self) -> dict[str, Any]:
+    def _payload(self) -> dict[str, Any]:
         return {
-            **super().to_dict(),
+            **super()._payload(),
             "effective_flange_width_mm": self.effective_flange_width_mm,
         }
 
@@ -497,6 +500,11 @@ def _section_geometry(
     return _evaluate_geometry(
         _geometry_request(request, bars, profile_id),
         maximum_aggregate_size_mm=request.aggregate_size_mm,
+        link_centreline_radius_mm=(
+            request.link_centreline_radius_mm
+            if isinstance(request, BeamSectionCheckRequestV1)
+            else None
+        ),
     )
 
 
@@ -662,33 +670,38 @@ def _check_row(
 ) -> BeamContinuousRowResultV1:
     if kind != "ULS" or not flexure:
         return BeamContinuousRowResultV1(action, station, kind, diagnostic)
-    if action.tu_knm != 0 or len(shear) != len(Face):
-        return BeamContinuousRowResultV1(
-            action, station, kind, diagnostic, section_status="HOLD"
-        )
     face = Face.TOP if action.mu_knm < 0 else Face.BOTTOM
-    shear_face = (
-        face
-        if action.mu_knm
-        else min(
-            shear, key=lambda item: float(shear[item].outputs["provided_capacity_kn"])
-        )
-    )
     bending = _flexure_decision(flexure[face], action.mu_knm)
-    if bending is None:
-        return BeamContinuousRowResultV1(
-            action, station, kind, diagnostic, section_status="HOLD"
-        )
-    m_cap = bending.capacity_knm
-    v_cap = float(shear[shear_face].outputs["provided_capacity_kn"])
+    # Torsion is outside this profile. Retain independently decisive M and V
+    # failures without granting a combined-action pass or anchorage credit.
+    faces = (face,) if action.mu_knm else tuple(Face)
+    available = [
+        f for f in faces if f in shear and "provided_capacity_kn" in shear[f].outputs
+    ]
+    shear_face = min(
+        available,
+        key=lambda f: float(shear[f].outputs["provided_capacity_kn"]),
+        default=None,
+    )
+    v_cap = (
+        float(shear[shear_face].outputs["provided_capacity_kn"])
+        if shear_face is not None
+        else 0.0
+    )
     shear_demand = abs(action.vu_kn) if shear_demand_kn is None else shear_demand_kn
     v_util = shear_demand / v_cap if v_cap > 0 else None
-    passed = (
-        bending.passed
-        and shear[shear_face].engineering == EngineeringState.PASS
-        and v_util is not None
-        and v_util <= 1 + 1e-12
+    failed = (
+        (bending is not None and not bending.passed)
+        or any(shear[f].engineering == EngineeringState.FAIL for f in available)
+        or (v_util is not None and v_util > 1 + 1e-12)
     )
+    held = (
+        action.tu_knm != 0
+        or bending is None
+        or len(available) != len(faces)
+        or v_util is None
+    )
+    m_cap = bending.capacity_knm if bending is not None and not held else 0.0
     anchor = (
         _anchor(
             request,
@@ -705,7 +718,8 @@ def _check_row(
     )
     positive_anchor = None
     if (
-        end_web_capacity_knm is not None
+        not held
+        and end_web_capacity_knm is not None
         and support_face is not None
         and support_face.location is AnchorageLocation.DIRECT_SUPPORT
     ):
@@ -726,9 +740,9 @@ def _check_row(
         diagnostic,
         face if action.mu_knm else None,
         shear_face,
-        bending.utilization,
+        bending.utilization if bending is not None else None,
         v_util,
-        "PASS" if passed else "FAIL",
+        "FAIL" if failed else "HOLD" if held else "PASS",
         anchor,
         positive_anchor,
     )
@@ -745,12 +759,16 @@ def _row_issues(
         path = f"actions.{row.action.row_id}"
         if row.kind != "ULS":
             continue
-        if row.section_status == "HOLD":
+        if row.section_status == "HOLD" or row.action.tu_knm != 0:
             held.append(
                 StructuralIssueV1(
                     "BEAM_ACTION_SCOPE_HELD",
                     path,
-                    "The supplied action or section is outside this profile.",
+                    (
+                        "Torsion interaction remains unverified. Ratios cover bending and shear alone."
+                        if row.action.tu_knm
+                        else "The supplied action or section is outside this profile."
+                    ),
                 )
             )
         if row.diagnostic_only:
@@ -882,6 +900,7 @@ def _check_station_beam(
 ) -> (
     BeamContinuousCheckResultV1 | BeamCantileverCheckResultV1 | BeamSectionCheckResultV1
 ):
+    request = _validate_copied_input(type(request), request)
     stale = request.analysis_revision != request.current_analysis_revision
     bars = _bar_positions(request)
     geometry, flexure, shear = (None, {}, {}) if stale else _sections(request, bars)
@@ -946,13 +965,17 @@ def _check_station_beam(
     held, service = _coverage_issues(
         request, stations, require_all_uls_stations=link_spacing_by_station is not None
     )
-    if layered and request.depth_mm > 750:
+    flange = (
+        request.flange
+        if isinstance(
+            request, (BeamLayeredContinuousCheckRequestV1, BeamSectionCheckRequestV1)
+        )
+        else None
+    )
+    web_depth = request.depth_mm - (flange.thickness_mm if flange else 0)
+    if side_steel := _missing_side_steel(web_depth, request.width_mm):
         held.append(
-            StructuralIssueV1(
-                "BEAM.SIDE_FACE_REINFORCEMENT_HELD",
-                "depth_mm",
-                "The face-layer cage has no side-face reinforcement inventory for beams deeper than 750 mm.",
-            )
+            StructuralIssueV1(side_steel["code"], "depth_mm", side_steel["message"])
         )
     if isinstance(request, _ContinuousBeamCheckRequest):
         held.extend(_centreline_issues(request, rows))
@@ -1040,10 +1063,10 @@ def _check_station_beam(
     if isinstance(
         request, (BeamContinuousCheckRequestV1, BeamLayeredContinuousCheckRequestV1)
     ):
-        return BeamContinuousCheckResultV1(request, *fields)
+        return BeamContinuousCheckResultV1(request, *fields)._bind()
     if isinstance(request, BeamCantileverCheckRequestV1):
-        return BeamCantileverCheckResultV1(request, *fields)
-    return BeamSectionCheckResultV1(request, *fields)
+        return BeamCantileverCheckResultV1(request, *fields)._bind()
+    return BeamSectionCheckResultV1(request, *fields)._bind()
 
 
 def render_station_beam_html(
@@ -1054,6 +1077,8 @@ def render_station_beam_html(
     ),
 ) -> str:
     """Render the bound result without performing another design."""
+
+    result._require_bound()
 
     def number(value: float | None) -> str:
         return "—" if value is None else f"{value:.3f}"
@@ -1127,9 +1152,19 @@ def render_station_beam_html(
     geometry_detail = ""
     if isinstance(result, BeamSectionCheckResultV1):
         label = f"Beam section {html.escape(request.member_id)}"
+        radius = result.request.link_centreline_radius_mm
+        geometry_detail = (
+            "<p>Link centreline radius "
+            + (
+                f"{number(radius)} mm"
+                if radius is not None
+                else "unspecified. Only the rectangular envelope was checked"
+            )
+            + ".</p>"
+        )
         flange = result.request.flange
         if flange is not None:
-            geometry_detail = (
+            geometry_detail += (
                 f"<p>{html.escape(flange.kind)} · "
                 f"left/right overhangs {number(flange.left_overhang_mm)} / "
                 f"{number(flange.right_overhang_mm)} mm · "
@@ -1160,6 +1195,7 @@ th,td{{border:1px solid #aaa;padding:.35rem;text-align:left}}</style>
 {html.escape(request.current_analysis_revision)} · Reinforcement revision
 {html.escape(request.reinforcement_revision)}</p>
 <p>Source {html.escape(request.source_reference)} · Input identity <code>{identity.input_hash if identity else ""}</code></p>
+<p>Two-legged links Ø{number(request.link_diameter_mm)} mm at {number(request.link_spacing_mm)} mm, Fe{request.link_fy_nmm2}.</p>
 {geometry_detail}
 <h2>Section resistance</h2><ul>{sections}</ul>
 <h2>Governing physical rows</h2><ul>{governing}</ul>

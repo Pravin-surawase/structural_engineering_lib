@@ -7,6 +7,7 @@ from typing import Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 
+from structural_lib.beam.reinforcement import _require_link_pitch
 from structural_lib.services.beam_reinforcement import (
     BeamReinforcementSelectionConstraintsV1,
     LongitudinalBarLayersV1,
@@ -226,6 +227,10 @@ class BeamSuppliedCheckRequestV2(StrictPublicModel):
             raise ValueError(
                 f"schema_version must be {BEAM_SUPPLIED_CHECK_SCHEMA_VERSION}"
             )
+        _require_link_pitch(
+            self.reinforcement.stirrup_diameter_mm,
+            self.reinforcement.stirrup_spacing_mm,
+        )
         if self.reinforcement.clear_cover_mm >= self.section.D_mm:
             raise ValueError(
                 "reinforcement.clear_cover_mm must be less than section.D_mm"

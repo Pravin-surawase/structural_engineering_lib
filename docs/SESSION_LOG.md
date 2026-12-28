@@ -5,6 +5,35 @@
 
 ---
 
+## 2026-12-29 — Session: F11 supplied beam
+
+**Task:** STRUCTLIB-F11-BEAM
+**Agent:** MAIN
+**Branch:** `codex/f11-supplied-beam`
+**Focus:** Follow signed loads and physical bars through capacity, instantaneous service, schedules and reports.
+
+### Completed
+
+- [F11 evidence](planning/engineering-verification.md#f11-supplied-beam-results) compares two beam lines, 24 saved trials, both V2 faces, conditional checks and two teaching price schedules. All 1,320 comparisons agreed. Across the focused runs and repair checks, 1,241 Python tests and 32 transport and documentation tests passed.
+
+### Issues encountered
+
+- Sample spacing missed bending peaks. The saved input lost link radius. Unsupported torsion hid decisive overloads. A centroid stress masked the outer layer limit. One inclusive endpoint lost a link. Altered results still rendered.
+
+### Root causes and resolutions
+
+- Keep shear roots and cut sides. Preserve the same physical link and actual depth. Separate held evidence from known failures. Test the outer layer and count exact decimal pitches. Validate copied models and bind outputs before reuse.
+
+- Three tests caught a search interruption when the export guard rejected changed evidence. Hold that candidate without carrying unverified capacities into ranking. Keep the export guard intact.
+
+### Rework and recurrence
+
+- RR-004 (occurrences=40, minutes=unknown). The handoff still pointed to the previous session. Synchronise its date and next member with the decision log and run the session check before publishing.
+
+### What next
+
+- Compare tied and positioned columns. D13D remains paused and G+1 stays on HOLD.
+
 ## 2026-12-28 — Session: F11 four-corner column
 
 **Task:** STRUCTLIB-F11

@@ -526,7 +526,10 @@ def test_candidate_recomputes_442_mm_depth_and_composes_maintained_check() -> No
     )
 
 
-@pytest.mark.parametrize("gap", ["missing", "different_input", "unsupported"])
+@pytest.mark.parametrize(
+    "gap",
+    ["missing", "different_input", "unsupported", "different_request", "altered_shear"],
+)
 def test_unbound_physical_result_cannot_supply_a_candidate_pass(
     monkeypatch, gap: str
 ) -> None:
@@ -537,7 +540,11 @@ def test_unbound_physical_result_cannot_supply_a_candidate_pass(
     check = evaluator.check_supplied_beam_v2
 
     def incomplete(request):
+        if gap == "different_request":
+            return check(request.model_copy(update={"correlation_id": "ANOTHER"}))
         result = check(request)
+        if gap == "altered_shear":
+            return replace(result, shear=replace(result.shear, utilization=0.0))
         checks = dict(result.longitudinal.checks)
         if gap == "missing":
             checks.pop("physical_flexure")
@@ -562,6 +569,9 @@ def test_unbound_physical_result_cannot_supply_a_candidate_pass(
         next(item.status for item in result.checks if item.check == "FLEXURE") == "HOLD"
     )
     assert result.verdict == "HOLD"
+    assert result.supplied_check["status"] == "HOLD"
+    assert result.supplied_check["shear"]["utilization"] is None
+    assert "longitudinal" not in result.supplied_check
 
 
 def test_authored_fixture_and_missing_mandatory_evidence_can_never_pass() -> None:

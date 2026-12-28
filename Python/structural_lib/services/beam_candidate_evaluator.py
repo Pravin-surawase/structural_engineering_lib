@@ -23,6 +23,7 @@ from pydantic import (
 from structural_lib.beam.reinforcement import _has_single_hoop_geometry
 from structural_lib.beam.semantics import OperationResult
 from structural_lib.core.analysis_contracts import BeamActionRowV1
+from structural_lib.core.errors import InputContractError
 from structural_lib.core.version import matches_current_build
 from structural_lib.services.beam_audit import canonical_beam_action_row_sha256_v1
 from structural_lib.services.beam_candidate_sources import (
@@ -789,7 +790,23 @@ def evaluate_beam_candidate_v2(
         composition=composition,
     )
     supplied_result = check_supplied_beam_v2(request)
-    supplied = supplied_result.to_dict()
+    try:
+        checked = (
+            supplied_result.to_dict() if supplied_result.request == request else None
+        )
+    except InputContractError:
+        checked = None
+    # Keep an unbound candidate in the search, without projecting any of
+    # its untrusted checks or utilization into the ranked alternatives.
+    supplied = (
+        checked
+        if checked is not None
+        else {
+            "status": "HOLD",
+            "request": request.model_dump(mode="json"),
+            "shear": {"utilization": None},
+        }
+    )
     supplied_sha = _digest(supplied)
     supplemental = {item.check: item for item in candidate.supplemental_checks}
     sources_by_id = {source.result_id: source for source in source_results}
@@ -799,6 +816,16 @@ def evaluate_beam_candidate_v2(
     if "FLEXURE" not in required:
         required = (*required, "FLEXURE")
     for name in required:
+        if checked is None:
+            results.append(
+                BeamCandidateCheckResultV2(
+                    check=name,
+                    status="HOLD",
+                    owner="B1B_BINDING",
+                    basis="Supplied evidence changed or belongs to another candidate.",
+                )
+            )
+            continue
         native = _native_check(name, supplied=supplied, candidate=candidate)
         if native is not None:
             results.append(native)
@@ -870,7 +897,7 @@ def evaluate_beam_candidate_v2(
             candidate.schedule.schedule_status,
         )
     )
-    statuses = {item.status for item in results} | {supplied_result.status}
+    statuses = {item.status for item in results} | {supplied["status"]}
     if "FAIL" in statuses or composition.status == "FAIL":
         verdict: CandidateVerdict = "FAIL"
     elif (

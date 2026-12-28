@@ -148,3 +148,216 @@ def test_member_ranking_binds_checked_bars_to_priced_steel(examples):
     assert output["performance"]["engineering_fail_count"] == 3
     assert not output["selected_candidate_id"]
     assert all(e.link_conflicts for e in large.evaluations)
+
+
+def test_saved_radius_controls_physical_fit_service_and_link_takeoff(examples):
+    demo, _ = examples
+    request = demo.service(demo.section(8, 16))
+    saved = beam.load_instantaneous_service(request.model_dump_json())
+    assert saved.member.link_centreline_radius_mm == 16
+    result = beam.check_section(saved.member)
+    html = beam.render_section_html(result)
+    assert "16.000 mm" in html and "Fe415" in html and "150.000 mm" in html
+    with pytest.raises(ValueError, match="link radius"):
+        demo.compare(saved, 32)
+    # The first top centre (54,50) is tangent. Moving it 4 mm toward the
+    # edge still fits the rectangular cover envelope but cuts the bend.
+    payload = saved.model_dump(mode="json")
+    payload["member"]["bars"][0]["x_from_left_mm"] = 50
+    crossed = beam.load_instantaneous_service(payload)
+    failed = beam.check_section(crossed.member)
+    assert failed.ultimate_status == "FAIL"
+    assert "GEOMETRY.LINK_BEND" in {issue.code for issue in failed.geometry.diagnostics}
+    assert beam.check_instantaneous_service(crossed).engineering_status == "HOLD"
+    assert demo.compare(crossed, 16)["bars_outside_link"] == ("T1",)
+    del payload["member"]["link_centreline_radius_mm"]
+    old = beam.load_instantaneous_service(payload)
+    assert old.model_dump(mode="json") == payload
+    assert summarize(result, current_request=old.member).status == "STALE"
+    assert "unspecified" in beam.render_section_html(beam.check_section(old.member))
+
+
+@pytest.mark.parametrize(
+    "span,expected", [(1555.799, 12), (1555.8, 13), (1555.801, 13)]
+)
+def test_decimal_pitch_on_inclusive_schedule_boundary(examples, span, expected):
+    demo, _ = examples
+    member = demo.section(8, 16).model_copy(update={"link_spacing_mm": 123.4})
+    takeoff = beam.StraightBeam.from_section(member, span_mm=span).measure(
+        project_basis_id="teaching",
+        criteria_revision_id="criteria",
+        topology_revision_id="revision",
+        physical_span_id="AB",
+        stock=demo.construction.CuttingStockPolicy("stock", "r1", (12000,), 3, 500),
+        first_link_mm=75,
+        link_centreline_radius_mm=16,
+        rates=(demo.teaching_rates(),),
+    )
+    assert takeoff.bbs.outputs["bbs"]["link_zones"][0]["count"] == expected
+    loop = 2 * (850 - 4 * 38) + (2 * math.pi - 8) * 16
+    kg = (
+        7850e-9
+        * math.pi
+        / 4
+        * (span * (3 * 16**2 + 4 * 12**2) + expected * loop * 8**2)
+    )
+    assert takeoff.quantities.outputs["quantities"][
+        "steel_scheduled_mass_kg"
+    ] == pytest.approx(kg)
+    assert (
+        takeoff.prices[0].outputs["cost"]["quantity_result_id"]
+        == takeoff.quantities.result_id
+    )
+
+
+@pytest.mark.parametrize(
+    "moment,shear,expected", [(70, 50, "HOLD"), (170, 50, "FAIL"), (70, -310, "FAIL")]
+)
+def test_unsupported_torque_keeps_signed_independent_failures(
+    examples, moment, shear, expected
+):
+    demo, _ = examples
+    p = demo.section(8, 16).model_dump(mode="json")
+    p["actions"][0].update(mu_knm=moment, vu_kn=shear, tu_knm=-1)
+    result = beam.check_section(beam.load_section(p))
+    view = summarize(result)
+    assert view.status == result.rows[0].section_status == expected
+    assert view.open_checks == ("actions.A",)
+    assert ("actions.A" in view.failed_checks) == (expected == "FAIL")
+    assert view.checks[0].shear_kn == shear
+    assert view.checks[0].shear_utilization == pytest.approx(
+        abs(shear) / 179.63521813023
+    )
+    assert "BEAM_ACTION_SCOPE_HELD" in beam.render_section_html(result)
+
+
+@pytest.mark.parametrize("depth,status", [(750, "PASS"), (751, "HOLD")])
+def test_rectangular_cut_requires_missing_web_face_evidence(examples, depth, status):
+    demo, _ = examples
+    p = demo.section(8, 16).model_dump(mode="json")
+    p["depth_mm"] = depth
+    for bar in p["bars"]:
+        if bar["face"] == "bottom":
+            bar["y_from_top_mm"] = depth - 48
+    result = beam.check_section(beam.load_section(p))
+    assert result.ultimate_status == status
+    if depth > 750:
+        assert "BEAM.SIDE_FACE_REINFORCEMENT_HELD" in beam.render_section_html(result)
+
+
+def test_invalid_nested_edits_cannot_bypass_the_public_boundary(examples):
+    demo, _ = examples
+    original = demo.section(8, 16)
+    a, b = original.actions
+    for edit in (
+        {"link_spacing_mm": 7},
+        {"actions": (a, b.model_copy(update={"row_id": "A"}))},
+        {"actions": (a.model_copy(update={"axial_kn": -230}), b)},
+    ):
+        invalid = original.model_copy(update=edit)
+        with pytest.raises(beam.InputContractError):
+            beam.check_section(invalid)
+        with pytest.raises(beam.InputContractError):
+            beam.StraightBeam.from_section(invalid, span_mm=6000)
+        with pytest.raises(beam.InputContractError):
+            beam.check_instantaneous_service(
+                demo.service(original).model_copy(update={"member": invalid})
+            )
+
+
+def test_service_source_and_checked_projections(examples):
+    demo, _ = examples
+    request = demo.service(demo.section(8, 16))
+    for invalid in (
+        {"span_mm": 1199},
+        {
+            "service_load": request.service_load.model_copy(
+                update={"combination_id": "U2"}
+            )
+        },
+    ):
+        result = beam.check_instantaneous_service(request.model_copy(update=invalid))
+        assert (
+            result.engineering_status == "HOLD"
+            and result.calculation["instantaneous"] is None
+        )
+    service = beam.check_instantaneous_service(request)
+    strength = beam.check_section(request.member)
+    assert [c.value for c in summarize(service).checks] == pytest.approx(
+        [13.623549675, 0.298288945]
+    )
+    html = beam.render_instantaneous_service_html(service)
+    assert "Crack limit 0.3 mm" in html and "297.148" in html
+    for altered in (
+        replace(strength, ultimate_status="FAIL"),
+        replace(strength, rows=strength.rows[:1]),
+    ):
+        assert summarize(altered).status == "STALE"
+        with pytest.raises(beam.InputContractError):
+            beam.render_section_html(altered)
+    service.calculation["instantaneous"]["deflection_mm"] = 99
+    strength.flexural_sections["bottom"].outputs["capacity_knm"] = 999
+    assert summarize(service).status == summarize(strength).status == "STALE"
+    assert service.to_dict()["envelope"]["freshness_status"] == "STALE"
+    with pytest.raises(beam.InputContractError):
+        beam.render_instantaneous_service_html(service)
+    with pytest.raises(beam.InputContractError):
+        strength.to_dict()
+
+
+@pytest.mark.parametrize(
+    "peak,limit,expected",
+    [(399.99, 24, "FAIL"), (400.01, 24, "HOLD"), (410, 15, "FAIL")],
+)
+def test_outer_layer_controls_annex_f_and_independent_deflection_survives(
+    examples, peak, limit, expected
+):
+    demo, _ = examples
+    p = demo.service(demo.section(8, 16)).model_dump(mode="json")
+    bars = p["member"]["bars"]
+    for a, b in zip(bars[3:5], bars[5:], strict=True):
+        b.update(x_from_left_mm=a["x_from_left_mm"], y_from_top_mm=402, layer=2)
+    # Cracked transformed section with 3 x 16 at 50 and two pairs of
+    # 12 at 402 and 502. Solve the first moment with n=8 and n-1=7.
+    x, inertia = 87.8629591460255, 562809572.4417466
+    p["service_load"]["uniform_load_kn_per_m"] = peak * inertia / ((502 - x) * 6000**2)
+    p["instantaneous_deflection_limit_mm"] = limit
+    result = beam.check_instantaneous_service(beam.load_instantaneous_service(p))
+    section = result.calculation["instantaneous"]["sections"][0]
+    assert section["neutral_axis_mm"] == pytest.approx(x)
+    assert section["cracked_inertia_mm4"] == pytest.approx(inertia)
+    assert peak * (452 - x) / (502 - x) < 400
+    assert result.engineering_status == expected
+    crack = section["crack"]
+    assert crack["engineering"] == ("fail" if peak < 400 else "not_evaluated")
+    if peak > 400:
+        assert "BEAM.SERVICE_CRACK_HELD" in {issue.code for issue in result.issues}
+        assert "calculated_crack_width_mm" not in crack["outputs"]
+        assert "HOLD" in beam.render_instantaneous_service_html(result)
+    if limit == 15:
+        assert "instantaneous.deflection" in summarize(result).failed_checks
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+@pytest.mark.parametrize("case", ["M+", "M-", "V", "deflection", "crack"])
+def test_decisions_cross_unrounded_limits(examples, case, sign):
+    # Independent net bar equilibrium, Table 19, and transformed Icr.
+    demo, _ = examples
+    p = demo.service(demo.section(8, 16)).model_dump(mode="json")
+    a, b = p["member"]["actions"]
+    if case == "M+":
+        a["mu_knm"] = 92.91026044608 + sign * 1e-6
+    elif case == "M-":
+        b["mu_knm"] = -(122.14846101225 + sign * 1e-6)
+    elif case == "V":
+        a["vu_kn"] = -(179.63521813023 + sign * 1e-6)
+    elif case == "deflection":
+        p["instantaneous_deflection_limit_mm"] = 13.62354967456 - sign * 1e-7
+    else:
+        p["crack_width_limit_mm"] = 0.29828894459 - sign * 1e-8
+    request = beam.load_instantaneous_service(p)
+    service = beam.check_instantaneous_service(request)
+    strength = beam.check_section(request.member)
+    sls = case in {"deflection", "crack"}
+    assert summarize(service).status == ("FAIL" if sign > 0 and sls else "PASS")
+    assert summarize(strength).status == ("FAIL" if sign > 0 and not sls else "PASS")

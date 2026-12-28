@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from itertools import combinations
 from math import hypot
 from typing import Literal, Self
@@ -12,8 +11,8 @@ from pydantic import Field, StrictBool, field_validator, model_validator
 from structural_lib.services.canonical_family import FamilyIdentityV1
 from structural_lib.services.contracts.common import (
     StrictPublicModel,
+    _validate_copied_input,
     complete_field_contracts_from_schema,
-    model_validate_or_error,
 )
 from structural_lib.services.contracts.family_f1 import ColumnMaterialsV1
 
@@ -82,16 +81,7 @@ FourCornerColumnInputV1.field_contracts = complete_field_contracts_from_schema(
 def validate_four_corner_input(value: object) -> FourCornerColumnInputV1:
     """Revalidate copied models, including nested models passed within a mapping."""
 
-    # Pydantic model_copy(update=...) trusts the changes. Preserve raw values
-    # and extra keys so a copied action cannot bypass the strict public schema.
-    def fields(item: object) -> object:
-        if isinstance(item, StrictPublicModel):
-            item = dict(item)
-        if isinstance(item, Mapping):
-            return {key: fields(child) for key, child in item.items()}
-        return item
-
-    return model_validate_or_error(FourCornerColumnInputV1, fields(value))
+    return _validate_copied_input(FourCornerColumnInputV1, value)
 
 
 class RectangularColumnActionsV1(StrictPublicModel):

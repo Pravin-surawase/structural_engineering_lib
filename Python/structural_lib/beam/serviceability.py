@@ -982,7 +982,12 @@ def check_crack_width(request: CrackWidthCheckRequest) -> OperationResult:
             provenance=provenance,
         )
     stress_limit = annex_f_stress_limit_mpa(request.steel_yield_strength_n_per_mm2)
-    if request.service_steel_stress_n_per_mm2 > stress_limit:
+    # The input stress is at the area centroid. Plane sections give the
+    # highest tensile strain at the outer layer, even with unequal areas.
+    peak_stress = request.service_steel_stress_n_per_mm2 * (
+        (max(depths) - neutral_axis) / (effective_depth - neutral_axis)
+    )
+    if peak_stress > stress_limit:
         return rejected_result(
             CRACK_WIDTH_CHECK_OPERATION,
             inputs,
@@ -990,7 +995,7 @@ def check_crack_width(request: CrackWidthCheckRequest) -> OperationResult:
                 _diagnostic(
                     CRACK_WIDTH_CHECK_OPERATION,
                     "STRESS.OUTSIDE_PROFILE",
-                    "Service steel stress exceeds the bounded 0.8fy profile.",
+                    f"Outer tensile stress {peak_stress:g} MPa exceeds the Annex F limit of {stress_limit:g} MPa.",
                     "service_steel_stress_n_per_mm2",
                     "Supply a supported service state or use another method.",
                 ),
@@ -1079,6 +1084,7 @@ def check_crack_width(request: CrackWidthCheckRequest) -> OperationResult:
             "cmin_mm": cmin,
             "neutral_axis_depth_mm": neutral_axis,
             "service_steel_stress_n_per_mm2": request.service_steel_stress_n_per_mm2,
+            "maximum_tension_steel_stress_n_per_mm2": peak_stress,
             "elastic_surface_strain": elastic_surface_strain,
             "mean_strain_at_tension_surface": request.mean_strain_at_tension_surface,
             "denominator": denominator,

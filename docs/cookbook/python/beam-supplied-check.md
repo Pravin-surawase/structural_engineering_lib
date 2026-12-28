@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-17
+last_updated: 2026-12-29
 doc_type: guide
 complexity: advanced
 tags: [beam, supplied-reinforcement, canonical-api, lib-pro-015-d1]
@@ -17,6 +17,13 @@ Errors: `input-issue/v1`, `structural-problem/v1`, and
 The check consumes exact longitudinal layers, stirrup diameter/legs/spacing,
 effective depth, materials, factored actions, selection constraints, support
 basis, source references, identity, tension face, and correlation identity.
+
+On the current source after 0.34.0, adjacent stirrups cannot overlap. The
+caller must supply a pitch at least as large as the diameter. A rectangular
+web deeper than 750 mm needs a separate side reinforcement check. A missing
+check holds the complete decision even if a known failure appears under
+`result_envelope.engineering_status`. Save the input and recalculate after
+a change. The exported result is bound to its checked bars and actions.
 
 ## Python calls and request fields
 
@@ -34,7 +41,7 @@ basis, source references, identity, tension face, and correlation identity.
 | `section.effective_depth_basis` | For a single tension layer, supply `clear_cover_mm`, `stirrup_diameter_mm` and `tension_bar_diameter_mm` matching the bars. For a centroid basis, supply `centroid_cover_mm` measured from the tension face. The result checks effective depth against the submitted bar centroid within the selected tolerance. |
 | `materials` | Supply `fck_nmm2` (20–40), `fy_nmm2` (250–500) and `fy_transverse_nmm2` (250–500). Stresses are in N/mm². |
 | `actions` | Supply nonnegative factored magnitudes `mu_knm` and `vu_kn` and declare `primary_tension_face` as `BOTTOM` or `TOP`. Assign `reinforcement.tension` to that face and the other group to the opposite face. Top-tension anchorage remains on `HOLD` and requires signed support evidence. |
-| `reinforcement` | Supply `clear_cover_mm`, `tension`, `compression_or_hanger`, `stirrup_diameter_mm` (6–16), `stirrup_legs` (2–6), `stirrup_spacing_mm` (positive, at most 300), `bar_type` (`deformed` or `plain`), both Boolean standard-bend flags `has_standard_bend_at_start` and `has_standard_bend_at_end`, and `source_reference`. |
+| `reinforcement` | Supply `clear_cover_mm`, `tension`, `compression_or_hanger`, `stirrup_diameter_mm` (6–16), `stirrup_legs` (2–6), `stirrup_spacing_mm` (at least the stirrup diameter and at most 300 mm), `bar_type` (`deformed` or `plain`), both Boolean standard-bend flags `has_standard_bend_at_start` and `has_standard_bend_at_end`, and `source_reference`. |
 | `reinforcement.tension`, `reinforcement.compression_or_hanger` | For each group, give `diameter_mm` (positive, at most 40), and `bars_per_layer` ordered inward from its face with at least two bars per layer. `vertical_center_spacings_mm` defaults to an empty sequence. Supply one positive spacing for each adjacent pair of layers. |
 | `selection` | Supply strictly increasing `permitted_diameters_mm`, `maximum_layers` (1–4), `maximum_bars_per_layer` (2–20), positive `nominal_max_aggregate_size_mm`, nonnegative `effective_depth_tolerance_mm`, `objective` (`min_area`, `min_bar_count`, or `max_spacing`), and `source_reference`. The supplied bars must satisfy these selection limits. |
 | `support` | Defaults to null, which gives `HOLD` for missing anchorage evidence. A supplied basis has positive `start_width_mm` and `end_width_mm` with a `source_reference`. |
@@ -94,9 +101,14 @@ for source checks, numerical examples and the remaining physical-member scope.
 
 ## Valid `PASS`
 
+At 150 kN·m the sizing calculation balances the concrete force against
+steel at 500/1.15 MPa. This gives 906.199 mm². Rounding the steel stress
+to 0.87 × 500 MPa gives 905.746 mm² in a hand calculation. The supplied
+four Ø20 bars and two opposite Ø12 bars have their own equilibrium axis.
+
 ```python
 import json
-from math import isclose
+from math import isclose, sqrt
 
 from structural_lib.design.is456 import beam
 
@@ -179,9 +191,12 @@ physical = result.longitudinal.checks["physical_flexure"]
 assert physical["status"] == "PASS"
 assert isclose(physical["equilibrium_neutral_axis_depth_mm"], 170.038224, abs_tol=1e-6)
 assert result.effective_depth_resolution["d_mm"] == 442.0
+force_per_mm = 0.36 * 25 * 300
+sizing_axis_mm = (442 - sqrt(442**2 - 4 * 0.42 * 150e6 / force_per_mm)) / (2 * 0.42)
+expected_mm2 = force_per_mm * sizing_axis_mm / (500 / 1.15)
 assert isclose(
     result.longitudinal.checks["tension_area"]["required_mm2"],
-    905.7458469878034,
+    expected_mm2,
     abs_tol=1e-6,
 )
 assert isclose(result.shear.total_capacity_kn, 189.87612810734998, abs_tol=1e-6)

@@ -295,3 +295,18 @@ def test_schedule_rejects_zone_gap_and_unapproved_stock() -> None:
             criteria=criteria,
             catalogue=catalogue,
         )
+
+
+def test_stock_and_every_zone_exclude_overlapping_links_before_selection() -> None:
+    criteria = build_project_beam_criteria_v1(_criteria_draft())
+    catalogue = _catalogue(criteria)
+    stock = catalogue.transverse_stock[0].model_dump()
+    zone = _schedule_draft(criteria, catalogue).transverse_zones[-1].model_dump()
+    assert stock["diameter_mm"] == zone["stirrup_diameter_mm"] == 8.0
+    for pitch in (8.0, 8.01):
+        BeamTransverseStockV1(**{**stock, "permitted_spacing_mm": (pitch, 100.0)})
+        BeamTransverseZoneV1(**{**zone, "spacing_mm": pitch})
+    with pytest.raises(ValidationError, match="pitch"):
+        BeamTransverseStockV1(**{**stock, "permitted_spacing_mm": (7.99, 100.0)})
+    with pytest.raises(ValidationError, match="pitch"):
+        BeamTransverseZoneV1(**{**zone, "spacing_mm": 7.99})

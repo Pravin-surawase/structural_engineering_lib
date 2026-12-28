@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from structural_lib.beam import (
@@ -260,3 +262,93 @@ def test_solver_rejects_unstable_beam() -> None:
 
     assert result.execution == "rejected_input"
     assert result.diagnostics[0].code == "ANALYSIS.UNSTABLE"
+
+
+def test_conversion_keeps_signed_concurrent_actions_at_the_same_cut():
+    snapshot = _action_snapshot()
+    signed = replace(
+        snapshot.rows[0],
+        concurrency=ActionConcurrency.STATIC_CONCURRENT,
+        p=-18,
+        v2=-50,
+        v3=7,
+        t=-3,
+        m2=4,
+        m3=-80,
+    )
+    row = normalize_action_snapshot(replace(snapshot, rows=(signed,))).outputs["rows"][
+        0
+    ]
+    assert row["concurrency"] == "static_concurrent"
+    assert [
+        row[key] for key in ("p_n", "v2_n", "v3_n", "t_nmm", "m2_nmm", "m3_nmm")
+    ] == [
+        -18000,
+        -50000,
+        7000,
+        -3e6,
+        4e6,
+        -80e6,
+    ]
+
+
+@pytest.mark.parametrize("intervals", [4, 7, 20])
+def test_off_grid_peak_from_two_reactions_and_one_point_load(intervals):
+    length, q, force, a = 6000, 14, 12000, 1825
+    line = BeamLineRequest(
+        "simple",
+        "service",
+        (BeamNode("A", 0, True, False), BeamNode("B", length, True, False)),
+        (BeamElement("E", "AB", "A", "B", 25000, 1e9, -q),),
+        (BeamPointLoad("E", a, -force),),
+        intervals,
+    )
+    result = solve_beam_line(line).outputs
+    reaction = q * length / 2 + force * (length - a) / length
+    assert [n["vertical_reaction_n"] for n in result["nodes"]] == pytest.approx(
+        [reaction, q * length + force - reaction], abs=1e-6
+    )
+    rows = result["stations"]
+    assert {r["side"]: r["v2_n"] for r in rows if r["x_mm"] == a} == pytest.approx(
+        {"left": reaction - q * a, "right": reaction - q * a - force}, abs=1e-6
+    )
+    x = (reaction - force) / q
+    peak = max(rows, key=lambda r: r["m3_nmm"])
+    assert peak["x_mm"] == pytest.approx(x, abs=1e-6)
+    assert peak["m3_nmm"] == pytest.approx(
+        reaction * x - q * x * x / 2 - force * (x - a), abs=1e-3
+    )
+
+
+def test_two_span_load_jump_has_distinct_sides_and_both_positive_peaks():
+    span, q = 6000, 14
+    line = BeamLineRequest(
+        "continuous",
+        "uniform",
+        tuple(BeamNode(str(i), i * span, True, False) for i in range(3)),
+        tuple(
+            BeamElement(f"E{i}", f"span{i}", str(i), str(i + 1), 25000, 1e9, -q)
+            for i in range(2)
+        ),
+        station_intervals=4,
+    )
+    result = solve_beam_line(line).outputs
+    assert [n["vertical_reaction_n"] for n in result["nodes"]] == pytest.approx(
+        [3 * q * span / 8, 5 * q * span / 4, 3 * q * span / 8], abs=1e-6
+    )
+    rows = result["stations"]
+    cuts = [row for row in rows if row["x_mm"] == span]
+    assert [r["side"] for r in cuts] == ["left", "right"]
+    assert [r["v2_n"] for r in cuts] == pytest.approx(
+        [-5 * q * span / 8, 5 * q * span / 8], abs=1e-6
+    )
+    assert [r["m3_nmm"] for r in cuts] == pytest.approx(
+        [-q * span * span / 8] * 2, abs=1e-3
+    )
+    peaks = [row for row in rows if abs(row["v2_n"]) < 1e-6]
+    assert [r["x_mm"] for r in peaks] == pytest.approx(
+        [3 * span / 8, 13 * span / 8], abs=1e-6
+    )
+    assert [r["m3_nmm"] for r in peaks] == pytest.approx(
+        [9 * q * span**2 / 128] * 2, abs=1e-3
+    )
