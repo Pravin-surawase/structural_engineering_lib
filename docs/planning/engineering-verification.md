@@ -5,15 +5,15 @@
 **Status:** Active
 **Importance:** High
 **Created:** 2026-12-21
-**Last Updated:** 2026-12-28
+**Last Updated:** 2026-12-29
 
 ## Start here
 
-**Continue F11 with a supplied beam.** Read the [four-corner column results](#f11-four-corner-results).
-Begin at `beam/analysis.py` and trace the actual demand source into
-`beam/member.py` or the supplied check as applicable. Keep independently
-supplied forces distinct from diagram output. Follow the same bar and
-link change through strength, service checks and reports. Continue one
+**Continue F11 with tied and positioned rectangular columns.** Read
+the [supplied beam](#f11-supplied-beam-results) and [four-corner column](#f11-four-corner-results)
+results. Begin at `services/column_positioned_member.py`. Compare explicit
+bar locations with tied layouts at the same signed demands. Keep actual
+restraints and the missing evidence visible through reports. Continue one
 member family at a time through the [review sequence](#review-sequence).
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
@@ -22,7 +22,7 @@ Use the [file register](../verification/python-file-review.csv) and
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
 `e2378554` after that release. Rebuild results from requests on the chosen
 build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** F01–F10 and the first F11 changes are outside 0.34.0.
+restarts it.** F01–F10 and the F11 changes are outside 0.34.0.
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the
@@ -289,7 +289,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column verified](#f11-four-corner-results). Next trace a supplied beam from demand to placed section. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results) and [supplied beam](#f11-supplied-beam-results) checked. Next compare tied and positioned columns. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
 | F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
 | F14 · Outputs and regression | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity through consumers. Repeat original, corrected, stale and incomplete examples on a clean install before making a release claim. |
@@ -1537,6 +1537,106 @@ and original reference from the repository root.
 This checks a local supplied cage. It gives no simultaneous biaxial,
 seismic, splice, joint or building approval. **G+1 remains on HOLD.
 D13D stays paused.**
+
+## F11 supplied beam results
+
+Source `7d2df124` follows `99327ed2`. The [register](../verification/python-file-review.csv)
+covers 33 existing files read in full and one new shared result check.
+Nine first reads and the added check bring coverage to 210 of 465.
+This is a source comparison after 0.34.0. Rebuild from saved inputs.
+
+### Trace the demand
+
+The line solver takes N, mm and N/mm. A downward load is negative.
+For a 6 m simply supported beam carrying 14 kN/m plus 12 kN at 1,825 mm,
+statics gives 50.35 and 45.65 kN upward. Left and right shear at the load
+are +24.8 and +12.8 kN. In the second interval, V = 38,350 − 14x in N.
+The maximum is 74.425804 kN·m at 2,739.285714 mm. Four equal intervals
+alone gave 73.95. With two equal 6 m spans under the UDL alone the
+interior support has −63 kN·m and shear −52.5 and +52.5 kN. The two
+positive peaks are 35.4375 kN·m at 2,250 and 9,750 mm. Sampling alone
+gave 31.5. Keep shear roots and the side of each discontinuity.
+
+The [signed section](../cookbook/python/signed-beam-section-check.md)
+reads concurrent rows in kN and kN·m. The V2 check takes magnitudes
+and a physical tension face. Neither derives these inputs from the line.
+`beam/member.py` qualifies supplied evidence separately. Do not combine
+independent component envelopes into a concurrent row.
+
+### Change one physical detail
+
+The [example](../../Python/examples/supplied_beam_workflow.py) uses a
+300 × 550 mm M25/Fe500 rectangle, cover 34 mm, top 3Ø16, bottom 4Ø12
+and two Fe415 legs at 150 mm. At x = 1,200 mm, the synthetic ULS rows
+are (+91.2091777363, +60, 0) and (−80, −50, 0) for M, V, T. A separate
+6 m simply supported service trial uses 14 kN/m. These loads do not
+establish a common project history.
+
+| Link and centreline radius | Bottom / top d (mm) | Sagging / hogging resistance (kN·m) | Bottom / top shear limit (kN) | Immediate movement (mm) | Crack (mm) | Scheduled steel (kg) | ULS / immediate |
+|---|---|---|---|---|---|---|---|
+| Ø8, 16 mm | 502 / 500 | 92.91026 / 122.14846 | 179.63522 / 186.85468 | 13.62355 | 0.298289 | 71.31761 | PASS / PASS |
+| Ø16, 32 mm | 494 / 492 | 91.11360 / 119.34947 | 459.42 / 457.56 | 14.15594 | 0.386750 | 132.36318 | FAIL / FAIL |
+
+The larger link moves the bars inwards. Reduced depth loses positive
+moment capacity. Moving the outside bars to the new bend tangents
+increases the critical surface distance from 66.250 to 86.801 mm.
+Deflection still passes 24 mm. Crack width exceeds 0.30 mm.
+
+**Independent checks.** Before editing, solve zero axial force separately
+for each compression face with [net bar forces](../verification/check_library_027_references.py)
+and the rounded IS 456 block. Compare moment about middepth. Use Table 19
+at the actual face percentage, two legs, the 415 MPa shear cap and Table
+20. For service use the fully cracked section, n = 8, net compression
+steel factor 7, no tension stiffening and elastic superposition of the
+UDL and midspan point load. Limit stress at the outer tensile layer.
+The [Annex F](https://www.cracindia.in/admin/uploads/IS-456.pdf#page=108) two-layer control gives 360.499 MPa at the centroid but 410 MPa at
+the outside against 400 MPa. Withhold crack width while retaining any
+independent deflection failure.
+
+Six link diameters from 6 through 16 mm in 2 mm steps, radii 2ϕ and
+2ϕ + 3 mm and service pairs (14 kN/m, 0 kN) and (9 kN/m, 13 kN)
+give 24 saved trials. All 1,320 comparisons agreed, including 48 V2
+face checks and legacy replay. Twenty trials passed the two ULS rows
+and seven passed instantaneous service. Compare force within 10⁻⁴ N,
+depth and moment within 10⁻⁶ mm and kN·m, and service movement and
+width within 10⁻⁷ mm. The tests straddle each unrounded limit.
+
+**Quantities.** Forty loops start at 75 mm. For radius r and link
+diameter ϕ, each length is 2(850 − 4(34 + ϕ/2)) + (2π − 8)r mm.
+Use seven straight bars 6 m long and 7,850 kg/m³. With 12 m stock and
+3 mm kerf per cut, the two purchased masses are 123.11022 and
+194.13535 kg. Price scheduled steel at ₹50 or ₹72/kg, 0.99 m³ concrete
+at ₹6,000/m³ and 8.4 m² formwork at ₹400/m². Totals are ₹12,865.88 /
+₹14,434.87 and ₹15,918.16 / ₹18,830.15 respectively. Preserve failed
+alternatives. Decimal pitch 123.4 mm through 1,555.8 mm from 75 mm
+gives 13 placements. Binary division previously lost the last one.
+
+**Decision boundaries.** Retain a declared radius through saved JSON,
+rounded fit, service and measurement. Old inputs retain their rectangular
+envelope. Reject overlaps and revalidate typed edits. Missing side-face
+evidence above 750 mm web depth holds the member check. A torsion demand
+leaves interaction open while a decisive M or V failure stays visible.
+Refuse a shared ULS/service load identifier or a station beyond the
+service span. Bind summaries and reports to checked inputs and results.
+Reject pitches below link diameter in stock, each schedule zone, supplied
+checks and measurement. Contact alone does not establish working clearance.
+If the supplied result changes or belongs to another request, hold its
+candidate and omit untrusted ratios from ranking. Retain independently
+failed composition checks.
+
+Reproduce the [load checks](../../Python/tests/unit/test_structural_engineering_wp03.py),
+[V2 checks](../../Python/tests/unit/test_beam_supplied_check_v2.py)
+and [workflow](../../Python/tests/integration/test_supplied_beam_workflow.py)
+from the repository root.
+
+```bash
+./scripts/python_runtime.sh Python/examples/supplied_beam_workflow.py
+./scripts/python_runtime.sh -m pytest Python/tests/unit/test_{structural_engineering_wp03,beam_supplied_check_v2}.py Python/tests/integration/test_supplied_beam_workflow.py -q
+```
+
+This exercise excludes long-term response, torsion interaction, joint
+transfer, lap and hook lengths, fabrication and project approval.
+**D13D stays paused. G+1 remains on HOLD.**
 
 ## First session
 

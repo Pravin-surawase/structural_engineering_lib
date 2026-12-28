@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-17
+last_updated: 2026-12-29
 doc_type: guide
 complexity: advanced
 tags: [beam, supplied-reinforcement, canonical-api, lib-pro-015-d1]
@@ -17,6 +17,13 @@ Errors: `input-issue/v1`, `structural-problem/v1`, and
 The check consumes exact longitudinal layers, stirrup diameter/legs/spacing,
 effective depth, materials, factored actions, selection constraints, support
 basis, source references, identity, tension face, and correlation identity.
+
+On the current source after 0.34.0, adjacent stirrups cannot overlap. The
+caller must supply a pitch at least as large as the diameter. A rectangular
+web deeper than 750 mm needs a separate side reinforcement check. A missing
+check holds the complete decision even if a known failure appears under
+`result_envelope.engineering_status`. Save the input and recalculate after
+a change. The exported result is bound to its checked bars and actions.
 
 ## Python calls and request fields
 

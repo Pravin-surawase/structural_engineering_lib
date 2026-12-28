@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-08
+last_updated: 2026-12-29
 doc_type: guide
 complexity: advanced
 tags: [beam, flexure, shear, multilayer, is456]
@@ -14,6 +14,22 @@ at one physical section. Supply the actual longitudinal bar coordinates,
 face and layer, the web dimensions and the vertical links. For a monolithic
 flange, supply both overhangs, the flange thickness and the zero-moment
 distance used for the effective-width check.
+
+### Current source after 0.34.0
+
+The [supplied beam example](../../../Python/examples/supplied_beam_workflow.py)
+keeps the link centreline radius in the saved section. Supply
+`link_centreline_radius_mm` to check the inside bend against every bar.
+The clear radius is the centreline radius less half the link diameter.
+Use that same centreline radius in `StraightBeam.measure`. If a different
+radius is needed, rebuild and recheck the section. Older inputs without
+this field retain the rectangular envelope. Check `link_conflicts` when
+adding loops to a legacy takeoff. A measured trial can still fail strength.
+
+The link pitch must be at least the link diameter. When web depth exceeds
+750 mm this top and bottom inventory cannot verify side steel, so a
+passing calculation still has an open check. Modified results require a
+fresh check before export. See [F11](../../planning/engineering-verification.md#f11-supplied-beam-results).
 
 ## Run the worked example
 
@@ -54,7 +70,7 @@ for shear, kN·m for bending and torsion, and N/mm² for material strengths.
 | `bars` | 4–40 bars with at least two per face and unique `bar_id`. Give each bar's `face` (`top` or `bottom`), `diameter_mm` 8–40, `x_from_left_mm` and `y_from_top_mm`. In the signed section, `layer` defaults to 1. Use layer numbers 1–4 in sequence from the outside inward on each face. |
 | `stations` | Up to 300 entries, each with a unique `station_id`, `x_mm` from 0 to 30,000 and a `side` of `LEFT`, `RIGHT` or `CONTINUOUS`. Use one `CONTINUOUS` station for the section check. |
 | `combinations` | 1–100 entries with a unique `combination_id`, a `kind` of `ULS`, `SLS` or `SUSTAINED_SLS`, and 1–300 distinct `required_station_ids`. |
-| `actions` | Up to 10,000 actual rows with distinct `row_id` and `combination_id`/`station_id` pairs. Give signed `mu_knm` and `vu_kn` from the same row. Optional `tu_knm` defaults to zero. Nonzero torsion holds the ordinary ultimate check. |
+| `actions` | Up to 10,000 actual rows with distinct `row_id` and `combination_id`/`station_id` pairs. Give signed `mu_knm` and `vu_kn` from the same row. Optional `tu_knm` defaults to zero. Nonzero torsion leaves interaction on HOLD. The current source preserves independent bending and shear failures on that row. |
 | `flange` | Optional for the signed section. Omit it or pass null for a rectangle. A flange needs `kind` (`t_beam` or `l_beam`), `thickness_mm` below the full depth, `left_overhang_mm`, `right_overhang_mm`, positive `zero_moment_distance_mm`, and `monolithic=True`. Use two positive overhangs for T and one positive overhang for L. |
 | `straight_bars` | Omit or pass null for a signed section. The continuous and cantilever workflows use this field for member anchorage. |
 
