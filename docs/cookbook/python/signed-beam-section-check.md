@@ -117,7 +117,10 @@ assert {row.action.row_id: row.section_status for row in result.rows} == {
     "HOG:SECTION": "FAIL",
     "SAG:SECTION": "PASS",
 }
-Path("l-section.html").write_text(beam.render_section_html(result), encoding="utf-8")
+report = beam.render_section_html(result)
+assert "Overall <strong>FAIL</strong>" in report
+assert result.result_envelope.result_identity.input_hash in report
+Path("B04-checked-section.html").write_text(report, encoding="utf-8")
 
 stale_request = beam.load_section(fixture["cases"]["stale"]["request"])
 stale = beam.check_section(stale_request)
