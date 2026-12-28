@@ -81,3 +81,26 @@ def test_finite_service_history_matches_independent_calculation(name):
         )
     assert "Day 90" in report and "Day 365" in report and "0.16474 mm" in report
     json.dumps(wire, allow_nan=False)
+
+
+def test_initial_failure_survives_missing_later_evidence_in_summary_and_html():
+    raw = {
+        **CASES["multilayer_history"]["request"],
+        "instantaneous_deflection_limit_mm": 0.1,
+        "history": None,
+    }
+    result = beam.check_finite_service_history(beam.load_finite_service_history(raw))
+    assert (
+        result.envelope.overall_status.value
+        == result.engineering_status.value
+        == "FAIL"
+    )
+    assert result.calculation["history"] is None
+    assert {item.code for item in result.issues} == {
+        "BEAM.SERVICE_LIMIT_EXCEEDED",
+        "BEAM.SUSTAINED_LOAD_HELD",
+    }
+    report = beam.render_finite_service_history_html(result)
+    assert (
+        "History held" in report and "1.54761 mm" in report and "0.10000 mm" in report
+    )

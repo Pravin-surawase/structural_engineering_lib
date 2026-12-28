@@ -338,3 +338,43 @@ def test_crack_width_rejects_nonfinite_nested_geometry() -> None:
 
     assert result.execution == "rejected_input"
     assert result.diagnostics[0].field_or_location == "bars[0].x_from_left_mm"
+
+
+@pytest.mark.parametrize("reading,decision", [(17, -2), (None, None)])
+@pytest.mark.parametrize("initial,expected", [(8, "not_evaluated"), (18, "fail")])
+def test_missing_or_reversed_increment_preserves_total_and_direction(
+    reading, decision, initial, expected
+):
+    basis = replace(
+        _calculated_basis(),
+        instantaneous_total_deflection_mm=initial,
+        deflection_at_finish_installation_mm=(
+            None if reading is None else reading + initial - 8
+        ),
+    )
+    result = check_deflection(_calculated_request(basis))
+    assert result.engineering == expected
+    assert result.outputs["total_pass"] == (initial == 8)
+    assert result.outputs["after_finishes_pass"] is None
+    assert result.outputs["after_finishes_deflection_mm"] == decision
+    assert result.outputs["passed"] is False
+
+
+@pytest.mark.parametrize("offset,passed", [(-1e-8, True), (0, True), (1e-8, False)])
+def test_totals_and_increments_use_unrounded_limits(offset, passed):
+    # span 6000, total 24, tighter supplied increment 12.
+    basis = replace(
+        _calculated_basis(),
+        instantaneous_total_deflection_mm=17 + offset,
+        deflection_at_finish_installation_mm=12,
+    )
+    req = _calculated_request(basis)
+    finish = replace(
+        req.after_finishes_limit,
+        selected_source=LimitSource.SUPPLIED,
+        supplied_limit_mm=12,
+    )
+    result = check_deflection(replace(req, after_finishes_limit=finish))
+    assert result.outputs["total_pass"] is passed
+    assert result.outputs["after_finishes_pass"] is passed
+    assert result.outputs["passed"] is passed

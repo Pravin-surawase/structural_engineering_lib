@@ -929,6 +929,22 @@ def _sls_section(
     }
 
 
+def _sustained_concrete_stress(
+    moment_knm: float, mcr_knm: float, depth_mm: float, section: dict[str, float]
+) -> float:
+    """Initial extreme compression, N/mm², for the proportional creep check."""
+    m = abs(moment_knm)
+    if m <= mcr_knm:
+        return m * 1e6 * (depth_mm / 2) / section["igross_mm4"]
+    return m * 1e6 * section["x_mm"] / section["icr_mm4"]
+
+
+def _outside_creep_domain(stress_nmm2: float, fck_nmm2: float) -> bool:
+    # Inclusive fck/3. Allow only binary64 roundoff at the boundary.
+    limit = fck_nmm2 / 3
+    return stress_nmm2 > limit + 8 * math.ulp(limit)
+
+
 def _sls_hold(
     result_type: type[DeflectionLevelBResult] | type[DeflectionLevelCResult],
     inputs: dict[str, Any],
@@ -947,7 +963,10 @@ def _sls_hold(
     span = inputs["span_mm"]
     limit = (
         span / ratio
-        if math.isfinite(ratio) and ratio > 0 and math.isfinite(span) and span > 0
+        if not validate_finite_real(ratio, "deflection_limit_ratio")
+        and ratio > 0
+        and not validate_finite_real(span, "span_mm")
+        and span > 0
         else 0.0
     )
     return result_type(
@@ -1260,16 +1279,8 @@ def check_deflection_level_c(
         permanent = _sls_section(
             b_mm, D_mm, d_mm, ast_mm2, ec, es_nmm2, mcr, ma_sustained_knm
         )
-        stress = (
-            abs(ma_sustained_knm)
-            * 1e6
-            * (
-                D_mm / 2 / permanent["igross_mm4"]
-                if abs(ma_sustained_knm) <= mcr
-                else permanent["x_mm"] / permanent["icr_mm4"]
-            )
-        )
-        if stress > fck_nmm2 / 3:
+        stress = _sustained_concrete_stress(ma_sustained_knm, mcr, D_mm, permanent)
+        if _outside_creep_domain(stress, fck_nmm2):
             raise ValueError(
                 "Permanent-load concrete stress exceeds fck/3; default proportional creep is unsupported (Cl6.2.5)."
             )
