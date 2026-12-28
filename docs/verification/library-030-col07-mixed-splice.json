@@ -2,11 +2,12 @@
   "schema_version": "library-030-col07-mixed-splice-reference/v1",
   "frozen_source_base": "99e93e4ba77169333c6779f24b2dd2af263c9cc9",
   "base_fixture": "library-029-col07-mixed-member.json",
-  "base_fixture_sha256": "39c5e591ba33fdfdd4b922b12b28c5ea7de82d0363be8edee1dc42513d954601",
+  "base_fixture_sha256": "24ca677fd5b2f2311bd3a937e7688d7b214d81b735bb811857c231d42d730515",
   "sources": [
     "IS 456:2000 Clauses 25.4, 26.2, 26.3.2, 26.4, 26.5.3, 38.1, 39 and 40 and Tables 19 and 20.",
     "https://www.cracindia.in/admin/uploads/IS-456.pdf",
     "COL03 independent strip quadrature and fixed-Pu demand ray. Evaluate both transferred bar layouts in the overlap.",
+    "F11 uses the actual two corner bars and the credited intermediate steel on each face for shear.",
     "COL07 mixed continuous hoop register and positioned link bends. X1 keeps its original 135 degree geometry outside the lap.",
     "COL07 contact reference uses the 10% conservative two-bar contact allowance and an inner/outer link each within 4d of each end."
   ],
@@ -621,16 +622,16 @@
             "shear": {
               "direction": "y",
               "signed_demand_kn": 250,
-              "d_mm": 490,
+              "d_mm": 488.780487804878,
               "pitch_mm": 100,
-              "pitch_limit_mm": 367.5,
+              "pitch_limit_mm": 366.5853658536585,
               "credited_hoop_id": "HOOP",
               "credited_legs": 2,
-              "vc_kn": 84.61409090909089,
-              "vus_kn": 277.89664675675573,
-              "crushing_kn": 771.75,
-              "capacity_kn": 362.5107376658466,
-              "utilization": 0.6896347446415334
+              "vc_kn": 84.40350332594234,
+              "vus_kn": 277.20501747164684,
+              "crushing_kn": 769.8292682926829,
+              "capacity_kn": 361.60852079758916,
+              "utilization": 0.6913553902119962
             }
           },
           "U2": {
@@ -771,16 +772,16 @@
             "shear": {
               "direction": "x",
               "signed_demand_kn": -60,
-              "d_mm": 390,
+              "d_mm": 388.4848484848485,
               "pitch_mm": 80,
-              "pitch_limit_mm": 292.5,
+              "pitch_limit_mm": 291.3636363636364,
               "credited_hoop_id": "HOOP",
               "credited_legs": 2,
-              "vc_kn": 82.31166666666665,
-              "vus_kn": 276.47880672228246,
-              "crushing_kn": 750.75,
-              "capacity_kn": 358.7904733889491,
-              "utilization": 0.16722852040432137
+              "vc_kn": 81.99188552188552,
+              "vus_kn": 275.40468548404516,
+              "crushing_kn": 747.8333333333334,
+              "capacity_kn": 357.3965710059307,
+              "utilization": 0.16788073772259093
             }
           },
           "U3": {
@@ -856,16 +857,16 @@
             "shear": {
               "direction": "y",
               "signed_demand_kn": -200,
-              "d_mm": 490,
+              "d_mm": 488.780487804878,
               "pitch_mm": 100,
-              "pitch_limit_mm": 367.5,
+              "pitch_limit_mm": 366.5853658536585,
               "credited_hoop_id": "HOOP",
               "credited_legs": 2,
-              "vc_kn": 84.61409090909089,
-              "vus_kn": 277.89664675675573,
-              "crushing_kn": 771.75,
-              "capacity_kn": 362.5107376658466,
-              "utilization": 0.5517077957132267
+              "vc_kn": 84.40350332594234,
+              "vus_kn": 277.20501747164684,
+              "crushing_kn": 769.8292682926829,
+              "capacity_kn": 361.60852079758916,
+              "utilization": 0.553084312169597
             }
           }
         },
@@ -2547,16 +2548,16 @@
         "checked_bbs_available": false,
         "direction": "y",
         "signed_demand_kn": 400,
-        "d_mm": 490,
+        "d_mm": 488.780487804878,
         "pitch_mm": 100,
-        "pitch_limit_mm": 367.5,
+        "pitch_limit_mm": 366.5853658536585,
         "credited_hoop_id": "HOOP",
         "credited_legs": 2,
-        "vc_kn": 84.61409090909089,
-        "vus_kn": 277.89664675675573,
-        "crushing_kn": 771.75,
-        "capacity_kn": 362.5107376658466,
-        "utilization": 1.1034155914264534
+        "vc_kn": 84.40350332594234,
+        "vus_kn": 277.20501747164684,
+        "crushing_kn": 769.8292682926829,
+        "capacity_kn": 361.60852079758916,
+        "utilization": 1.106168624339194
       }
     },
     "numeric_only": {

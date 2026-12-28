@@ -9,7 +9,7 @@ from copy import deepcopy
 from itertools import combinations
 from pathlib import Path
 
-from check_library_029_col02_reference import axis_reference
+from check_library_029_col03_reference import reference as section_reference
 
 BASE = Path(__file__).with_name("library-029-col07-column-member.json")
 FIXTURE = Path(__file__).with_name("library-029-col07-contact-splice.json")
@@ -84,7 +84,6 @@ def cases():
 
 def _axis_rows(request, bars, shifted_bars):
     geometry, materials = request["geometry"], request["materials"]
-    b, d = geometry["b_mm"], geometry["D_mm"]
     start, end = (request["laps"][0][field] for field in ("start_mm", "end_mm"))
     rows = []
     for action in request["actions"]:
@@ -98,28 +97,28 @@ def _axis_rows(request, bars, shifted_bars):
                 else {"lower": bars, "upper": shifted_bars}
             )
         )
-        inputs = {
-            **geometry,
-            **materials,
-            "pu_kn": action["pu_kn"],
-            "longitudinal_bar_diameter_mm": 20,
-        }
         capacities = {}
         for label, layout in layouts.items():
-            values = {}
-            for axis, moment, index, depth in (
-                ("x", action["mx_knm"], 1, d),
-                ("y", action["my_knm"], 0, b),
-            ):
-                reflected = {
-                    mark: tuple(
-                        depth - point[i] if i == index and moment < 0 else point[i]
-                        for i in range(2)
-                    )
-                    for mark, point in layout.items()
-                }
-                values[axis] = axis_reference(inputs, reflected, axis)["capacity_knm"]
-            capacities[label] = values
+            # The shifted pair produces an orthogonal moment on a prescribed
+            # principal strain plane. Independently solve both resultants.
+            data = {
+                "geometry": geometry,
+                "materials": materials,
+                "actions": action,
+                "reinforcement": {
+                    "bars": [
+                        {"x_from_left_mm": x, "y_from_top_mm": y, "diameter_mm": 20}
+                        for x, y in layout.values()
+                    ]
+                },
+            }
+            axes = section_reference(data, samples=64)["axes"]
+            capacities[label] = {
+                axis: axes[
+                    axis + ("_negative" if action[f"m{axis}_knm"] < 0 else "_positive")
+                ]["capacity_knm"]
+                for axis in ("x", "y")
+            }
         rows.append({"station_mm": position, "capacities_knm": capacities})
     return rows
 
@@ -245,6 +244,7 @@ def main():
         "sources": [
             "IS 456:2000 Cl. 26.1.1, 26.2.1.2, 26.2.2.4(b), 26.2.5.1, 26.3.2, 26.4 and 26.5.3.",
             "https://www.cracindia.in/admin/uploads/IS-456.pdf",
+            "F11 correction from 671013e3. COL03 horizontal strips enforce zero orthogonal moment after transfer.",
             "BIS SP 34:1987 Fig. 4.4 and section 4.6. https://law.resource.org/pub/in/bis/S03/is.sp.34.1987.pdf",
         ],
         "method": "Contact bar circles and quadrant geometry checked analytically. Two 90 degree curves and 8d tail at each open-link end. Station grid verified against both ends of overlap. Independently integrated fixed-load sections before and after transfer. Piece lengths from straight elevations and true centreline arc lengths. Hoop cut remains supplied by the fixture.",

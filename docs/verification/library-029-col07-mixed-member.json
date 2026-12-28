@@ -2,7 +2,7 @@
   "fixture_version": "library-029-col07-mixed-member-reference/v1",
   "sources": [
     "Admitted COL03 twelve-bar mixed cage and its independently checked section strength.",
-    "IS 456 Clause 40 lowest Table 19 M30 shear row, two closed hoop legs and conservative face setback.",
+    "IS 456 Clause 40 lowest Table 19 M30 shear row, two closed hoop legs and opposing outer-row centroids. F11 corrects the 60 mm extreme-bar assumption at 671013e3.",
     "IS 456 Clause 26.2 full tension development and independently summed actual straight bars, link arcs and supplied hoop cut."
   ],
   "cases": {
@@ -271,14 +271,14 @@
         ],
         "shear": [
           {
-            "vc_kn": 84.61409090909089,
-            "vus_kn": 277.8966467567558,
-            "d_mm": 490
+            "vc_kn": 84.40350332594234,
+            "vus_kn": 277.20501747164684,
+            "d_mm": 488.780487804878
           },
           {
-            "vc_kn": 82.31166666666665,
-            "vus_kn": 138.23940336114126,
-            "d_mm": 390
+            "vc_kn": 81.99188552188552,
+            "vus_kn": 137.70234274202258,
+            "d_mm": 388.4848484848485
           }
         ],
         "cross_tie_cut_mm": {

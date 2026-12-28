@@ -126,6 +126,7 @@ from structural_lib.services.contracts.column_slender import (
     SlenderRectangularColumnInputV1,
 )
 from structural_lib.services.contracts.common import (
+    _validate_copied_input,
     model_validate_json_or_error,
     model_validate_or_error,
 )
@@ -252,11 +253,9 @@ def load_column_member_detailing(
     ----------
     Versioned COL07 member input contract.
     """
-    if isinstance(value, ColumnMemberDetailingInputV1):
-        return value
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(ColumnMemberDetailingInputV1, value)
-    return model_validate_or_error(ColumnMemberDetailingInputV1, value)
+    return _validate_copied_input(ColumnMemberDetailingInputV1, value)
 
 
 def check_column_member_detailing(
@@ -878,7 +877,7 @@ def load_positioned_rectangular_member(
     """
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(PositionedRectangularColumnInputV1, value)
-    return model_validate_or_error(PositionedRectangularColumnInputV1, value)
+    return _validate_copied_input(PositionedRectangularColumnInputV1, value)
 
 
 def check_positioned_rectangular_member(
@@ -985,7 +984,7 @@ def load_tied_rectangular_member(
     """
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(TiedRectangularColumnInputV1, value)
-    return model_validate_or_error(TiedRectangularColumnInputV1, value)
+    return _validate_copied_input(TiedRectangularColumnInputV1, value)
 
 
 def check_tied_rectangular_member(
@@ -1680,13 +1679,11 @@ def load_positioned_column_member_detailing(
     ----------
     Uses the COL03 positioned cage and COL07 member detailing contracts.
     """
-    if isinstance(value, PositionedColumnMemberDetailingInputV1):
-        return value
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(
             PositionedColumnMemberDetailingInputV1, value
         )
-    return model_validate_or_error(PositionedColumnMemberDetailingInputV1, value)
+    return _validate_copied_input(PositionedColumnMemberDetailingInputV1, value)
 
 
 def load_circular_column_detailing(
@@ -1766,8 +1763,6 @@ def load_slender_column_member_detailing(
     ----------
     Binds COL04 supplied second-order checks to COL07 full-length placement.
     """
-    if isinstance(value, SlenderColumnMemberDetailingInputV1):
-        return value
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(SlenderColumnMemberDetailingInputV1, value)
-    return model_validate_or_error(SlenderColumnMemberDetailingInputV1, value)
+    return _validate_copied_input(SlenderColumnMemberDetailingInputV1, value)

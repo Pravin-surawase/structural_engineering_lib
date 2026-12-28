@@ -4,12 +4,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from itertools import combinations, pairwise
-from math import atan2, cos, hypot, pi, radians, sin
+from math import atan2, cos, dist, fsum, hypot, pi, radians, sin
+from typing import Literal
 
+from structural_lib.codes.is456.beam.detailing import ordinary_link_anchorage_limits
 from structural_lib.core.geometry import circle_inside_rounded_rectangle
 
-from .detailing import calculate_tie_spacing
-from .four_corner import ColumnCageCheck
+from .detailing import (
+    calculate_tie_spacing,
+    check_min_bar_diameter,
+    minimum_tie_diameter,
+)
+from .four_corner import ColumnCageCheck, minimum_hoop_room_check, perimeter_cover_check
+from .midpoint_ties import opposed_tail_clearance_mm
 from .positioned_biaxial import Point, PositionedColumnBar
 
 _SOURCE = "IS 456:2000 Cl. 26.5.3.2, Fig. 9 and Fig. 10"
@@ -198,6 +205,96 @@ def _path_check(
     )
 
 
+def _face_distances(
+    bar: PositionedColumnBar, width: float, depth: float
+) -> dict[str, float]:
+    x, y = _point(bar)
+    return {"left": x, "right": width - x, "top": y, "bottom": depth - y}
+
+
+def _outer_faces(
+    bar: PositionedColumnBar, width: float, depth: float, inside: float
+) -> frozenset[str]:
+    """One classification for both restraint and the outer rows used for shear."""
+    return frozenset(
+        name
+        for name, distance in _face_distances(bar, width, depth).items()
+        if -_EPS <= distance - bar.diameter_mm / 2 - inside <= 2 + _EPS
+    )
+
+
+def outer_row_setback_mm(
+    bars: tuple[PositionedColumnBar, ...],
+    b_mm: float,
+    D_mm: float,
+    inside_mm: float,
+    direction: Literal["x", "y"],
+) -> float | None:
+    """Adverse area centroid of the two credited outer rows, with no inner-bar credit."""
+    offsets = []
+    outer = [bar for bar in bars if bar.row == "outer"]
+    for face in (("left", "right") if direction == "x" else ("top", "bottom")):
+        row = [bar for bar in outer if face in _outer_faces(bar, b_mm, D_mm, inside_mm)]
+        if not row:
+            return None
+        offsets.append(
+            fsum(bar.area_mm2 * _face_distances(bar, b_mm, D_mm)[face] for bar in row)
+            / fsum(bar.area_mm2 for bar in row)
+        )
+    return max(offsets)
+
+
+def check_positioned_bars(
+    bars: tuple[PositionedColumnBar, ...],
+    b_mm: float,
+    D_mm: float,
+    nominal_cover_mm: float,
+    required_cover_mm: float,
+    aggregate_size_mm: float,
+) -> tuple[ColumnCageCheck, ...]:
+    """Retain known longitudinal deficiencies even without a perimeter hoop."""
+    minimum = min(bar.diameter_mm for bar in bars)
+    surface = min(
+        min(_face_distances(bar, b_mm, D_mm).values()) - bar.diameter_mm / 2
+        for bar in bars
+    )
+    # Report the actual and required clear distances for the same controlling pair.
+    available, required = min(
+        (
+            (
+                dist(_point(a), _point(b)) - (a.diameter_mm + b.diameter_mm) / 2,
+                max(a.diameter_mm, b.diameter_mm, aggregate_size_mm + 5, 25.0),
+            )
+            for a, b in combinations(bars, 2)
+        ),
+        key=lambda pair: pair[0] - pair[1],
+    )
+    return (
+        perimeter_cover_check(
+            nominal_cover_mm,
+            required_cover_mm,
+            max((bar.diameter_mm for bar in bars if bar.row == "outer"), default=0.0),
+        ),
+        minimum_hoop_room_check(
+            surface, nominal_cover_mm, max(bar.diameter_mm for bar in bars)
+        ),
+        ColumnCageCheck(
+            "COLUMN.BAR_DIAMETER",
+            check_min_bar_diameter(minimum),
+            minimum,
+            12,
+            "IS 456:2000 Cl. 26.5.3.1",
+        ),
+        ColumnCageCheck(
+            "COLUMN.CLEAR_SPACING",
+            available >= required,
+            available,
+            required,
+            "IS 456:2000 Cl. 26.3.2",
+        ),
+    )
+
+
 def check_positioned_cage(
     *,
     b_mm: float,
@@ -229,18 +326,12 @@ def check_positioned_cage(
     inner = [bar for bar in bars if bar.row == "inner"]
     minimum_dia = min(bar.diameter_mm for bar in bars)
     maximum_outer_dia = max((bar.diameter_mm for bar in outer), default=0)
-    minimum_tie = max(6, max(bar.diameter_mm for bar in bars) / 4)
+    minimum_tie = minimum_tie_diameter(max(bar.diameter_mm for bar in bars))
     max_pitch = calculate_tie_spacing(b_mm, D_mm, minimum_dia)
-    cover = max(40, required_cover_mm, maximum_outer_dia)
-    record(
-        "COVER",
-        nominal_cover_mm >= cover,
-        nominal_cover_mm,
-        cover,
-        "IS 456:2000 Cl. 26.4",
-    )
-    record(
-        "BAR_DIAMETER", minimum_dia >= 12, minimum_dia, 12, "IS 456:2000 Cl. 26.5.3.1"
+    checks.extend(
+        check_positioned_bars(
+            bars, b_mm, D_mm, nominal_cover_mm, required_cover_mm, aggregate_size_mm
+        )
     )
     record(
         "TIE_DIAMETER", hoop.diameter_mm >= minimum_tie, hoop.diameter_mm, minimum_tie
@@ -248,31 +339,15 @@ def check_positioned_cage(
     record("TIE_SPACING", pitch_mm <= max_pitch, pitch_mm, max_pitch)
     record("TIE_CLOSED", hoop_closed, hoop_closed, True)
 
-    minimum_clearance = min(
-        hypot(
-            left.x_from_left_mm - right.x_from_left_mm,
-            left.y_from_top_mm - right.y_from_top_mm,
-        )
-        - (left.diameter_mm + right.diameter_mm) / 2
-        for left, right in combinations(bars, 2)
-    )
-    clear = all(
-        hypot(
-            left.x_from_left_mm - right.x_from_left_mm,
-            left.y_from_top_mm - right.y_from_top_mm,
-        )
-        - (left.diameter_mm + right.diameter_mm) / 2
-        >= max(left.diameter_mm, right.diameter_mm, aggregate_size_mm + 5, 25)
-        for left, right in combinations(bars, 2)
-    )
     record(
-        "CLEAR_SPACING",
-        clear,
-        minimum_clearance,
-        max(25, minimum_dia, aggregate_size_mm + 5),
-        "IS 456:2000 Cl. 26.3.2",
+        "TIE_LEVELS",
+        pitch_mm >= hoop.diameter_mm,
+        pitch_mm,
+        hoop.diameter_mm,
+        "Non-overlapping successive hoop levels",
     )
-
+    minimum_tail, minimum_radius = ordinary_link_anchorage_limits(hoop.diameter_mm, 135)
+    required_hoop_bend_mm = max(required_hoop_bend_mm, minimum_radius)
     width = b_mm - 2 * nominal_cover_mm - hoop.diameter_mm
     depth = D_mm - 2 * nominal_cover_mm - hoop.diameter_mm
     bend_extent = 2 * hoop.internal_bend_radius_mm + hoop.diameter_mm
@@ -292,7 +367,7 @@ def check_positioned_cage(
     )
     hook_ok = (
         hoop.hook_angle_deg == 135
-        and 6 * hoop.diameter_mm <= hoop.hook_tail_mm <= min(width, depth) - bend_extent
+        and minimum_tail <= hoop.hook_tail_mm <= min(width, depth) - bend_extent
     )
     record("TIE_HOOK_FIT", hook_ok, hook_ok, True, _HOOK_SOURCE)
     face = nominal_cover_mm + hoop.diameter_mm
@@ -311,27 +386,8 @@ def check_positioned_cage(
     )
     record("TIE_ENCLOSURE", encloses, encloses, True)
 
-    def clearances(bar: PositionedColumnBar) -> dict[str, float]:
-        x, y = _point(bar)
-        return {
-            key: distance - bar.diameter_mm / 2
-            for key, distance in (
-                ("left", x),
-                ("right", b_mm - x),
-                ("top", y),
-                ("bottom", D_mm - y),
-            )
-        }
-
     by_id = {bar.bar_id: bar for bar in outer}
-    faces = {
-        bar.bar_id: frozenset(
-            key
-            for key, clear_mm in clearances(bar).items()
-            if -_EPS <= clear_mm - face <= 2 + _EPS
-        )
-        for bar in outer
-    }
+    faces = {bar.bar_id: _outer_faces(bar, b_mm, D_mm, face) for bar in outer}
     corner_pairs = {frozenset(pair) for pair in _CORNERS}
     all_corners = all(
         sum(value == pair for value in faces.values()) == 1 for pair in corner_pairs
@@ -351,7 +407,10 @@ def check_positioned_cage(
         inner_limit = max(
             3 * max(bar.diameter_mm for bar in inner), face + maximum_outer_dia + 2
         )
-        inner_clear = min(min(clearances(bar).values()) for bar in inner)
+        inner_clear = min(
+            min(_face_distances(bar, b_mm, D_mm).values()) - bar.diameter_mm / 2
+            for bar in inner
+        )
         record(
             "INNER_ROW_RESTRAINT", inner_clear >= inner_limit, inner_clear, inner_limit
         )
@@ -411,13 +470,19 @@ def check_positioned_cage(
             tie.diameter_mm,
             minimum_tie,
         )
+        minimum_tail, minimum_radius = ordinary_link_anchorage_limits(
+            tie.diameter_mm, 135
+        )
         minimum_bend = max(
-            required_link_bend_mm, first.diameter_mm / 2, second.diameter_mm / 2
+            minimum_radius,
+            required_link_bend_mm,
+            first.diameter_mm / 2,
+            second.diameter_mm / 2,
         )
         max_bend = min(first.diameter_mm, second.diameter_mm) / 2 + 2
         bend_ok = minimum_bend <= tie.internal_bend_radius_mm <= max_bend
         record("CROSS_TIE_BEND", bend_ok, bend_ok, True, _HOOK_SOURCE)
-        hook_ok = tie.hook_angle_deg == 135 and tie.hook_tail_mm >= 6 * tie.diameter_mm
+        hook_ok = tie.hook_angle_deg == 135 and tie.hook_tail_mm >= minimum_tail
         record("CROSS_TIE_HOOK", hook_ok, hook_ok, True, _HOOK_SOURCE)
         if not bend_ok or not hook_ok:
             continue
@@ -434,6 +499,19 @@ def check_positioned_cage(
         record("CROSS_TIE_COVER", cover_ok, cover_ok, True, _HOOK_SOURCE)
         record(
             "CROSS_TIE_BAR_CLEARANCE", clearance >= -_EPS, clearance, 0, _HOOK_SOURCE
+        )
+        gap = opposed_tail_clearance_mm(
+            dist(path.start_mm, path.end_mm),
+            path.hooks[0].radius_mm,
+            tie.hook_tail_mm,
+            tie.diameter_mm,
+        )
+        record(
+            "CROSS_TIE_TAIL_CLEARANCE",
+            gap >= -_EPS,
+            gap,
+            0,
+            "Opposing 135° returns at the same level",
         )
         paths.append(path)
 

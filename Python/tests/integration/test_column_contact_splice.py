@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+from copy import deepcopy
 from io import StringIO
 from pathlib import Path
 from xml.etree import ElementTree
@@ -147,3 +148,31 @@ def test_contact_splice_reference(case):
             assert (
                 len(root.findall(f".//svg:line[@data-bar-id='{mark}']", ns)) == quantity
             )
+
+
+@pytest.mark.parametrize(
+    "case,moment,capacity",
+    [
+        (_CASES["contact_splice"], 102.73, 102.71709289),
+        (_CORNER_CASES["corner_splice"], 102.73, 102.71662277),
+        (_CASES["six_bar_side_splice"], 102.69, 102.66627808),
+    ],
+)
+def test_shifted_upper_bars_must_balance_both_moments(case, moment, capacity):
+    # The symmetric plane previously left ~0.11–0.14 kNm about X.
+    data = deepcopy(case["request"])
+    data["actions"][2].update(mx_knm=0, my_knm=moment)
+    result = column.check_column_member_detailing(
+        column.load_column_member_detailing(data)
+    )
+    assert result.engineering_status == "FAIL"
+    row = result.calculation["actions"][2]["section"]
+    assert row["governing_layout"] == "upper"
+    y = row["splice_layouts"]["upper"]["axes"]["y"]
+    assert y["p_kn"] == pytest.approx(500, abs=1e-5)
+    assert y["mx_knm"] == pytest.approx(0, abs=1e-5)
+    assert y["my_knm"] == pytest.approx(capacity, abs=1e-5)
+    assert "COLUMN.LAP_SECTION_STRENGTH" in column.render_column_member_detailing_html(
+        result
+    )
+    assert column.render_column_member_bbs_csv(result) is None

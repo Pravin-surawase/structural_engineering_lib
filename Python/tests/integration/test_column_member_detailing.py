@@ -435,6 +435,9 @@ def test_slender_member_action_binding_and_schedule(name):
     drawing = column.render_column_member_detailing_svg(result)
     schedule = column.render_column_member_bbs_csv(result)
     assert identity in report and identity in drawing and drawing in report
+    if name == "slender":
+        assert "COLUMN.TRANSVERSE_CUT_LENGTH" in {i.code for i in result.issues}
+        assert "375.398 mm" in report and "475.398 mm" in report
     if name == "stale_analysis":
         assert wire["envelope"]["freshness_status"] == "STALE"
     if name == "unmatched_second_order":
@@ -467,3 +470,209 @@ def test_slender_member_action_binding_and_schedule(name):
         expected["total_length_mm"]
     )
     assert calculation["bbs"]["total_weight_kg"] == pytest.approx(expected["mass_kg"])
+
+
+def _station(member):
+    action = member["actions"][0]
+    return {
+        **{
+            k: member[k] for k in ("identity", "geometry", "materials", "reinforcement")
+        },
+        "actions": {
+            k: action[k] for k in ("pu_kn", "mx_knm", "my_knm", "check_station_mm")
+        },
+    }
+
+
+@pytest.mark.parametrize("positioned", [False, True])
+def test_rectangular_scope_and_report_are_bound_to_the_checked_station(positioned):
+    if positioned:
+        member = deepcopy(_MIXED_CASES["mixed_continuous"]["request"])
+        load = column.load_positioned_rectangular_member
+        check = column.check_positioned_rectangular_member
+        render = column.render_positioned_rectangular_member_html
+        detail = column.load_positioned_column_member_detailing
+    else:
+        member = deepcopy(_CASES["continuous"]["request"])
+        load = column.load_tied_rectangular_member
+        check = column.check_tied_rectangular_member
+        render = column.render_tied_rectangular_member_html
+        detail = column.load_column_member_detailing
+    data = _station(member)
+    for loader, calculate, payload in (
+        (load, check, data),
+        (detail, column.check_column_member_detailing, member),
+    ):
+        good = loader(payload)
+        bad = good.model_copy(
+            update={"geometry": good.geometry.model_copy(update={"braced": False})}
+        )
+        for fn in (loader, calculate):
+            with pytest.raises(InputContractError):
+                fn(bad)
+    result = check(load(data))
+    assert result.is_ok
+    stale = replace(
+        result,
+        envelope=replace(result.envelope, freshness_status=FreshnessStatus.STALE),
+    )
+    assert "STALE" in render(stale)
+    result.calculation["cage"]["bars"][0]["diameter_mm"] = 99
+    with pytest.raises(InputContractError):
+        render(result)
+
+    short = deepcopy(data)
+    b = short["geometry"]["b_mm"]
+    for length, status in (
+        (3 * b, "HOLD"),
+        (3 * b + 0.01, "PASS"),
+        (12 * b - 0.01, "PASS"),
+        (12 * b, "HOLD"),
+    ):
+        short["geometry"].update(
+            end_condition="HINGED_HINGED", unsupported_length_mm=length
+        )
+        assert check(load(short)).engineering_status == status
+    no_hoop = deepcopy(data)
+    steel = no_hoop["reinforcement"]
+    steel.update(tie=None, cross_ties=[])
+    for offset, status in ((56, "HOLD"), (55.99, "FAIL")):
+        # 40 mm cover + at least 6 mm of hoop + 10 mm bar radius.
+        if positioned:
+            steel["bars"][0]["x_from_left_mm"] = offset
+        else:
+            steel["bar_center_offset_mm"] = offset
+        unsupported = check(load(no_hoop))
+        assert unsupported.engineering_status == status
+        assert ("COLUMN.MINIMUM_HOOP_ROOM" in {i.code for i in unsupported.issues}) == (
+            offset < 56
+        )
+    member["materials"]["fck_nmm2"] = 15
+    assert check(load(data)).engineering_status == "FAIL"
+    failed = column.check_column_member_detailing(detail(member))
+    assert failed.engineering_status == "FAIL"
+    assert (
+        "development required unavailable"
+        in column.render_column_member_detailing_html(failed)
+    )
+    assert column.render_column_member_bbs_csv(failed) is None
+
+
+@pytest.mark.parametrize(
+    "change,ratio",
+    [
+        ({}, 0.35714470265),
+        ({"y_from_top_mm": 345}, 0.36141079532),
+        ({"diameter_mm": 20}, 0.35087003276),
+    ],
+)
+def test_actual_positions_control_strength_independently_of_missing_link(change, ratio):
+    # Independent force integration at Pu=800, Mx=75, My=-45. Vary only I2.
+    data = _station(deepcopy(_MIXED_CASES["mixed_continuous"]["request"]))
+    steel = data["reinforcement"]
+    bar = next(bar for bar in steel["bars"] if bar["bar_id"] == "I2")
+    bar.update(change)
+    for status in ("PASS", "HOLD"):
+        if status == "HOLD":
+            steel["cross_ties"].pop()
+        result = column.check_positioned_rectangular_member(
+            column.load_positioned_rectangular_member(data)
+        )
+        assert result.engineering_status == status
+        calc = result.calculation
+        assert calc["strength_status"] == "PASS"
+        assert calc["restraint_status"] == status
+        assert calc["strength"]["governing_ratio"] == pytest.approx(ratio, abs=1e-7)
+
+
+def test_known_placement_failures_survive_missing_hoop_and_overlap_is_signed():
+    data = _station(deepcopy(_MIXED_CASES["mixed_continuous"]["request"]))
+    steel = data["reinforcement"]
+
+    def check():
+        return column.check_positioned_rectangular_member(
+            column.load_positioned_rectangular_member(data)
+        )
+
+    # X1 tip gap = span + sqrt(2)*(centreline radius - tail) - diameter.
+    for delta, status in ((-0.001, "PASS"), (0.001, "FAIL")):
+        steel["cross_ties"][2].update(
+            hook_side="negative", hook_tail_mm=15 + 320 / 2**0.5 + delta
+        )
+        result = check()
+        assert result.engineering_status == status
+        assert (
+            "COLUMN.CROSS_TIE_TAIL_CLEARANCE" in {i.code for i in result.issues}
+        ) == (delta > 0)
+    steel["tie"] = None
+    steel["bars"][-1].update(x_from_left_mm=295, y_from_top_mm=455, diameter_mm=10)
+    result = check()
+    assert result.engineering_status == "FAIL"
+    assert {"COLUMN.TIE_REQUIRED", "COLUMN.BAR_DIAMETER", "COLUMN.CLEAR_SPACING"} <= {
+        i.code for i in result.issues
+    }
+
+
+@pytest.mark.parametrize(
+    "index,key,sign,d,limit",
+    [
+        (
+            1,
+            "vx_kn",
+            -1,
+            450 - (2 * 20**2 * 62 + 16**2 * 60) / (2 * 20**2 + 16**2),
+            219.694228264,
+        ),
+        (
+            0,
+            "vy_kn",
+            1,
+            550 - (20**2 * 62 + 16**2 * 60) / (20**2 + 16**2),
+            361.608520798,
+        ),
+    ],
+)
+def test_mixed_outer_face_centroid_controls_shear_and_schedule(
+    index, key, sign, d, limit
+):
+    data = deepcopy(_MIXED_CASES["mixed_continuous"]["request"])
+    data["actions"] = [data["actions"][index]]
+    for delta, status in ((-0.0001, "PASS"), (0.0001, "FAIL")):
+        data["actions"][0][key] = sign * (limit + delta)
+        result = column.check_column_member_detailing(
+            column.load_positioned_column_member_detailing(data)
+        )
+        assert result.engineering_status == status
+        shear = result.calculation["governing_shear"]["shear"]
+        assert shear["d_mm"] == pytest.approx(d, abs=1e-8)
+        assert shear["capacity_kn"] == pytest.approx(limit, abs=1e-7)
+        assert (column.render_column_member_bbs_csv(result) is not None) == (
+            status == "PASS"
+        )
+
+
+def test_unsupported_simultaneous_shear_preserves_individual_overload():
+    data = deepcopy(_MIXED_CASES["mixed_continuous"]["request"])
+    data["actions"][0]["vx_kn"] = -400
+    result = column.check_column_member_detailing(
+        column.load_positioned_column_member_detailing(data)
+    )
+    assert result.engineering_status == "FAIL"
+    assert {"COLUMN.COMBINED_SHEAR", "COLUMN.SHEAR_CAPACITY"} <= {
+        i.code for i in result.issues
+    }
+    assert column.render_column_member_bbs_csv(result) is None
+
+
+@pytest.mark.parametrize("mark,cut", [("H", 1040), ("XT", 190), ("YT", 290)])
+def test_supplied_cuts_must_include_returns(mark, cut):
+    data = deepcopy(_CASES["continuous"]["request"])
+    data["transverse_cut_schedule"]["cut_lengths_mm"][mark] = cut
+    result = column.check_column_member_detailing(
+        column.load_column_member_detailing(data)
+    )
+    assert result.engineering_status == "FAIL"
+    assert f"{mark} supplies {cut} mm" in column.render_column_member_detailing_html(
+        result
+    )
+    assert column.render_column_member_bbs_csv(result) is None

@@ -1,7 +1,7 @@
 {
   "schema_version": "library-030-col07-slender-lap-reference/v1",
   "frozen_production_base": "4f9af7321f6762c932ca14c6d4a9d337004d5f59",
-  "legacy_fixture_sha256": "3d2871c091b25e351de20045ec11ea6fd966eb5d3a575ac9ec293ddc0845ce55",
+  "legacy_fixture_sha256": "79925cef026efa98ce7f03098fad4862b32c6a6871d43f332b41860fcca5489b",
   "sources": [
     "BIS IS 456:2000 Cl. 26.2.1, 26.2.5.1, 26.3.2, 26.5.3 and 39.6\u201339.7. https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf",
     "check_library_029_col04_reference.py supplies the independent fixed-load section integration. check_library_029_col07_splice_reference.py supplies the straight paired contact and link geometry precedent."

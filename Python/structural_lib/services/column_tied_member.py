@@ -10,11 +10,12 @@ from typing import Any, Literal
 from structural_lib.codes.is456.column._strain_compatibility import (
     COLUMN_SECTION_METHOD,
 )
-from structural_lib.codes.is456.column.axial import classify_column, effective_length
 from structural_lib.codes.is456.column.four_corner import (
     FourCornerCage,
     RectangularBarLayout,
     evaluate_rectangular_restraint,
+    minimum_hoop_room_check,
+    perimeter_cover_check,
     resolve_rectangular_bars,
 )
 from structural_lib.codes.is456.column.midpoint_ties import (
@@ -22,23 +23,24 @@ from structural_lib.codes.is456.column.midpoint_ties import (
     check_midpoint_ties,
 )
 from structural_lib.codes.is456.column.positioned import positioned_member_strength
-from structural_lib.core.data_types import ColumnClassification, EndCondition
 from structural_lib.core.result_contract import EngineeringStatus, StructuralIssueV1
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
+    _require_bound_family_artifact,
     canonical_family_result,
     require_request_type,
 )
+from structural_lib.services.column_member import _short_rectangular_profile
 from structural_lib.services.column_member import (
     combined_column_status as combined_column_status,
 )
-from structural_lib.services.column_member import record_member_length_failure
 from structural_lib.services.contracts.column_member import (
     FourCornerColumnGeometryV1,
     RectangularColumnActionsV1,
     RectangularColumnCageV1,
     TiedRectangularColumnInputV1,
 )
+from structural_lib.services.contracts.common import _validate_copied_input
 
 _WORKFLOW = "is456.column.tied-rectangular-member-check/v1"
 _STRENGTH_SOURCE = "IS 456:2000 Cl. 25.4, 38.1, 39.1, 39.5 and 39.6"
@@ -98,7 +100,23 @@ def evaluate_tied_rectangular_cage(
             tie_hook_tail_mm=tie.hook_tail_mm,
         )
 
-    section_checks = layout.checks if cage is None else cage.checks
+    section_checks = (
+        cage.checks
+        if cage is not None
+        else (
+            *layout.checks,
+            minimum_hoop_room_check(
+                steel.bar_center_offset_mm - steel.longitudinal_bar_diameter_mm / 2,
+                steel.nominal_cover_mm,
+                steel.longitudinal_bar_diameter_mm,
+            ),
+            perimeter_cover_check(
+                steel.nominal_cover_mm,
+                steel.project_required_cover_mm,
+                steel.longitudinal_bar_diameter_mm,
+            ),
+        )
+    )
     for check in section_checks:
         record(
             check.code,
@@ -163,6 +181,7 @@ def check_tied_rectangular_member(
 ) -> CanonicalFamilyResultV1[dict[str, Any]]:
     """Check the supplied signed load pair and fully identified cage."""
     require_request_type(request, TiedRectangularColumnInputV1)
+    request = _validate_copied_input(TiedRectangularColumnInputV1, request)
     geometry, actions = request.geometry, request.actions
     steel, materials = request.reinforcement, request.materials
     checks: list[dict[str, Any]] = []
@@ -177,35 +196,10 @@ def check_tied_rectangular_member(
         if status is not EngineeringStatus.PASS:
             issues.append(StructuralIssueV1(code, path, message))
 
-    record_member_length_failure(
-        geometry.unsupported_length_mm, geometry.b_mm, geometry.D_mm, record
+    le, column_profile = _short_rectangular_profile(
+        geometry, materials.fck_nmm2, record
     )
-    le = effective_length(
-        geometry.unsupported_length_mm, EndCondition[geometry.end_condition]
-    )
-    short = all(
-        classify_column(le, dimension) is ColumnClassification.SHORT
-        for dimension in (geometry.D_mm, geometry.b_mm)
-    )
-    record(
-        "COLUMN.SHORT_PROFILE",
-        EngineeringStatus.PASS if short else EngineeringStatus.HOLD,
-        "geometry",
-        "This profile requires both effective-length ratios below 12.",
-        effective_length_mm=le,
-        slenderness_x=le / geometry.D_mm,
-        slenderness_y=le / geometry.b_mm,
-        source_reference="IS 456:2000 Cl. 25.1.2 and Cl. 25.2 Table 28",
-    )
-    supported_materials = materials.fck_nmm2 <= 60
-    if not supported_materials:
-        record(
-            "COLUMN.CONCRETE_PROFILE",
-            EngineeringStatus.HOLD,
-            "materials.fck_nmm2",
-            "The tied rectangular profile is bounded to concrete grades up to M60.",
-        )
-
+    profile_status = combined_column_status(*(item["status"] for item in checks))
     calculation: dict[str, Any] = {
         "scope": "Short braced tied rectangle at one supplied station",
         "layout": steel.layout,
@@ -221,13 +215,17 @@ def check_tied_rectangular_member(
         b_mm=geometry.b_mm, D_mm=geometry.D_mm, steel=steel, record=record
     )
     calculation["cage"] = asdict(cage) if cage is not None else None
+    if cage is not None and steel.tie is not None:
+        calculation["cage"]["tie_centreline_bend_radius_mm"] = (
+            steel.tie.internal_bend_radius_mm + steel.tie.diameter_mm / 2
+        )
     calculation["cross_ties"] = paths
     calculation["longitudinal_bars"] = tuple(asdict(bar) for bar in layout.bars)
     restraint_status = combined_column_status(
         *(item["status"] for item in checks[first_detail:])
     )
     strength_status = EngineeringStatus.HOLD
-    if short and supported_materials and layout.strength_supported:
+    if column_profile and materials.fck_nmm2 <= 60 and layout.strength_supported:
         strength = positioned_member_strength(
             b_mm=geometry.b_mm,
             D_mm=geometry.D_mm,
@@ -276,6 +274,7 @@ def check_tied_rectangular_member(
                 source_reference=_STRENGTH_SOURCE,
             )
 
+    strength_status = combined_column_status(profile_status, strength_status)
     calculation["strength_status"] = strength_status
     calculation["restraint_status"] = restraint_status
     status = combined_column_status(
@@ -285,6 +284,7 @@ def check_tied_rectangular_member(
         request,
         calculation,
         workflow_id=_WORKFLOW,
+        bind_artifact=True,
         engineering_status=status,
         assumptions=(
             "Positive Mx compresses the top face and positive My compresses the left face.",
@@ -292,6 +292,7 @@ def check_tied_rectangular_member(
             "The supplied project cover and bend reference apply to this station.",
         ),
         limitations=(
+            "This station checks compression and signed moments. Use the member detailing check for shear and tie zones.",
             "Section strength uses the declared longitudinal bars. Member acceptance also requires valid restraint.",
             "Covers the three symmetric equal-bar layouts and partial-compression strength at one station.",
             "The section schematic identifies restraint paths. Joint and splice detailing, fabrication lengths and member-wide scheduling require separate evidence.",
@@ -367,7 +368,9 @@ def rectangular_section_markup(
             f'<circle cx="{x}" cy="{y}" r="{bar["diameter_mm"] / 2}" fill="#172b4d">'
             f"<title>{bar_id}</title></circle>"
         )
-        bars.append(f"<li>{bar_id} · x {x:g} mm · y {y:g} mm</li>")
+        bars.append(
+            f"<li>{bar_id} · Ø{bar['diameter_mm']:g} mm · x {x:g} mm · y {y:g} mm</li>"
+        )
     return section, bars
 
 
@@ -379,11 +382,16 @@ def _render_rectangular_section(
     capacity_keys: tuple[str, str] = ("x", "y"),
 ) -> str:
     """Render either checked local section without recalculating the result."""
+    input_hash = _require_bound_family_artifact(result)
     payload = result.to_dict()
     calculation = payload["calculation"]
     width, depth = geometry.b_mm, geometry.D_mm
-    status = result.engineering_status.value
-    input_hash = payload["envelope"]["result_identity"]["input_hash"]
+    status = result.envelope.overall_status.value
+    heading = (
+        "Engineering status"
+        if status == result.engineering_status.value
+        else "Overall status"
+    )
     cage = calculation["cage"]
     section, bars = rectangular_section_markup(
         cage,
@@ -395,6 +403,7 @@ def _render_rectangular_section(
 
     rows = "".join(
         f"<tr><td>{escape(check['code'])}</td><td>{escape(check['status'])}</td>"
+        f"<td>{escape(str(check.get('actual','')))}</td><td>{escape(str(check.get('limit','')))}</td>"
         f"<td>{escape(check['message'])}</td></tr>"
         for check in calculation["checks"]
     )
@@ -413,6 +422,24 @@ def _render_rectangular_section(
             f"My capacity {strength['axes'][capacity_keys[1]]['capacity_knm']:.3f} kNm · "
             f"Governing ratio {strength['governing_ratio']:.5f}</p>"
         )
+        if "direct_ratio" in strength:
+            minima = strength["minimum_eccentricity_ratios"]
+            strength_html += (
+                f"<p>Signed equilibrium ratio {strength['direct_ratio']:.6f} · "
+                f"Contour {strength['contour_ratio']:.6f} · Separate minima X/Y "
+                f"{minima['x']:.6f} / {minima['y']:.6f}</p>"
+            )
+        else:
+            strength_html += (
+                f"<p>Contour {strength['interaction_ratio']:.6f} · Separate minima X/Y "
+                f"{strength['minimum_eccentricity_ratio_x']:.6f} / {strength['minimum_eccentricity_ratio_y']:.6f}</p>"
+            )
+    hoop = payload["request"]["reinforcement"]["tie"]
+    hoop_text = (
+        f"{escape(hoop['tie_id'])} · Ø{hoop['diameter_mm']:g} mm at {hoop['spacing_mm']:g} mm"
+        if hoop
+        else "Missing"
+    )
     title = "Tied rectangular column member check"
     page_title = "Tied rectangular column check"
     if result.workflow_id != _WORKFLOW:
@@ -428,15 +455,18 @@ table{{border-collapse:collapse}}td,th{{border:1px solid #c4ceda;padding:.45rem}
 svg{{max-width:100%;height:auto}}code{{overflow-wrap:anywhere}}</style></head>
 <body><h1>{title}</h1>
 <p>Case {escape(result.identity.case_id)} · Station {actions.check_station_mm:g} mm</p>
-<p><strong>Engineering status {status}</strong> · {result.envelope.review_status.value}</p>
+<p>Member {escape(result.identity.member_id or "unspecified")} · {width:g} × {depth:g} mm · {escape(geometry.end_condition)}</p>
+<p>Unsupported length {geometry.unsupported_length_mm:g} mm · Effective length {calculation["effective_length_mm"]:g} mm · Hoop {hoop_text}</p>
+<p><strong>{heading} {status}</strong> · {result.envelope.review_status.value}</p>
 {check_status}<p>Input SHA-256 <code>{input_hash}</code></p>
 <p>Pu {actions.pu_kn:g} kN · Mx {actions.mx_knm:g} kNm · My {actions.my_knm:g} kNm</p>
+<p>Positive Mx compresses the top and positive My compresses the left.</p>
 <h2>Section and restraint schematic</h2>
 <svg viewBox="0 0 {width} {depth}" width="300" role="img" aria-label="Column section and restraint paths">
 <rect x="0" y="0" width="{width}" height="{depth}" fill="#f4f7fa" stroke="#172b4d"/>
 {''.join(section)}</svg>
 <ul>{''.join(bars)}{tie_rows}</ul>
-<h2>Checks</h2><table><tr><th>Check</th><th>Status</th><th>Meaning</th></tr>{rows}</table>
+<h2>Checks</h2><table><tr><th>Check</th><th>Status</th><th>Actual</th><th>Limit</th><th>Meaning</th></tr>{rows}</table>
 <h2>Strength</h2>{strength_html}
 <h2>Sources and scope</h2><ul>{sources}{limits}</ul></body></html>
 """

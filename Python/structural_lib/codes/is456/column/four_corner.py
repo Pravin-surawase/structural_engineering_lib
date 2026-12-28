@@ -95,20 +95,44 @@ def _longitudinal_checks(
     )
 
 
+def perimeter_cover_check(
+    nominal_cover_mm: float, project_required_cover_mm: float, bar_diameter_mm: float
+) -> ColumnCageCheck:
+    """The specified nominal cover can be checked before resolving the hoop."""
+    required_cover = max(40.0, bar_diameter_mm, project_required_cover_mm)
+    return ColumnCageCheck(
+        "COLUMN.COVER",
+        nominal_cover_mm >= required_cover,
+        nominal_cover_mm,
+        required_cover,
+        "IS 456:2000 Cl. 26.4.2.1 and project cover requirement",
+    )
+
+
+def minimum_hoop_room_check(
+    bar_surface_cover_mm: float, nominal_cover_mm: float, largest_bar_mm: float
+) -> ColumnCageCheck:
+    """Necessary space for any legal perimeter tie. A fitting path still needs evidence."""
+    room = bar_surface_cover_mm - nominal_cover_mm
+    required = minimum_tie_diameter(largest_bar_mm)
+    return ColumnCageCheck(
+        "COLUMN.MINIMUM_HOOP_ROOM",
+        room >= required,
+        room,
+        required,
+        "Bar surface to nominal cover line, IS 456:2000 Cl. 26.5.3.2(a)",
+    )
+
+
 def _perimeter_checks(
     nominal_cover_mm: float,
     project_required_cover_mm: float,
     bar_diameter_mm: float,
     inset_mm: float,
 ) -> tuple[ColumnCageCheck, ...]:
-    required_cover = max(40.0, bar_diameter_mm, project_required_cover_mm)
     return (
-        ColumnCageCheck(
-            "COLUMN.COVER",
-            nominal_cover_mm >= required_cover,
-            nominal_cover_mm,
-            required_cover,
-            "IS 456:2000 Cl. 26.4.2.1 and project cover requirement",
+        perimeter_cover_check(
+            nominal_cover_mm, project_required_cover_mm, bar_diameter_mm
         ),
         ColumnCageCheck(
             "COLUMN.PERIMETER_RESTRAINT_INSET",

@@ -11,7 +11,6 @@ from structural_lib.codes.is456.column._common import _calculate_puz
 from structural_lib.codes.is456.column._strain_compatibility import (
     COLUMN_SECTION_METHOD,
 )
-from structural_lib.codes.is456.column.axial import classify_column, effective_length
 from structural_lib.codes.is456.column.detailing import check_longitudinal_limits
 from structural_lib.codes.is456.column.positioned_biaxial import (
     PositionedColumnBar,
@@ -21,21 +20,25 @@ from structural_lib.codes.is456.column.positioned_cage import (
     PositionedCrossTie,
     PositionedTie,
     PositionedTiePath,
+    check_positioned_bars,
     check_positioned_cage,
 )
-from structural_lib.core.data_types import ColumnClassification, EndCondition
 from structural_lib.core.result_contract import EngineeringStatus, StructuralIssueV1
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
     canonical_family_result,
     require_request_type,
 )
-from structural_lib.services.column_member import record_member_length_failure
+from structural_lib.services.column_member import (
+    _short_rectangular_profile,
+    combined_column_status,
+)
 from structural_lib.services.column_tied_member import _render_rectangular_section
 from structural_lib.services.contracts.column_member import (
     PositionedColumnCageV1,
     PositionedRectangularColumnInputV1,
 )
+from structural_lib.services.contracts.common import _validate_copied_input
 
 _WORKFLOW = "is456.column.positioned-rectangular-member-check/v1"
 _STRENGTH = "IS 456:2000 Cl. 25.4, 38.1, 39.1, 39.5 and 39.6"
@@ -62,6 +65,14 @@ def evaluate_positioned_rectangular_cage(
     paths: tuple[PositionedTiePath, ...] = ()
     tie = steel.tie
     if tie is None:
+        cage_checks = check_positioned_bars(
+            bars,
+            b_mm,
+            D_mm,
+            steel.nominal_cover_mm,
+            steel.project_required_cover_mm,
+            steel.aggregate_size_mm,
+        )
         record(
             "COLUMN.TIE_REQUIRED",
             EngineeringStatus.HOLD,
@@ -97,16 +108,7 @@ def evaluate_positioned_rectangular_cage(
             tie.internal_bend_radius_mm + tie.diameter_mm / 2
         )
         paths = detail.cross_ties
-        for check in detail.checks:
-            record(
-                check.code,
-                EngineeringStatus.PASS if check.passed else EngineeringStatus.FAIL,
-                "reinforcement",
-                check.code.removeprefix("COLUMN.").replace("_", " ").lower(),
-                actual=check.actual,
-                limit=check.limit,
-                source_reference=check.source_reference,
-            )
+        cage_checks = detail.checks
         if detail.unrestrained_ids:
             record(
                 "COLUMN.CROSS_TIE_REQUIRED",
@@ -115,6 +117,16 @@ def evaluate_positioned_rectangular_cage(
                 "Each outer intermediate bar needs a checked link.",
                 unrestrained_ids=detail.unrestrained_ids,
             )
+    for check in cage_checks:
+        record(
+            check.code,
+            EngineeringStatus.PASS if check.passed else EngineeringStatus.FAIL,
+            "reinforcement",
+            check.code.removeprefix("COLUMN.").replace("_", " ").lower(),
+            actual=check.actual,
+            limit=check.limit,
+            source_reference=check.source_reference,
+        )
     return cage, paths
 
 
@@ -123,6 +135,7 @@ def check_positioned_rectangular_member(
 ) -> CanonicalFamilyResultV1[dict[str, Any]]:
     """Report independent strength and local restraint for the supplied cage."""
     require_request_type(request, PositionedRectangularColumnInputV1)
+    request = _validate_copied_input(PositionedRectangularColumnInputV1, request)
     geometry, actions = request.geometry, request.actions
     steel, materials = request.reinforcement, request.materials
     bars = tuple(PositionedColumnBar(**bar.model_dump()) for bar in steel.bars)
@@ -142,34 +155,10 @@ def check_positioned_rectangular_member(
         if status is not EngineeringStatus.PASS:
             issues.append(StructuralIssueV1(code, path, message))
 
-    record_member_length_failure(
-        geometry.unsupported_length_mm, geometry.b_mm, geometry.D_mm, record
+    le, column_profile = _short_rectangular_profile(
+        geometry, materials.fck_nmm2, record
     )
-    le = effective_length(
-        geometry.unsupported_length_mm, EndCondition[geometry.end_condition]
-    )
-    short = all(
-        classify_column(le, dimension) is ColumnClassification.SHORT
-        for dimension in (geometry.D_mm, geometry.b_mm)
-    )
-    record(
-        "COLUMN.SHORT_PROFILE",
-        EngineeringStatus.PASS if short else EngineeringStatus.HOLD,
-        "geometry",
-        "Both effective-length ratios must be below 12.",
-        effective_length_mm=le,
-        slenderness_x=le / geometry.D_mm,
-        slenderness_y=le / geometry.b_mm,
-        source_reference="IS 456:2000 Cl. 25.1.2 and Cl. 25.2 Table 28",
-    )
-    materials_ok = materials.fck_nmm2 <= 60
-    if not materials_ok:
-        record(
-            "COLUMN.CONCRETE_PROFILE",
-            EngineeringStatus.HOLD,
-            "materials",
-            "This profile admits concrete grades up to M60.",
-        )
+    profile_status = combined_column_status(*(item["status"] for item in checks))
     ratio_ok = minimum_ok and maximum_ok
     record(
         "COLUMN.LONGITUDINAL_RATIO",
@@ -192,18 +181,10 @@ def check_positioned_rectangular_member(
     restraint_checks = [
         check["status"] for check in checks if check["path"].startswith("reinforcement")
     ]
-    restraint_status = (
-        EngineeringStatus.FAIL
-        if EngineeringStatus.FAIL in restraint_checks
-        else (
-            EngineeringStatus.HOLD
-            if EngineeringStatus.HOLD in restraint_checks
-            else EngineeringStatus.PASS
-        )
-    )
+    restraint_status = combined_column_status(*restraint_checks)
     strength = None
     strength_status = EngineeringStatus.HOLD
-    if short and materials_ok and ratio_ok:
+    if column_profile and materials.fck_nmm2 <= 60 and ratio_ok:
         puz = _calculate_puz(
             geometry.b_mm, geometry.D_mm, materials.fck_nmm2, materials.fy_nmm2, area
         )
@@ -254,15 +235,9 @@ def check_positioned_rectangular_member(
                     source_reference=_STRENGTH,
                 )
 
-    statuses = {check["status"] for check in checks} | {strength_status}
-    status = (
-        EngineeringStatus.FAIL
-        if EngineeringStatus.FAIL in statuses
-        else (
-            EngineeringStatus.HOLD
-            if EngineeringStatus.HOLD in statuses
-            else EngineeringStatus.PASS
-        )
+    strength_status = combined_column_status(profile_status, strength_status)
+    status = combined_column_status(
+        strength_status, *(item["status"] for item in checks)
     )
     calculation = {
         "scope": "Short braced positioned rectangle at one supplied station",
@@ -286,6 +261,7 @@ def check_positioned_rectangular_member(
         request,
         calculation,
         workflow_id=_WORKFLOW,
+        bind_artifact=True,
         engineering_status=status,
         assumptions=(
             "Positive Mx compresses the top and positive My compresses the left.",
@@ -293,6 +269,7 @@ def check_positioned_rectangular_member(
             "The hoop and open links occupy separate transverse planes. The hoop closure follows the supplied local schedule.",
         ),
         limitations=(
+            "This station checks compression and signed moments. Use the member detailing check for shear and tie zones.",
             "One short braced section with aligned opposite-face open links.",
             "Section quantities and link paths do not determine member-wide fabrication, splices or joint anchorage.",
             "Section strength is reported independently of local restraint. The combined engineering status governs use.",

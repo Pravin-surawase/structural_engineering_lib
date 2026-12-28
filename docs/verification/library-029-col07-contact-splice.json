@@ -4,6 +4,7 @@
   "sources": [
     "IS 456:2000 Cl. 26.1.1, 26.2.1.2, 26.2.2.4(b), 26.2.5.1, 26.3.2, 26.4 and 26.5.3.",
     "https://www.cracindia.in/admin/uploads/IS-456.pdf",
+    "F11 correction from 671013e3. COL03 horizontal strips enforce zero orthogonal moment after transfer.",
     "BIS SP 34:1987 Fig. 4.4 and section 4.6. https://law.resource.org/pub/in/bis/S03/is.sp.34.1987.pdf"
   ],
   "method": "Contact bar circles and quadrant geometry checked analytically. Two 90 degree curves and 8d tail at each open-link end. Station grid verified against both ends of overlap. Independently integrated fixed-load sections before and after transfer. Piece lengths from straight elevations and true centreline arc lengths. Hoop cut remains supplied by the fixture.",
@@ -337,8 +338,8 @@
             "station_mm": 150,
             "capacities_knm": {
               "lower": {
-                "x": 152.54080194281187,
-                "y": 102.73794604190624
+                "x": 152.54080194277478,
+                "y": 102.73794604189386
               }
             }
           },
@@ -346,12 +347,12 @@
             "station_mm": 1500,
             "capacities_knm": {
               "lower": {
-                "x": 152.54080194281187,
-                "y": 102.73794604190624
+                "x": 152.54080194277478,
+                "y": 102.73794604189386
               },
               "upper": {
-                "x": 153.35970776520057,
-                "y": 102.73794604190624
+                "x": 153.35970776542985,
+                "y": 102.71709289009402
               }
             }
           },
@@ -359,8 +360,8 @@
             "station_mm": 2850,
             "capacities_knm": {
               "upper": {
-                "x": 152.37051540555098,
-                "y": 102.73794604190624
+                "x": 152.37051540533736,
+                "y": 102.71709289009404
               }
             }
           }
@@ -2101,8 +2102,8 @@
             "station_mm": 150,
             "capacities_knm": {
               "lower": {
-                "x": 122.59509355301833,
-                "y": 102.71086899209394
+                "x": 122.59509355314411,
+                "y": 102.71086899207407
               }
             }
           },
@@ -2110,12 +2111,12 @@
             "station_mm": 1500,
             "capacities_knm": {
               "lower": {
-                "x": 122.59509355301833,
-                "y": 102.71086899209394
+                "x": 122.59509355314411,
+                "y": 102.71086899207407
               },
               "upper": {
-                "x": 123.69932087509457,
-                "y": 102.71086899209394
+                "x": 123.69932087513288,
+                "y": 102.66627808224099
               }
             }
           },
@@ -2123,8 +2124,8 @@
             "station_mm": 2850,
             "capacities_knm": {
               "upper": {
-                "x": 122.11019532735432,
-                "y": 102.71086899209394
+                "x": 122.11019532754658,
+                "y": 102.66627808224099
               }
             }
           }

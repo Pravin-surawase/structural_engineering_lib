@@ -11,6 +11,7 @@ from itertools import combinations, pairwise
 from pathlib import Path
 
 from check_library_029_col03_reference import reference as section_reference
+from check_library_029_col07_mixed_reference import mixed_setback_mm
 
 HERE = Path(__file__).resolve().parent
 BASE = HERE / "library-029-col07-mixed-member.json"
@@ -102,7 +103,12 @@ def gross_kern_stress(pu, abs_mx, abs_my, width, depth):
 def shear(action, pitch, width, depth):
     vx, vy = action["vx_kn"], action["vy_kn"]
     axis, demand = ("x", vx) if vx else ("y", vy)
-    web_width, effective_depth = (depth, width - 60) if vx else (width, depth - 60)
+    # Translating the side pair along its faces does not change either row centroid.
+    web_width, effective_depth = (
+        (depth, width - mixed_setback_mm(1))
+        if vx
+        else (width, depth - mixed_setback_mm(2))
+    )
     axial_factor = min(1.5, 1 + 3000 * action["pu_kn"] / (width * depth * 30))
     concrete = 0.29 * axial_factor * web_width * effective_depth / 1000
     hoop = 0.87 * 415 * 2 * area(10) * effective_depth / (1000 * pitch)
@@ -321,7 +327,7 @@ def action_checks(request, lower, upper):
             )
             for label, bars in effective.items()
         }
-        pitch = min(
+        pitch = max(
             zone["pitch_mm"]
             for zone in request["tie_zones"]
             if zone["start_mm"] <= z <= zone["end_mm"]
@@ -490,6 +496,7 @@ def fixture():
             "IS 456:2000 Clauses 25.4, 26.2, 26.3.2, 26.4, 26.5.3, 38.1, 39 and 40 and Tables 19 and 20.",
             "https://www.cracindia.in/admin/uploads/IS-456.pdf",
             "COL03 independent strip quadrature and fixed-Pu demand ray. Evaluate both transferred bar layouts in the overlap.",
+            "F11 uses the actual two corner bars and the credited intermediate steel on each face for shear.",
             "COL07 mixed continuous hoop register and positioned link bends. X1 keeps its original 135 degree geometry outside the lap.",
             "COL07 contact reference uses the 10% conservative two-bar contact allowance and an inner/outer link each within 4d of each end.",
         ],

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from itertools import pairwise
+from math import pi, sqrt
 
 from .four_corner import ColumnCageCheck, FourCornerCage
 
@@ -34,6 +35,7 @@ class MidpointTiePath:
     internal_bend_radius_mm: float
     hook_angle_deg: float
     hook_tail_mm: float
+    centreline_length_mm: float
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,13 @@ class MidpointTieChecks:
     paths: tuple[MidpointTiePath, ...]
     checks: tuple[ColumnCageCheck, ...]
     missing_pairs: tuple[tuple[str, str], ...]
+
+
+def opposed_tail_clearance_mm(
+    span_mm: float, radius_mm: float, tail_mm: float, diameter_mm: float
+) -> float:
+    """Signed gap of two coplanar inward 135° tips. A negative value includes crossed tails."""
+    return span_mm + sqrt(2) * (radius_mm - tail_mm) - diameter_mm
 
 
 def check_midpoint_ties(
@@ -98,8 +107,13 @@ def check_midpoint_ties(
         # bend-plus-tail reach between each midpoint and the nearest corner.
         bend_extent = bend_radius_mm + diameter_mm
         bar_radius = first.diameter_mm / 2
+        centre_radius = bend_radius_mm + diameter_mm / 2
         hook_fits = (
-            bend_radius_mm >= bar_radius
+            opposed_tail_clearance_mm(
+                link_span, centre_radius, hook_tail_mm, diameter_mm
+            )
+            >= -1e-8
+            and bend_radius_mm >= bar_radius
             and offset - bend_extent >= nominal_cover_mm
             and 2 * bend_extent <= link_span
             and bend_extent + hook_tail_mm <= face_span / 2 - bar_radius
@@ -121,6 +135,7 @@ def check_midpoint_ties(
                 bend_radius_mm,
                 hook_angle_deg,
                 hook_tail_mm,
+                link_span + 2 * (centre_radius * 3 * pi / 4 + hook_tail_mm),
             )
         )
 
