@@ -416,7 +416,7 @@ def _check_actions(
                 upper_strength = positioned_biaxial_strength(
                     **section_inputs, bars=splice.upper_bars
                 )
-                upper = (
+                upper: dict[str, Any] = (
                     asdict(upper_strength)
                     if upper_strength is not None
                     else {"governing_ratio": None}

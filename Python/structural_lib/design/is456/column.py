@@ -734,7 +734,7 @@ def load_slender_rectangular_member(
     """
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(SlenderRectangularColumnInputV1, value)
-    return model_validate_or_error(SlenderRectangularColumnInputV1, value)
+    return _validate_copied_input(SlenderRectangularColumnInputV1, value)
 
 
 def check_slender_rectangular_member(

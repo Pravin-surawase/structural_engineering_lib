@@ -89,7 +89,17 @@ def _short_rectangular_profile(
         slenderness_y=le / geometry.b_mm,
         source_reference="IS 456:2000 Cl. 25.1.2, Cl. 25.2 Table 28",
     )
-    column_limit = 3 * min(geometry.b_mm, geometry.D_mm)
+    column = _rectangular_column_scope(
+        le, min(geometry.b_mm, geometry.D_mm), fck_nmm2, record
+    )
+    return le, short and column
+
+
+def _rectangular_column_scope(
+    le: float, least_dimension_mm: float, fck_nmm2: float, record: Callable[..., None]
+) -> bool:
+    """Screen grade and pedestal applicability even for explicitly restrained axes."""
+    column_limit = 3 * least_dimension_mm
     if le <= column_limit:
         record(
             "COLUMN.PEDESTAL",
@@ -111,7 +121,6 @@ def _short_rectangular_profile(
             source_reference="IS 456:2000 Cl. 6.1.2, Table 5",
         )
     if fck_nmm2 > 60:
-        # Retain the numerical screen below so a known failure still governs.
         record(
             "COLUMN.CONCRETE_PROFILE",
             EngineeringStatus.HOLD,
@@ -121,7 +130,7 @@ def _short_rectangular_profile(
             limit=60,
             source_reference="IS 456:2000 Amendment 4, Table 2 Note 2",
         )
-    return le, short and le > column_limit
+    return le > column_limit
 
 
 def check_four_corner_member(
