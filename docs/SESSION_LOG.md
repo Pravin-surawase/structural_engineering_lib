@@ -24,9 +24,11 @@
 
 - Keep shear roots and cut sides. Preserve the same physical link and actual depth. Separate held evidence from known failures. Test the outer layer and count exact decimal pitches. Validate copied models and bind outputs before reuse.
 
+- Three tests caught a search interruption when the export guard rejected changed evidence. Hold that candidate without carrying unverified capacities into ranking. Keep the export guard intact.
+
 ### Rework and recurrence
 
-- Three tests caught a search interruption when the export guard rejected changed evidence. Hold that candidate without carrying unverified capacities into ranking. Keep the export guard intact.
+- RR-004 (occurrences=40, minutes=unknown). The handoff still pointed to the previous session. Synchronise its date and next member with the decision log and run the session check before publishing.
 
 ### What next
 

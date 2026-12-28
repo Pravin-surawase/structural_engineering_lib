@@ -320,14 +320,15 @@ staging and production decisions, and verify public delivery again.
 ## Latest Handoff (auto)
 
 <!-- HANDOFF:START -->
-- Date: 2026-12-28
+- Date: 2026-12-29
 - [F05](engineering-verification.md#f05-results) verified placed depths in beams, S1, CF1 and FS1. Preserve 43 eligible beam layouts out of 81 and the 15 F04 area rejections.
 - [F06](engineering-verification.md#f06-results) rejected 68 clashing layouts and held 34 nominally clear controls without a movement allowance. Retain both connected studies and the verified alternatives. Keep the original loads and placements.
 - [F07](engineering-verification.md#f07-results) followed bond, physical paths, lap restraints and schedules. Preserve the 370 mm full-stress failure and the 1,000 mm synthetic control.
 - [F08](engineering-verification.md#f08-results) corrected signed transfer, link checks and final physical cuts. Preserve 159 combined and 72 fixed-pad reversals and the D12 punching controls.
 - [F09](engineering-verification.md#f09-results) checked 50 strip cases. Keep the 24 staged failures, four creep holds and both Y-span flags in each alternative.
 - [F10](engineering-verification.md#f10-results) replayed SE9, CL01 and CL02. Retain both principal axes and use actual link and spiral geometry. D13D stays paused.
-- [F11 four-corner](engineering-verification.md#f11-four-corner-results) checks supplied cage geometry, strength and bound reports. Continue with the supplied beam.
+- [F11 four-corner](engineering-verification.md#f11-four-corner-results) checked supplied cage geometry, strength and bound reports.
+- [F11 supplied beams](engineering-verification.md#f11-supplied-beam-results) checked two beam lines, 24 saved trials and 48 reports. Preserve immediate service limits and independent strength failures. Continue with tied and positioned columns.
 - The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both connected options and the building remain on HOLD.
 <!-- HANDOFF:END -->
 
