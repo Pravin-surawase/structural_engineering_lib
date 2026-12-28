@@ -9,11 +9,11 @@
 
 ## Start here
 
-**Next is F09, serviceability.** Read the [F08 results](#f08-results).
-Start at `codes/is456/beam/serviceability.py`. Freeze P1 and P3 immediate,
-final and post-finish deflections. Separate support movement, cracking,
-creep and shrinkage. Preserve the two Y-span failures at 0.20 mm in the
-separate seven-panel study. Retain F07 restraint and F08 cut decisions.
+**Next is F10, columns.** Read the [F09 results](#f09-results).
+Start at `codes/is456/column/axial.py`. Freeze signed SE9 cases before
+editing. Trace self-weight, unsupported and effective lengths, eccentricity
+and biaxial interaction. Recheck CL01 rectangular restraint and CL02
+spiral reinforcement against actual dimensions and grade.
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
 
@@ -21,7 +21,7 @@ Use the [file register](../verification/python-file-review.csv) and
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
 `e2378554` after that release. Rebuild results from requests on the chosen
 build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** F01–F08 are later source changes outside 0.34.0.
+restarts it.** F01–F09 are later source changes outside 0.34.0.
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the
@@ -286,7 +286,7 @@ Keep other member and building cases as regression evidence.
 | F06 · Whole cages | Finite straight segments, arcs, return tails, surface gaps and tolerances | Run the [102 footing controls](#footing-controls), then the SE7 and SE9B connected examples. Preserve intended contact. Demonstrate a non-clashing bent alternative before generalising. |
 | F07 · Development and bond | Bends, hooks, laps, confinement and dowels | Trace straight segments, credited bends and physical extensions without double counting. Recheck F1–F2 and the D12D/E synthetic controls, including the original failure. |
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
-| F09 · Service | Cracking, creep, shrinkage and support movement | Recover P1/P3 immediate, final and post-finish checks. Keep the seven-panel alternative separate until support and load ownership are justified. Preserve both Y-span failures at 0.20 mm in that study. |
+| F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | Recheck SE9 with signed concurrent forces. For CL01/CL02 compare rectangular restraint and spiral diameter, pitch and grade independently. |
 | F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | Close the path from demand to placed section for each maintained workflow. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
 | F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
@@ -1233,6 +1233,123 @@ Run the focused checks from the repository root.
 This is source evidence for the stated configurations. The separate
 maximum-shear classification review remains open. No release or professional
 approval. **G+1 remains on HOLD. D13D stays paused.**
+
+## F09 results
+
+Source `bf68071a` follows `565ba9ec`. All 19 files assigned to F09 were read
+in full, including the compatibility paths, material assumptions and
+failure exits. The [register](../verification/python-file-review.csv) now
+records 182 full reads across 464 files. Calculations below are bounded to
+the tested routes. F07 anchorage and F08 shear decisions still apply.
+
+### Evidence fixed before editing
+
+The SE6 worksheets, history and independent numerical solution reproduced
+their original files byte for byte. The local F09 evidence archive retains
+the inputs, scripts, before and after responses and pre-edit manifest
+(SHA-256 prefix `b8090330791b`). The [SE6 case description](../../Python/examples/README.md#se6--staged-slab-deflection)
+and [executable cases](../../Python/tests/integration/test_staged_slab_deflection.py)
+give the geometry, loading, movements and expected values.
+
+- Use one metre of the simply supported Y strip with positive sag downward.
+  For P1 and P3 the centred periodic rows have 33 and 40 Ø10 bars over
+  5,000 mm. Use d = 125 mm, D = 150 mm, M25, Es = 200,000 N/mm² and
+  Ec = 25,000 N/mm². The strip example adds Fe415 and Ø8 transverse bars
+  at 250 mm as synthetic inputs for the separate mild-exposure width check.
+  Retain physical row coordinates and scale the area once to the metre.
+- Use [IS 456 §§6.2, 23.2 and Annexes C and F](https://www.cracindia.in/admin/uploads/IS-456.pdf).
+  A 5 kPa sustained load and 3 kPa assessment transient give 5 and 8 N/mm.
+  This split is a trial. R2 supplies a combined pressure. Calculate the
+  uniform-load moment from qL²/8 in N·mm. Reconcile the signed export
+  before use. At 13.125 kN·m/m use gross inertia. Above it use the bounded
+  effective inertia for deflection. For crack widths use fully cracked
+  elastic strain, actual bar gaps and no tension-stiffening reduction.
+- A separate calculation solved the zero axial resultant by quadrature
+  and root finding. It integrated rigidity and solved 16 beam elements per
+  span with imposed seat displacements and shrinkage curvature. The largest
+  displacement difference from the analytical fields was below 4 × 10⁻¹¹ mm.
+  Bounds were 2 × 10⁻⁶ mm for finite elements, 0.02 mm for the peak location,
+  10⁻⁷ mm for the worksheet and 10⁻⁹ relative for section properties.
+  Decisions use unrounded results. The [IIT Kharagpur worked example](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m7l17.pdf#page=10)
+  gave 21.11544 mm using its published T-beam inertias against 21.116 mm
+  printed, within 0.01 mm. That comparison covers the components only.
+
+### What changes the decision
+
+| Strip and span in mm | Immediate | Creep | Shrinkage | Final | After early / late installation |
+|---|---:|---:|---:|---:|---:|
+| P1 · 4,000 | 14.122 | 3.793 | 1.855 | 19.770 | 17.399 / 13.826 |
+| P3 · 4,000 | 12.413 | 3.793 | 2.042 | 18.248 | 15.877 / 12.172 |
+| P1 · 3,825 | 10.752 | 3.171 | 1.696 | 15.619 | 13.637 / 10.547 |
+| P3 · 3,825 | 9.507 | 3.171 | 1.867 | 14.546 | 12.564 / 9.354 |
+
+Values are mm with fixed seats, loading at 28 days, creep coefficient
+1.6 and shrinkage strain 0.0003. Report immediate displacement separately.
+Use L/250 for final displacement and min(L/350, 20 mm) after each sensitive
+installation. The late trial stipulates 60% creep and 70% shrinkage by
+day 365. These fractions require evidence for an actual project.
+
+- **Stiffness.** A rounded action inside the reconciliation tolerance
+  could choose the wrong branch at cracking. On the 4 m P3 strip just
+  above the threshold this produced 3.111 mm instead of 8.181 mm.
+  Use the reconciled UDL throughout. The 4 m P1 change is 11.752 mm
+  from the difference of the two first-load responses. Applying 3 kPa
+  alone would give 1.422 mm. Its assessment width of 0.200202 mm exceeds
+  a supplied 0.20 mm limit even though the rounded display reads 0.200.
+- **Time.** The 12 loading-age controls gave 3 final passes and 9 failures.
+  The 12 sustained-load controls gave 1 pass, 7 failures and 4 holds at
+  stresses above fck/3. The final-only and direct routes now share the
+  same stress check. Recalculate sustained deflection with Ec/(1 + θ)
+  and subtract its instantaneous value. For the split load add 3.75 kPa
+  at 28 days and 1.25 kPa at 365 days once. Each increment has its own
+  modulus. Split loading is limited to uncracked permanent states.
+- **History.** Of 26 histories, 24 fail. Only short P3 with late
+  attachment or split loading passes. The day-28 partition still fails
+  with day-365 finishes. Prescribed seat movements of 0 and 2 mm take
+  its final peak from 14.546 mm relative to the chord to 15.560 mm
+  at 1,968.496 mm from the left support. The limit is 15.300 mm.
+  Subtract the full fields first. The post-finish peak is 10.168 mm
+  at 1,981.368 mm. Midspan and the difference of peak values are both
+  wrong for this comparison. The R2 seat trial uses gross beam motion
+  without supporting beam creep.
+- **Failure retention.** Four −2 mm reversals previously became zero,
+  giving short P3 a false pass. The scalar check keeps the signed change
+  and leaves recovery unresolved. Missing installation evidence also
+  preserves any independent final failure. A beam with 1.548 mm against
+  a supplied 0.1 mm immediate limit now retains FAIL alongside missing
+  history in JSON and HTML. All 14 saved slab and beam inputs retained
+  their identity and decision. Rebuild results when changing builds.
+
+### Separate load distribution study
+
+The saved-shortlist trial redistributed seven intact panels while keeping
+the opening panel on strips. Reintegrating the strain plane and sampling
+the perimeter every 0.25 mm matched 1,680 of 1,683 service rows to within
+1.6 × 10⁻¹¹ mm. Three RF-Y-C-23 rows lacked a usable tension point.
+Preserve those as unavailable. Each of the three layouts crosses the
+0.20 mm research threshold on **both** L1-Y-B spans in the alternative.
+
+| Layout | B-12 original / alternative, mm | B-23 original / alternative, mm |
+|---|---:|---:|
+| Fixed | 0.079 / 0.234 | 0.080 / 0.218 |
+| Standard | 0.075 / 0.221 | 0.075 / 0.206 |
+| Expanded | 0.095 / 0.283 | 0.097 / 0.264 |
+
+The earlier SE8C polygon study independently retains two exceedances
+and four unavailable widths in 216 cuts. Keep both studies distinct
+from R2. These widths are research indicators. Support continuity, load
+ownership, cracking history, reinforcement at negative moments and
+compatible two-way response need engineering review before selecting a
+floor model. Four continuous-seat controls confirm moment redistribution.
+The simple strip does not qualify them. No unloading law is assumed.
+**G+1 remains on HOLD. D13D stays paused.** No release or physical acceptance.
+
+Run the [direct slab workflow](../cookbook/python/slab-direct-service.md)
+and the focused regression from the repository root.
+
+```bash
+./scripts/python_runtime.sh -m pytest Python/tests/integration/test_{staged_slab_deflection,slab_direct_service_reference,sls_annexc_equilibrium,beam_finite_service_history,beam_unequal_service_history}.py Python/tests/unit/test_structural_engineering_wp04.py
+```
 
 ## First session
 
