@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-26
+last_updated: 2026-12-28
 doc_type: reference
 task: INDIA-1C
 ---
@@ -33,14 +33,16 @@ clause/source provenance and require qualified engineering review.
 The focused public-contract test fixes a 400 mm square column on a 2000 mm by
 2000 mm M25/Fe415 footing under 800 kN service and 1200 kN factored concentric
 axial load, with an approved allowable soil pressure of 200 kPa. At the fixed
-500 mm overall thickness and 400 mm effective depths, it verifies:
+500 mm overall thickness, the common analysis depth is 400 mm.
 
-- governing flexural moment: 192.0 kNm in each direction;
-- final one-way shear utilization: 0.95648558 using actual provided steel;
-- punching utilization: 0.63;
-- provided load-transfer steel: 1256.6371 mm2;
-- calculation and bottom detailing PASS with aggregate HOLD for the missing dowel path, and
-- JSON serialization of the complete dataclass evidence carrier.
+- Both governing flexural moments are 192.0 kNm.
+- [F08](../planning/engineering-verification.md#f08-results) checks 444 and
+  432 mm physical depths. Neither row continues d beyond the cut. The B
+  cut governs at 220.8 kN with 0.88122605 utilization. The old 0.95648558
+  used the analysis depth and full provided steel.
+- Punching utilization is 0.63 and the load-transfer area is 1256.6371 mm².
+- Calculation and bottom detailing pass. The aggregate remains on HOLD
+  for the missing dowel path. The full record survives JSON serialization.
 
 <a id="f1"></a>
 ## F1 · Physical dowel paths
@@ -97,8 +99,9 @@ using the flexural, gross minimum, spacing and shear bounds. Check actual
 steel strain and resistance at the bar centres, end anchorage, and physical
 shear in each direction. Only qualifying steel continuing beyond the physical
 cut earns increased [Table 19](https://law.resource.org/pub/in/bis/S03/is.456.2000.pdf#page=86)
-strength. The common design depth retains its own supplied-area comparison
-and the original required-steel screen. The screening utilization alone cannot
+strength. The common design depth retains the nominal supplied percentage
+and the original required-steel screen. The larger of the two physical
+utilizations governs the final shear result. The screening utilization alone cannot
 reject a depth. Prefer a mat that clears the dowels, then minimum total area
 with deterministic ties. Continue after a clash. A retained trial on a
 nonpassing result provides diagnostics only.
@@ -120,14 +123,14 @@ dowels, chairs and waste. A shallow solution need not have the lowest cost.
 ## Independent replay
 
 The [standard-library checker](check_isolated_footing_hand_reference.py)
-compares 27 quantities in each of the accepted baseline and gross-minimum-steel
+compares 30 quantities in each of the accepted baseline and gross-minimum-steel
 cases. It uses the declared service and factored loads separately, computes
-the gross minimum steel, and interpolates the M25 shear table using the
-independently calculated area of the specified Ø12 bar count.
+the gross minimum steel and provided Ø12 area, then applies the M25
+lower row because the straight bars fall short beyond the cuts.
 The rectangular central-band case checks 20 additional quantities, including
 plan dimensions, the short-direction steel split, and the provided bar areas
 in the centre and outer bands. It takes the selected analysis depth of
-570 mm as the input for its hand comparison.
+570 mm for punching. The physical 592 mm L cut governs one-way shear.
 
 ```bash
 footing_replay=$(mktemp /tmp/structlib-isolated-footing.XXXXXX)
