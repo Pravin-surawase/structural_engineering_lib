@@ -260,3 +260,52 @@ def test_joint_uses_independent_lower_cut_and_every_transfer_term(name, upper, p
     assert status() != "HOLD"
     v["direct_nodal_downward_load_kn"] = 0
     assert status() == "HOLD"
+
+
+@pytest.mark.parametrize("sign", (-1, 1))
+def test_slender_missing_signed_end_cannot_invent_reverse_curvature(sign):
+    # At 7200 mm a missing first end used to make +70 fail and -70 pass.
+    params = {
+        "l_mm": 7200,
+        "end_condition": "HINGED_HINGED",
+        "Mux_kNm": 70,
+        "M2x_kNm": 70 * sign,
+    }
+    with pytest.raises(InputContractError) as exc:
+        check(**params)
+    assert exc.value.issues[0].code == "COLUMN_END_INCOMPLETE"
+    same = check(**params, M1x_kNm=70 * sign)
+    reverse = check(**params, M1x_kNm=-70 * sign)
+    assert not same["is_safe"] and same["Mux_design_kNm"] == 113.27
+    assert reverse["is_safe"] and reverse["Mux_design_kNm"] == 71.27
+
+
+@pytest.mark.parametrize("length", [3599.999, 3600, 5400])
+def test_short_uniaxial_result_requires_two_short_axes(length):
+    result = api.design_short_column_uniaxial_is456(
+        800, 120, 300, 450, length, 25, 415, 2400, 50, length
+    )
+    assert result.utilization_ratio < 1
+    assert result.is_safe is (length < 3600)
+    assert result.classification.name == ("SHORT" if length < 3600 else "SLENDER")
+
+
+def test_invalid_lengths_never_turn_into_zero_additions_or_a_valid_class():
+    for value in (float("nan"), float("inf"), True):
+        with pytest.raises(DimensionError):
+            api.min_eccentricity_is456(value, 450)
+        with pytest.raises(DimensionError):
+            api.classify_column_is456(3000, value)
+        # The public unit guard catches +infinity before core validation.
+        expected = ValueError if value == float("inf") else DimensionError
+        with pytest.raises(expected):
+            api.calculate_additional_moment_is456(
+                800, 300, 450, value, 3600, 25, 415, 2400, 50
+            )
+
+
+def test_slender_pure_bending_is_still_checked_by_the_long_route():
+    res = check(l_mm=7200, end_condition="HINGED_HINGED", Pu_kN=0, Mux_kNm=20)
+    assert (
+        res["is_safe"] and res["checks"]["long_column"].governing_check == "uniaxial_x"
+    )

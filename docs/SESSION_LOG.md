@@ -5,6 +5,35 @@
 
 ---
 
+## 2026-12-28 — Session: F10 column verification
+
+**Task:** STRUCTLIB-F10
+**Agent:** MAIN
+**Branch:** `codex/f10-column-verification`
+**Focus:** Verify column actions, lengths, strength and actual confinement.
+
+### Completed
+
+- [F10 evidence](planning/engineering-verification.md#f10-results) covers 27 library files, the HTTP model, SE9, 1,055 rectangular checks and 3,300 spiral cases. The focused Python and HTTP tests passed after a test correction.
+
+### Issues encountered
+
+- A lone signed end could create reverse curvature. A short-axis assumption and a missing orthogonal minimum could conceal failure. Scalar confinement did not establish the restraint or the correct core geometry.
+
+### Root causes and resolutions
+
+- Require signed pairs and both short axes. Keep separate principal minima in the four-corner decision. Reuse the long-column and spiral calculations. Bind rectangular compliance to the declared engaged legs and outside dimensions.
+
+- Recomputed the historical two-face interpolation with independent axial roots. The placed section fails in 92 cases that pass the idealisation. Retain these witnesses in member checks.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+Begin [F11](planning/engineering-verification.md#start-here) with the supplied four-corner workflow. G+1 remains on HOLD and D13D stays paused.
+
 ## 2026-12-28 — Session: F09 staged deflection
 
 **Task:** STRUCTLIB-F09

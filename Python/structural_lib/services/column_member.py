@@ -14,7 +14,11 @@ from structural_lib.codes.is456.column.axial import (
 )
 from structural_lib.codes.is456.column.four_corner import evaluate_four_corner_cage
 from structural_lib.codes.is456.column.uniaxial import design_short_column_uniaxial
-from structural_lib.core.data_types import ColumnClassification, EndCondition
+from structural_lib.core.data_types import (
+    ColumnClassification,
+    ColumnUniaxialResult,
+    EndCondition,
+)
 from structural_lib.core.result_contract import EngineeringStatus, StructuralIssueV1
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
@@ -94,7 +98,7 @@ def check_four_corner_member(
             source_reference="IS 456:2000 Amendment 4, Table 2 Note 2",
         )
     calculation: dict[str, Any] = {
-        "scope": "short braced column, one principal bending axis and ordinary four-corner cage",
+        "scope": "short braced column, principal bending and the orthogonal minimum on the four-corner cage",
         "bending_axis": actions.bending_axis,
         "effective_length_mm": le,
         "cage": None,
@@ -147,17 +151,45 @@ def check_four_corner_member(
             width, depth = geometry.b_mm, geometry.D_mm
             if actions.bending_axis == "y":
                 width, depth = depth, width
-            strength = design_short_column_uniaxial(
-                Pu_kN=actions.pu_kn,
-                Mu_kNm=actions.moment_knm,
-                b_mm=width,
-                D_mm=depth,
-                le_mm=le,
-                fck=materials.fck_nmm2,
-                fy=materials.fy_nmm2,
-                Asc_mm2=cage.supplied_steel_area_mm2,
-                d_prime_mm=offset,
-                l_unsupported_mm=geometry.unsupported_length_mm,
+
+            def check_axis(
+                width_mm: float, depth_mm: float, moment_knm: float
+            ) -> ColumnUniaxialResult:
+                return design_short_column_uniaxial(
+                    Pu_kN=actions.pu_kn,
+                    Mu_kNm=moment_knm,
+                    b_mm=width_mm,
+                    D_mm=depth_mm,
+                    le_mm=le,
+                    fck=materials.fck_nmm2,
+                    fy=materials.fy_nmm2,
+                    Asc_mm2=cage.supplied_steel_area_mm2,
+                    d_prime_mm=offset,
+                    l_unsupported_mm=geometry.unsupported_length_mm,
+                )
+
+            strength = check_axis(width, depth, actions.moment_knm)
+            # Cl. 25.4, one principal axis at a time. The four equal
+            # corner bars give the same centroid inset in both planes.
+            other_axis = "y" if actions.bending_axis == "x" else "x"
+            orthogonal = check_axis(depth, width, 0.0)
+            calculation["orthogonal_minimum"] = {
+                **asdict(orthogonal),
+                "classification": orthogonal.classification.name,
+                "axis": other_axis,
+            }
+            record(
+                "COLUMN.ORTHOGONAL_MINIMUM",
+                (
+                    EngineeringStatus.PASS
+                    if orthogonal.is_safe
+                    else EngineeringStatus.FAIL
+                ),
+                "geometry.unsupported_length_mm",
+                f"Separate {other_axis.upper()} minimum eccentricity at {orthogonal.Mu_kNm:g} kNm.",
+                actual=orthogonal.utilization_ratio,
+                limit=1,
+                source_reference=f"IS 456:2000 Cl. 25.4 and Cl. 39.5, {orthogonal.method}",
             )
             calculation["strength"] = asdict(strength)
             calculation["strength"]["classification"] = strength.classification.name

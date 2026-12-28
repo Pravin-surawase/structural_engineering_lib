@@ -239,8 +239,33 @@ def test_saved_cage_and_report_keep_nominal_limit_with_minimum_eccentricity(offs
     status = "PASS" if offset < 0 else "FAIL"
     strength = result.calculation["strength"]
     assert (strength["Pu_cap_kN"], strength["Mu_cap_kNm"]) == (1536.84, 30.74)
-    assert result.engineering_status == result.envelope.overall_status == status
+    # Retain the original X transition, but the Y minimum already fails.
+    assert not result.calculation["orthogonal_minimum"]["is_safe"]
+    assert result.engineering_status == result.envelope.overall_status == "FAIL"
     assert (
         f"COLUMN.PM_STRENGTH</td><td>{status}<"
         in column.render_four_corner_member_html(result)
     )
+
+
+@pytest.mark.parametrize(("p", "status"), [(1450, "PASS"), (1500, "FAIL")])
+@pytest.mark.parametrize("axis", ["x", "y"])
+def test_saved_corner_cage_checks_other_axis_even_when_selected_axis_passes(
+    p, status, axis
+):
+    # Independent strip integration at 1500 kN gives 37.9852 and 26.6500 kNm.
+    # Each 20 mm minimum requires 30 kNm. At 1450 the weak axis gives 31.9965.
+    data = BUILD_INPUT(axis)
+    data["actions"].update(pu_kn=p, moment_knm=5)
+    if axis == "y":
+        data["geometry"].update(b_mm=400, D_mm=300)
+    request = column.load_four_corner_member(json.dumps(data))
+    result = column.check_four_corner_member(request)
+    report = column.render_four_corner_member_html(result)
+    calc = result.to_dict()["calculation"]
+    assert calc["strength"]["is_safe"]
+    minimum = calc["orthogonal_minimum"]
+    assert minimum["axis"] != axis and minimum["Mu_kNm"] == p * 0.02
+    assert minimum["is_safe"] is (status == "PASS")
+    assert result.engineering_status == status
+    assert f"COLUMN.ORTHOGONAL_MINIMUM</td><td>{status}<" in report

@@ -15,9 +15,9 @@ from .detailing import (
 )
 from .four_corner import ColumnCageCheck
 from .helical import (
+    _spiral_volumes,
     enhancement_pitch_limits,
     helical_ratio_strength,
-    minimum_helical_ratio,
 )
 from .positioned_biaxial import PositionedColumnBar
 
@@ -203,10 +203,9 @@ def check_circular_cage(
             # A chord lower bound over ±half a turn gives a conservative
             # lower bound on separation between adjacent turns in 3D.
             separation = pitch / hypot(1, pitch / (2 * centreline))
-            turn = hypot(turn, pitch)
-            core_area = pi * core**2 / 4
-            provided = (pi * dt**2 / 4) * turn / (core_area * pitch)
-            required = minimum_helical_ratio(gross, core_area, fck, transverse.fy_nmm2)
+            turn, provided, required = _spiral_volumes(
+                gross, core, dt, pitch, fck, transverse.fy_nmm2
+            )
             low, high = enhancement_pitch_limits(core, dt)
             detail.update(
                 spiral_ratio_provided=provided,

@@ -155,6 +155,8 @@ def classify_column(le_mm: float, D_mm: float) -> ColumnClassification:
         IS 456:2000, Cl 25.1.2
         SP:16 Design Aids
     """
+    _require_finite_column_value("le_mm", le_mm, DimensionError, "Cl. 25.1.2")
+    _require_finite_column_value("D_mm", D_mm, DimensionError, "Cl. 25.1.2")
     if le_mm <= 0:
         raise DimensionError(
             f"Effective length le_mm must be > 0, got {le_mm}",
@@ -228,6 +230,10 @@ def min_eccentricity(l_unsupported_mm: float, D_mm: float) -> float:
     References:
         IS 456:2000, Cl 25.4
     """
+    _require_finite_column_value(
+        "l_unsupported_mm", l_unsupported_mm, DimensionError, "Cl. 25.4"
+    )
+    _require_finite_column_value("D_mm", D_mm, DimensionError, "Cl. 25.4")
     if l_unsupported_mm <= 0:
         raise DimensionError(
             f"Unsupported length l_unsupported_mm must be > 0, got {l_unsupported_mm}",

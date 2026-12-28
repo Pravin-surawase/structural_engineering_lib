@@ -28,8 +28,6 @@ from __future__ import annotations
 import math
 
 from structural_lib.codes.is456.column._common import (
-    _calculate_puz,
-    _material_warnings,
     _require_column_steel_ratio,
     _require_finite_column_value,
 )
@@ -41,11 +39,8 @@ from structural_lib.codes.is456.column.axial import (
 from structural_lib.codes.is456.column.biaxial import biaxial_bending_check
 from structural_lib.codes.is456.column.slenderness import (
     _REDUCTION_METHOD,
-    _additional_eccentricity,
-    _additional_moment_reduction,
-    _balanced_load_for_additional_moment,
+    calculate_additional_moment,
 )
-from structural_lib.codes.is456.column.uniaxial import design_short_column_uniaxial
 from structural_lib.codes.is456.common.validation import validate_material_grades
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import ColumnClassification, LongColumnResult
@@ -238,7 +233,7 @@ def design_long_column(
             clause_ref="Cl. 25.4",
         )
 
-    warnings = _material_warnings(fck)
+    warnings: list[str] = []
 
     # ===========================================================
     # 2. Slenderness classification per axis (IS 456 Cl 25.1.2)
@@ -255,66 +250,28 @@ def design_long_column(
     # ===========================================================
     # 3. Additional eccentricity and moment (IS 456 Cl 39.7.1)
     # ===========================================================
-    # IS 456 Cl 39.7.1: eadd = le² / (2000 × D)
-    if is_slender_x:
-        eadd_x_mm = _additional_eccentricity(lex_mm, D_mm)
-        # IS 456 Cl 39.7.1: Ma = Pu × eadd
-        Max_kNm = Pu_kN * eadd_x_mm / 1000.0
-    else:
-        eadd_x_mm = 0.0
-        Max_kNm = 0.0
-
-    if is_slender_y:
-        eadd_y_mm = _additional_eccentricity(ley_mm, b_mm)
-        # IS 456 Cl 39.7.1: Ma = Pu × eadd
-        May_kNm = Pu_kN * eadd_y_mm / 1000.0
-    else:
-        eadd_y_mm = 0.0
-        May_kNm = 0.0
-
-    # If short on BOTH axes, warn and route to direct check
+    # Use the same per-plane additions and prescribed-strain reduction
+    # as the public calculation, before any display rounding.
+    addition = calculate_additional_moment(
+        Pu_kN, b_mm, D_mm, lex_mm, ley_mm, fck, fy, Asc_mm2, d_prime_mm
+    )
+    warnings.extend(addition.warnings)
     if not is_slender_x and not is_slender_y:
         warnings.append(
             "Column is short on both axes (le/D < 12). "
             "No additional moment required — routed to direct check."
         )
-
-    # ===========================================================
-    # 4. k-factor reduction (IS 456 Cl 39.7.1.1)
-    # ===========================================================
-    # IS 456 Cl 39.7.1.1: k = (Puz - Pu) / (Puz - Pb) ≤ 1.0
-    Puz_kN = _calculate_puz(b_mm, D_mm, fck, fy, Asc_mm2)
-
-    # Cl 39.7.1.1: concrete strain .0035 and outer tension-steel strain .002.
-    Pb_kN = _balanced_load_for_additional_moment(
-        b_mm=b_mm,
-        D_mm=D_mm,
-        fck=fck,
-        fy=fy,
-        Asc_mm2=Asc_mm2,
-        d_prime_mm=d_prime_mm,
+    eadd_x_mm, eadd_y_mm = addition.eadd_x_mm, addition.eadd_y_mm
+    Max_kNm, May_kNm = addition.Max_kNm, addition.May_kNm
+    Max_reduced_kNm, May_reduced_kNm = (
+        addition.Max_reduced_kNm,
+        addition.May_reduced_kNm,
     )
-    Pb_y_kN = _balanced_load_for_additional_moment(
-        b_mm=D_mm,
-        D_mm=b_mm,
-        fck=fck,
-        fy=fy,
-        Asc_mm2=Asc_mm2,
-        d_prime_mm=d_prime_mm,
-    )
-
-    # k-factor calculation
-    if Pu_kN > Puz_kN:
-        warnings.append(
-            f"Pu ({Pu_kN:.1f} kN) exceeds Puz ({Puz_kN:.1f} kN) "
-            "— section is overloaded, both k factors set to 0"
-        )
-    k = _additional_moment_reduction(Pu_kN, Puz_kN, Pb_kN)
-    k_y = _additional_moment_reduction(Pu_kN, Puz_kN, Pb_y_kN)
-
-    # Reduced additional moments
-    Max_reduced_kNm = k * Max_kNm
-    May_reduced_kNm = k_y * May_kNm
+    Puz_kN, Pb_kN, Pb_y_kN = addition.Puz_kN, addition.Pb_kN, addition.Pb_y_kN
+    k, k_y = addition.k, addition.k_y
+    # Both fields are populated by the live calculation. Only historical
+    # serialized results can lack the second plane.
+    assert k_y is not None and Pb_y_kN is not None
 
     # ===========================================================
     # 5. Initial moment from end moments (IS 456 Cl 39.7.1)
@@ -355,72 +312,34 @@ def design_long_column(
     # ===========================================================
     # 7. Capacity check via biaxial or uniaxial interaction
     # ===========================================================
-    interaction_ratio_unavailable_reason = None
-    if Muy_abs < _TOL and Mux_abs < _TOL:
-        # Pure axial case — no moment, trivially safe if Pu < Puz
-        interaction_ratio = Pu_kN / Puz_kN if Puz_kN > _TOL else float("inf")
-        is_safe = interaction_ratio <= 1.0
-        if interaction_ratio == math.inf:
-            interaction_ratio_unavailable_reason = (
-                "The section has no usable axial capacity."
-            )
-        governing_check = "axial"
-    elif Muy_abs < _TOL:
-        # Uniaxial about x only
-        uniaxial_result = design_short_column_uniaxial(
-            Pu_kN=Pu_kN,
-            Mu_kNm=Mux_abs,
-            b_mm=b_mm,
-            D_mm=D_mm,
-            le_mm=max(lex_mm, ley_mm),
-            fck=fck,
-            fy=fy,
-            Asc_mm2=Asc_mm2,
-            d_prime_mm=d_prime_mm,
-        )
-        interaction_ratio = uniaxial_result.utilization_ratio
-        is_safe = uniaxial_result.is_safe
-        governing_check = "uniaxial_x"
-        warnings.extend(uniaxial_result.warnings)
-    elif Mux_abs < _TOL:
-        # Uniaxial about y only — swap b and D for bending about y
-        uniaxial_result = design_short_column_uniaxial(
-            Pu_kN=Pu_kN,
-            Mu_kNm=Muy_abs,
-            b_mm=D_mm,
-            D_mm=b_mm,
-            le_mm=max(lex_mm, ley_mm),
-            fck=fck,
-            fy=fy,
-            Asc_mm2=Asc_mm2,
-            d_prime_mm=d_prime_mm,
-        )
-        interaction_ratio = uniaxial_result.utilization_ratio
-        is_safe = uniaxial_result.is_safe
-        governing_check = "uniaxial_y"
-        warnings.extend(uniaxial_result.warnings)
-    else:
-        # Biaxial bending check (IS 456 Cl 39.6)
-        biaxial_result = biaxial_bending_check(
-            Pu_kN=Pu_kN,
-            Mux_kNm=Mux_abs,
-            Muy_kNm=Muy_abs,
-            b_mm=b_mm,
-            D_mm=D_mm,
-            le_mm=max(lex_mm, ley_mm),
-            fck=fck,
-            fy=fy,
-            Asc_mm2=Asc_mm2,
-            d_prime_mm=d_prime_mm,
-            _slender_moments_applied=True,
-        )
-        interaction_ratio = biaxial_result.interaction_ratio
-        interaction_ratio_unavailable_reason = (
-            biaxial_result._interaction_ratio_unavailable_reason
-        )
-        is_safe = biaxial_result.is_safe
+    # A zero component contributes zero to the contour. At Pu=0 the
+    # exponent is one and the nonzero term is the pure-bending ratio.
+    # Do not route a slender member back through short-member admission.
+    strength = biaxial_bending_check(
+        Pu_kN=Pu_kN,
+        Mux_kNm=Mux_abs,
+        Muy_kNm=Muy_abs,
+        b_mm=b_mm,
+        D_mm=D_mm,
+        le_mm=max(lex_mm, ley_mm),
+        fck=fck,
+        fy=fy,
+        Asc_mm2=Asc_mm2,
+        d_prime_mm=d_prime_mm,
+        _slender_moments_applied=True,
+    )
+    interaction_ratio = strength.interaction_ratio
+    interaction_ratio_unavailable_reason = (
+        strength._interaction_ratio_unavailable_reason
+    )
+    is_safe = strength.is_safe
+    if Mux_abs and Muy_abs:
         governing_check = "biaxial"
-        warnings.extend(biaxial_result.warnings)
+    elif Mux_abs or Muy_abs:
+        governing_check = "uniaxial_x" if Mux_abs else "uniaxial_y"
+    else:
+        governing_check = "axial"
+    warnings.extend(strength.warnings)
 
     # NaN/Inf guard on output
     if math.isnan(interaction_ratio) or math.isinf(interaction_ratio):

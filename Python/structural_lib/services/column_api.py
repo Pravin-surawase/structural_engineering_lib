@@ -26,7 +26,10 @@ from structural_lib.codes.is456.column.uniaxial import (
     design_short_column_uniaxial,
     pm_interaction_curve,
 )
-from structural_lib.codes.is13920.column import check_column_ductility
+from structural_lib.codes.is13920.column import (
+    RectangularLinkLayout,
+    check_column_ductility,
+)
 from structural_lib.core.data_types import (
     AdditionalMomentResult,
     ColumnAxialResult,
@@ -393,7 +396,7 @@ def design_short_column_uniaxial_is456(
 
     Returns:
         ColumnUniaxialResult with:
-            - is_safe: True if (Pu, Mu) is within capacity envelope
+            - is_safe: True for a short column within the checked section envelope
             - utilization_ratio: Radial utilization (applied / capacity)
             - Pu_cap_kN: Capacity axial load at same Pu/Mu slope
             - Mu_cap_kNm: Capacity moment at same Pu/Mu slope
@@ -997,27 +1000,29 @@ def check_helical_reinforcement_is456(
     """Check a supplied circular helix and multiply an existing short-column
     axial capacity when the helix is adequate.
 
-    This is not circular-column design: it has no longitudinal-reinforcement
-    input and does not compare an applied axial demand. ``Pu_axial_kN`` is a
+    This conditional calculation assumes an eligible short axial member.
+    Use check_circular_member to verify actual longitudinal bars, restraint,
+    contact, end turns, demand and eligibility for the enhancement. ``Pu_axial_kN`` is a
     legacy name for the caller-supplied short-column capacity.
 
     Args:
         D_mm: Overall column diameter (mm). Must be > 200 (typical: 200-2000).
-        D_core_mm: Core diameter to centerline of helix (mm). Must be < D_mm.
+        D_core_mm: Diameter at the helix centreline (mm). Outside core
+            diameter equals D_core_mm + d_helix_mm and must be less than D_mm.
         fck_nmm2: Concrete characteristic strength (N/mm²). IS 456 range: 15-80.
         fy_nmm2: Helix steel (250–550 N/mm²). Cl. 39.4.1 credits at most 415.
         d_helix_mm: Diameter of helical bar (mm). Typical: 8-20.
-        pitch_mm: Pitch of helix (mm). Must satisfy: 25mm ≤ pitch ≤ 75mm
-            or pitch ≤ D_core/6 per Cl 26.5.3.2(c).
+        pitch_mm: Pitch (mm) between max(25, 3 bar diameters) and
+            min(75, outside core diameter / 6), inclusive.
         Pu_axial_kN: Caller-supplied short-column axial capacity (kN). Must be > 0.
 
     Returns:
         ``HelicalReinforcementResult`` with:
-            - is_adequate: whether ratio and pitch conditions are met
+            - is_adequate: local ratio, pitch and 6 mm diameter floor only
             - enhancement_factor: 1.05 when adequate, otherwise 1.0
             - Pu_enhanced_kN: Supplied short-column capacity times the factor
             - helical_ratio_provided / helical_ratio_required
-            - pitch_ok (bool): True if pitch meets Cl 26.5.3.2(c)
+            - pitch_ok (bool): True if pitch meets Cl 26.5.3.2(d)
             - clause_ref (str): "Cl. 39.4"
             - warnings (list): Warning messages
 
@@ -1028,7 +1033,7 @@ def check_helical_reinforcement_is456(
 
     References:
         IS 456:2000, Cl. 39.4 (helically reinforced columns)
-        IS 456:2000, Cl. 26.5.3.2(c) (helix pitch and bar diameter)
+        IS 456:2000, Cl. 26.5.3.2(d) (helix pitch and bar diameter)
 
     Examples:
         >>> result = check_helical_reinforcement_is456(
@@ -1157,7 +1162,7 @@ def design_column_is456(
 
     Short checks retain the applied pair and each supplied concurrent end pair.
     On the slender route M2 must cover M1 and the applied magnitude per axis.
-    Omitted slender end actions default to equal design moments. This screen
+    Omit both ends of an axis for equal design moments. A partial pair is invalid. This screen
     assumes equal steel on opposing faces and cannot certify a placed cage.
 
     Returns:
@@ -1485,7 +1490,20 @@ def design_column_is456(
         # SLENDER column — must account for additional moments
         result["clause_refs"].append("Cl. 39.7")
 
-        # If end moments not provided, assume equal end moments
+        # A lone signed end cannot establish curvature. In particular,
+        # filling the other end with a positive magnitude changes the result
+        # under reversal. An omitted pair retains the equal-end screen.
+        for axis, first, second in (("x", M1x_kNm, M2x_kNm), ("y", M1y_kNm, M2y_kNm)):
+            if (first is None) != (second is None):
+                raise InputContractError(
+                    [
+                        InputIssueV1(
+                            "COLUMN_END_INCOMPLETE",
+                            f"M{1 if first is None else 2}{axis}_kNm",
+                            "Supply both signed end moments for the slender axis pair, including explicit zeros.",
+                        )
+                    ]
+                )
         M1x = M1x_kNm if M1x_kNm is not None else Mux_design
         M2x = M2x_kNm if M2x_kNm is not None else Mux_design
         M1y = M1y_kNm if M1y_kNm is not None else Muy_design
@@ -1676,6 +1694,7 @@ def check_column_ductility_is13920(
     is_is13920_applicable: bool,
     applicability_basis: str,
     is_rectangular_section: bool,
+    link_layout: RectangularLinkLayout | None = None,
     fck_nmm2: float | None = None,
     fy_nmm2: float | None = None,
     fck: float | None = None,  # Deprecated alias
@@ -1694,14 +1713,17 @@ def check_column_ductility_is13920(
         clear_height_mm: Clear height of column between floors (mm).
         bar_dia_mm: Smallest longitudinal bar diameter (mm). Range: 8–50.
         Ag_mm2: Actual gross rectangular area; must equal b_mm × D_mm.
-        Ak_mm2: Actual confined-core area to the hoop centerline (mm²).
-        h_mm: Longer hoop dimension measured to its outer face (mm).
+        Ak_mm2: Overall area to the outside of the perimeter link (mm²).
+        h_mm: Largest restrained panel measured outside to outside (mm).
         provided_confining_spacing_mm: Provided hoop spacing (mm).
         provided_confining_length_mm: Provided confinement-zone length (mm).
-        provided_ash_mm2: Provided hoop area within spacing (mm²).
+        provided_ash_mm2: Area of a single link bar (mm²).
         is_is13920_applicable: Caller-confirmed applicability decision.
         applicability_basis: Non-empty basis for that decision.
-        is_rectangular_section: Must be true; other topologies are unsupported.
+        is_rectangular_section: Must be true for this rectangular method.
+        link_layout: Outside dimensions, bar sizes, internal leg axes and
+            engagement reference. Omission retains the area calculation
+            without granting compliance.
         fck_nmm2: Concrete compressive strength (N/mm²). Range: 15–80.
         fy_nmm2: Steel yield strength (N/mm²). Range: 250–600.
 
@@ -1726,8 +1748,8 @@ def check_column_ductility_is13920(
         ...     applicability_basis="Project seismic design basis",
         ...     is_rectangular_section=True,
         ... )
-        >>> result['is_compliant']
-        True
+        >>> result['is_compliant']  # 420 mm exceeds the 300 mm panel limit
+        False
     """
     fck_nmm2 = _resolve_deprecated_param(
         fck_nmm2, fck, "fck_nmm2", "fck", "check_column_ductility_is13920"
@@ -1781,6 +1803,7 @@ def check_column_ductility_is13920(
         is_is13920_applicable=is_is13920_applicable,
         applicability_basis=applicability_basis,
         is_rectangular_section=is_rectangular_section,
+        link_layout=link_layout,
     )
 
     from dataclasses import asdict

@@ -246,7 +246,7 @@ def design_short_column_uniaxial(
 
     Limitations:
         - Short columns only (le/D < 12 per Cl. 25.1.2); if the column
-          is classified as slender, a warning is issued but additional
+          is slender about either axis, is_safe is false. Additional
           moment due to P-delta is NOT applied—use the ``long_column``
           module (Cl. 39.7) for slender columns.
         - Rectangular sections only; circular column interaction curves
@@ -352,10 +352,12 @@ def design_short_column_uniaxial(
     # ===========================================================
     if l_unsupported_mm is not None:
         require_unsupported_length(l_unsupported_mm, b_mm, D_mm)
-    classification = classify_column(le_mm, D_mm)
+    # A single supplied effective length applies in both planes. A strong-axis
+    # section result cannot clear an unchecked slender weak axis.
+    classification = classify_column(le_mm, min(b_mm, D_mm))
     if classification == ColumnClassification.SLENDER:
         warnings.append(
-            "Column classified as slender (le/D >= 12). "
+            "Column classified as slender on at least one axis. "
             "Additional moment per Cl 39.7 required. "
             "This function does NOT apply the slenderness moment."
         )
@@ -422,12 +424,13 @@ def design_short_column_uniaxial(
         utilization = Mu_design_kNm / best_M_cap
 
     utilization_ratio = round(utilization, 4)
-    is_safe = Pu_kN <= limit_kn and utilization <= 1.0 + _RATIO_ROUNDOFF
+    section_ok = Pu_kN <= limit_kn and utilization <= 1.0 + _RATIO_ROUNDOFF
+    is_safe = section_ok and classification == ColumnClassification.SHORT
 
     # Determine governing check description
-    if Pu_kN == 0.0 and Mu_design_kNm == 0.0:
+    if Pu_kN == 0.0 and Mu_design_kNm == 0.0 and is_safe:
         governing = "No load applied"
-    elif not is_safe:
+    elif not section_ok:
         governing = "P-M interaction envelope exceeded (Cl 39.5)"
     elif classification == ColumnClassification.SLENDER:
         governing = "Slenderness: additional moment not applied (Cl 39.7)"

@@ -9,11 +9,11 @@
 
 ## Start here
 
-**Next is F10, columns.** Read the [F09 results](#f09-results).
-Start at `codes/is456/column/axial.py`. Freeze signed SE9 cases before
-editing. Trace self-weight, unsupported and effective lengths, eccentricity
-and biaxial interaction. Recheck CL01 rectangular restraint and CL02
-spiral reinforcement against actual dimensions and grade.
+**Next is F11, members.** Read the [F10 results](#f10-results).
+Start at `codes/is456/column/four_corner.py`. Follow a supplied member
+from its request through bar placement, demand and checks to the report.
+Retain the weaker-axis failure, a missing-tie hold and a passing control.
+Then take one family at a time through the [review sequence](#review-sequence).
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
 
@@ -21,7 +21,7 @@ Use the [file register](../verification/python-file-review.csv) and
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
 `e2378554` after that release. Rebuild results from requests on the chosen
 build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** F01–F09 are later source changes outside 0.34.0.
+restarts it.** F01–F10 are later source changes outside 0.34.0.
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the
@@ -287,7 +287,7 @@ Keep other member and building cases as regression evidence.
 | F07 · Development and bond | Bends, hooks, laps, confinement and dowels | Trace straight segments, credited bends and physical extensions without double counting. Recheck F1–F2 and the D12D/E synthetic controls, including the original failure. |
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
-| F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | Recheck SE9 with signed concurrent forces. For CL01/CL02 compare rectangular restraint and spiral diameter, pitch and grade independently. |
+| F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
 | F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | Close the path from demand to placed section for each maintained workflow. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
 | F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
@@ -1350,6 +1350,122 @@ and the focused regression from the repository root.
 ```bash
 ./scripts/python_runtime.sh -m pytest Python/tests/integration/test_{staged_slab_deflection,slab_direct_service_reference,sls_annexc_equilibrium,beam_finite_service_history,beam_unequal_service_history}.py Python/tests/unit/test_structural_engineering_wp04.py
 ```
+
+## F10 results
+
+Source `8a28955f` follows `ea7f20a3`. The review covered all 17 assigned
+files and ten supporting library files in full, including the earlier
+F02 and F03 changes, plus the HTTP model. The [register](../verification/python-file-review.csv)
+now records 192 of 464 files read. The beam stability and wall axial
+helpers have separate scopes. Reading them here leaves their member
+checks for F11.
+
+### Axial load and signed interaction
+
+The independent SE9 frame and strip calculations regenerated the original
+targets byte for byte. The F10 evidence bundle keeps those originals,
+the pre-edit expectations and both runs. The seven column replay outputs
+matched across the change. The connected roof study was outside this replay.
+
+- The four models cover R1 and R2, six load cases and two alternative
+  assignments of column weight. All 864 column cuts and 432 transfers
+  balanced. Under R2 U0, the lower B2 column carries 538.364673 kN at
+  the top and 565.364673 kN at the base with member weight. Applying
+  27 kN at the upper node gives 565.364673 kN at both ends. Count it
+  once. Missing, duplicate, reversed and stale inputs were rejected.
+- Table 28 restraint factors were checked in 14 controls. Check both
+  effective-length ratios against 12. For a 300 mm side, 3,599 mm is
+  short and 3,600 mm is slender. Retain the 45 general and 32 free-end
+  length controls, 66 conflicting lengths and 124 eccentricity cases.
+  The short uniaxial routine previously returned safe even with a slender
+  weak axis. It now preserves the section ratio and refuses that verdict.
+  Nonfinite lengths can no longer produce a zero additional moment.
+- The 300 × 450 mm fixed column has 3,200 mm unsupported length,
+  2,080 mm effective length and 21.4/20 mm minimum eccentricities.
+  At 1,880 kN and 5/40 kNm the two-face screen fails at 1.034953.
+  For M25, Fe415 and 2,400 mm² steel its nominal axial ceiling is
+  1,993.32 kN. The 2,238.75 kN interaction reference load has a
+  different purpose. The nominal formula alone cannot clear bending.
+- The 288 signed end controls preserve 208 previously hidden failures.
+  In a new 7,200 mm case, filling one missing end with a positive
+  magnitude made the decision depend on the sign of the other end.
+  Supply complete pairs including zeros. Equal and opposite 70 kNm end
+  pairs give 113.27 and 71.27 kNm design magnitudes respectively.
+  The high-level screen still assumes equal ends if both are omitted.
+  The long calculation shares the per-plane additions and reduction
+  with the standalone function. Pure bending remains available.
+
+The original four-decimal reference of 0.7631 used interpolation. Direct
+quadrature and a root at the requested axial force give 0.76248099,
+displayed as 0.7625. Recompute the independent two-face solutions before
+comparing the earlier F03 change. Three historical decisions moved in
+1,260 C2 comparisons, raising the count of idealised passes with a
+failing physical contour from 89 to **92**. None qualifies the placed
+section. At 500 kN and 140/140 kNm the radial ratio of 0.903098 passes
+but the Cl. 39.6 contour of 1.091381 fails. Keep both.
+
+For 432 placed sections, the independent force residual stayed below
+1e-7 kN, both moment residuals below 5e-13 kNm and the transverse error
+below 1e-8 kNm. Compare capacities within 2e-5 kNm and placed ratios
+within 1e-6. Use unrounded decisions. The 108 R2 ultimate cuts still
+carry torsion. No full member or connected building approval follows.
+
+The [four-corner member](../cookbook/python/column-four-corner-member-check.md#result-and-report)
+previously checked only the selected axis. For four Ø20 bars in
+300 × 400 mm at 60 mm inset to bar centres, 1,500 kN gives a minimum
+30 kNm separately about each axis. Available X and Y moments at that
+load are 37.99 and 26.65 kNm. The second check now fails the member
+and report. Use the signed biaxial path for concurrent applied moments.
+
+### Rectangular confinement and circular spirals
+
+**CL01.** IS 13920:2016 with amendments, 7.4.2 and 7.6.1. Of 1,055
+checks, 30 oversized panels previously passed, including the 420 and
+920 mm controls. None now passes. Using the link axis for the core
+instead of the outside area changed 53 area decisions in 351 paired
+trials. In the synthetic split layouts 186 passed with the outside core.
+For a 320 × 420 mm core with Ø8 legs centred on both midlines, the
+largest outside panel is 214 mm. At 40 mm spacing the required 45.30 mm²
+fits one 50.27 mm² bar. At 45 mm the required 50.97 mm² fails.
+
+The caller supplies a referenced arrangement of engaged, equal-diameter
+legs. Check both panel directions, link diameter, the full outside area,
+one bar area, spacing, length and both area expressions. A panel over
+300 mm fails even with extra steel. Missing layout or engagement evidence
+holds an otherwise passing result. Preserve known failures. The project
+retains its conservative spacing screen. Actual hook engagement,
+longitudinal detailing and seismic applicability require separate evidence.
+
+**CL02.** IS 456:2000, 26.5.3.2(d) and 39.4.1. The scalar check had used
+one diameter for two physical surfaces. Keep `D_core_mm` at the spiral
+centreline. Add one bar diameter for the outside core and use the sloping
+turn length for steel volume. Both callers now use one calculation.
+For Ø450, 40 mm cover, M30 and an Ø8 Fe500 spiral the axis is 362 mm
+and the outside core is 370 mm. Credit at most 415 N/mm². At 45 mm pitch
+1.182394% falls below 1.247028%. At 40 mm, 1.329975% clears it.
+
+All 3,300 matched cases agreed with independently calculated volumes and
+pitch limits. The starting scalar routine missed 303 eligible trials.
+Now 2,124 clear this screen with no disagreements. Six of 450 groups have
+no pitch on the tested grid. Keep the 15 separate physical controls.
+A conditional 1.05 multiplier requires the short axial scope and verified
+cage at member level, including cover, contact and both end turns.
+Bending receives no increase.
+
+### Upgrade and replay
+
+Check saved diameter conventions before reloading requests. Convert an
+inside diameter to centreline by adding one bar diameter. For an outside
+diameter subtract one. Supply the [link arrangement](../reference/api.md#check_column_ductility_is13920)
+to obtain a positive rectangular decision. Rebuild saved results and
+reports. The Python and HTTP examples use the same geometry.
+
+```bash
+./scripts/python_runtime.sh -m pytest Python/tests/integration/test_{column_equilibrium,four_corner_column_member,circular_column_member}.py Python/tests/codes/is13920/test_column.py Python/tests/test_column_helical.py fastapi_app/tests/test_maintenance_route_coverage.py
+```
+
+**G+1 remains on HOLD. D13D stays paused.** This is source verification
+of bounded synthetic cases. No release or physical acceptance.
 
 ## First session
 

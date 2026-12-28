@@ -143,3 +143,55 @@ def test_circular_profile_resolves_from_capability_document():
     result = getattr(module, profile["operation"])(request)
     assert result.workflow_id == profile["workflow_id"]
     assert result.engineering_status == "PASS"
+
+
+@pytest.mark.parametrize(
+    "pitch,turns,offset,status,factor",
+    [
+        (40, 1.5, 0, "PASS", 1.05),
+        (45, 1.5, 0, "FAIL", 1.0),
+        (40, None, 0, "HOLD", 1.0),
+        (40, 1, 0, "FAIL", 1.0),
+        (40, 1.5, -4, "FAIL", 1.0),
+        (45, None, 0, "FAIL", 1.0),
+    ],
+)
+def test_cl02_axial_credit_requires_anchored_contacting_spiral(
+    pitch, turns, offset, status, factor
+):
+    data = deepcopy(_CASES["spiral"]["request"])
+    data["actions"].update(mx_knm=0, my_knm=0)
+    steel = data["reinforcement"]
+    steel["ring_radius_mm"] = 167 + offset
+    steel["transverse"].update(diameter_mm=8, pitch_mm=pitch, end_extra_turns=turns)
+    request = column.load_circular_member(json.dumps(data))
+    result = column.check_circular_member(request)
+    calc = result.calculation
+    assert result.engineering_status == status
+    assert calc["spiral_enhancement_eligible"] is (factor > 1)
+    assert calc["strength"]["enhancement_factor"] == factor
+    base = (12 * (pi * 225**2 - 800 * pi) + 0.67 * 500 * 800 * pi) / 1000
+    assert calc["strength"]["axial_capacity_kn"] == pytest.approx(
+        base * factor, abs=1e-9
+    )
+    assert f"Applied spiral factor {factor:g}" in column.render_circular_member_html(
+        result
+    )
+    if turns is None:
+        assert "COLUMN.SPIRAL_END_ANCHORAGE_EVIDENCE" in {e.code for e in result.issues}
+
+
+@pytest.mark.parametrize(
+    ("length", "method"), [(3750, "short_axial"), (3750.01, "fixed_compression")]
+)
+def test_eligible_spiral_does_not_enhance_interaction(length, method):
+    data = deepcopy(_CASES["spiral"]["request"])
+    data["actions"].update(mx_knm=0, my_knm=0)
+    data["geometry"]["unsupported_length_mm"] = length
+    data["reinforcement"]["transverse"]["pitch_mm"] = 40
+    calc = column.check_circular_member(column.load_circular_member(data)).calculation
+    assert calc["spiral_enhancement_eligible"]
+    assert calc["strength"]["method"] == method
+    assert calc["strength"]["enhancement_factor"] == (
+        1.05 if method == "short_axial" else 1
+    )

@@ -21,6 +21,7 @@ from structural_lib.codes.is456.column._common import (
     _calculate_puz,
     _material_warnings,
     _require_column_steel_ratio,
+    _require_finite_column_value,
 )
 from structural_lib.codes.is456.column.uniaxial import _pm_envelope_point
 from structural_lib.codes.is456.common.constants import (
@@ -148,6 +149,16 @@ def calculate_additional_moment(
         IS 456:2000, Cl. 39.7.1, 39.7.1.1
     """
     # --- Input validation ---
+    for name, value in (
+        ("Pu_kN", Pu_kN),
+        ("b_mm", b_mm),
+        ("D_mm", D_mm),
+        ("lex_mm", lex_mm),
+        ("ley_mm", ley_mm),
+        ("Asc_mm2", Asc_mm2),
+        ("d_prime_mm", d_prime_mm),
+    ):
+        _require_finite_column_value(name, value, DimensionError, "Cl. 39.7.1")
     if Pu_kN < 0:
         raise DimensionError("Pu_kN must be >= 0 (compression)")
     if b_mm <= 0:

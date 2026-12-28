@@ -89,6 +89,13 @@ physical bar records and the reused P–M owner result. Read
 Inadequate provision produces FAIL. A declared missing tie produces HOLD.
 Malformed fields and unsupported topology raise `InputContractError`.
 
+`calculation["strength"]` checks the selected principal axis.
+`calculation["orthogonal_minimum"]` checks the other axis separately with
+the same four bars and axial force. Each uses its own depth and the
+unsupported length for minimum eccentricity. Either failure governs the
+member. For simultaneous applied moments use the signed biaxial workflow
+below. Recalculate saved inputs before relying on earlier reports.
+
 `column.render_four_corner_member_html(result)` renders the same request,
 bars, tie, checks, status and hash. Every report carries the selected
 principal-axis and cage scope, source references and qualified-review state.
