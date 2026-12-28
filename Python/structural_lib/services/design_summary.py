@@ -683,10 +683,11 @@ def _instantaneous_checks(calculation: dict[str, Any]) -> list[CheckSummary]:
         if crack is None:
             continue
         outputs = crack["outputs"]
+        decision = crack["engineering"]
         checks.append(
             CheckSummary(
                 f"crack_width.{section['station_id']}",
-                {"pass": "PASS", "fail": "FAIL"}.get(crack["engineering"], "HOLD"),
+                decision.upper() if decision in ("pass", "fail") else "HOLD",
                 outputs.get("calculated_crack_width_mm"),
                 "mm",
                 data["crack_width_limit_mm"],
