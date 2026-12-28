@@ -126,6 +126,11 @@ def _resolve_stirrup_area_mm2(
     return actual
 
 
+def _meets_shear_limit(have: float, need: float) -> bool:
+    """Allow only arithmetic noise between equivalent resistance expressions."""
+    return have >= need or math.isclose(have, need, rel_tol=4 * math.ulp(1.0))
+
+
 def _select_vertical_stirrups(
     *,
     b_mm: float,
@@ -165,15 +170,10 @@ def _select_vertical_stirrups(
 
     required = max(minimum_rate, shear_rate, torsion_rate or 0.0)
 
-    # Algebraically equal products and quotients can differ by a few ulps
-    # at a catalogue boundary. This only covers floating-point evaluation.
-    def meets(have: float, need: float) -> bool:
-        return have >= need or math.isclose(have, need, rel_tol=4 * math.ulp(1.0))
-
     spacing = 0.0
     provided = capacity = None
     for candidate in reversed(STANDARD_STIRRUP_SPACINGS):
-        if not meets(geometry, candidate):
+        if candidate > geometry:
             continue
         # Check the actual steel and section capacity. Never round a sub-75
         # requirement up to the first supported spacing.
@@ -182,7 +182,9 @@ def _select_vertical_stirrups(
             area_mm2, fy_nmm2, d_mm, 90.0, candidate
         )
         resistance = min(concrete_kn + steel_kn, tau_c_max * b_mm * d_mm / 1000)
-        if meets(rate, required) and meets(resistance, abs(vu_kn)):
+        if _meets_shear_limit(rate, required) and _meets_shear_limit(
+            resistance, abs(vu_kn)
+        ):
             spacing, provided, capacity = float(candidate), rate, resistance
             break
     return StirrupDesign(
@@ -217,7 +219,7 @@ def round_to_practical_spacing(spacing_mm: float, round_down: bool = True) -> fl
         round_down: If True, round down (conservative). If False, round to nearest.
 
     Returns:
-        Practical spacing value in mm.
+        Practical spacing in mm, or zero when no permitted pitch fits.
 
     Example:
         >>> round_to_practical_spacing(241.3)
@@ -225,31 +227,14 @@ def round_to_practical_spacing(spacing_mm: float, round_down: bool = True) -> fl
         >>> round_to_practical_spacing(241.3, round_down=False)
         250.0
     """
+    require_finite_real(spacing_mm, "spacing_mm")
     if spacing_mm <= 0:
         return 0.0
-
-    if spacing_mm <= STANDARD_STIRRUP_SPACINGS[0]:
-        return float(STANDARD_STIRRUP_SPACINGS[0])
-
-    if spacing_mm >= STANDARD_STIRRUP_SPACINGS[-1]:
-        return float(STANDARD_STIRRUP_SPACINGS[-1])
-
     if round_down:
-        # Find the largest standard spacing that is <= calculated spacing
-        for s in reversed(STANDARD_STIRRUP_SPACINGS):
-            if s <= spacing_mm:
-                return float(s)
-        return float(STANDARD_STIRRUP_SPACINGS[0])
-    else:
-        # Find the nearest standard spacing
-        closest = STANDARD_STIRRUP_SPACINGS[0]
-        min_diff = abs(spacing_mm - closest)
-        for s in STANDARD_STIRRUP_SPACINGS[1:]:
-            diff = abs(spacing_mm - s)
-            if diff < min_diff:
-                min_diff = diff
-                closest = s
-        return float(closest)
+        return float(
+            max((s for s in STANDARD_STIRRUP_SPACINGS if s <= spacing_mm), default=0)
+        )
+    return float(min(STANDARD_STIRRUP_SPACINGS, key=lambda s: abs(spacing_mm - s)))
 
 
 def select_stirrup_diameter(

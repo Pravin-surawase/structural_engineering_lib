@@ -31,10 +31,11 @@ from structural_lib.codes.is456.footing.load_transfer import (
     LoadTransferResult,
 )
 from structural_lib.codes.is456.footing.one_way_shear import (
+    FootingShearDirections,
     _section,
     _shear_area_floor,
-    footing_one_way_shear,
 )
+from structural_lib.codes.is456.tables import _continuing_tension_percent
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import FootingOneWayShearResult
 from structural_lib.core.errors import StructuralLibError
@@ -59,6 +60,8 @@ _LOAD_TRANSFER_SUPPORTED_CASE = (
 _SOURCE_IDS = (IS456_CONSOLIDATED_SOURCE_ID, AMENDMENT_6_SOURCE_ID)
 _CLAUSE_REFS = (
     "34.2.3.1",
+    "34.2.4.1",
+    "40.2 Table 19",
     "34.3",
     "34.3.1",
     "34.5.1",
@@ -986,11 +989,15 @@ def detail_isolated_footing_bottom_steel(
                     break
                 # Table 19 note. Only continuing longitudinal steel earns
                 # increased shear strength at the physical section.
-                continues = end_anchorage.available_straight_length_mm >= 2 * d_mm
-                physical_pt = (
-                    100 * provided_area_mm2 / (distribution_width_mm * d_mm)
-                    if continues
-                    else 0.0
+                straight_run = (
+                    cant - nominal_cover_mm
+                    if arrangement == "straight"
+                    else end_anchorage.available_straight_length_mm
+                )
+                physical_pt = _continuing_tension_percent(
+                    100 * provided_area_mm2 / (distribution_width_mm * d_mm),
+                    straight_run - d_mm,
+                    d_mm,
                 )
                 physical_shear = _section(
                     pressure,
@@ -1085,24 +1092,12 @@ def detail_isolated_footing_bottom_steel(
                 "L": l_detail.provided_area_mm2 / (B_mm * analysis_d_L_mm) * 100.0,
                 "B": b_detail.provided_area_mm2 / (L_mm * analysis_d_B_mm) * 100.0,
             }
-            try:
-                final_one_way_shear = footing_one_way_shear(
-                    Pu_kN=Pu_kN,
-                    L_mm=L_mm,
-                    B_mm=B_mm,
-                    d_mm=analysis_d_L_mm,
-                    a_mm=column_L_mm,
-                    b_mm=column_B_mm,
-                    fck=fck,
-                    pt_L_percent=actual_provided_pt_percent["L"],
-                    pt_B_percent=actual_provided_pt_percent["B"],
-                )
-            except StructuralLibError:
-                numeric_failure_found = True
-                continue
-            if not final_one_way_shear.is_safe:
-                provided_pt_shear_failure_found = True
-                continue
+            # The nominal analysis-depth ratios describe provision only.
+            # Reusing them as a second check would move the sections and
+            # restore credit for bars ending short of the required run.
+            final_one_way_shear = FootingShearDirections(
+                l_detail.physical_one_way_shear, b_detail.physical_one_way_shear
+            ).governing
             candidates.append(
                 (
                     sort_key,
@@ -1151,7 +1146,7 @@ def detail_isolated_footing_bottom_steel(
         elif provided_pt_shear_failure_found:
             failure_reason = (
                 "No permitted buildable schedule passes one-way shear using its "
-                "actual provided directional reinforcement percentages."
+                "continuing reinforcement at both physical cuts."
             )
         elif supplied_flexure_failure:
             failure_reason = "No permitted layout passes supplied steel strain and flexural resistance."

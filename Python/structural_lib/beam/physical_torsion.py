@@ -158,7 +158,9 @@ def _provenance(operation: str) -> Provenance:
         (
             "is456-closed-link-all-longitudinal-paths-e-v2"
             if operation == LINK_DETAIL_OPERATION
-            else operation.replace("/v1", "-d2-v1")
+            else operation.replace(
+                "/v1", "-d2-v2" if operation == TRANSFER_OPERATION else "-d2-v1"
+            )
         ),
         (
             "IS 456:2000 through Amendment 6; Cl. 26.2.2.4(b), 26.4.1-26.4.2, 41; Tables 5 and 16",
@@ -670,6 +672,7 @@ def check_torsion_support_transfer(
     snapshot = request.action_snapshot
     if (
         not _passed(snapshot)
+        or not snapshot._has_valid_result_identity()
         or snapshot.operation_semantic_id != ACTION_NORMALIZE_OPERATION
         or snapshot.freshness is not FreshnessState.CURRENT
         or snapshot.completeness is not CompletenessState.COMPLETE_FOR_SCOPE
@@ -753,6 +756,7 @@ def check_torsion_support_transfer(
     if (
         not _passed(define_beam_topology(primary))
         or primary.member_id != request.member_id
+        or len(primary.spans) != 1
         or len(primary.supports) != 2
         or {s.support_id for s in primary.supports}
         != {s.support_id for s in request.supports}
@@ -817,7 +821,9 @@ def check_torsion_support_transfer(
         if (
             row is None
             or row["member_id"] != request.member_id
+            or row["physical_span_id"] != primary.spans[0].span_id
             or row["axis_id"] != primary.local_axes.axis_id
+            or any(row[name] for name in ("p_n", "v3_n", "m2_nmm", "m3_nmm"))
             or row["concurrency"] != "static_concurrent"
             or not math.isclose(
                 row["object_station_mm"], support.source_station_mm, abs_tol=1e-9
@@ -891,12 +897,16 @@ def check_torsion_support_transfer(
             / 1000
         )
         force = sum(line.upward_reaction_kn for line in lines)
-        expected_torque = (-1 if index == 0 else 1) * row["t_nmm"] / 1e6
+        # Positive V2 is upward on the left cut. Torque has the opposite
+        # end convention. Magnitudes alone cannot prove end equilibrium.
+        end_sign = 1 if index == 0 else -1
+        expected_force = end_sign * row["v2_n"] / 1000
+        expected_torque = -end_sign * row["t_nmm"] / 1e6
         balance = (
             math.isclose(force, support.vertical_reaction_kn, abs_tol=1e-8)
-            and math.isclose(force, abs(row["v2_n"]) / 1000, abs_tol=1e-8)
+            and math.isclose(force, expected_force, rel_tol=0, abs_tol=1e-8)
             and math.isclose(couple, support.external_torque_reaction_knm, abs_tol=1e-8)
-            and math.isclose(couple, expected_torque, abs_tol=1e-8)
+            and math.isclose(couple, expected_torque, rel_tol=0, abs_tol=1e-8)
         )
         if not balance:
             diagnostics.append(

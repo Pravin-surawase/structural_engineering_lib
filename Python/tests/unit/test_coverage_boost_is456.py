@@ -2090,7 +2090,7 @@ class TestBeamShearEdgeCases:
         from structural_lib.codes.is456.beam.shear import round_to_practical_spacing
 
         result = round_to_practical_spacing(50)
-        assert result == 75  # Minimum standard spacing
+        assert result == 0  # No standard pitch fits the calculated limit
 
     def test_round_to_practical_spacing_above_max(self):
         from structural_lib.codes.is456.beam.shear import round_to_practical_spacing

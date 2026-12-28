@@ -40,7 +40,7 @@ def test_beam_example_matches_frozen_section_targets(tmp_path: Path) -> None:
         assert len(targets) == 7
         assert row["method_revision_ids"] == {
             "flexure": "is456-flexural-capacity-wp01-v3",
-            "shear": "is456-shear-capacity-wp02-v1",
+            "shear": "is456-shear-capacity-wp02-v2",
         }
         for name, target in targets.items():
             assert math.isclose(

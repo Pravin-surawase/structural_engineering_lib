@@ -30,7 +30,7 @@ from structural_lib.codes.is456.common.supplied_flexure import (
     SuppliedLayerResistance,
     check_supplied_layer,
 )
-from structural_lib.codes.is456.tables import get_tc_value
+from structural_lib.codes.is456.tables import _continuing_tension_percent, get_tc_value
 from structural_lib.codes.is456.traceability import clause
 
 __all__ = [
@@ -66,6 +66,7 @@ _LIMITATIONS = (
     "Finite schedules assume straight uniform rows between nominal edge covers.",
     "Punching uses the shallower bottom depth on a square perimeter.",
     "Compression transfer caps footing credit at covered pad depth. Column length is caller supplied. Dowel paths, laps and mat clearance need separate verification.",
+    "Table 19 uses steel continuing at least d past each cut. No at-support exception.",
     "No shear or punching reinforcement is selected or designed.",
     "No coated, bundled, spliced, curtailed or automatically selected bars.",
     "Soil capacity, settlement, durability selection and construction approval remain external.",
@@ -138,6 +139,8 @@ class CombinedFootingOneWayShearResult:
     tension_reinforcement_area_mm2: float
     tension_reinforcement_percent: float
     table_19_lookup_reinforcement_percent: float
+    continuation_beyond_cut_mm: float
+    credited_tension_reinforcement_percent: float
     nominal_shear_stress_nmm2: float
     concrete_design_shear_strength_nmm2: float
     utilization: float
@@ -402,10 +405,14 @@ def _check_one_way_shear(
     width_mm: float,
     effective_depth_mm: float,
     tension_area_mm2: float,
+    beyond_cut_mm: float,
     fck_nmm2: float,
 ) -> CombinedFootingOneWayShearResult:
     reinforcement_percent = 100.0 * tension_area_mm2 / (width_mm * effective_depth_mm)
-    table_lookup_percent = min(max(reinforcement_percent, 0.15), 3.0)
+    continuing = _continuing_tension_percent(
+        reinforcement_percent, beyond_cut_mm, effective_depth_mm
+    )
+    table_lookup_percent = min(max(continuing, 0.15), 3.0)
     nominal_stress = demand_kn * 1000.0 / (width_mm * effective_depth_mm)
     concrete_strength = get_tc_value(fck_nmm2, table_lookup_percent)
     utilization = nominal_stress / concrete_strength
@@ -417,6 +424,8 @@ def _check_one_way_shear(
         tension_reinforcement_area_mm2=tension_area_mm2,
         tension_reinforcement_percent=reinforcement_percent,
         table_19_lookup_reinforcement_percent=table_lookup_percent,
+        continuation_beyond_cut_mm=max(0.0, beyond_cut_mm),
+        credited_tension_reinforcement_percent=continuing,
         nominal_shear_stress_nmm2=nominal_stress,
         concrete_design_shear_strength_nmm2=concrete_strength,
         utilization=utilization,
@@ -747,6 +756,10 @@ def check_symmetric_combined_footing_strength(
         inner_area = min(
             top_flexure.provided_steel_area_mm2, bottom_flexure.provided_steel_area_mm2
         )
+    # Exterior and transverse cuts run toward a free edge. The covered
+    # projection and the declared straight run must both be sufficient.
+    # Inner cuts run toward the other column on continuous uncurtailed rows.
+    outer_run = bottom_flexure.available_straight_anchorage_each_end_mm
     longitudinal_shear = (
         _check_one_way_shear(
             section="left_outer",
@@ -754,11 +767,15 @@ def check_symmetric_combined_footing_strength(
             width_mm=width_mm,
             effective_depth_mm=bottom_flexure.effective_depth_mm,
             tension_area_mm2=bottom_flexure.provided_steel_area_mm2,
+            beyond_cut_mm=outer_run - bottom_flexure.effective_depth_mm,
             fck_nmm2=material.footing_concrete_grade_nmm2,
         ),
         _check_one_way_shear(
             section="left_inner",
             demand_kn=actions.left_inner_one_way_shear.shear_demand_kn,
+            beyond_cut_mm=geometry.footing_length_mm
+            - cover
+            - actions.left_inner_one_way_shear.x_mm,
             width_mm=width_mm,
             effective_depth_mm=inner_d,
             tension_area_mm2=inner_area,
@@ -767,6 +784,7 @@ def check_symmetric_combined_footing_strength(
         _check_one_way_shear(
             section="right_inner",
             demand_kn=actions.right_inner_one_way_shear.shear_demand_kn,
+            beyond_cut_mm=actions.right_inner_one_way_shear.x_mm - cover,
             width_mm=width_mm,
             effective_depth_mm=inner_d,
             tension_area_mm2=inner_area,
@@ -778,6 +796,7 @@ def check_symmetric_combined_footing_strength(
             width_mm=width_mm,
             effective_depth_mm=bottom_flexure.effective_depth_mm,
             tension_area_mm2=bottom_flexure.provided_steel_area_mm2,
+            beyond_cut_mm=outer_run - bottom_flexure.effective_depth_mm,
             fck_nmm2=material.footing_concrete_grade_nmm2,
         ),
     )
@@ -787,6 +806,8 @@ def check_symmetric_combined_footing_strength(
         width_mm=1000.0,
         effective_depth_mm=placement.transverse_depth_mm,
         tension_area_mm2=transverse_flexure.provided_steel_area_mm2,
+        beyond_cut_mm=transverse_flexure.available_straight_anchorage_each_end_mm
+        - placement.transverse_depth_mm,
         fck_nmm2=material.footing_concrete_grade_nmm2,
     )
     punching = (

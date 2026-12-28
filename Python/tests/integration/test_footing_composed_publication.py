@@ -90,7 +90,9 @@ def test_public_composition_matches_accepted_square_benchmark() -> None:
     assert result.flexure.Mu_L_kNm == result.flexure.Mu_B_kNm == pytest.approx(192.0)
     assert result.one_way_shear is not None
     assert result.one_way_shear_basis == "actual_provided_pt_final"
-    assert result.one_way_shear.utilization_ratio == pytest.approx(0.95648558)
+    assert result.one_way_shear.utilization_ratio == pytest.approx(
+        0.3 * (800 - 432) / (432 * 0.29)
+    )
     assert result.punching is not None
     assert result.punching.utilization_ratio == pytest.approx(0.63)
     assert result.load_transfer.provided_transfer_steel_area_mm2 == pytest.approx(

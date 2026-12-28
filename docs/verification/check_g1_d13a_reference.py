@@ -88,10 +88,12 @@ def directions(reaction, steel):
     axes = {}
     for axis, depth, face in (("X", 1080, 0.225), ("Y", 1060, 0.25)):
         pt = steel / (10 * depth)
-        # IS 456 Table 19, M25. The search also requires the lower row alone.
-        if pt > 0.25:
-            raise ValueError("Outside independent interpolation")
-        tc = 0.29 + max(0, pt - 0.15) * 0.7
+        # The 3 m pad has covered ends at ±1440 mm. The X and Y cuts
+        # leave 135 and 130 mm respectively, both far below another d.
+        remaining = 1440 - (1000 * face + depth)
+        if not 0 < remaining < depth:
+            raise ValueError("Outside the short-continuation reference")
+        tc = 0.29
         tension = steel * 435
         xu = tension / 9000
         resistance = tension * (depth - 0.42 * xu) / 1e6
@@ -113,6 +115,8 @@ def directions(reaction, steel):
             "xu_mm": xu,
             "xu_limit_mm": 0.46 * depth,
             "pt_percent": pt,
+            "continuation_beyond_cut_mm": remaining,
+            "credited_pt_percent": 0.0,
             "tau_c_mpa": tc,
             "sides": sides,
             "resistance_knm_m": resistance,

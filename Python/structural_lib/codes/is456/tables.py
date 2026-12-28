@@ -65,6 +65,16 @@ def get_tc_value(fck: float, pt: float) -> float:
     return _get_tc_for_grade(_nearest_lower_grade(fck), pt)
 
 
+def _continuing_tension_percent(pt: float, beyond_cut_mm: float, d_mm: float) -> float:
+    """Table 19 note for one uniform row at a cut away from the support.
+
+    Measure along the member to the covered end or first bend tangent.
+    Equivalent anchorage from a hook is not longitudinal continuation.
+    These cuts cannot use the at-support detailing exception.
+    """
+    return pt if beyond_cut_mm >= d_mm else 0.0
+
+
 def _get_tc_value_for_derived_reinforcement(fck: float, pt: float) -> float:
     """Look up Table 19 for a validated, internally derived percentage.
 

@@ -273,6 +273,8 @@ class CombinedFootingOneWayShearResponse(BaseModel):
     tension_reinforcement_area_mm2: float
     tension_reinforcement_percent: float
     table_19_lookup_reinforcement_percent: float
+    continuation_beyond_cut_mm: float
+    credited_tension_reinforcement_percent: float
     nominal_shear_stress_nmm2: float
     concrete_design_shear_strength_nmm2: float
     utilization: float

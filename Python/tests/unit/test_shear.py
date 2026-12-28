@@ -290,9 +290,12 @@ class TestPracticalSpacingRounding:
         assert shear.round_to_practical_spacing(187.0, round_down=False) == 175.0
 
     def test_values_below_minimum(self):
-        """Values below 75mm should return 75mm (minimum)."""
-        assert shear.round_to_practical_spacing(50.0) == 75.0
-        assert shear.round_to_practical_spacing(30.0) == 75.0
+        """A minimum catalogue pitch cannot override a smaller upper limit."""
+        assert shear.round_to_practical_spacing(50.0) == 0
+        assert shear.round_to_practical_spacing(74.999999) == 0
+        assert shear.round_to_practical_spacing(50.0, round_down=False) == 75
+        with pytest.raises(ValueError):
+            shear.round_to_practical_spacing(float("nan"))
 
     def test_values_above_maximum(self):
         """Values above 300mm should return 300mm (maximum per code)."""

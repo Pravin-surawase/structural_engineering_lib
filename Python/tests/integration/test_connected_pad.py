@@ -269,3 +269,46 @@ def test_connection_requires_untouched_end_components_and_current_basis(report):
     columns["C1"]["basis"] = {}
     broken = DEMO["connect"](line, columns, joint, report["pad"])
     assert broken["status"] == "BLOCKED" and "C1" in broken["issues"][0]
+
+
+@pytest.mark.parametrize(
+    "h,load,failed", [(520, 1525, {"X", "Y"}), (565, 1825, {"X"}), (550, 1500, set())]
+)
+def test_fixed_pad_checks_both_full_width_sides_at_each_cut(h, load, failed):
+    p = FixedPadSection(2400, h, 450, 500, 25, 500, 50, 12, 120)
+    r = check_fixed_pad(p, contact(p, (0, 0, load, 0, 0, 0)))
+    assert check_fixed_mesh(p)["geometric_screen"] == "PASS"
+    assert r["status"] == ("FAIL" if failed else "PASS")
+    for axis, depth, projection in (("X", h - 56, 975), ("Y", h - 68, 950)):
+        a = r["axes"][axis]
+        assert a["continuation_beyond_cut_mm"] == projection - depth - 50
+        assert a["credited_pt_percent"] == 0 < a["pt_percent"]
+        for section in a["sides"].values():
+            assert section["shear_ratio"] == pytest.approx(
+                load / 5760 * (projection / depth - 1) / 0.29
+            )
+            assert section["shear"] == ("FAIL" if axis in failed else "PASS")
+    assert r["punching"]["status"] == "PASS"
+
+
+def test_table_19_credit_changes_at_exact_continuation_limit():
+    # X projection 975 mm, nominal end cover 50. Equal 462.5 mm runs.
+    for delta in (-1e-6, 0, 1e-6):
+        p = FixedPadSection(2400, 518.5 + delta, 450, 500, 25, 500, 50, 12, 120)
+        a = check_fixed_pad(p, contact(p, (0, 0, 1550, 0, 0, 0)))["axes"]["X"]
+        assert a["credited_pt_percent"] == (0 if delta > 0 else a["pt_percent"])
+        assert (a["tau_c_mpa"] > 0.29) is (delta <= 0)
+
+
+def test_direct_punching_threshold_and_incomplete_perimeter():
+    from structural_lib.codes.is456.footing.punching_shear import footing_punching_shear
+
+    # 2 m square, 500 x 500 column, d=500. 75% of P crosses 4 m perimeter.
+    for delta in (-1e-6, 1e-6):
+        result = footing_punching_shear(
+            2500 / 0.75 + delta, 2000, 2000, 500, 500, 500, 25
+        )
+        assert result.is_safe is (delta < 0)
+        assert result.tau_c_nmm2 == 1.25
+    edge = footing_punching_shear(1000, 2000, 1000, 500, 500, 500, 25)
+    assert not edge.is_applicable and not edge.is_safe

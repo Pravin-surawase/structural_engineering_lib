@@ -380,17 +380,18 @@ def generate():
     add = case(
         10,
         ["34.1", "34.2.3.1", "34.2.4.1", "Table19", "31.6.3.2"],
-        "Concentric footing equilibrium; face flexure; actual 13T12 pt interpolated between M25 .15/.25 anchors; critical punching perimeter. The declared dowel lengths have no path or lap evidence.",
+        "Concentric pad with 13T12 per direction. The covered 750 mm run is shorter than twice either placed depth. Table 19 lower row governs at the 432 mm cut. Common-depth punching and missing dowel path remain separate.",
     )
-    pt = area(12, 13) / (2000 * 400) * 100
-    tc = 0.29 + (0.36 - 0.29) * (pt - 0.15) / (0.25 - 0.15)
+    d_cut = 500 - 50 - 12 - 6
+    shear_stress = 0.3 * (800 - d_cut) / d_cut
+    tc = 0.29
     for path, value, unit in [
         ("bearing.q_max_kPa", 800 / 4, "kPa"),
         ("flexure.Mu_L_kNm", 0.3 * 2000 * 800**2 / 2 / 1e6, "kNm"),
         ("flexure.Ast_L_mm2", rect(192, 2000, 400, 25, 415)[0], "mm2"),
-        ("one_way_shear.Vu_kN", 0.3 * 2000 * (800 - 400) / 1000, "kN"),
+        ("one_way_shear.Vu_kN", 0.3 * 2000 * (800 - d_cut) / 1000, "kN"),
         ("one_way_shear.tau_c_nmm2", tc, "N/mm2"),
-        ("one_way_shear.utilization_ratio", 0.3 / tc, "ratio"),
+        ("one_way_shear.utilization_ratio", shear_stress / tc, "ratio"),
         ("punching.perimeter_mm", 4 * (400 + 400), "mm"),
         ("punching.Vu_punch_kN", 1200 - 0.3 * 800**2 / 1000, "kN"),
         ("punching.utilization_ratio", 0.7875 / 1.25, "ratio"),

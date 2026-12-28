@@ -35,11 +35,13 @@ def hand_values(case: str) -> dict[str, float]:
     provided_area = bar_count * math.pi * 12**2 / 4
     provided_pt = provided_area / (side_mm * depth) * 100
 
-    # The fixed examples both lie between the M25 Table 19 rows 0.15 and 0.25%.
-    assert 0.15 < provided_pt < 0.25
-    shear_capacity = 0.29 + (provided_pt - 0.15) / (0.25 - 0.15) * (0.36 - 0.29)
-    shear = upward_pressure * side_m * (projection_m - depth / 1000)
-    shear_stress = shear * 1000 / (side_mm * depth)
+    # The inner row governs. Straight ends are at 50 mm cover in both
+    # directions. Neither row continues another d beyond its own cut.
+    cut_depth = overall - 50 - 12 - 6
+    assert projection_m * 1000 - 50 < 2 * cut_depth
+    shear_capacity = 0.29
+    shear = upward_pressure * side_m * (projection_m - cut_depth / 1000)
+    shear_stress = shear * 1000 / (side_mm * cut_depth)
 
     perimeter_side = column_mm + depth
     punching_shear = factored - upward_pressure * (perimeter_side / 1000) ** 2
@@ -63,8 +65,11 @@ def hand_values(case: str) -> dict[str, float]:
         "detailing.upper.bar_count": bar_count,
         "detailing.lower.provided_area_mm2": provided_area,
         "detailing.upper.provided_area_mm2": provided_area,
-        "pt_passed_to_one_way_shear_percent.L": provided_pt,
-        "pt_passed_to_one_way_shear_percent.B": provided_pt,
+        "detailing.actual_provided_pt_percent.L": provided_pt,
+        "detailing.actual_provided_pt_percent.B": provided_pt,
+        "pt_passed_to_one_way_shear_percent.L": 0.0,
+        "pt_passed_to_one_way_shear_percent.B": 0.0,
+        "one_way_shear.d_mm": cut_depth,
         "one_way_shear.Vu_kN": shear,
         "one_way_shear.tau_v_nmm2": shear_stress,
         "one_way_shear.tau_c_nmm2": shear_capacity,
@@ -97,10 +102,12 @@ def rectangle_values() -> dict[str, float]:
     fraction = 2 / (length / breadth + 1)
     gross_minimum = 0.0012 * length * thickness
     bar_area = math.pi * 16**2 / 4
-    shear = upward_pressure * (breadth / 1000) * (cantilever_length - depth / 1000)
-    shear_stress = shear * 1000 / (breadth * depth)
-    provided_pt = 100 * (9 * bar_area) / (breadth * depth)
-    shear_capacity = 0.29 + (provided_pt - 0.15) / 0.10 * (0.36 - 0.29)
+    # The longer cantilever governs even with its deeper outer layer.
+    cut_depth = thickness - 50 - 8
+    assert cantilever_length * 1000 - 50 < 2 * cut_depth
+    shear = upward_pressure * (breadth / 1000) * (cantilever_length - cut_depth / 1000)
+    shear_stress = shear * 1000 / (breadth * cut_depth)
+    shear_capacity = 0.29
     inner_length = 400 + depth
     inner_breadth = 300 + depth
     perimeter = 2 * (inner_length + inner_breadth)

@@ -408,7 +408,7 @@ def test_zero_torsion_retains_station_method_compatibility():
     assert w.d2_status == "PASS"
     for name, result in w.results.items():
         if name.startswith("torsion-"):
-            assert result.provenance.method_revision_id == "is456-torsion-check-wp02-v2"
+            assert result.provenance.method_revision_id == "is456-torsion-check-wp02-v4"
 
 
 @pytest.mark.parametrize(("angle", "tail"), ((90, 64), (135, 48), (180, 32)))
@@ -472,3 +472,35 @@ def test_true_combined_peak_and_crossing_clearance_are_checked(workflow):
             target["minimum_receiver_primary_crossing_clearance_mm"], abs=1e-8, rel=0
         )
         assert check["primary_path_result_id"] == workflow.results["paths"].result_id
+
+
+@pytest.mark.parametrize("index", [0, -1])
+@pytest.mark.parametrize("change", ["reverse", "span", "minor", "stale"])
+def test_signed_concurrent_end_actions_bind_the_same_support(workflow, index, change):
+    request = request_for(workflow, "support_transfer", b.TorsionSupportTransferRequest)
+    raw = TypeAdapter(b.RawActionSnapshot).validate_python(
+        workflow.results["actions"].effective_inputs["snapshot"]["value"]
+    )
+    rows = list(raw.rows)
+    changes = {
+        "reverse": {"v2": -rows[index].v2},
+        "span": {"physical_span_id": "other"},
+        "minor": {"v3": 1000},
+        "stale": {"t": rows[index].t + 1},
+    }
+    rows[index] = replace(rows[index], **changes[change])
+    snapshot = b.normalize_action_snapshot(replace(raw, rows=tuple(rows)))
+    assert snapshot.engineering == "pass"
+    if change == "stale":
+        snapshot = replace(snapshot, result_id=request.action_snapshot.result_id)
+    out = b.check_torsion_support_transfer(replace(request, action_snapshot=snapshot))
+    if change == "reverse":
+        assert out.engineering == "fail"
+        assert out.diagnostics[0].code == "SUPPORT.COUPLE_EQUILIBRIUM"
+    else:
+        assert out.engineering == "not_evaluated"
+        assert out.diagnostics[0].code == (
+            "SUPPORT.EVIDENCE_REQUIRED"
+            if change == "stale"
+            else "SUPPORT.ACTION_BINDING"
+        )

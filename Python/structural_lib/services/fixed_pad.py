@@ -161,7 +161,7 @@ def review_fixed_pad_v1(
                 "26.5.2.1",
             ],
             limitations=[
-                "Strip demands are full-width averages. Steel continuity and Table 19 eligibility remain conditional.",
+                "Strip demands are full-width averages. Table 19 counts straight mesh continuing at least d beyond the cut to nominal cover. No at-support exception.",
                 "Eccentric punching uses only normal pressure moments outside d/2. Connection moment and lateral transfer need verification.",
                 "No approved dowel, splice, anchorage, confinement, exposure or constructability evidence.",
                 "Settlement, stability, ground capacity and complete design combinations remain open.",

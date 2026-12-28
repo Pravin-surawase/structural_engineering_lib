@@ -86,7 +86,10 @@ def test_concentric_footing_benchmark_retains_path_hold():
         "L": 0.17111543963683395,
         "B": 0.17111543963683395,
     }
-    assert data["pt_passed_to_one_way_shear_percent"] == {
+    assert data["pt_passed_to_one_way_shear_percent"] == {"L": 0, "B": 0}
+    assert data["one_way_shear"]["d_mm"] == 432
+    assert data["one_way_shear"]["tau_c_nmm2"] == 0.29
+    assert data["detailing"]["actual_provided_pt_percent"] == {
         "L": 0.1837831702350029,
         "B": 0.1837831702350029,
     }

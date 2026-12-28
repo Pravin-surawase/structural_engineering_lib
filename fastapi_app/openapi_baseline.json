@@ -12526,6 +12526,14 @@
             "title": "Concrete Design Shear Strength Nmm2",
             "type": "number"
           },
+          "continuation_beyond_cut_mm": {
+            "title": "Continuation Beyond Cut Mm",
+            "type": "number"
+          },
+          "credited_tension_reinforcement_percent": {
+            "title": "Credited Tension Reinforcement Percent",
+            "type": "number"
+          },
           "design_width_mm": {
             "title": "Design Width Mm",
             "type": "number"
@@ -12575,6 +12583,8 @@
           "tension_reinforcement_area_mm2",
           "tension_reinforcement_percent",
           "table_19_lookup_reinforcement_percent",
+          "continuation_beyond_cut_mm",
+          "credited_tension_reinforcement_percent",
           "nominal_shear_stress_nmm2",
           "concrete_design_shear_strength_nmm2",
           "utilization",

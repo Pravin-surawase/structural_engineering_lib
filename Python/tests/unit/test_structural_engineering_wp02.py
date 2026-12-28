@@ -143,6 +143,14 @@ def test_mixed_shear_capacity_precedence(
             (ShearDemand("S1", ShearAxis.V2, 50), ShearDemand("S1", ShearAxis.V3, 50)),
         )
     )
+    if companion == "fail":
+        assert result.engineering == "fail" and result.completeness == "partial"
+        assert result.outputs["checks"][0]["axis"] == other_axis
+        assert {d.code for d in result.diagnostics} == {
+            "PROFILE.UNSUPPORTED",
+            "SHEAR.FAIL",
+        }
+        return
     rejected = companion == "rejected"
     assert result.execution == ("rejected_input" if rejected else "completed")
     assert result.applicability == ("unknown" if rejected else "not_applicable")
@@ -320,3 +328,32 @@ def test_opposite_tension_steel_is_checked_only_when_equivalent_moment_exists(
     assert result.execution == "completed"
     assert result.outputs["longitudinal_pass"] is (torsion < 50)
     assert result.engineering == ("pass" if torsion < 50 else "fail")
+
+
+@pytest.mark.parametrize("missing", ["axis", "link"])
+def test_shear_failure_survives_incomplete_companion(missing):
+    capacities = (_capacity(),)
+    if missing == "link":
+        capacities += (replace(_capacity(ShearAxis.V3), link=None),)
+    bad = ShearDemand("end", ShearAxis.V2, -1000)
+    unknown = ShearDemand("end", ShearAxis.V3, 40)
+    for demands in ((bad, unknown), (unknown, bad)):
+        out = check_shear(ShearCheckRequest(capacities, demands))
+        assert out.engineering == "fail" and out.completeness == "partial"
+        assert out.outputs["checks"][0]["signed_demand_kn"] == -1000
+        assert len(out.diagnostics) == 2
+
+
+def test_physical_spacing_and_crushing_are_upper_bounds():
+    capacity = _capacity(link=_link(spacing_mm=300))
+    assert shear_capacity(capacity).outputs["spacing_pass"]
+    assert not shear_capacity(_capacity(link=_link(spacing_mm=300 + 5e-10))).outputs[
+        "spacing_pass"
+    ]
+    # Dense four-legged ordinary reinforcement leaves the M25 web controlling.
+    strong = _capacity(link=replace(_link(spacing_mm=75), legs_v2=4))
+    for delta, expected in ((-1e-7, "pass"), (0, "pass"), (5e-10, "fail")):
+        demand = ShearDemand("end", ShearAxis.V2, -(3.1 * 300 * 450 / 1000 + delta))
+        assert (
+            check_shear(ShearCheckRequest((strong,), (demand,))).engineering == expected
+        )
