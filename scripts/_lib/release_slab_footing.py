@@ -226,6 +226,33 @@ def _verify_missing_dowel_path(result: dict) -> None:
     assert candidate["status"] == candidate["dowel_path_status"] == "HOLD"
 
 
+def _verify_square_shear(
+    result: dict, side: float, thickness: float, factored_kn: float
+) -> None:
+    # Both M25 examples have a 400 mm column, 50 mm cover and two Ø12 rows.
+    # Neither straight row continues d beyond its own cut (Table 19 note).
+    projection = (side - 400) / 2
+    assert result["pt_passed_to_one_way_shear_percent"] == {"L": 0, "B": 0}
+    assert result["one_way_shear_basis"] == "actual_provided_pt_final"
+    for layer, depth in (("lower", thickness - 56), ("upper", thickness - 68)):
+        assert projection - 50 < 2 * depth
+        section = result["detailing"][layer]["physical_one_way_shear"]
+        force = factored_kn * (projection - depth) / side
+        stress = force * 1000 / (side * depth)
+        near(section, "d_mm", depth)
+        near(section, "Vu_kN", force)
+        near(section, "tau_v_nmm2", stress)
+        near(section, "tau_c_nmm2", 0.29)
+        near(section, "utilization_ratio", stress / 0.29)
+    controlling = result["detailing"]["upper"]["physical_one_way_shear"]
+    assert result["one_way_shear"] == controlling
+    near(
+        result["depth_candidates"][0],
+        "one_way_shear_utilization",
+        controlling["utilization_ratio"],
+    )
+
+
 def verify_footing(cases: dict[str, dict]) -> None:
     # INDIA-1C: service and factored concentric loads act on the same square.
     positive = cases["baseline"]
@@ -236,14 +263,9 @@ def verify_footing(cases: dict[str, dict]) -> None:
     depth = 400.0
     projection = (side - column_side) / 2
     moment = q_uls * side * projection**2 / 2 / 1e6
-    shear_kN = q_uls * side * (projection - depth) / 1000
     punching_side = column_side + depth
     punching_force = q_uls * (side**2 - punching_side**2) / 1000
     bottom_steel = 13 * math.pi * 12**2 / 4
-    pt = 100 * bottom_steel / (side * depth)
-    # IS 456 Table 19 M25 at pt 0.15 and 0.25%; the maximum-shear
-    # classification for this footing remains open in the amendment ledger.
-    shear_capacity = 0.29 + (0.36 - 0.29) * (pt - 0.15) / (0.25 - 0.15)
 
     _verify_missing_dowel_path(result)
     near(result, "selected_overall_thickness_mm", 500.0)
@@ -254,10 +276,7 @@ def verify_footing(cases: dict[str, dict]) -> None:
     near(result["bearing"], "q_max_kPa", 800 / (side / 1000) ** 2)
     near(result["flexure"], "Mu_L_kNm", moment)
     near(result["flexure"], "Mu_B_kNm", moment)
-    near(result["one_way_shear"], "Vu_kN", shear_kN)
-    near(result["one_way_shear"], "tau_v_nmm2", shear_kN * 1000 / (side * depth))
-    near(result["one_way_shear"], "tau_c_nmm2", shear_capacity)
-    assert result["one_way_shear_basis"] == "actual_provided_pt_final"
+    _verify_square_shear(result, side, 500, 1200)
     for direction in result["reinforcement_demands"]:
         near(direction, "provided_steel_area_mm2", bottom_steel)
     near(result["punching"], "perimeter_mm", 4 * punching_side)
@@ -320,8 +339,6 @@ def verify_footing(cases: dict[str, dict]) -> None:
     }
     candidate = gross_minimum["depth_candidates"][0]
     near(candidate, "screening_one_way_shear_utilization", 0.31 / 0.311)
-    # Recompute Table 19 capacity from the eight bars actually provided
-    # in each direction, separately from the preliminary 0.18% screen.
     provided = 8 * math.pi * 12**2 / 4
     demands = gross_minimum["reinforcement_demands"]
     assert len(demands) == 2
@@ -329,11 +346,7 @@ def verify_footing(cases: dict[str, dict]) -> None:
         near(demand, "required_steel_area_mm2", 0.0012 * 1500 * 450)
         near(demand, "provided_steel_area_mm2", provided)
         near(demand, "effective_depth_mm", 300.0)
-    pt = 100 * provided / (1500 * 300)
-    capacity = 0.29 + (0.36 - 0.29) * (pt - 0.15) / (0.25 - 0.15)
-    near(gross_minimum["one_way_shear"], "tau_c_nmm2", capacity)
-    near(candidate, "one_way_shear_utilization", 0.31 / capacity)
-    assert gross_minimum["one_way_shear_basis"] == "actual_provided_pt_final"
+    _verify_square_shear(gross_minimum, 1500, 450, 837)
 
 
 def _verify_service_values(actual: object, expected: object, path: str) -> None:
