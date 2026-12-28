@@ -28,6 +28,7 @@ from structural_lib.beam.reinforcement import Face
 from structural_lib.codes.is456.beam.detailing import (
     AnchorageCheckResult,
     _check_clear_spacing,
+    _side_face_reinforcement_requirements,
     calculate_bar_spacing,
     check_anchorage_at_simple_support,
 )
@@ -211,6 +212,19 @@ class BeamReinforcementEvaluationV1:
 
 def _issue(code: str, message: str) -> dict[str, str]:
     return {"code": code, "message": message}
+
+
+def _missing_side_steel(web_depth_mm: float, width_mm: float) -> dict[str, str] | None:
+    """Both supplied beam profiles only describe top and bottom steel."""
+    required, area, pitch = _side_face_reinforcement_requirements(
+        D=web_depth_mm, b=width_mm, threshold=750.0
+    )
+    if not required:
+        return None
+    return _issue(
+        "BEAM.SIDE_FACE_REINFORCEMENT_HELD",
+        f"IS 456 Cl 26.5.1.3 requires {area:g} mm² per web face at spacing up to {pitch:g} mm. Side bars are unverified.",
+    )
 
 
 def _arrangement_payload(arrangement: LongitudinalBarLayersV1) -> dict[str, object]:
@@ -768,6 +782,8 @@ def _evaluate_reinforcement(
 
     issues: list[dict[str, str]] = []
     gaps: list[dict[str, str]] = []
+    if side_steel := _missing_side_steel(D_mm, b_mm):
+        gaps.append(side_steel)
     if not tension_area_ok:
         issues.append(
             _issue(

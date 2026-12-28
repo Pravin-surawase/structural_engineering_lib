@@ -467,6 +467,31 @@ def model_validate_or_error(
         raise InputContractError(issues) from None
 
 
+def _validate_copied_input(model: type[_ModelT], value: object) -> _ModelT:
+    """Recheck trusted model_copy updates, including nested rows and unknown keys."""
+
+    def fields(item: object) -> object:
+        if isinstance(item, StrictPublicModel):
+            # model_dump would silently discard extra actions on a copied model.
+            # Keep omitted extensions absent, including on older saved inputs.
+            return {
+                name: fields(child)
+                for name, child in item
+                if child is not None
+                or name in item.model_fields_set
+                or name not in type(item).model_fields
+            }
+        if isinstance(item, Mapping):
+            return {key: fields(child) for key, child in item.items()}
+        if isinstance(item, tuple):
+            return tuple(map(fields, item))
+        if isinstance(item, list):
+            return list(map(fields, item))
+        return item
+
+    return model_validate_or_error(model, fields(value))
+
+
 class _JSONPairs(list[tuple[str, Any]]):
     """Retain object members until duplicate keys can be located precisely."""
 

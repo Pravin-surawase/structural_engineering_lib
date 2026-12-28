@@ -6,7 +6,11 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 
-from structural_lib.services.contracts.common import StrictPublicModel
+from structural_lib.beam.reinforcement import _require_link_pitch
+from structural_lib.services.contracts.common import (
+    StrictPublicModel,
+    _ExtendedReinforcementV1,
+)
 
 BEAM_CONTINUOUS_CHECK_SCHEMA_VERSION: Literal["is456-continuous-beam-check/v1"] = (
     "is456-continuous-beam-check/v1"
@@ -150,6 +154,7 @@ class _BeamStationCheckRequest(StrictPublicModel):
         return _as_tuple(value)
 
     def _check_bar_geometry(self, *, single_layer: bool = True) -> None:
+        _require_link_pitch(self.link_diameter_mm, self.link_spacing_mm)
         for face in ("top", "bottom"):
             bars = [bar for bar in self.bars if bar.face == face]
             if len(bars) < 2:
@@ -352,7 +357,7 @@ class BeamCantileverCheckRequestV1(_BeamStationCheckRequest):
         return self
 
 
-class BeamSectionCheckRequestV1(_BeamStationCheckRequest):
+class BeamSectionCheckRequestV1(_BeamStationCheckRequest, _ExtendedReinforcementV1):
     """One physical section with optional monolithic flange and actual layers."""
 
     schema_version: Literal["is456-beam-section-check/v1"] = (
@@ -361,9 +366,20 @@ class BeamSectionCheckRequestV1(_BeamStationCheckRequest):
     bars: tuple[BeamSectionBarV1, ...] = Field(min_length=4, max_length=40)
     flange: BeamSectionFlangeV1 | None = None
     straight_bars: None = None
+    _extensions = frozenset({"link_centreline_radius_mm"})
+    link_centreline_radius_mm: float | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def check_geometry_and_inventory(self) -> Self:
+        radius = self.link_centreline_radius_mm
+        if radius is not None:
+            offset = self.clear_cover_mm + self.link_diameter_mm / 2
+            if radius <= self.link_diameter_mm / 2 or 2 * (offset + radius) >= min(
+                self.width_mm, self.depth_mm
+            ):
+                raise ValueError(
+                    "Provide a positive inside bend radius with room for straight link legs."
+                )
         _check_layered_geometry(self, self.bars, self.flange)
         station_ids, _ = self._check_station_inventory()
         if len(self.stations) != 1 or self.stations[0].side != "CONTINUOUS":

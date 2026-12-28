@@ -15,6 +15,9 @@ from structural_lib.core.result_contract import (
 )
 from structural_lib.core.version import get_library_content_identity
 from structural_lib.services import beam_continuous, footing_api
+from structural_lib.services.beam_instantaneous_service import (
+    WORKFLOW as _INSTANTANEOUS,
+)
 from structural_lib.services.canonical_beam import (
     BeamDesignAndDetailResultV1,
     BeamDesignResultV1,
@@ -661,12 +664,45 @@ def _family_checks(c: object, governing: dict[str, str]) -> list[CheckSummary]:
     return checks
 
 
+def _instantaneous_checks(calculation: dict[str, Any]) -> list[CheckSummary]:
+    data = calculation["instantaneous"]
+    if data is None:
+        return []
+    displacement, limit = data["deflection_mm"], data["deflection_limit_mm"]
+    checks = [
+        CheckSummary(
+            "instantaneous.deflection",
+            _outcome(displacement <= limit),
+            displacement,
+            "mm",
+            limit,
+        )
+    ]
+    for section in data["sections"]:
+        crack = section["crack"]
+        if crack is None:
+            continue
+        outputs = crack["outputs"]
+        checks.append(
+            CheckSummary(
+                f"crack_width.{section['station_id']}",
+                {"pass": "PASS", "fail": "FAIL"}.get(crack["engineering"], "HOLD"),
+                outputs.get("calculated_crack_width_mm"),
+                "mm",
+                data["crack_width_limit_mm"],
+                face=section["tension_face"],
+                effective_depth_mm=outputs.get("effective_depth_mm"),
+            )
+        )
+    return checks
+
+
 def _station_checks(
     result: beam_continuous._BeamStationCheckResult[Any],
 ) -> list[CheckSummary]:
     checks = []
     for row in result.rows:
-        if row.kind != "ULS":
+        if row.kind != "ULS" or row.diagnostic_only:
             continue
         action = row.action
         section = (
@@ -812,7 +848,11 @@ def summarize(
                 matched = matched and _input_hash(current_request) == _input_hash(
                     request
                 )
-            checks = _family_checks(result.calculation, governing)
+            checks = (
+                _instantaneous_checks(result.calculation)
+                if matched and result.workflow_id == _INSTANTANEOUS
+                else _family_checks(result.calculation, governing)
+            )
         elif isinstance(result, BeamDesignResultV1):
             matched = result._matches_source()
             checks = _beam_design(result, governing)
@@ -847,6 +887,7 @@ def summarize(
         matched = (
             envelope.result_identity is not None
             and envelope.result_identity.input_hash == expected
+            and result._matches_source()
         )
         if isinstance(current_request, type(request)):
             matched = matched and expected == beam_continuous._input_hash(
@@ -866,6 +907,7 @@ def summarize(
             and envelope.result_identity.input_hash == _input_hash(request)
             and envelope.result_identity.calculation_identity
             == _SUPPLIED_CALCULATION_ID
+            and result._matches_source()
         )
         limits = result.limitations
         checks = [
@@ -921,7 +963,8 @@ def summarize(
             "BEAM_SUPPORT_WIDTH_BASIS_NOT_SUPPLIED",
             "SLAB_REVIEWED_SERVICE_HELD",
         } or issue.code.endswith("_HELD"):
-            checks.append(CheckSummary(issue.path, "HOLD", reason=issue.message))
+            if not any(c.check == issue.path and c.status == "HOLD" for c in checks):
+                checks.append(CheckSummary(issue.path, "HOLD", reason=issue.message))
         elif issue.code == "BEAM_ANCHORAGE_FAIL":
             checks.append(CheckSummary(issue.path, "FAIL", reason=issue.message))
     if envelope.engineering_status == "FAIL" and not any(

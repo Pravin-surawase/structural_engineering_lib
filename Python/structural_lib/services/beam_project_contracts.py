@@ -14,6 +14,7 @@ from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
+from structural_lib.beam.reinforcement import _require_link_pitch
 from structural_lib.services.contracts.common import StrictPublicModel
 
 __all__ = [
@@ -283,8 +284,8 @@ class BeamTransverseStockV1(StrictPublicModel):
     def validate_stock(self) -> Self:
         if any(value < 2 or value > 8 for value in self.permitted_legs):
             raise ValueError("stirrup legs must be within [2, 8]")
-        if any(value <= 0 for value in self.permitted_spacing_mm):
-            raise ValueError("stirrup spacing must be positive")
+        for pitch in self.permitted_spacing_mm:
+            _require_link_pitch(self.diameter_mm, pitch)
         if tuple(sorted(set(self.permitted_legs))) != self.permitted_legs:
             raise ValueError("permitted stirrup legs must be unique and sorted")
         if tuple(sorted(set(self.permitted_spacing_mm))) != (self.permitted_spacing_mm):
@@ -401,6 +402,7 @@ class BeamTransverseZoneV1(StrictPublicModel):
 
     @model_validator(mode="after")
     def validate_interval(self) -> Self:
+        _require_link_pitch(self.stirrup_diameter_mm, self.spacing_mm)
         if self.end_mm <= self.start_mm:
             raise ValueError("transverse zone end must follow start")
         return self

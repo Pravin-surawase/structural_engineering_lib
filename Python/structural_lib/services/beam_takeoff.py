@@ -3,13 +3,16 @@
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import TypeVar
 
 from structural_lib import construction as c
 from structural_lib.beam import bar_paths as paths
-from structural_lib.beam.reinforcement import ReinforcementGeometryRequest
+from structural_lib.beam.reinforcement import (
+    ReinforcementGeometryRequest,
+    _require_link_pitch,
+)
 from structural_lib.beam.semantics import (
     EngineeringState,
     ExecutionState,
@@ -20,6 +23,7 @@ from structural_lib.core.validation import require_finite_real
 
 from .beam_continuous import _bar_positions, _geometry_request
 from .contracts.beam_continuous import BeamSectionCheckRequestV1
+from .contracts.common import _validate_copied_input
 
 _T = TypeVar("_T")
 
@@ -127,6 +131,7 @@ class StraightBeam:
     fy_nmm2: float
     link_fy_nmm2: float
     link_spacing_mm: float
+    link_centreline_radius_mm: float | None = None
 
     @classmethod
     def from_section(
@@ -138,6 +143,7 @@ class StraightBeam:
             or section.flange is not None
         ):
             raise ValueError("Supply one rectangular section without a flange")
+        section = _validate_copied_input(BeamSectionCheckRequestV1, section)
         if section.stations[0].x_mm > span_mm:
             raise ValueError("The checked station must lie on this span")
         return cls(
@@ -149,6 +155,7 @@ class StraightBeam:
             section.fy_nmm2,
             section.link_fy_nmm2,
             section.link_spacing_mm,
+            section.link_centreline_radius_mm,
         )
 
     def measure(
@@ -190,17 +197,25 @@ class StraightBeam:
             first, radius = first_link_mm, link_centreline_radius_mm
             require_finite_real(first, "first_link_mm")
             require_finite_real(radius, "link_centreline_radius_mm")
+            if (
+                self.link_centreline_radius_mm is not None
+                and radius != self.link_centreline_radius_mm
+            ):
+                raise ValueError(
+                    "Use the link radius declared on the supplied section or recheck a revised section"
+                )
             pitch, dia = self.link_spacing_mm, g.link_diameter_mm
             require_finite_real(dia, "link_diameter_mm")
-            if not 0 < dia <= pitch:
-                raise ValueError(
-                    "Use a positive link diameter no greater than its pitch"
-                )
+            _require_link_pitch(dia, pitch)
             if not 0 <= first <= span or radius <= dia / 2:
                 raise ValueError(
                     "Locate the first link on the beam and supply a positive inside radius"
                 )
-            count = 1 + math.floor((span - first) / pitch)
+            # The last station is inclusive. Binary division can put a decimal
+            # endpoint just below an integer number of pitches.
+            count = 1 + int(
+                (Decimal(str(span)) - Decimal(str(first))) // Decimal(str(pitch))
+            )
             stations = tuple(first + i * pitch for i in range(count))
         seeds = paths._straight_paths(
             g,

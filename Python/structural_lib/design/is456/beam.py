@@ -91,6 +91,7 @@ from structural_lib.services.contracts.beam_supplied_check import (
     BeamSupportBasisV2,
 )
 from structural_lib.services.contracts.common import (
+    _validate_copied_input,
     model_validate_json_or_error,
     model_validate_or_error,
 )
@@ -646,7 +647,7 @@ def load_supplied_check(
     intake owner; the full executable request is in the supplied-check cookbook.
     """
 
-    return model_validate_or_error(BeamSuppliedCheckRequestV2, value)
+    return _validate_copied_input(BeamSuppliedCheckRequestV2, value)
 
 
 def load_supplied_check_json(value: str | bytes) -> BeamSuppliedCheckRequestV2:
@@ -776,11 +777,9 @@ def load_continuous(
     ----------
     Uses the strict IS 456 continuous-beam request model and canonical issues.
     """
-    if isinstance(value, BeamContinuousCheckRequestV1):
-        return value
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(BeamContinuousCheckRequestV1, value)
-    return model_validate_or_error(BeamContinuousCheckRequestV1, value)
+    return _validate_copied_input(BeamContinuousCheckRequestV1, value)
 
 
 def check_continuous(
@@ -941,11 +940,9 @@ def load_cantilever(
     ----------
     Uses the strict IS 456 cantilever request model and canonical input issues.
     """
-    if isinstance(value, BeamCantileverCheckRequestV1):
-        return value
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(BeamCantileverCheckRequestV1, value)
-    return model_validate_or_error(BeamCantileverCheckRequestV1, value)
+    return _validate_copied_input(BeamCantileverCheckRequestV1, value)
 
 
 def check_cantilever(
@@ -1150,7 +1147,7 @@ def rectangular_section(
     link_centreline_radius_mm : float, optional
         Place the outer bars no closer to the side than the bend tangent.
         Without a radius, retain the original rectangular clear envelope.
-        Measure and check the actual loop separately with StraightBeam.
+        The saved radius also governs the section check and StraightBeam takeoff.
     station_id, station_x_mm : str and float
         One continuous cut and its position in mm.
     required_uls, actions : sequences
@@ -1254,6 +1251,11 @@ def rectangular_section(
             "aggregate_size_mm": aggregate_size_mm,
             "link_diameter_mm": link_diameter_mm,
             "link_spacing_mm": link_spacing_mm,
+            **(
+                {"link_centreline_radius_mm": link_centreline_radius_mm}
+                if link_centreline_radius_mm is not None
+                else {}
+            ),
             "link_fy_nmm2": link_fy_nmm2,
             "bars": bars,
             "stations": [
@@ -1306,11 +1308,9 @@ def load_section(
     ----------
     Uses the strict beam-section request model and canonical input issues.
     """
-    if isinstance(value, BeamSectionCheckRequestV1):
-        return value
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(BeamSectionCheckRequestV1, value)
-    return model_validate_or_error(BeamSectionCheckRequestV1, value)
+    return _validate_copied_input(BeamSectionCheckRequestV1, value)
 
 
 def check_section(request: BeamSectionCheckRequestV1) -> BeamSectionCheckResultV1:
@@ -1417,11 +1417,9 @@ def load_instantaneous_service(
     ----------
     Uses the existing beam section and continuous-member input contracts.
     """
-    if isinstance(value, BeamInstantaneousServiceInputV1):
-        return value
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(BeamInstantaneousServiceInputV1, value)
-    return model_validate_or_error(BeamInstantaneousServiceInputV1, value)
+    return _validate_copied_input(BeamInstantaneousServiceInputV1, value)
 
 
 def load_finite_service_history(

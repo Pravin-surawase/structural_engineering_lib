@@ -11,6 +11,7 @@ from itertools import pairwise
 from structural_lib.codes.is456.common.reinforcement import (
     _minimum_is456_bar_clearance_mm,
 )
+from structural_lib.core.geometry import circle_inside_rounded_rectangle
 
 from .semantics import (
     Diagnostic,
@@ -27,6 +28,12 @@ MASS_PER_LENGTH_OPERATION = "structural.reinforcement.mass_per_length/v1"
 EFFECTIVE_DEPTH_OPERATION = "structural.reinforcement.effective_depth/v1"
 GEOMETRY_OPERATION = "structural.reinforcement_geometry.evaluate/v1"
 CODE_DATA_REVISION = "is456-wp01-v1"
+
+
+def _require_link_pitch(diameter_mm: float, pitch_mm: float) -> None:
+    """Prevent physical overlap. Cover, bend fit and working clearance are separate."""
+    if not 0 < diameter_mm <= pitch_mm:
+        raise ValueError("Use a positive link diameter no greater than its pitch.")
 
 
 def _has_single_hoop_geometry(legs: int) -> bool:
@@ -374,7 +381,10 @@ def _bar_gap_mm(bar: BarPosition, other: BarPosition) -> float:
 
 
 def _evaluate_geometry(
-    request: ReinforcementGeometryRequest, *, maximum_aggregate_size_mm: float | None
+    request: ReinforcementGeometryRequest,
+    *,
+    maximum_aggregate_size_mm: float | None,
+    link_centreline_radius_mm: float | None = None,
 ) -> OperationResult:
     inputs, provenance, diagnostics = _validate_geometry(GEOMETRY_OPERATION, request)
     if diagnostics:
@@ -390,6 +400,13 @@ def _evaluate_geometry(
         )
     checks: list[Diagnostic] = []
     inset = request.nominal_cover_mm + request.link_diameter_mm
+    if link_centreline_radius_mm is not None:
+        inputs.update(
+            effective_inputs(link_centreline_radius_mm=link_centreline_radius_mm)
+        )
+        provenance = _provenance(
+            "reinforcement-rounded-link-v1", request.code_data_revision_id
+        )
     for index, bar in enumerate(request.bars):
         if not _inside_rectangle(bar, request.width_mm, request.depth_mm, inset):
             checks.append(
@@ -399,6 +416,28 @@ def _evaluate_geometry(
                     "Bar crosses the clear rectangle inside nominal cover and links.",
                     f"bars[{index}]",
                     "Move the bar or revise the section, cover, link, or diameter.",
+                )
+            )
+        elif (
+            link_centreline_radius_mm is not None
+            and not circle_inside_rounded_rectangle(
+                bar.x_from_left_mm,
+                bar.y_from_top_mm,
+                bar.diameter_mm / 2,
+                inset,
+                request.width_mm - inset,
+                inset,
+                request.depth_mm - inset,
+                link_centreline_radius_mm - request.link_diameter_mm / 2,
+            )
+        ):
+            checks.append(
+                _diagnostic(
+                    GEOMETRY_OPERATION,
+                    "GEOMETRY.LINK_BEND",
+                    f"Bar {bar.bar_id} crosses the inside of the declared link bend.",
+                    f"bars[{index}]",
+                    "Move the bar or revise the link geometry.",
                 )
             )
     minimum_gap: float | None = None

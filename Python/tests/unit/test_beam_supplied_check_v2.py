@@ -280,7 +280,9 @@ def test_torsion_is_rejected_at_supplied_intake_and_held_on_signed_row() -> None
         torsion_knm=5.0,
     )
     assert signed.ultimate_status == signed.rows[0].section_status == "HOLD"
-    assert signed.rows[0].flexure_utilization is None
+    # The ordinary M-only ratio stays visible with the unverified interaction.
+    assert signed.rows[0].flexure_utilization == pytest.approx(0.735317755)
+    assert "BEAM_ACTION_SCOPE_HELD" in {i.code for i in signed.result_envelope.issues}
 
 
 def test_invalid_layer_depth_has_no_capacity_and_preserves_clearance_failure() -> None:
@@ -775,3 +777,43 @@ def test_count_layout_reports_smallest_pitch_on_the_shared_axes():
     rows = _check(q).longitudinal.checks["tension_spacing"]["horizontal"]
     # A 3-bar row on the 4-bar grid has gaps of one and two intervals.
     assert [v["center_spacing_mm"] for v in rows] == pytest.approx([188 / 3] * 2)
+
+
+def test_actual_link_pitch_must_fit_even_after_typed_edit():
+    req = beam.load_supplied_check(_payload())
+    changed = req.model_copy(
+        update={
+            "reinforcement": req.reinforcement.model_copy(
+                update={"stirrup_spacing_mm": 7.99}
+            )
+        }
+    )
+    with pytest.raises(InputContractError, match="pitch"):
+        beam.check_supplied(changed)
+
+
+@pytest.mark.parametrize("depth,expected", [(750, "PASS"), (750.001, "HOLD")])
+def test_side_face_inventory_boundary_preserves_independent_failures(depth, expected):
+    p = _payload()
+    p["section"]["D_mm"] = depth
+    result = _check(p)
+    assert result.status == expected
+    if expected == "HOLD":
+        assert "BEAM.SIDE_FACE_REINFORCEMENT_HELD" in {
+            i.code for i in result.result_envelope.issues
+        }
+        p["actions"]["vu_kn"] = 1500
+        failed = _check(p)
+        assert failed.shear.status == "FAIL"
+        assert summarize(failed).engineering_status == "FAIL"
+        assert not summarize(failed).eligible
+
+
+def test_check_snapshot_rejects_overwritten_strength_and_detaches_exports():
+    result = _check()
+    result.to_dict()["longitudinal"]["checks"]["physical_flexure"]["capacity_knm"] = 0
+    assert summarize(result).eligible
+    result.longitudinal.checks["physical_flexure"]["capacity_knm"] = 0
+    assert summarize(result).status == "STALE"
+    with pytest.raises(InputContractError):
+        result.to_dict()
