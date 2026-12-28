@@ -332,7 +332,7 @@ staging and production decisions, and verify public delivery again.
 - [F10](engineering-verification.md#f10-results) replayed SE9, CL01 and CL02. Retain both principal axes and use actual link and spiral geometry. D13D stays paused.
 - [F11 four-corner](engineering-verification.md#f11-four-corner-results) checked supplied cage geometry, strength and bound reports.
 - [F11 supplied beams](engineering-verification.md#f11-supplied-beam-results) checked two beam lines, 24 saved trials and 48 reports. Preserve immediate service limits and independent strength failures.
-- [F11 rectangular columns](engineering-verification.md#f11-rectangular-column-results) checked both short workflows. Preserve the 80 controls, 14 paired decisions, six missing-hoop checks and separate D1/D2 cuts. Next verify slender rectangles.
+- [F11 rectangular columns](engineering-verification.md#f11-rectangular-column-results) checked both short workflows. Preserve the 80 controls, 14 paired decisions, six missing-hoop checks, 16 alternate input checks and separate D1/D2 cuts. Next verify slender rectangles.
 - The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both connected options and the building remain on HOLD.
 <!-- HANDOFF:END -->
 

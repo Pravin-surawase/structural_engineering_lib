@@ -294,6 +294,12 @@ cage and the positioned cage with aligned links. Use
 renderers to view the same result. The field schema is available through
 `column.SlenderRectangularColumnInputV1.model_json_schema()`.
 
+This input also accepts two short axes. The current source uses the
+same grade and pedestal limits on both entry points. When both supplied
+effective lengths are at most three times the lesser side, the result
+is held. Recalculate after editing a request. Both SVG and HTML keep
+the overall status and reject an altered calculation.
+
 Verify the version and origin of the package with
 `python -m structural_lib install-preflight --json`. The candidate
 workflow appears in `python -m structural_lib capabilities --json` under

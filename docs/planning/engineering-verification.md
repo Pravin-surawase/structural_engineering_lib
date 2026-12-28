@@ -1640,9 +1640,10 @@ transfer, lap and hook lengths, fabrication and project approval.
 
 ## F11 rectangular column results
 
-Source `9aa0f1d0` follows `671013e3`. The [register](../verification/python-file-review.csv)
-records 35 full library reads, including three first reads. Coverage is
-213 of 465 files. These source changes follow 0.34.0. Rebuild from saved
+Source `9aa0f1d0` and `70911744` follow `671013e3`. The [register](../verification/python-file-review.csv)
+records 41 full library reads, including six first reads. Coverage is
+216 of 465 files. Reading the floor, stack and catalogue callers leaves
+their connection and selection reviews in F12 and F13. These source changes follow 0.34.0. Rebuild from saved
 requests before interpreting any earlier verdict, drawing or schedule.
 
 ### Compare the two supplied cages
@@ -1744,6 +1745,16 @@ layouts separately. Above it use only the displaced partners.
   cut length. The revised register restored three PASS, two FAIL
   and three HOLD decisions. Closed hoop cut screening is a lower
   bound. Keep the fabrication reference and revision mandatory.
+
+The general [braced member](../cookbook/python/column-four-corner-member-check.md#slender-rectangular-columns-with-actual-bars)
+also accepts two short axes. Repeat the paired +75/−45 case with equal
+end moments, no transverse load and explicit 1,950 mm lengths. Both
+ratios agree with the table. When both effective lengths are at or
+below three times the smaller side, hold the pedestal case. Reuse the
+grade check and input and report binding on this route too. Twelve
+of 16 additional comparisons disagreed before that change. All 16 now
+agree and all 22 COL04 reference cases replay. The separate F11 review
+of slender action derivation and critical station coverage remains next.
 
 The initial 80 controls had 33 disagreements, including copied inputs
 and stale or altered reports. All 80 now agree. Revalidate typed inputs,

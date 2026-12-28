@@ -158,14 +158,14 @@ F10,codes/is456/column/long_column.py,473,3,8a28955f,full_text,long column appli
 F10,codes/is456/column/pmm.py,510,13,ea7f20a3,full_text,modulus and material applicability | axial strain range and actual bar coordinates,correct,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f10-results
 F10,codes/is456/column/positioned.py,177,3,671013e3,full_text,net local steel and signed lever arms | signed equilibrium with displaced concrete at each bar | symmetric tied principal capacities under fixed compression,keep,../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f10-results | ../planning/engineering-verification.md#f11-rectangular-column-results
 F10,codes/is456/column/positioned_biaxial.py,429,17,671013e3,full_text,material propagation into interaction | axis intercepts and radial and code checks at fixed axial force | signed pure and demand ray equilibrium including upper transfer,keep,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f10-results | ../planning/engineering-verification.md#f11-rectangular-column-results
-F10,codes/is456/column/slender_positioned.py,84,2,ea7f20a3,full_text,paired signed end demand and perpendicular additions,keep,../planning/engineering-verification.md#f10-results
+F10,codes/is456/column/slender_positioned.py,84,2,671013e3,full_text,paired signed end demand and perpendicular additions | distinguish equivalent signed pairs from station rows in short controls,keep,../planning/engineering-verification.md#f10-results | ../planning/engineering-verification.md#f11-rectangular-column-results
 F10,codes/is456/column/slenderness.py,263,4,8a28955f,full_text,material bounds with separate balance convention | separate prescribed strain for Pb | finite lengths and per-plane moment reduction,correct,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f10-results
 F10,codes/is456/column/uniaxial.py,773,3,e59d1b3b,full_text,first design plateau and material limits | continuous load ray and pure bending intercept | both principal slenderness limits and eccentricity | minimum moment and unrounded decisions on each demand ray,correct,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f10-results | ../planning/engineering-verification.md#f11-four-corner-results
 F10,codes/is456/slenderness.py,363,4,ea7f20a3,full_text,"beam lateral stability has separate length rules, scope read",keep,../planning/engineering-verification.md#f10-results
 F10,codes/is456/wall/axial.py,159,2,ea7f20a3,full_text,"wall axial model is separate from column response, scope read",keep,../planning/engineering-verification.md#f10-results
 F10,services/column_interaction.py,233,2,ea7f20a3,full_text,section interaction slice and limits in the report,keep,../planning/engineering-verification.md#f10-results
-F10,services/column_slender_member.py,530,8,ea7f20a3,full_text,slender signed station pairing with physical bars,keep,../planning/engineering-verification.md#f10-results
-F10,services/contracts/column_slender.py,177,5,ea7f20a3,full_text,paired action and length inputs,keep,../planning/engineering-verification.md#f10-results
+F10,services/column_slender_member.py,538,8,70911744,full_text,slender signed station pairing with physical bars | apply same scope and result binding to both-short members with explicit axis lengths,mixed,../planning/engineering-verification.md#f10-results | ../planning/engineering-verification.md#f11-rectangular-column-results
+F10,services/contracts/column_slender.py,177,5,671013e3,full_text,paired action and length inputs | restrained short layout with first or second order action input binding,keep,../planning/engineering-verification.md#f10-results | ../planning/engineering-verification.md#f11-rectangular-column-results
 F10,slenderness.py,20,0,ea7f20a3,full_text,"beam stability re-export, scope read",keep,../planning/engineering-verification.md#f10-results
 F11,beam/analysis.py,1324,17,2f44917e,full_text,shear roots and node sides with concurrent signed source units,correct,../planning/engineering-verification.md#f11-supplied-beam-results
 F11,beam/member.py,659,10,99327ed2,full_text,bound failure during partial qualification | profile evidence separate from section and diagram demand,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f11-supplied-beam-results
@@ -212,7 +212,7 @@ F11,construction/contracts.py,389,0,99327ed2,full_text,scheduled versus purchase
 F11,construction/quantities.py,327,5,99327ed2,full_text,gross prism soffit sides and scheduled versus purchased masses,keep,../planning/engineering-verification.md#f11-supplied-beam-results
 F11,design/is456/_beam_detailing.py,63,1,,queued,,,
 F11,design/is456/beam.py,1504,25,2f44917e,full_text,load check and report a saved physical section | public sizing example and supplied section result | preserve radius and validate copied station and service requests,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f11-supplied-beam-results
-F11,design/is456/column.py,1768,38,9aa0f1d0,full_text,saved input through response and member status | four-corner load check and HTML entry points | revalidate typed rectangular station and detailing loads,correct,../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-rectangular-column-results
+F11,design/is456/column.py,1768,38,70911744,full_text,saved input through response and member status | four-corner load check and HTML entry points | revalidate typed rectangular station and detailing loads,correct,../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-rectangular-column-results
 F11,design/is456/combined_footing.py,351,5,,queued,,,
 F11,design/is456/deep_beam.py,266,4,,queued,,,
 F11,design/is456/flat_slab.py,286,4,,queued,,,
@@ -240,8 +240,8 @@ F11,services/column_api.py,1816,15,8a28955f,full_text,column material acceptance
 F11,services/column_circular_detailing.py,1218,19,,queued,,,
 F11,services/column_circular_member.py,378,6,ea7f20a3,full_text,trace spiral steel and applicability to cage | conditional axial enhancement and bending exclusion,keep,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f10-results
 F11,services/column_end_actions.py,120,2,ea7f20a3,full_text,signed concurrent end binding and moment order,keep,../planning/engineering-verification.md#f10-results
-F11,services/column_member.py,488,8,9aa0f1d0,full_text,high strength material hold and failure precedence | four-corner load ray to member report | independent orthogonal minimum in member result and report | separate physical restraint strength and report decisions | common braced short column effective length and concrete profile,correct,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f10-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-rectangular-column-results
-F11,services/column_member_detailing.py,1580,16,9aa0f1d0,full_text,lap admissibility and actual contact requirement through summaries | zone transfer and simultaneous shear through current cut schedule,mixed,../planning/engineering-verification.md#f07-results | ../planning/engineering-verification.md#f11-rectangular-column-results
+F11,services/column_member.py,497,9,70911744,full_text,high strength material hold and failure precedence | four-corner load ray to member report | independent orthogonal minimum in member result and report | separate physical restraint strength and report decisions | common braced short column effective length and concrete profile,correct,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f10-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-rectangular-column-results
+F11,services/column_member_detailing.py,1580,16,70911744,full_text,lap admissibility and actual contact requirement through summaries | zone transfer and simultaneous shear through current cut schedule,mixed,../planning/engineering-verification.md#f07-results | ../planning/engineering-verification.md#f11-rectangular-column-results
 F11,services/column_positioned_member.py,303,4,9aa0f1d0,full_text,actual mixed cage and signed station checks through bound reports,correct,../planning/engineering-verification.md#f11-rectangular-column-results
 F11,services/column_tied_member.py,472,7,9aa0f1d0,full_text,shared perimeter inset and nominal hoop checks | resolve six and eight positions independently of restraint and local output binding,correct,../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-rectangular-column-results
 F11,services/combined_footing_api.py,256,6,,queued,,,
@@ -299,7 +299,7 @@ F12,ductile.py,34,0,,queued,,,
 F12,services/beam_line.py,602,13,,queued,,,
 F12,services/beam_line_calibration.py,444,10,,queued,,,
 F12,services/building_loads.py,617,9,,queued,,,
-F12,services/column_stack.py,542,12,,queued,,,
+F12,services/column_stack.py,542,12,671013e3,full_text,"unshifted eight-bar slots and shear caller only, connection checks remain F12",keep,../planning/engineering-verification.md#f11-rectangular-column-results
 F12,services/concurrent_beams.py,198,4,,queued,,,
 F12,services/connected_beams.py,382,8,,queued,,,
 F12,services/connected_joints.py,381,7,,queued,,,
@@ -309,7 +309,7 @@ F12,services/contracts/frame_actions.py,131,3,,queued,,,
 F12,services/contracts/slab_action_set.py,167,5,,queued,,,
 F12,services/ductile_frame.py,451,10,,queued,,,
 F12,services/ductile_joint.py,496,14,,queued,,,
-F12,services/floor_column.py,317,3,,queued,,,
+F12,services/floor_column.py,317,3,671013e3,full_text,paired action signs and station caller with separate service status,keep,../planning/engineering-verification.md#f11-rectangular-column-results
 F12,services/floor_prepared.py,231,3,,queued,,,
 F12,services/floor_review.py,500,10,,queued,,,
 F12,services/gravity_builder.py,576,7,,queued,,,
@@ -348,7 +348,7 @@ F13,services/beam_catalogue.py,384,9,4e597c59,full_text,excluded capacity for im
 F13,services/beam_composition.py,326,3,,queued,,,
 F13,services/beam_takeoff.py,299,4,2f44917e,full_text,declared radius and inclusive decimal pitch through loop mass and price,correct,../planning/engineering-verification.md#f11-supplied-beam-results
 F13,services/boq.py,271,3,,queued,,,
-F13,services/column_candidate_search.py,383,9,,queued,,,
+F13,services/column_candidate_search.py,383,9,671013e3,full_text,"tied station status through selection only, catalogue qualification remains F13",keep,../planning/engineering-verification.md#f11-rectangular-column-results
 F13,services/contracts/column_catalogue.py,144,3,,queued,,,
 F13,services/costing.py,375,10,,queued,,,
 F13,services/etabs_catalogue_bridge.py,396,9,,queued,,,
