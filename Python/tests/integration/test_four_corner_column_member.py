@@ -6,11 +6,13 @@ import json
 import runpy
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from structural_lib.core.errors import InputContractError
+from structural_lib.core.result_contract import EngineeringStatus, FreshnessStatus
 from structural_lib.design.is456 import column
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -209,6 +211,11 @@ def test_example_writes_consistent_json_and_html_controls(tmp_path):
         html = (tmp_path / f"{name}.html").read_text(encoding="utf-8")
         assert payload["envelope"]["engineering_status"] == expected["status"]
         assert expected["input_hash"] in html
+        for field in ("strength_status", "restraint_status", "governing_axis"):
+            assert expected[field] == payload["calculation"][field]
+        assert (
+            expected["utilization"] == payload["calculation"]["governing_utilization"]
+        )
         assert f"Engineering status {expected['status']}" in html
 
 
@@ -267,5 +274,174 @@ def test_saved_corner_cage_checks_other_axis_even_when_selected_axis_passes(
     minimum = calc["orthogonal_minimum"]
     assert minimum["axis"] != axis and minimum["Mu_kNm"] == p * 0.02
     assert minimum["is_safe"] is (status == "PASS")
+    assert calc["strength_status"] == status and calc["restraint_status"] == "PASS"
+    assert calc["governing_axis"] == minimum["axis"]
+    assert calc["governing_utilization"] == minimum["utilization_ratio"]
+    assert f"Separate minimum</td><td>{minimum['axis'].upper()}" in report
+    assert f"<td>{minimum['Mu_cap_kNm']}</td>" in report
     assert result.engineering_status == status
     assert f"COLUMN.ORTHOGONAL_MINIMUM</td><td>{status}<" in report
+
+
+@pytest.mark.parametrize(
+    ("diameter", "capacity", "verdict"), [(6, 1475.48, "PASS"), (8, 1473.61, "FAIL")]
+)
+def test_supplied_tie_moves_the_reinforcement_and_changes_the_weak_axis(
+    diameter, capacity, verdict
+):
+    # Four discrete bar forces, net of concrete, with exact piecewise Simpson
+    # integration. Solving M/N = 20 mm gives 1475.481258 and 1473.606105 kN.
+    payload = BUILD_INPUT()
+    payload["actions"].update(pu_kn=1474, moment_knm=0)
+    payload["reinforcement"]["tie"]["diameter_mm"] = diameter
+    result = column.check_four_corner_member(
+        column.load_four_corner_member(json.dumps(payload))
+    )
+    calc = result.to_dict()["calculation"]
+    assert calc["cage"]["bar_centroid_offset_mm"] == 52 + diameter
+    assert calc["strength"]["is_safe"] and calc["restraint_status"] == "PASS"
+    assert calc["orthogonal_minimum"]["Pu_cap_kN"] == capacity
+    assert calc["governing_axis"] == "y"
+    assert result.engineering_status == calc["strength_status"] == verdict
+    assert (
+        f"Governing axis Y · utilization {calc['governing_utilization']}"
+        in column.render_four_corner_member_html(result)
+    )
+
+
+@pytest.mark.parametrize(
+    ("load", "status"), [(1473.60609, "PASS"), (1473.60612, "FAIL")]
+)
+def test_rounded_weak_axis_unity_does_not_set_status(load, status):
+    payload = BUILD_INPUT()
+    payload["actions"].update(pu_kn=load, moment_knm=5)
+    result = column.check_four_corner_member(column.load_four_corner_member(payload))
+    assert result.calculation["governing_utilization"] == 1
+    assert result.engineering_status == status
+
+
+@pytest.mark.parametrize(
+    ("inset", "pitch", "radius", "failure"),
+    [
+        (1.75735, 300, 16, "COLUMN.TIE_ENCLOSURE"),
+        (1.75737, 300, 16, None),
+        (2, 8, 4, None),
+        (2, 7.999, 16, "COLUMN.TIE_LEVELS"),
+        (2, 300, 3.999, "COLUMN.TIE_BEND_RADIUS"),
+        (2.001, 300, 16, "COLUMN.PERIMETER_RESTRAINT_INSET"),
+        (50, 300, 16, "COLUMN.PERIMETER_RESTRAINT_INSET"),
+        (87, 300, 16, "COLUMN.BAR_FIT"),
+    ],
+)
+def test_corner_restraint_and_bar_fit_have_different_strength_consequences(
+    inset, pitch, radius, failure
+):
+    # Tangency at (16 - 10) * (1 - 1/sqrt(2)) = 1.757359... mm.
+    payload = BUILD_INPUT()
+    steel = payload["reinforcement"]
+    steel.update(corner_inset_mm=inset, project_required_bend_radius_mm=0)
+    steel["tie"].update(spacing_mm=pitch, internal_bend_radius_mm=radius)
+    result = column.check_four_corner_member(column.load_four_corner_member(payload))
+    calc = result.calculation
+    assert (
+        result.engineering_status
+        == calc["restraint_status"]
+        == ("FAIL" if failure else "PASS")
+    )
+    if failure:
+        assert failure in {item.code for item in result.issues}
+    if failure == "COLUMN.BAR_FIT":
+        assert calc["strength"] is calc["orthogonal_minimum"] is None
+        assert calc["strength_status"] == "HOLD"
+    else:
+        assert calc["strength_status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("length", "grade", "status"),
+    [(900, 25, "HOLD"), (900.001, 20, "PASS"), (3000, 15, "FAIL"), (3600, 25, "HOLD")],
+)
+def test_physical_column_application_limits(length, grade, status):
+    payload = BUILD_INPUT()
+    payload["geometry"].update(
+        end_condition="HINGED_HINGED", unsupported_length_mm=length
+    )
+    payload["materials"]["fck_nmm2"] = grade
+    result = column.check_four_corner_member(column.load_four_corner_member(payload))
+    assert result.engineering_status == result.calculation["strength_status"] == status
+    if status == "HOLD":
+        assert result.calculation["strength"] is None
+
+
+def test_missing_tie_keeps_known_failures_without_inventing_bar_centres():
+    payload = BUILD_INPUT()
+    payload["reinforcement"].update(tie=None, nominal_cover_mm=20)
+    payload["actions"]["pu_kn"] = 2200
+    result = column.check_four_corner_member(column.load_four_corner_member(payload))
+    calc = result.calculation
+    assert (
+        result.engineering_status
+        == calc["strength_status"]
+        == calc["restraint_status"]
+        == "FAIL"
+    )
+    assert calc["strength"] is calc["cage"] is None
+    assert {"COLUMN.AXIAL_CEILING", "COLUMN.COVER", "COLUMN.TIE_REQUIRED"} <= {
+        i.code for i in result.issues
+    }
+    payload["reinforcement"].update(longitudinal_bar_diameter_mm=10)
+    result = column.check_four_corner_member(column.load_four_corner_member(payload))
+    assert {"COLUMN.BAR_DIAMETER", "COLUMN.STEEL_MIN"} <= {
+        i.code for i in result.issues
+    }
+
+
+def test_copied_request_cannot_bypass_declared_axis_or_bracing():
+    request = column.load_four_corner_member(BUILD_INPUT())
+    invalid = request.actions.model_copy(update={"bending_axis": "z"})
+    with pytest.raises(InputContractError):
+        column.load_four_corner_member({**BUILD_INPUT(), "actions": invalid})
+    with pytest.raises(InputContractError):
+        column.check_four_corner_member(request.model_copy(update={"actions": invalid}))
+    unbraced = request.geometry.model_copy(update={"braced": False})
+    with pytest.raises(InputContractError):
+        column.check_four_corner_member(
+            request.model_copy(update={"geometry": unbraced})
+        )
+
+
+def test_changed_case_steel_or_verdict_cannot_reuse_a_checked_report():
+    request = column.load_four_corner_member(BUILD_INPUT())
+    result = column.check_four_corner_member(request)
+    other = column.load_four_corner_member(BUILD_INPUT("y"))
+    failed = column.check_four_corner_member(
+        column.load_four_corner_member(
+            {
+                **BUILD_INPUT(),
+                "actions": {"pu_kn": 1500, "moment_knm": 5, "bending_axis": "x"},
+            }
+        )
+    )
+    for invalid in (
+        replace(result, request=other),
+        replace(
+            failed,
+            envelope=replace(
+                failed.envelope, engineering_status=EngineeringStatus.PASS
+            ),
+        ),
+    ):
+        assert not invalid.is_safe
+        assert invalid.to_dict()["envelope"]["overall_status"] == "STALE"
+        with pytest.raises(InputContractError):
+            column.render_four_corner_member_html(invalid)
+    stale = replace(
+        result,
+        envelope=replace(result.envelope, freshness_status=FreshnessStatus.STALE),
+    )
+    assert "Overall status STALE" in column.render_four_corner_member_html(stale)
+    result.calculation["cage"]["bars"][0]["x_from_left_mm"] = 655
+    assert not result.is_safe
+    assert result.to_dict()["envelope"]["overall_status"] == "STALE"
+    with pytest.raises(InputContractError):
+        column.render_four_corner_member_html(result)

@@ -9,11 +9,12 @@
 
 ## Start here
 
-**Next is F11, members.** Read the [F10 results](#f10-results).
-Start at `codes/is456/column/four_corner.py`. Follow a supplied member
-from its request through bar placement, demand and checks to the report.
-Retain the weaker-axis failure, a missing-tie hold and a passing control.
-Then take one family at a time through the [review sequence](#review-sequence).
+**Continue F11 with a supplied beam.** Read the [four-corner column results](#f11-four-corner-results).
+Begin at `beam/analysis.py` and trace the actual demand source into
+`beam/member.py` or the supplied check as applicable. Keep independently
+supplied forces distinct from diagram output. Follow the same bar and
+link change through strength, service checks and reports. Continue one
+member family at a time through the [review sequence](#review-sequence).
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
 
@@ -21,7 +22,7 @@ Use the [file register](../verification/python-file-review.csv) and
 published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
 `e2378554` after that release. Rebuild results from requests on the chosen
 build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** F01–F10 are later source changes outside 0.34.0.
+restarts it.** F01–F10 and the first F11 changes are outside 0.34.0.
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the
@@ -288,7 +289,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | Close the path from demand to placed section for each maintained workflow. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column verified](#f11-four-corner-results). Next trace a supplied beam from demand to placed section. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
 | F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
 | F14 · Outputs and regression | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity through consumers. Repeat original, corrected, stale and incomplete examples on a clean install before making a release claim. |
@@ -1466,6 +1467,76 @@ reports. The Python and HTTP examples use the same geometry.
 
 **G+1 remains on HOLD. D13D stays paused.** This is source verification
 of bounded synthetic cases. No release or physical acceptance.
+
+## F11 four-corner results
+
+Source `568615ce` follows `e59d1b3b`. The first F11 review followed the
+[supplied request](../cookbook/python/column-four-corner-member-check.md)
+through actual bar coordinates, local restraint, both principal checks,
+saved JSON, the example summary and HTML. The [register](../verification/python-file-review.csv)
+covers 27 full library reads for this path, eight first reads, 200 of
+464 total. Other member workflows remain open.
+
+**Independent calculation.** For the 300 × 400 mm M25/Fe415 example,
+four Ø20 bars provide 1,256.637 mm². Cover 40, tie Ø8, bar radius 10
+and gap 2 give a centre distance of 60 mm from each adjacent face.
+Effective length is 1,950 mm. The unsupported 3,000 mm sets a 20 mm
+minimum on each axis. The supported input is compression plus one
+principal moment magnitude. Apply the other minimum separately.
+
+| Compression | Minimum per axis | Resistance X at that compression | Resistance Y at that compression | Verdict with 5 kN·m on X |
+|---|---|---|---|---|
+| 1,450 kN | 29 kN·m | 45.21084 kN·m | 31.99651 kN·m | PASS |
+| 1,500 kN | 30 kN·m | 37.98516 kN·m | 26.65002 kN·m | FAIL on Y |
+
+The [standalone section integral](../verification/check_library_027_references.py)
+uses piecewise Simpson integration and four bar forces net of displaced
+concrete. Separate neutral-axis roots hold either axial force or
+eccentricity constant. Use N ÷ 1,000 and N·mm ÷ 1,000,000. The second
+root is capped by the model's nominal axial ceiling. At 20 mm the Y
+intersection is 1,473.606105 kN. Loads just 0.00001 kN either side
+display unity yet give opposite decisions. At 1,474 kN an Ø6 tie places
+centres at 58 mm and Y passes at 1,475.481258 kN. Ø8 moves them to 60 mm
+and Y fails. Changing the link must rebuild the section.
+
+For 76 saved cases covering rotation, tie and longitudinal diameter,
+cover, length, grade and demand boundaries, all 152 axis decisions agreed.
+The largest force or moment equation residual was below 2 × 10⁻¹² kN
+or kN·m. Compare displayed capacities within 0.00500001 kN or kN·m and
+ratios within 0.000050001. Decide on the unrounded checks. Retain the
+[F10](#f10-results) 1,260 C2 comparisons and all 92 unsafe substitutions
+of an idealised section for placed steel.
+
+**What changed.** Twelve of 25 geometry, material and incomplete-input
+controls had incorrect member decisions. Two copied requests bypassed
+validation and three altered results still produced reports. All 30
+controls now agree with the expected outcomes.
+
+- Apply IS 456:2000 Cl. 6.1.2 Table 5 and Cl. 25.1–25.4. Reject sub-M20
+  concrete for this RC profile and withhold column capacity for pedestals.
+  More severe exposure can require a higher grade.
+- Keep enclosure and lateral support separate. For a 16 mm inner radius,
+  tangency starts at a gap of (16 − 10)(1 − 1/√2) mm. The shared 0–2 mm
+  range is a library restraint assumption. A 50 mm gap fails despite
+  enclosure. Check link mandrel, hook, pitch and adjacent levels under
+  the ordinary tie profile and Cl. 26.2.2.4(b), 26.5.3.1–2.
+- Use the layout's physical fit decision. Missing ties leave the centroid
+  unknown. Keep independently known steel, cover and axial ceiling
+  failures. Report both axes, strength and restraint separately.
+- Revalidate copied inputs. Bind the request, calculation and decision
+  to the report. Recompute from the original input after edits or builds.
+
+Reproduce the [permanent controls](../../Python/tests/integration/test_four_corner_column_member.py)
+and original reference from the repository root.
+
+```bash
+./scripts/python_runtime.sh docs/verification/check_library_027_four_corner_reference.py
+./scripts/python_runtime.sh -m pytest Python/tests/integration/test_{four_corner,tied_rectangular}_column_member.py -q
+```
+
+This checks a local supplied cage. It gives no simultaneous biaxial,
+seismic, splice, joint or building approval. **G+1 remains on HOLD.
+D13D stays paused.**
 
 ## First session
 

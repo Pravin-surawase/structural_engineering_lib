@@ -5,6 +5,33 @@
 
 ---
 
+## 2026-12-28 — Session: F11 four-corner column
+
+**Task:** STRUCTLIB-F11
+**Agent:** MAIN
+**Branch:** `codex/f11-four-corner-member`
+**Focus:** Follow a supplied short braced column from its input through physical bars and two principal checks to JSON and HTML.
+
+### Completed
+
+- [F11 evidence](planning/engineering-verification.md#f11-four-corner-results) covers 27 complete library reads, 76 saved calculations, 25 member controls and five input and result substitutions. All 562 focused tests passed. The 1,260 C2 comparisons retained all 92 unsafe substitutions.
+
+### Issues encountered
+
+- An enclosed bar could be too far from the hoop for the supported restraint profile. Overlapping ties could pass. Missing ties hid known failures, and edited calculations could keep a passing report.
+
+### Root causes and resolutions
+
+- Share the perimeter checks and take physical fit from the bar layout. Keep known failures when placement is missing. Recheck copied requests and bind both principal responses and the decision to the supplied member.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+- Continue F11 with supplied beams. Keep D13D paused and G+1 on HOLD.
+
 ## 2026-12-28 — Session: F10 column verification
 
 **Task:** STRUCTLIB-F10

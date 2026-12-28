@@ -5,8 +5,8 @@
 **Status:** active
 **Importance:** Medium
 **Created:** 2026-11-07
-**Last Updated:** 2026-11-07
-**Related Tasks:** LIB-027-CLOSURE-C
+**Last Updated:** 2026-12-28
+**Related Tasks:** LIB-027-CLOSURE-C, STRUCTLIB-F11
 **Abstract:** Run the physical column API with explicit bars, closed ties and independent principal-axis references
 
 ---
@@ -59,7 +59,11 @@ through `model_dump_json()` and the same loader.
 
 Supported restraints are `FIXED_FIXED`, `FIXED_HINGED` and
 `HINGED_HINGED`. Their recommended Table 28 effective length is checked
-against both physical section dimensions. A slender section receives HOLD.
+against both physical section dimensions. This column model requires an
+effective length above three times the smaller dimension and below twelve
+times both dimensions. A pedestal or slender member receives HOLD for
+strength. Concrete below M20 fails the reinforced concrete minimum. Above
+M60 a favourable numerical screen still requires material evidence.
 The supplied project cover requirement accounts for the applicable exposure
 and fire basis. The supported ordinary column minimum is also checked.
 
@@ -70,12 +74,17 @@ With 2 mm inset the example gives 60 mm, placing the bars at
 them onto depths 60 and 340 mm. A y-axis check projects onto 60 and 240 mm.
 Each projected layer has two bars.
 
-The inset matters at a rounded tie corner. Setting it to zero in this
-example fails the whole-bar enclosure check. The calculation also checks
+The inset matters at a rounded tie corner. Zero inset fails enclosure in
+this example. The bar first fits at about 1.75736 mm. Beyond 2 mm the
+bar fits inside the tie but the supported restraint check fails. The
+0–2 mm interval is a library assumption for a near-corner bar. Verify
+the actual restraint and placement tolerances for the project. The calculation also checks
 each physical face for the 300 mm peripheral bar-spacing limit, clear
 spacing, 0.8–4% supported steel ratio, minimum Ø12 longitudinal bars,
 tie diameter, tie pitch, closure, bend fit and the supported 135° hook
-with at least six tie diameters of tail. The 16 mm internal bend minimum
+with at least six tie diameters of tail. Adjacent tie levels must not
+overlap. The ordinary bend needs an internal radius at least half the
+tie diameter and must meet the project requirement. The 16 mm minimum
 in this example comes from its declared project schedule. The supported
 hook continuation must also fit within the shortest straight tie leg
 between the corner bend tangencies, which is 172 mm for this cage.
@@ -86,7 +95,11 @@ between the corner bend tangencies, which is 172 mm for this cage.
 `family-design-result/v1`, `structural-result-envelope/v2`, named checks,
 physical bar records and the reused P–M owner result. Read
 `engineering_status` and `issues` before consuming the strength.
-Inadequate provision produces FAIL. A declared missing tie produces HOLD.
+Read `strength_status` and `restraint_status` separately. Missing tie
+dimensions leave the bar positions and P–M result unknown. A known steel,
+cover or nominal axial overload failure still governs. Overlapping bars
+also withhold P–M. A deficient hook can coexist with a measurable strength
+failure when the bar positions are known.
 Malformed fields and unsupported topology raise `InputContractError`.
 
 `calculation["strength"]` checks the selected principal axis.
@@ -96,15 +109,26 @@ unsupported length for minimum eccentricity. Either failure governs the
 member. For simultaneous applied moments use the signed biaxial workflow
 below. Recalculate saved inputs before relying on earlier reports.
 
+For the 1,500 kN case, set `pu_kn=1500` and `moment_knm=5` on the example
+X request. Each minimum gives 30 kN·m. The selected check passes and Y
+fails. Read `governing_axis` and `governing_utilization` from the same
+result. A value of `both` indicates equal decisions and equal displayed
+ratios. The two reported capacities for each axis describe one point
+on the demand ray. For example, Y reaches about 1,473.61 kN and 29.47 kN·m
+together. At a fixed 1,500 kN the independent Y moment resistance is
+26.65 kN·m. See the [F11 comparison](../../planning/engineering-verification.md#f11-four-corner-results).
+
 `column.render_four_corner_member_html(result)` renders the same request,
-bars, tie, checks, status and hash. Every report carries the selected
+bars, tie, checks, status and hash. Changing the bound request, calculations
+or verdict invalidates the result. The HTML exporter rejects such a mismatch.
+A result explicitly marked stale retains that status. Every report carries the selected
 principal-axis and cage scope, source references and qualified-review state.
 Joint anchorage, splices, serviceability, seismic confinement and the project
 fire assessment require their respective evidence.
 
 The independent reference solves the integrated strain-plane section and
-intersects the demand ray continuously. The reused member owner samples 201
-points and rounds its output. Both directions agree within the frozen
+intersects the demand ray continuously. The member solver also solves for
+equilibrium before rounding for display. Both directions agree within the frozen
 comparison tolerances. [Independent fixture](../../verification/library-027-four-corner-column.json)
 · [Reference replay](../../verification/check_library_027_four_corner_reference.py)
 · [Runnable example](../../../Python/examples/four_corner_column_member.py)

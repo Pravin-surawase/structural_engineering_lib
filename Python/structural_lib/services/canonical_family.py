@@ -146,7 +146,10 @@ class CanonicalFamilyResultV1(Generic[_CalculationT]):
                 self._artifact_basis is None
                 or self._artifact_basis
                 == _artifact_basis(
-                    identity.input_hash, self.workflow_id, self.calculation
+                    identity.input_hash,
+                    self.workflow_id,
+                    self.calculation,
+                    self.engineering_status,
                 )
             )
         )
@@ -220,16 +223,21 @@ def canonical_family_result(
         provenance=provenance,
         workflow_id=workflow_id,
         _artifact_basis=(
-            _artifact_basis(input_hash, workflow_id, calculation)
+            _artifact_basis(input_hash, workflow_id, calculation, engineering_status)
             if bind_artifact
             else None
         ),
     )
 
 
-def _artifact_basis(input_hash: str, workflow_id: str, calculation: object) -> str:
+def _artifact_basis(
+    input_hash: str,
+    workflow_id: str,
+    calculation: object,
+    engineering_status: EngineeringStatus,
+) -> str:
     payload = json.dumps(
-        [input_hash, workflow_id, _jsonable(calculation)],
+        [input_hash, workflow_id, engineering_status, _jsonable(calculation)],
         sort_keys=True,
         separators=(",", ":"),
         allow_nan=False,
@@ -251,7 +259,7 @@ def _require_bound_family_artifact(result: CanonicalFamilyResultV1[Any]) -> str:
                 InputIssueV1(
                     code="CONSUMER_RESULT_NOT_ACCEPTED",
                     path="result",
-                    message="The artifact requires the original checked request and calculation.",
+                    message="The artifact requires the original checked request, calculation and decision.",
                 ),
             )
         )
