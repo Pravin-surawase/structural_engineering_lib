@@ -5,6 +5,37 @@
 
 ---
 
+## 2026-12-28 — Session: F09 staged deflection
+
+**Task:** STRUCTLIB-F09
+**Agent:** MAIN
+**Branch:** `codex/f09-staged-deflection`
+**Focus:** Verify P1 and P3 from actual reinforcement through service decisions.
+
+### Completed
+
+- [F09 evidence](planning/engineering-verification.md#f09-results) covers 19 full file reads, 50 strip cases, four continuous controls and the separate 1,683-row distribution comparison.
+- The analytical and numerical solutions reproduced the archived targets. All 14 saved requests retained input identity and decision. The focused suites passed.
+
+### Issues encountered
+
+- A reversed installation reading became zero. A rounded action changed the cracking branch. Missing history could hide a measured failure. Single-date midspan readings omitted the earlier partition and the moving-seat peak.
+
+### Root causes and resolutions
+
+- Reconcile the UDL before applying the cracking threshold. Resolve each sustained increment and check displacement fields from a common datum at each attachment.
+- Keep a signed reversal unresolved and preserve independent failures in the calculation, summary and report.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+Start [F10](planning/engineering-verification.md#start-here) with SE9, CL01 and CL02. G+1 remains on HOLD and D13D stays paused.
+
+---
+
 ## 2026-12-28 — Session: F08 shear and torsion
 
 **Task:** STRUCTLIB-F08

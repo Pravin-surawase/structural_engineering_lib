@@ -10,7 +10,9 @@ from typing import Any
 
 from structural_lib.codes.is456.beam.serviceability import (
     _elastic_deflection,
+    _outside_creep_domain,
     _sls_section,
+    _sustained_concrete_stress,
     calculate_cracking_moment,
     calculate_shrinkage_curvature,
     calculate_shrinkage_deflection,
@@ -20,6 +22,7 @@ from structural_lib.codes.is456.slab.detailing import (
     ProvidedSlabBars,
     check_slab_reinforcement_region,
 )
+from structural_lib.codes.is456.slab.serviceability import _StripProfile
 from structural_lib.core.data_types import SupportCondition
 from structural_lib.core.result_contract import (
     CalculationStatus,
@@ -37,6 +40,7 @@ from structural_lib.services.contracts.common import model_validate_or_error
 from structural_lib.services.contracts.slab_direct_service import (
     SlabDirectServiceInputV1,
     SlabServiceAgeV1,
+    SlabServiceHistoryV1,
     SlabServiceSectionV1,
 )
 
@@ -98,7 +102,9 @@ def _result(
         engineering_status=status,
         assumptions=(
             "Two simple support lines and a repeated one-metre tributary strip.",
-            "One uniform sustained gravity load and one assessment-only transient increment.",
+            "Sustained gravity UDL including any declared finish load. Transient UDL only at assessment.",
+            "Downward displacement from the as-cast line. Omitted seat history assumes fixed seats.",
+            "Monotone first loading only. Prior unloading requires a separate history model.",
             "Prescribed creep and uniform free shrinkage; no tension stiffening reduction for crack width.",
         ),
         limitations=(
@@ -136,13 +142,46 @@ def _close(a: float, b: float) -> bool:
     return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-7)
 
 
+def _history_complete(history: SlabServiceHistoryV1) -> bool:
+    stages = [history.finishes, history.assessment]
+    if history.partition is not None:
+        stages.insert(0, history.partition)
+    first = stages[0]
+    if first.age_days < history.loading_age_days or (
+        first.age_days == history.loading_age_days
+        and (first.creep_coefficient or first.shrinkage_strain)
+    ):
+        return False
+    for earlier, later in pairwise(stages):
+        if (
+            earlier.age_days >= later.age_days
+            or earlier.creep_coefficient > later.creep_coefficient
+            or earlier.shrinkage_strain > later.shrinkage_strain
+        ):
+            return False
+        start, end = earlier.support_displacements_mm, later.support_displacements_mm
+        if start is None and end is None:
+            continue
+        if (
+            start is None
+            or end is None
+            or any(not 0 <= a <= b for a, b in zip(start, end, strict=True))
+        ):
+            return False
+    return (
+        history.axial_restraint == "free_shortening"
+        and history.shrinkage_basis == "uniform_through_depth"
+    )
+
+
 def _evidence_issue(request: SlabDirectServiceInputV1) -> StructuralIssueV1 | None:
     edges = request.support_edges
     if (
         edges is None
         or (edges.x_min, edges.x_max, edges.y_min, edges.y_max)
         != ("simple", "simple", "free", "free")
-        or request.transverse_panel_span_mm < request.section.strip_width_mm
+        or request.transverse_panel_span_mm
+        < max(request.section.layout_width_mm or 0, request.section.strip_width_mm)
     ):
         return StructuralIssueV1(
             "SLAB.SERVICE_SUPPORT_HELD",
@@ -150,20 +189,11 @@ def _evidence_issue(request: SlabDirectServiceInputV1) -> StructuralIssueV1 | No
             "Identify two simple support lines and two free edges for the one-metre strip.",
         )
     history = request.history
-    if history is None or not (
-        history.loading_age_days
-        < history.finishes.age_days
-        < history.assessment.age_days
-        and history.finishes.creep_coefficient <= history.assessment.creep_coefficient
-        and history.finishes.shrinkage_strain <= history.assessment.shrinkage_strain
-        and history.finish_added_load_kn_per_m2 == 0
-        and history.axial_restraint == "free_shortening"
-        and history.shrinkage_basis == "uniform_through_depth"
-    ):
+    if history is None or not _history_complete(history):
         return StructuralIssueV1(
             "SLAB.SERVICE_HISTORY_HELD",
             "history",
-            "Supply ordered ages and cumulative effects for free, uniform shrinkage with no load added at finishes.",
+            "Supply ordered ages, cumulative free uniform effects and either fixed seats or a complete nondecreasing pair at each stage.",
         )
     loads = request.service_loads
     if loads is None:
@@ -171,6 +201,25 @@ def _evidence_issue(request: SlabDirectServiceInputV1) -> StructuralIssueV1 | No
             "SLAB.SERVICE_ACTIONS_HELD",
             "service_loads",
             "Supply total and sustained service action rows.",
+        )
+    sustained = loads.sustained.uniform_area_load_kn_per_m2
+    added = history.finish_added_load_kn_per_m2
+    if (
+        (history.prior_peak_load_kn_per_m2 or 0) > sustained - added
+        or (added > 0) != (history.finish_load_creep_at_assessment is not None)
+        or (
+            added > 0
+            and (
+                added >= sustained
+                or history.partition is not None
+                or history.loading_age_days == history.finishes.age_days
+            )
+        )
+    ):
+        return StructuralIssueV1(
+            "SLAB.SERVICE_HISTORY_HELD",
+            "history",
+            "Unloading needs a separate model. A finish increment must be part of sustained load with its own creep and no earlier partition.",
         )
     rows = (loads.total, loads.sustained)
     if any(
@@ -216,7 +265,9 @@ def _section_issue(section: SlabServiceSectionV1) -> StructuralIssueV1 | None:
     pitch = section.main_pitch_mm
     if (
         len({bar.bar_id for bar in main}) != len(main)
-        or not _close(len(main) * pitch, section.strip_width_mm)
+        or not _close(
+            len(main) * pitch, section.layout_width_mm or section.strip_width_mm
+        )
         or any(
             not _close(bar.x_from_left_mm, (i + 0.5) * pitch)
             or not _close(bar.diameter_mm, first.diameter_mm)
@@ -290,7 +341,7 @@ def _crack(
     total_knm: float,
     sustained_knm: float,
     initial: dict[str, float],
-    long_term: dict[str, float],
+    permanent: list[tuple[float, dict[str, float]]],
     cracked: bool,
 ) -> dict[str, Any]:
     limit = request.crack_width_limit_mm
@@ -305,10 +356,12 @@ def _crack(
     section = request.section
     depth = section.thickness_mm
     d = section.main_bars[0].y_from_top_mm
-    sustained_k = _curvature(sustained_knm, long_term)
-    transient_k = _curvature(total_knm - sustained_knm, initial)
-    curvature = sustained_k + transient_k
-    x = (sustained_k * long_term["x_mm"] + transient_k * initial["x_mm"]) / curvature
+    # Each sustained increment has its own loading age. Add strain planes,
+    # never neutral-axis depths or averaged creep factors in a cracked section.
+    planes = [(_curvature(m, state), state["x_mm"]) for m, state in permanent]
+    planes.append((_curvature(total_knm - sustained_knm, initial), initial["x_mm"]))
+    curvature = math.fsum(k for k, _ in planes)
+    x = math.fsum(k * axis for k, axis in planes) / curvature
     steel_strain = curvature * (d - x)
     initial_stress = _ES_NMM2 * _curvature(total_knm, initial) * (d - initial["x_mm"])
     stress_limit = 0.8 * section.fy_nmm2
@@ -333,7 +386,7 @@ def _crack(
     centres = sorted(bar.x_from_left_mm for bar in section.main_bars)
     points = (
         0.0,
-        float(section.strip_width_mm),
+        float(section.layout_width_mm or section.strip_width_mm),
         *((left + right) / 2 for left, right in pairwise(centres)),
     )
     point = max(points, key=lambda x_mm: min(abs(x_mm - centre) for centre in centres))
@@ -381,12 +434,22 @@ def _calculate(request: SlabDirectServiceInputV1) -> dict[str, Any]:
     span = request.effective_span_mm
     width, depth = section.strip_width_mm, section.thickness_mm
     d = section.main_bars[0].y_from_top_mm
-    area = math.fsum(math.pi * bar.diameter_mm**2 / 4 for bar in section.main_bars)
+    layout_width = section.layout_width_mm or width
+    row_area = math.fsum(math.pi * bar.diameter_mm**2 / 4 for bar in section.main_bars)
+    area = row_area * (width / layout_width)
     fck = section.fck_nmm2
     ec = 5_000 * math.sqrt(fck)
     mcr = calculate_cracking_moment(b_mm=width, D_mm=depth, fck_nmm2=fck)
     total, sustained = loads.total, loads.sustained
-    m_total, m_g = total.midspan_moment_knm, sustained.midspan_moment_knm
+    # The row tolerance is for reconciliation only. Use the exact UDL for
+    # both the cracking decision and the response on each side of Mr.
+    m_total, v_total = _actions(span, total.uniform_area_load_kn_per_m2)
+    m_g, v_g = _actions(span, sustained.uniform_area_load_kn_per_m2)
+    m_added, _ = _actions(span, history.finish_added_load_kn_per_m2)
+    if m_added and m_g > mcr:
+        raise ValueError(
+            "Splitting sustained loads across a cracked state requires a history model."
+        )
 
     def state(modulus: float, moment: float) -> dict[str, float]:
         return _sls_section(width, depth, d, area, modulus, _ES_NMM2, mcr, moment)
@@ -400,8 +463,25 @@ def _calculate(request: SlabDirectServiceInputV1) -> dict[str, Any]:
             SupportCondition.SIMPLY_SUPPORTED,
         )
 
-    def stage(age: SlabServiceAgeV1) -> tuple[dict[str, float], dict[str, Any]]:
-        stiffness = state(ec / (1 + age.creep_coefficient), m_g)
+    def stage(
+        age: SlabServiceAgeV1, finish_creep: float = 0.0
+    ) -> tuple[list[tuple[float, dict[str, float]]], dict[str, Any]]:
+        # Only split a gross sustained state. Each load has its own Ec and
+        # strain plane, including the new load with zero creep at installation.
+        first = m_g - m_added
+        parts = [(first, state(ec / (1 + age.creep_coefficient), first))]
+        if m_added:
+            parts.append((m_added, state(ec / (1 + finish_creep), m_added)))
+        trace: dict[str, Any]
+        if len(parts) == 1:
+            trace = _section_state(parts[0][1], m_g > mcr)
+        else:
+            trace = {
+                "sustained_components": [
+                    {"moment_knm": m, **_section_state(part, False)}
+                    for m, part in parts
+                ]
+            }
         shrinkage = calculate_shrinkage_curvature(
             eps_cs=age.shrinkage_strain,
             b_mm=width,
@@ -409,9 +489,11 @@ def _calculate(request: SlabDirectServiceInputV1) -> dict[str, Any]:
             ast_mm2=area,
             D_mm=depth,
         )
-        return stiffness, {
-            **_section_state(stiffness, m_g > mcr),
-            "sustained_deflection_mm": deflection(m_g, stiffness),
+        return parts, {
+            **trace,
+            "sustained_deflection_mm": math.fsum(
+                deflection(m, part) for m, part in parts
+            ),
             "shrinkage_curvature_per_mm": shrinkage,
             "shrinkage_deflection_mm": calculate_shrinkage_deflection(
                 phi_sh=shrinkage, span_mm=span
@@ -423,15 +505,21 @@ def _calculate(request: SlabDirectServiceInputV1) -> dict[str, Any]:
     immediate_total = deflection(m_total, initial)
     immediate_sustained = deflection(m_g, initial_g)
     actions = {
+        "total_action_row_id": total.action_row_id,
+        "sustained_action_row_id": sustained.action_row_id,
+        "analysis_revision": request.analysis_revision,
+        "reinforcement_revision": request.reinforcement_revision,
         "assessment_moment_knm": m_total,
         "sustained_moment_knm": m_g,
-        "assessment_support_shear_kn": total.support_shear_kn,
-        "sustained_support_shear_kn": sustained.support_shear_kn,
+        "assessment_support_shear_kn": v_total,
+        "sustained_support_shear_kn": v_g,
     }
     section_result = {
         "gross_inertia_mm4": initial["igross_mm4"],
         "cracking_moment_knm": mcr,
         "main_steel_area_mm2": area,
+        "layout_width_mm": layout_width,
+        "layout_steel_area_mm2": row_area,
         "cracked_at_assessment": cracked,
         "effective_depth_mm": d,
         "main_bar_bottom_cover_mm": depth - d - section.main_bars[0].diameter_mm / 2,
@@ -443,17 +531,11 @@ def _calculate(request: SlabDirectServiceInputV1) -> dict[str, Any]:
         "midspan_mm": span / 2,
     }
 
-    if m_g > mcr:
-        x_mm = initial_g["x_mm"]
-        sustained_section_modulus_mm3 = 0.5 * width * x_mm * (d - x_mm / 3)
-    else:
-        sustained_section_modulus_mm3 = initial_g["igross_mm4"] / (depth / 2)
-    initial_sustained_concrete_stress = m_g * 1e6 / sustained_section_modulus_mm3
+    initial_sustained_concrete_stress = _sustained_concrete_stress(
+        m_g, mcr, depth, initial_g
+    )
     creep_stress_limit = fck / 3
-    # The fck/3 boundary is inclusive. Cover only binary64 rounding in
-    # the supplied actions and section calculation.
-    creep_stress_tolerance = 8 * math.ulp(creep_stress_limit)
-    if initial_sustained_concrete_stress > creep_stress_limit + creep_stress_tolerance:
+    if _outside_creep_domain(initial_sustained_concrete_stress, fck):
         check.update(
             status="HOLD",
             method="creep_stress_domain_exceeded",
@@ -467,13 +549,7 @@ def _calculate(request: SlabDirectServiceInputV1) -> dict[str, Any]:
             ),
         )
         return {
-            "actions": {
-                **actions,
-                "total_action_row_id": total.action_row_id,
-                "sustained_action_row_id": sustained.action_row_id,
-                "analysis_revision": request.analysis_revision,
-                "reinforcement_revision": request.reinforcement_revision,
-            },
+            "actions": actions,
             "section": section_result,
             "deflection": check,
             "crack": {
@@ -485,8 +561,10 @@ def _calculate(request: SlabDirectServiceInputV1) -> dict[str, Any]:
         }
 
     _, at_finishes = stage(history.finishes)
-    long_term, at_assessment = stage(history.assessment)
-    crack = _crack(request, m_total, m_g, initial, long_term, cracked)
+    permanent, at_assessment = stage(
+        history.assessment, history.finish_load_creep_at_assessment or 0.0
+    )
+    crack = _crack(request, m_total, m_g, initial, permanent, cracked)
     if (
         cracked
         and max(
@@ -523,32 +601,66 @@ def _calculate(request: SlabDirectServiceInputV1) -> dict[str, Any]:
                     },
                 )
     else:
-        initial_delta, initial_sustained = immediate_total, immediate_sustained
-        finishes_total = (
-            at_finishes["sustained_deflection_mm"]
-            + at_finishes["shrinkage_deflection_mm"]
-        )
-        # The transient increment uses the change from the initial
-        # sustained-load response to the initial full-load response.
-        final_total = (
-            at_assessment["sustained_deflection_mm"]
-            + at_assessment["shrinkage_deflection_mm"]
-            + initial_delta
-            - initial_sustained
-        )
-        increment = final_total - finishes_total
+
+        def profile(
+            age: SlabServiceAgeV1, values: dict[str, Any], extra: float = 0.0
+        ) -> _StripProfile:
+            return _StripProfile(
+                values["sustained_deflection_mm"] + extra,
+                values["shrinkage_deflection_mm"],
+                age.support_displacements_mm or (0.0, 0.0),
+            )
+
+        finish = profile(history.finishes, at_finishes)
+        # Crossing Mr changes the stiffness of the whole section. Applying
+        # Q alone to the gross section loses this change.
+        transient = immediate_total - immediate_sustained
+        final = profile(history.assessment, at_assessment, transient)
+        profiles = {
+            "initial_total": _StripProfile(
+                immediate_total, 0.0, final.seats_mm
+            ).extrema(span),
+            "at_finishes": finish.extrema(span),
+            "at_assessment": final.extrema(span),
+            "after_finishes": final.since(finish).extrema(span),
+        }
+        if history.partition is not None:
+            _, at_partition = stage(history.partition)
+            partition = profile(history.partition, at_partition)
+            profiles["at_partition"] = partition.extrema(span)
+            profiles["after_partition"] = final.since(partition).extrema(span)
+            check["at_partition"] = {
+                **at_partition,
+                "total_deflection_mm": profiles["at_partition"]["peak_mm"],
+            }
+        final_total = profiles["at_assessment"]["peak_mm"]
+        increments = {
+            name: values["peak_mm"]
+            for name, values in profiles.items()
+            if name.startswith("after_")
+        }
+        governing = max(increments, key=lambda name: increments[name])
+        final_pass = final_total <= final_limit
+        after_pass = increments[governing] <= finishes_limit
         check.update(
-            status=(
-                "PASS"
-                if final_total <= final_limit and increment <= finishes_limit
-                else "FAIL"
-            ),
+            status="PASS" if final_pass and after_pass else "FAIL",
             method="annex_c_2_3_4",
-            initial_total_mm=initial_delta,
-            initial_sustained_mm=initial_sustained,
-            at_finishes={**at_finishes, "total_deflection_mm": finishes_total},
+            datum="as_cast_positive_down",
+            profiles=profiles,
+            initial_total_mm=profiles["initial_total"]["peak_mm"],
+            initial_sustained_mm=immediate_sustained,
+            initial_sustained_concrete_stress_nmm2=initial_sustained_concrete_stress,
+            creep_additional_mm=at_assessment["sustained_deflection_mm"]
+            - immediate_sustained,
+            at_finishes={
+                **at_finishes,
+                "total_deflection_mm": profiles["at_finishes"]["peak_mm"],
+            },
             at_assessment={**at_assessment, "total_deflection_mm": final_total},
-            after_finishes_mm=increment,
+            final_pass=final_pass,
+            governing_increment=governing,
+            after_installation_pass=after_pass,
+            **{name + "_mm": value for name, value in increments.items()},
         )
     return {
         "actions": actions,
@@ -582,7 +694,9 @@ def check_direct_service(
     Limitations
     -----------
     Elastic gravity flexure, one bottom main layer, free axial shortening,
-    mild exposure and two simple support lines. Decisions on strength,
+    mild exposure and two simple support lines. Check absolute displacements
+    from the as-cast line using monotone prescribed movements. Split sustained
+    loading is limited to an uncracked permanent state. Decisions on strength,
     anchorage, fire cover and project tolerances require separate checks.
 
     Examples

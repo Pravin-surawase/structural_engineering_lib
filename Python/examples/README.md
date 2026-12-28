@@ -1555,9 +1555,12 @@ two-way cracked model are unresolved.
 section and beam calculation agreed within 0.000002 mm for the 26
 staged trials. The D13C development wheel reproduced the supported
 [Annex C components](../structural_lib/codes/is456/beam/serviceability.py).
-Its [component check](../structural_lib/beam/serviceability.py) uses
-one supplied installation reading per call and reports downward movement.
-Preserve signed changes and check each installation separately.
+The [F09 source check](../../docs/planning/engineering-verification.md#f09-results)
+preserves signed changes and holds unresolved recovery. The
+[direct strip workflow](../../docs/cookbook/python/slab-direct-service.md)
+checks an earlier partition and finishes separately and includes
+prescribed support movements. The as-cast peak and the chord-relative
+peak have separate fields.
 The [IIT Kharagpur example](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m7l17.pdf#page=10)
 gave 21.115 mm versus the printed 21.116 mm using the lesson's T-beam
 inertias. Its second arithmetic check supplies no measured installation

@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.34.0 is published and verified](../getting-started/releases.md#v0340-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.34.0/public-install-verification.json) |
-| **Next** | [F09 · Verify serviceability](engineering-verification.md#start-here). D13D stays paused. The synthetic building remains on HOLD. |
+| **Next** | [F10 · Verify columns](engineering-verification.md#start-here). D13D stays paused. The synthetic building remains on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -14,18 +14,21 @@
 
 ## Next work
 
-Read the [F08 results](engineering-verification.md#f08-results) and
-[file register](../verification/python-file-review.csv). Start F09 at
-`codes/is456/beam/serviceability.py`. Read each contributing file in full.
-Trace the supplied reinforcement and signed service actions through cracking,
-effective stiffness, curvature, creep, shrinkage and support movement.
-Freeze independent P1 and P3 values before editing, with load ages, sustained
-fractions, finish dates, units and reference lines. Verify immediate, final
-and post-finish deflections at the same stations. Check both sides of the
-cracking and deflection limits and missing support or history evidence.
-Recompute saved requests. Keep the seven-panel study separate and preserve
-both L1-Y-B failures at 0.20 mm. Keep F08 physical shear cuts and F07
-anchorage constraints. D13D stays paused and G+1 stays on HOLD.
+Read the [F09 results](engineering-verification.md#f09-results) and
+[file register](../verification/python-file-review.csv). Start F10 at
+`codes/is456/column/axial.py`. Read the contributing files in full,
+including earlier F02 and F03 corrections. Freeze independent SE9 cases
+before editing. Trace concurrent signed forces, self-weight ownership,
+restraints, unsupported and effective lengths, minimum eccentricity and
+biaxial interaction through the supplied section and member decision.
+Check CL01 on the actual rectangular core and restrained panel widths.
+For CL02 compare the outside core, spiral diameter, pitch and grade on
+the same layout through each caller. Reproduce the original controls
+on current source. Retain strength failures alongside detailing issues.
+
+Keep the [F09 histories](engineering-verification.md#what-changes-the-decision)
+and seven-panel alternative separate from the approved calculation inputs.
+Preserve F08 cuts and F07 restraints. D13D stays paused and G+1 stays on HOLD.
 
 Use the [professional review questions](engineering-verification.md#professional-practice-during-the-review)
 and [software exercises](../contributing/learning-paths.md#software-skills-through-the-engineering-sequence).
@@ -313,7 +316,8 @@ staging and production decisions, and verify public delivery again.
 - [F05](engineering-verification.md#f05-results) verified placed depths in beams, S1, CF1 and FS1. Preserve 43 eligible beam layouts out of 81 and the 15 F04 area rejections.
 - [F06](engineering-verification.md#f06-results) rejected 68 clashing layouts and held 34 nominally clear controls without a movement allowance. Retain both connected studies and the verified alternatives. Keep the original loads and placements.
 - [F07](engineering-verification.md#f07-results) followed bond, physical paths, lap restraints and schedules. Preserve the 370 mm full-stress failure and the 1,000 mm synthetic control.
-- [F08](engineering-verification.md#f08-results) corrected signed transfer, link checks and final physical cuts. Preserve 159 combined and 72 fixed-pad reversals and the D12 punching controls. F09 is next. D13D stays paused.
+- [F08](engineering-verification.md#f08-results) corrected signed transfer, link checks and final physical cuts. Preserve 159 combined and 72 fixed-pad reversals and the D12 punching controls.
+- [F09](engineering-verification.md#f09-results) checked 50 strip cases. Keep the 24 staged failures, four creep holds and both Y-span flags in each alternative. F10 is next. D13D stays paused.
 - The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both connected options and the building remain on HOLD.
 <!-- HANDOFF:END -->
 

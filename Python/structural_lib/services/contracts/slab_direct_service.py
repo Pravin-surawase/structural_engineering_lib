@@ -39,6 +39,10 @@ class SlabServiceSectionV1(StrictPublicModel):
     """Actual main-bar axes and the upper, orthogonal distribution row."""
 
     strip_width_mm: Literal[1000]
+    # The physical row may span more than one metre. Actions stay per metre.
+    layout_width_mm: Positive | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     thickness_mm: Positive
     nominal_cover_mm: Positive
     fck_nmm2: float = Field(ge=20, le=55)
@@ -70,15 +74,32 @@ class SlabServiceAgeV1(StrictPublicModel):
     age_days: Positive
     creep_coefficient: Nonnegative
     shrinkage_strain: Nonnegative
+    # Left and right seat levels from the common as-cast line, positive down.
+    support_displacements_mm: (
+        Annotated[tuple[float, float], Field(strict=False)] | None
+    ) = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class SlabServiceHistoryV1(StrictPublicModel):
-    """Prescribed age effects for one permanent load and a later transient."""
+    """Cumulative effects from loading. Omitted seat pairs mean fixed seats.
+
+    A weightless partition can precede the finishes. An addition at finishes
+    is included in the stated sustained load and needs its own final creep.
+    """
 
     loading_age_days: Positive
     finishes: SlabServiceAgeV1
     assessment: SlabServiceAgeV1
     finish_added_load_kn_per_m2: Nonnegative
+    finish_load_creep_at_assessment: Nonnegative | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    partition: SlabServiceAgeV1 | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    prior_peak_load_kn_per_m2: Nonnegative | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     relative_humidity_percent: float = Field(gt=0, le=100)
     notional_size_mm: Positive
     axial_restraint: Literal["free_shortening", "restrained"]

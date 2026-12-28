@@ -24,6 +24,7 @@ from .semantics import (
     completed_result,
     effective_inputs,
     not_evaluated_result,
+    partial_result,
     rejected_result,
 )
 
@@ -631,15 +632,6 @@ def check_deflection(request: DeflectionCheckRequest) -> OperationResult:
         calculated_basis.creep_method,
         calculated_basis.shrinkage_method,
     )
-    history = (
-        age_at_loading_days,
-        finish_installation_age_days,
-        assessment_age_days,
-        sustained_duration_days,
-        relative_humidity_percent,
-        notional_size_mm,
-        deflection_at_finish_installation_mm,
-    )
     if (
         not all(required_strings)
         or not calculated_basis.total_service_action_row_ids
@@ -647,18 +639,16 @@ def check_deflection(request: DeflectionCheckRequest) -> OperationResult:
         or not calculated_basis.sustained_service_action_row_ids
         or not all(calculated_basis.sustained_service_action_row_ids)
         or age_at_loading_days is None
-        or finish_installation_age_days is None
         or assessment_age_days is None
         or sustained_duration_days is None
         or relative_humidity_percent is None
         or notional_size_mm is None
-        or deflection_at_finish_installation_mm is None
     ):
         return _not_evaluated(
             DEFLECTION_CHECK_OPERATION,
             inputs,
             provenance,
-            "The calculated route is missing action, method, load-history, environment, finish, or reinforcement evidence.",
+            "The calculated route is missing action, method, load-history, environment or reinforcement evidence.",
             "calculated",
         )
     components = (
@@ -666,17 +656,24 @@ def check_deflection(request: DeflectionCheckRequest) -> OperationResult:
         calculated_basis.instantaneous_sustained_deflection_mm,
         calculated_basis.creep_multiplier,
         calculated_basis.shrinkage_deflection_mm,
-        deflection_at_finish_installation_mm,
     )
     if (
         not all(_nonnegative(value) for value in components)
         or not _positive(calculated_basis.effective_span_mm)
-        or not all(_positive(value) for value in history[:4])
+        or not 0 < age_at_loading_days < assessment_age_days
+        or not _positive(sustained_duration_days)
+        or (
+            deflection_at_finish_installation_mm is not None
+            and deflection_at_finish_installation_mm < 0
+        )
         or not 0 < relative_humidity_percent <= 100
         or not _positive(notional_size_mm)
-        or not age_at_loading_days
-        <= finish_installation_age_days
-        <= assessment_age_days
+        or (
+            finish_installation_age_days is not None
+            and not age_at_loading_days
+            <= finish_installation_age_days
+            <= assessment_age_days
+        )
     ):
         return rejected_result(
             DEFLECTION_CHECK_OPERATION,
@@ -710,6 +707,8 @@ def check_deflection(request: DeflectionCheckRequest) -> OperationResult:
         is not DeflectionCriterion.AFTER_FINISHES
         or request.total_limit.span_mm != request.after_finishes_limit.span_mm
         or request.total_limit.span_mm != calculated_basis.effective_span_mm
+        or request.total_limit.profile_id != request.profile_id
+        or request.after_finishes_limit.profile_id != request.profile_id
     ):
         return rejected_result(
             DEFLECTION_CHECK_OPERATION,
@@ -718,7 +717,7 @@ def check_deflection(request: DeflectionCheckRequest) -> OperationResult:
                 _diagnostic(
                     DEFLECTION_CHECK_OPERATION,
                     "LIMIT.CONFLICT",
-                    "Calculated deflection requires matching-span total-final and after-finishes limits.",
+                    "Calculated deflection requires total-final and after-finishes limits for the same span and profile.",
                     "limits",
                     "Supply both criteria for the same effective span.",
                 ),
@@ -734,13 +733,24 @@ def check_deflection(request: DeflectionCheckRequest) -> OperationResult:
         + creep
         + calculated_basis.shrinkage_deflection_mm
     )
-    after_finishes = max(0.0, total - deflection_at_finish_installation_mm)
+    after_finishes = (
+        total - deflection_at_finish_installation_mm
+        if deflection_at_finish_installation_mm is not None
+        and finish_installation_age_days is not None
+        else None
+    )
     total_limit_mm = float(total_limit_result.outputs["limit_mm"])
     finish_limit_mm = float(finish_limit_result.outputs["limit_mm"])
-    passed = total <= total_limit_mm and after_finishes <= finish_limit_mm
+    total_pass = total <= total_limit_mm
+    after_pass = (
+        after_finishes <= finish_limit_mm
+        if after_finishes is not None and after_finishes >= 0
+        else None
+    )
+    passed = total_pass and after_pass is True
     diagnostics = (
         ()
-        if passed
+        if total_pass and after_pass is not False
         else (
             _diagnostic(
                 DEFLECTION_CHECK_OPERATION,
@@ -751,30 +761,55 @@ def check_deflection(request: DeflectionCheckRequest) -> OperationResult:
             ),
         )
     )
+    outputs = {
+        "method": request.method,
+        "result_kind": "calculated_component_aggregation",
+        "instantaneous_total_deflection_mm": calculated_basis.instantaneous_total_deflection_mm,
+        "instantaneous_sustained_deflection_mm": calculated_basis.instantaneous_sustained_deflection_mm,
+        "creep_additional_deflection_mm": creep,
+        "shrinkage_deflection_mm": calculated_basis.shrinkage_deflection_mm,
+        "total_final_deflection_mm": total,
+        "deflection_at_finish_installation_mm": deflection_at_finish_installation_mm,
+        "after_finishes_deflection_mm": after_finishes,
+        "total_limit_mm": total_limit_mm,
+        "after_finishes_limit_mm": finish_limit_mm,
+        "total_pass": total_pass,
+        "after_finishes_pass": after_pass,
+        "passed": passed,
+        "service_action_snapshot_id": calculated_basis.service_action_snapshot_id,
+        "total_service_action_row_ids": calculated_basis.total_service_action_row_ids,
+        "sustained_service_action_row_ids": calculated_basis.sustained_service_action_row_ids,
+        "analysis_result_id": calculated_basis.analysis_result_id,
+        "reinforcement_revision_id": calculated_basis.reinforcement_revision_id,
+    }
+    if after_pass is None:
+        unresolved = _diagnostic(
+            DEFLECTION_CHECK_OPERATION,
+            (
+                "EVIDENCE.REQUIRED"
+                if after_finishes is None
+                else "DEFLECTION.REVERSAL_UNRESOLVED"
+            ),
+            (
+                "The installation date and displacement are required."
+                if after_finishes is None
+                else "The final reading is above the installation reading. This scalar history cannot establish the intervening peak."
+            ),
+            "calculated.deflection_at_finish_installation_mm",
+            "Supply the signed displacement history at the same station and datum.",
+        )
+        return partial_result(
+            DEFLECTION_CHECK_OPERATION,
+            inputs,
+            outputs,
+            (*diagnostics, unresolved),
+            known_failure=not total_pass,
+            provenance=provenance,
+        )
     return completed_result(
         DEFLECTION_CHECK_OPERATION,
         inputs,
-        {
-            "method": request.method,
-            "result_kind": "calculated_component_aggregation",
-            "instantaneous_total_deflection_mm": calculated_basis.instantaneous_total_deflection_mm,
-            "instantaneous_sustained_deflection_mm": calculated_basis.instantaneous_sustained_deflection_mm,
-            "creep_additional_deflection_mm": creep,
-            "shrinkage_deflection_mm": calculated_basis.shrinkage_deflection_mm,
-            "total_final_deflection_mm": total,
-            "deflection_at_finish_installation_mm": deflection_at_finish_installation_mm,
-            "after_finishes_deflection_mm": after_finishes,
-            "total_limit_mm": total_limit_mm,
-            "after_finishes_limit_mm": finish_limit_mm,
-            "total_pass": total <= total_limit_mm,
-            "after_finishes_pass": after_finishes <= finish_limit_mm,
-            "passed": passed,
-            "service_action_snapshot_id": calculated_basis.service_action_snapshot_id,
-            "total_service_action_row_ids": calculated_basis.total_service_action_row_ids,
-            "sustained_service_action_row_ids": calculated_basis.sustained_service_action_row_ids,
-            "analysis_result_id": calculated_basis.analysis_result_id,
-            "reinforcement_revision_id": calculated_basis.reinforcement_revision_id,
-        },
+        outputs,
         engineering=EngineeringState.PASS if passed else EngineeringState.FAIL,
         diagnostics=diagnostics,
         provenance=provenance,

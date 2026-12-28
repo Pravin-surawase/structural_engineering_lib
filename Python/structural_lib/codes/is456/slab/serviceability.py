@@ -20,6 +20,63 @@ __all__ = [
 ]
 
 
+@dataclass(frozen=True)
+class _StripProfile:
+    """Simple supports, prismatic UDL and constant shrinkage curvature, mm down."""
+
+    bending_mm: float
+    shrinkage_mm: float
+    seats_mm: tuple[float, float]
+
+    def since(self, earlier: _StripProfile) -> _StripProfile:
+        # Subtract fields at the same material station before finding the peak.
+        return _StripProfile(
+            self.bending_mm - earlier.bending_mm,
+            self.shrinkage_mm - earlier.shrinkage_mm,
+            (
+                self.seats_mm[0] - earlier.seats_mm[0],
+                self.seats_mm[1] - earlier.seats_mm[1],
+            ),
+        )
+
+    def extrema(self, span_mm: float) -> dict[str, float]:
+        """Extrema from the as-cast line and peak relative to the moving chord."""
+        left, right = self.seats_mm
+        if min(self.bending_mm, self.shrinkage_mm, left, right) < 0:
+            raise ValueError("Reversal requires a separate displacement history.")
+        # t=x/L. Normalize the quartic UDL and parabolic shrinkage fields
+        # to unit midspan sag. The chord is affine, so slope is nonincreasing.
+        a, b = 3.2 * self.bending_mm, 4 * self.shrinkage_mm
+        tilt = right - left
+        chord = self.bending_mm + self.shrinkage_mm
+        mid = chord + (left + right) / 2
+        if tilt == 0:
+            t, peak = 0.5, mid
+        elif abs(tilt) >= a + b:
+            t, peak = (1.0, right) if tilt > 0 else (0.0, left)
+        else:
+            lo, hi = 0.0, 1.0
+            for _ in range(55):
+                t = (lo + hi) / 2
+                slope = tilt + a * (1 - 6 * t * t + 4 * t**3) + b * (1 - 2 * t)
+                if slope > 0:
+                    lo = t
+                else:
+                    hi = t
+            peak = left + t * (tilt + a * (1 - 2 * t * t + t**3) + b * (1 - t))
+        return {
+            "bending_midspan_mm": self.bending_mm,
+            "shrinkage_midspan_mm": self.shrinkage_mm,
+            "left_support_mm": left,
+            "right_support_mm": right,
+            "chord_peak_mm": chord,
+            "midspan_mm": mid,
+            "peak_mm": peak,
+            "station_mm": t * span_mm,
+            "minimum_mm": min(left, right),
+        }
+
+
 class SlabServiceabilityStatus(StrEnum):
     SATISFIED_WITH_REVIEWED_LIMIT = "satisfied_with_reviewed_limit"
     LIMIT_EXCEEDED = "limit_exceeded"

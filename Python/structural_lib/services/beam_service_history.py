@@ -508,8 +508,11 @@ def check_finite_service_history(
                 "history",
                 "A required service check is outside the admitted model.",
             )
-    if issue is None and state is None:
-        issue = initial.issues[0]
+    issues = (issue,) if issue is not None else ()
+    if state is None:
+        if initial.engineering_status is EngineeringStatus.FAIL:
+            status = EngineeringStatus.FAIL
+        issues = tuple(dict.fromkeys((*initial.issues, *issues)))
     result = canonical_family_result(
         request,
         {"instantaneous": instantaneous, "history": state},
@@ -530,15 +533,15 @@ def check_finite_service_history(
         result,
         envelope=replace(
             result.envelope,
-            issues=(issue,) if issue is not None else (),
+            issues=issues,
             calculation_status=(
                 CalculationStatus.COMPLETED
-                if state is not None
+                if state is not None or status is EngineeringStatus.FAIL
                 else CalculationStatus.NOT_EVALUATED
             ),
             freshness_status=(
                 FreshnessStatus.STALE
-                if issue and issue.code == "BEAM.SERVICE_REVISION_STALE"
+                if any(item.code == "BEAM.SERVICE_REVISION_STALE" for item in issues)
                 else FreshnessStatus.CURRENT
             ),
         ),
@@ -593,6 +596,12 @@ def render_finite_service_history_html(
     review = envelope.review_status.value.replace("_", " ").capitalize()
     state = result.calculation["history"]
     content = "<p>History held.</p>"
+    immediate = result.calculation["instantaneous"]
+    if state is None and immediate is not None:
+        content += (
+            f"<p>Instantaneous deflection {immediate['deflection_mm']:.5f} mm. "
+            f"Limit {immediate['deflection_limit_mm']:.5f} mm.</p>"
+        )
     if state is not None:
         finish, final = state["at_finishes"], state["at_assessment"]
         deflection = state["deflection"]["outputs"]

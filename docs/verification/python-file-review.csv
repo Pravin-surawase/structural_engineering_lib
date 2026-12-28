@@ -131,25 +131,25 @@ F08,codes/is456/torsion.py,28,1,f9c1e0f2,full_text,compatibility routing to tors
 F08,design/is456/torsion.py,269,4,f9c1e0f2,full_text,public torque check and result boundary,keep,../planning/engineering-verification.md#f08-results
 F08,shear.py,20,0,f9c1e0f2,full_text,legacy shear forwarding,keep,../planning/engineering-verification.md#f08-results
 F08,torsion.py,22,0,f9c1e0f2,full_text,legacy torsion forwarding,keep,../planning/engineering-verification.md#f08-results
-F09,beam/serviceability.py,1078,13,,queued,,,
-F09,beam/t_serviceability.py,412,4,,queued,,,
-F09,beam/torsional_serviceability.py,682,9,,queued,,,
-F09,codes/is456/beam/flanged_serviceability.py,146,6,,queued,,,
-F09,codes/is456/beam/serviceability.py,1379,22,,queued,,,
-F09,codes/is456/beam/torsion_serviceability.py,152,5,,queued,,,
-F09,codes/is456/column/service_section.py,320,15,,queued,,,
-F09,codes/is456/serviceability.py,36,0,,queued,,,
-F09,codes/is456/serviceability_limits.py,33,4,,queued,,,
-F09,codes/is456/slab/serviceability.py,128,4,,queued,,,
-F09,serviceability.py,36,0,,queued,,,
-F09,services/beam_instantaneous_service.py,699,15,,queued,,,
-F09,services/beam_service_history.py,641,5,,queued,,,
-F09,services/beam_unequal_service_history.py,575,17,,queued,,,
-F09,services/beam_unequal_service_outputs.py,211,8,,queued,,,
-F09,services/column_service_section.py,272,3,,queued,,,
-F09,services/contracts/beam_serviceability.py,78,1,,queued,,,
-F09,services/contracts/slab_direct_service.py,107,0,,queued,,,
-F09,services/slab_direct_service.py,639,14,,queued,,,
+F09,beam/serviceability.py,1078,13,bf68071a,full_text,signed installation increment and retained final failure,correct,../planning/engineering-verification.md#f09-results
+F09,beam/t_serviceability.py,412,4,565ba9ec,full_text,actual T soffit envelope separate from deflection screening,keep,../planning/engineering-verification.md#f09-results
+F09,beam/torsional_serviceability.py,682,9,565ba9ec,full_text,transient twist and same edge chord assumptions,keep,../planning/engineering-verification.md#f09-results
+F09,codes/is456/beam/flanged_serviceability.py,146,6,565ba9ec,full_text,cracked flange inertia and displaced compression concrete,keep,../planning/engineering-verification.md#f09-results
+F09,codes/is456/beam/serviceability.py,1379,22,bf68071a,full_text,Annex C stiffness and common initial sustained stress domain,correct,../planning/engineering-verification.md#f09-results
+F09,codes/is456/beam/torsion_serviceability.py,152,5,565ba9ec,full_text,transformed inertia and simple UDL component,keep,../planning/engineering-verification.md#f09-results
+F09,codes/is456/column/service_section.py,320,15,565ba9ec,full_text,signed strain plane and alternate perimeter controls,keep,../planning/engineering-verification.md#f09-results
+F09,codes/is456/serviceability.py,36,0,565ba9ec,full_text,legacy forwarding of the Annex C owner,keep,../planning/engineering-verification.md#f09-results
+F09,codes/is456/serviceability_limits.py,33,4,565ba9ec,full_text,exposure ceiling and elastic strain applicability,keep,../planning/engineering-verification.md#f09-results
+F09,codes/is456/slab/serviceability.py,128,4,bf68071a,full_text,simple strip displacement fields and same station differences,correct,../planning/engineering-verification.md#f09-results
+F09,serviceability.py,36,0,565ba9ec,full_text,legacy facade and support types,keep,../planning/engineering-verification.md#f09-results
+F09,services/beam_instantaneous_service.py,699,15,565ba9ec,full_text,elastic extrema and actual crack faces,keep,../planning/engineering-verification.md#f09-results
+F09,services/beam_service_history.py,641,5,bf68071a,full_text,retain instantaneous failure in summary and HTML,correct,../planning/engineering-verification.md#f09-results
+F09,services/beam_unequal_service_history.py,575,17,565ba9ec,full_text,separate signed extrema and verified unequal span loads,keep,../planning/engineering-verification.md#f09-results
+F09,services/beam_unequal_service_outputs.py,211,8,565ba9ec,full_text,signed extrema and unresolved check presentation,keep,../planning/engineering-verification.md#f09-results
+F09,services/column_service_section.py,272,3,565ba9ec,full_text,section equilibrium range and engineering scope,keep,../planning/engineering-verification.md#f09-results
+F09,services/contracts/beam_serviceability.py,78,1,565ba9ec,full_text,beam request ownership and limits,keep,../planning/engineering-verification.md#f09-results
+F09,services/contracts/slab_direct_service.py,107,0,bf68071a,full_text,layout width and attachment ages with support pairs,correct,../planning/engineering-verification.md#f09-results
+F09,services/slab_direct_service.py,639,14,bf68071a,full_text,reconciled UDL split loading and installation profiles,correct,../planning/engineering-verification.md#f09-results
 F10,codes/is456/column/axial.py,383,7,4a5511bd,full_text,grade rejection before capacity | nominal design ceiling and eccentricity scope,correct,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results
 F10,codes/is456/column/biaxial.py,549,3,4a5511bd,full_text,grade domain and applicability | fixed load on both axes and axial ceiling,correct,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results
 F10,codes/is456/column/circular.py,136,8,758af7e8,full_text,material usage in integration,keep,../planning/engineering-verification.md#f02-results
