@@ -5,6 +5,33 @@
 
 ---
 
+## 2026-12-29 — Session: F11 tied and positioned columns
+
+**Task:** STRUCTLIB-F11-RECTANGLES
+**Agent:** MAIN
+**Branch:** `codex/f11-tied-positioned-columns`
+**Focus:** Verify signed rectangular stations through actual bar restraint, splice transfer, shear and reports.
+
+### Completed
+
+- [F11 evidence](planning/engineering-verification.md#f11-rectangular-column-results) covers 35 complete library reads. All 80 controls, 14 paired decisions and six hoop-space checks agree. Replayed the four-corner and C2 controls. The 1,820 selected tests passed across the focused runs including the three optional spreadsheet checks.
+
+### Issues encountered
+
+- The original checks missed 33 of 80 targets. Four additional cases had too little room for any hoop. A symmetric strain plane left a cross moment after transfer. Extreme bars increased calculated shear depth. A short cut could enter a schedule.
+
+### Root causes and resolutions
+
+- Share length and material decisions and revalidate copied inputs. Keep known bar defects when restraint is missing. Solve both moments on the displaced section. Use the adverse outer-row centroid. Include returns, preserve failed D1 cuts, and bind reports and schedules to their checked evidence.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+- Continue F11 with braced slender rectangular columns. D13D stays paused and G+1 remains on HOLD.
+
 ## 2026-12-29 — Session: F11 supplied beam
 
 **Task:** STRUCTLIB-F11-BEAM

@@ -9,12 +9,12 @@
 
 ## Start here
 
-**Continue F11 with tied and positioned rectangular columns.** Read
-the [supplied beam](#f11-supplied-beam-results) and [four-corner column](#f11-four-corner-results)
-results. Begin at `services/column_positioned_member.py`. Compare explicit
-bar locations with tied layouts at the same signed demands. Keep actual
-restraints and the missing evidence visible through reports. Continue one
-member family at a time through the [review sequence](#review-sequence).
+**Continue F11 with braced slender rectangular columns.** Read the
+[short rectangles](#f11-rectangular-column-results), [four-corner](#f11-four-corner-results)
+and [beam](#f11-supplied-beam-results) comparisons. Start at
+`services/column_slender_member.py`. Compare the first-order and supplied
+second-order routes, restraints, signed stations and physical cages.
+Continue one member family at a time through the [review sequence](#review-sequence).
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
 
@@ -289,7 +289,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results) and [supplied beam](#f11-supplied-beam-results) checked. Next compare tied and positioned columns. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. Next verify slender rectangular members, then circular detailing. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
 | F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
 | F14 · Outputs and regression | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity through consumers. Repeat original, corrected, stale and incomplete examples on a clean install before making a release claim. |
@@ -1637,6 +1637,128 @@ from the repository root.
 This exercise excludes long-term response, torsion interaction, joint
 transfer, lap and hook lengths, fabrication and project approval.
 **D13D stays paused. G+1 remains on HOLD.**
+
+## F11 rectangular column results
+
+Source `9aa0f1d0` follows `671013e3`. The [register](../verification/python-file-review.csv)
+records 35 full library reads, including three first reads. Coverage is
+213 of 465 files. These source changes follow 0.34.0. Rebuild from saved
+requests before interpreting any earlier verdict, drawing or schedule.
+
+### Compare the two supplied cages
+
+Use compression positive, Mx positive for top compression and My positive
+for left compression. Keep one factored row and station together.
+The [tied check](../cookbook/python/column-four-corner-member-check.md#six-and-eight-bar-tied-rectangles)
+uses the six or eight equal bars specified by the layout. The
+[positioned check](../cookbook/python/column-four-corner-member-check.md#positioned-mixed-bar-rectangles)
+uses 9–32 explicit centres. Each requires the applicable braced end
+condition, Table 28 effective length above three times the lesser side
+and both effective ratios below 12. Use the unsupported length in both
+minimum eccentricities. Below M20 fails. Above M60 requires additional
+evidence. Keep a known failure when other evidence is missing.
+
+Hold the section at 450 × 550 mm, M30/Fe500, fixed both ends, 3,000 mm
+unsupported, 1,950 mm effective, station 1,500 mm, 40 mm nominal cover
+and Ø10 hoop at 150 mm. Compare eight Ø20 bars at 62 mm centres from
+the faces with the COL03 cage of four Ø20 corners and eight Ø16 bars.
+The tied links share the 12 mm inside bend of the hoop. The positioned
+hoop uses 16 mm and the open links 10 mm. Each has its own restraint
+check. Both cages pass those checks. At 800 kN the separate minimum
+eccentricities are 24.333 and 21 mm.
+
+| Mx / My (kN·m) | Tied governing ratio | Positioned governing ratio |
+|---|---:|---:|
+| +75 / −45 | 0.372393 | 0.357145 |
+| −75 / −45 | 0.372393 | 0.343556 |
+| +75 / +45 | 0.372393 | 0.356955 |
+| −75 / +45 | 0.372393 | 0.343367 |
+| 0 / 0 | 0.059995 | 0.059207 |
+| +210 / −139 | 1.089126 | 1.045820 |
+| +250 / −172 | 1.319876 | 1.268015 |
+
+All 14 decisions agreed. Equal bars give equal reflected capacities.
+The mixed bars break that symmetry. At (+75, −45) moving I2 from y = 425
+to 345 mm changes the ratio to 0.361411. Increasing I2 alone to Ø20 at
+its original position gives 0.350870. Removing X1 leaves each ratio
+unchanged and holds restraint. Retain independent strength and restraint
+in both the station result and [member report](../cookbook/python/column-member-detailing.md).
+
+### Independent checks and limits
+
+Freeze targets before correcting the implementation. For the
+[COL02 layouts](../verification/check_library_029_col02_reference.py)
+integrate the partial concrete block, deduct displaced concrete at every
+bar, solve axial equilibrium by bisection and check the Cl. 39.6 contour.
+At Pu = 500 kN and My = +35 kN·m, the 300 × 400 mm M25/Fe415 specimens
+cross the negative Mx limit at magnitudes 106.349054, 98.754464 and
+88.066332 kN·m for eight bars, omitted left/right and omitted top/bottom
+respectively. Check ±0.001 kN·m around each unrounded limit.
+
+For [COL03](../verification/check_library_029_col03_reference.py) use
+independent concrete strips, signed net bar forces, and roots for both
+axial force and transverse moment. Check four signed principal rays
+and the demand direction. Refine the angular search from 32 to 64
+samples. Compare the contour, demand direction and two adverse minima.
+For 15 loads and layouts the 75 capacities agreed within 7 × 10⁻⁹ kN·m.
+Maximum force and transverse moment residuals were below 10⁻⁷ kN
+and 10⁻⁸ kN·m. Use absolute tolerances 10⁻⁵ kN or kN·m and 10⁻⁷
+in ratio for software. Allow half the last displayed digit for rounded
+hand results. Decide with unrounded quantities.
+
+The [shifted section](../verification/check_library_029_col07_splice_reference.py)
+needs the same equilibrium solver. At Pu = 500 kN the old eight-bar side
+splice gave 102.737946 kN·m about Y while leaving 0.112743 kN·m about X.
+Zero X gives 102.717093. The [corner shift](../verification/check_library_029_col07_corner_reference.py)
+gives 102.716623. Both fail a pure 102.73 kN·m demand. The six-bar side
+splice gives 102.666278 and fails 102.69. In the overlap check both
+layouts separately. Above it use only the displaced partners.
+
+### What reaches a schedule
+
+- Check the actual bar pair controlling the clear spacing deficit. Without
+  a hoop, retain bar diameter, spacing, specified cover and space for at
+  least the minimum tie diameter. With 40 mm cover and Ø20 bars, a surface
+  45.99 mm from the face already fails. At 46 mm the missing hoop still
+  holds the check. All six placement controls agreed after four corrections.
+- Separate hoop levels even without open links. Require the ordinary
+  mandrel and the project radius. For the coplanar 135° X1 ends the signed
+  tip gap in mm is 330 + √2 × (15 − tail) − 10. A 250 mm tail crosses.
+  Check ±0.001 mm about contact. Working clearance, tolerances, closure
+  fabrication and erection sequence still need project evidence.
+- Use the adverse area centroid of the two opposing outer rows for
+  [mixed shear](../verification/check_library_029_col07_mixed_reference.py).
+  This is a declared modelling assumption. Use the lowest Table 19 row,
+  the axial factor and two closed hoop legs with the shear yield cap.
+  Credit neither inner bars nor cross-ties. At 160 mm pitch X loses
+  capacity from 220.551070 to 219.694228 kN. At 100 mm pitch Y changes
+  from 362.510738 to 361.608521 kN. Separate −220 and +362 kN rows
+  both fail. Check ±0.0001 kN at each limit. Outside the admitted
+  shared-hoop interaction, an established component overload still fails.
+- The [6 m control](../verification/check_library_029_col07_slender_reference.py)
+  reused cuts from a 48 mm tail with 60 mm tails. Both straight spans
+  require two 135° arcs at 16 mm centreline radius and two tails.
+  D1 cuts of 365 and 465 mm fail against 375.398 and 475.398 mm.
+  D2 uses 380 and 480 mm. Only D2 qualifies the worked schedule of
+  164 pieces and 194.593 kg. All eight original D1 requests failed
+  cut length. The revised register restored three PASS, two FAIL
+  and three HOLD decisions. Closed hoop cut screening is a lower
+  bound. Keep the fabrication reference and revision mandatory.
+
+The initial 80 controls had 33 disagreements, including copied inputs
+and stale or altered reports. All 80 now agree. Revalidate typed inputs,
+bind the request and calculation before rendering, and withhold the
+schedule on FAIL, HOLD or STALE. Preserve the 76 four-corner cases
+and 152 axis decisions, including the 1,474 kN reversal. All 1,260 C2
+comparisons retained the 92 unsafe substitutions. These counts describe
+synthetic controls only. The unreviewed building remains on HOLD and
+D13D stays paused.
+
+```bash
+./scripts/python_runtime.sh -m pytest Python/tests/integration/test_{tied_rectangular_column_member,positioned_rectangular_column_member,column_member_detailing,column_contact_splice,column_mixed_contact_splice}.py -q
+./scripts/python_runtime.sh docs/verification/check_library_029_col07_splice_reference.py
+./scripts/python_runtime.sh docs/verification/check_library_029_col07_mixed_reference.py
+```
 
 ## First session
 
