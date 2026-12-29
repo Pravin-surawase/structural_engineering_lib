@@ -5,6 +5,36 @@
 
 ---
 
+## 2026-12-29 — Session: F11 straight-flight stairs
+
+**Task:** STRUCTLIB-F11-STAIRS
+**Agent:** MAIN
+**Branch:** `codex/f11-stairs`
+**Focus:** Trace supports, projected loads and supplied bars across the entire stair strip.
+
+### Completed
+
+- [Stair results](planning/engineering-verification.md#f11-staircase-results) cover 22 complete library files and both HTTP files. All 3,334 independent cases matched on each of three routes. Focused checks passed 1,194 Python and 47 HTTP tests.
+
+### Issues encountered
+
+- Flat calls assumed supports. Among 2,108 SC02 passes, 992 lacked minimum cover and another 252 missed the conservative distribution gap. Overlap in 90 schedules raised an exception. End anchorage and spans over 10 m could clear insufficient evidence.
+
+### Root causes and resolutions
+
+- Require explicit support data. Separate nominal area from actual fit, use the placed depth everywhere and balance actual steel forces. Check both simple supports and the shallowest section. Reject copied extra loads and stale calculations.
+- The companion checker had equated rounded textbook sizing with the physical area requirement. It now verifies both independently and passed 39 comparisons.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+- Check deep beams and DB01. D13D stays paused and G+1 stays on HOLD.
+
+---
+
 ## 2026-12-29 — Session: F11 braced walls
 
 **Task:** STRUCTLIB-F11-WALL

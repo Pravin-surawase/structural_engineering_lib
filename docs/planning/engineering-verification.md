@@ -9,12 +9,11 @@
 
 ## Start here
 
-**Continue F11 with the straight-flight staircase.** Read the
-[braced wall results](#f11-braced-wall-results) and
-[stair benchmark](../verification/wall-staircase-reference-replay.md#straight-flight-staircase).
-Start at `codes/is456/staircase/models.py`. Trace support geometry, projected
-loads, local flight and landing sections, reinforcement, physical fit,
-anchorage and serviceability through SC1, SC02 and the public decision.
+**Continue F11 with deep beams.** Read the [stair results](#f11-staircase-results)
+and start at `codes/is456/deep_beam/models.py`. Reconstruct DB01 across
+2,200 cases, including the 61 flagged layouts. Trace supports, effective
+span, load position, lever arm, tie force, bar packing, anchorage and
+the public decision. Freeze the centre-distance convention before checking fit.
 Continue one member family at a time through the [review sequence](#review-sequence).
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
@@ -290,7 +289,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. Next verify straight-flight stairs. Preserve WA01, ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, SC02 and DB01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. Next verify deep beams and DB01. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. Revisit SL01 for actual fit. |
 | F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
 | F14 · Outputs and regression | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity through consumers. Repeat original, corrected, stale and incomplete examples on a clean install before making a release claim. |
@@ -2188,7 +2187,110 @@ Project restraint, material classification, cover for exposure and fire,
 tolerances, vibrator access, anchorage, openings and load combinations
 still require evidence. Keep horizontal action, combined flexure, wall
 shear, seismic detailing and two grids outside this result. G+1 stays
-on HOLD and D13D stays paused. Continue with the straight-flight staircase.
+on HOLD and D13D stays paused. See the stair results below.
+
+## F11 staircase results
+
+The straight-flight review follows `ae3f4861`. Engineering changes are in
+`4d0280fd`, outside 0.34.0. Read 22 complete library files along this
+route and both staircase HTTP files. The [register](../verification/python-file-review.csv)
+now records 244 of 465 files read and 39 of 106 F11 entries still
+queued. The [recipe](../cookbook/python/staircase-straight-flight.md)
+and [worked checks](../verification/wall-staircase-reference-replay.md#straight-flight-staircase)
+cover the input change and the distinction between local and overall status.
+
+### Support and load ownership
+
+- Use IS 456:2000 through Amendment 6, 33.1(c), 33.2 and 33.3. Only
+  one simply supported solid longitudinal flight with two collinear,
+  co-spanning landings is represented. The outer beam or wall centres
+  define the horizontal span. Neither change of slope is a support.
+  Flat Python and HTTP silently supplied five favourable assumptions.
+  Now give support case, span direction, collinearity, stringer presence
+  and cast-in-place solid construction explicitly, as in grouped v1.
+  Confirm these for old flat requests before replaying them. The SC02
+  archive used the prior defaults, made explicit for numerical comparison.
+- Keep the projected loading and separate landing sections. Waist load
+  scales with slope, step load uses half the riser height and each
+  landing gets its own assigned share of all local service loads once.
+  The separate building route requires both seats and full ownership.
+  Check full-width kN separately from kN/m and kN·m/m. Sum resultants
+  about the opposite support and cut from the right at both junctions,
+  end points and interior zero shear. Expose the service pressures and
+  force and moment closure. The [IIT Kharagpur example](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m9l20.pdf#page=15)
+  compares the 5.10 m strip with 69.755 and 73.099 kN reactions and
+  68.049 kN·m/m peak. Missing landing steel and a 22.768 basic ratio
+  retain HOLD. No load share or bearing condition carries into G+1.
+
+### Decisions on the supplied bars
+
+- SC1 retains 104 holds and 40 failures without landing schedules.
+  With the separate 144 declared schedules, 16 pass the limited checks,
+  48 stay held and 80 fail. A 250 mm flight resists 56.629 against
+  48.846 kN·m/m. At its 150 mm upper landing, 29.421 falls short of
+  42.342. Recheck self-weight as well as strength when changing thickness.
+- SC02 varied five bar and cover inputs in 2,880 trials. The previous
+  face check could accept inadequate cover, and transverse pitch escaped
+  the clear-gap check. Among 2,108 earlier passes, 992 had cover below
+  the main diameter, 224 of those also missed the gap, and 252 more
+  missed only the gap. Now 864 pass and 2,016 fail. Keep every earlier
+  failure. Compute nominal area independently of fit so the 90 overlapping
+  schedules return a diagnostic failure over HTTP instead of a server error.
+- Two touching rows per section. Derive depth from cover and bar order,
+  reject a conflicting depth and use the same centroid for strength,
+  shear, spacing and serviceability. The depth-only path assumes outer
+  main bars. Moving Ø12 behind Ø8 at 20 mm cover changes d from 224 to
+  216 mm. Check both faces and the local gap under 5.3.3, 26.3, 26.4,
+  Table 16 and 26.5.2 including Amendment 3. The distribution row uses
+  the ordinary main-bar gap conservatively. Omitted aggregate gives only
+  necessary geometric checks. Confirm exposure and actual spacing datum.
+- Under 38.1 keep the 0.87 fy textbook area separate from the actual
+  requirement. Solve the supplied section with the common material law,
+  strain and grade limits. The example needs 921.196 versus 921.657 mm²/m
+  respectively. A diagnostic 69.451 kN·m/m exceeds 69.437 resistance
+  despite clearing the hand estimate. No credit beyond the strain limit.
+  Under 40.1–2 check each local shear using that region's bars and depth.
+- Under 26.2.1 retain the least usable length at each end. For Ø12
+  deformed Fe415 in M20, 564.140625 mm just clears full development.
+  Check 26.2.3.3(c) independently at each support. Use local landing
+  capacity and end reaction without enhancement. Extra usable length
+  beyond the centre needs separate evidence. With 820 mm net length,
+  two short synthetic controls still need 117.079 or 114.945 mm beyond
+  centre. Missing credit holds and inadequate credit fails. Changed
+  main runs require separate transfer evidence.
+- Apply 23.2.1 over the entire span with the shallowest known section.
+  At 10.8 m and d = 555 mm the actual ratio 19.459 exceeds 18.519.
+  Hold if the basic screen fails or landing evidence is missing. A
+  known physical failure still governs. Direct deflection, crack width,
+  bends, actual paths, joint transfer, axial effects, tolerances and
+  project combinations remain separate. No professional approval.
+
+### Reproduce the stair checks
+
+Revalidate nested copies before calculation and bind the summary to
+the actual output. An unmodelled point load can no longer vanish from
+a copied input. A substituted calculation returns STALE. Recompute from
+saved inputs on the chosen build. The local `structlib-f11-stairs`
+study froze independent standard-library results before code changes
+(targets SHA-256 `d3dce5bba58fb5af29d5ecbcd99bf3110ae827ddc2373c123f98e00dc93b608e`).
+It used a right-hand free body and solved force balance analytically
+on each material interval. Direct Python, saved JSON and HTTP each
+matched 3,334 cases including 166 extra benchmarks and controls.
+Each route returned 941 limited passes, 2,187 failures, 176 holds and
+30 rejected inputs. The same reviewer derived the comparison.
+
+Require exact decisions. Compare dimensions, actions and stresses to
+1e−7 in mm, kN, kN·m, per-metre units and N/mm², areas to 1e−6 mm²/m,
+strains and basic ratios to 1e−10 and force imbalance below 1e−5 N/m.
+Use 0.03 kN, 0.05 kN·m and 10 mm for the printed example only.
+The repository retains both full grids and the hand checker.
+
+```bash
+./scripts/python_runtime.sh -m pytest -q Python/tests/codes/is456/staircase Python/tests/integration/test_stair_sections.py Python/tests/integration/test_staircase_publication.py Python/tests/integration/test_family_facade_convergence.py
+./scripts/python_runtime.sh -m pytest -q fastapi_app/tests/test_staircase.py fastapi_app/tests/test_building_gravity.py
+```
+
+Continue F11 with deep beams and DB01. Keep G+1 on HOLD and D13D paused.
 
 ## First session
 
