@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-19
+last_updated: 2026-12-29
 doc_type: reference
 task: INDIA-2-FLAT-ACCEPTANCE
 ---
@@ -97,6 +97,13 @@ with the result for an alternative.
   this bounded method and has no required area. Preserve separate extension,
   detailing, reviewed span/depth and punching results. Direct deflection,
   cracking and full engineering acceptance remain outside this route.
+
+The [F11 source replay](../planning/engineering-verification.md#f11-supplied-slab-results)
+also checks the top extension from the face in mm and both span/depth
+axes. For the no-drop basic limit use 26 × 0.9, with a further factor
+of 10,000/L for spans L above 10,000 mm. Keep the separate punching
+decision when the 11 m service control fails. Recompute serialized inputs
+on the selected build.
 
 ## Public clause and source evidence
 

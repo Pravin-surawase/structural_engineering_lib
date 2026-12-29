@@ -39,7 +39,7 @@ F01,serialization.py,20,0,,queued,,,
 F01,services/adapters.py,2190,34,,queued,,,
 F01,services/analysis_snapshot.py,1425,43,,queued,,,
 F01,services/api_results.py,522,14,,queued,,,
-F01,services/canonical_family.py,302,17,79757531,full_text,bound request calculation and verdict across member exports | existing service calculation and decision binding | current bound station request output and disposition | replay validation and nested stale decisions | original build and result binding,mixed,../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-slender-column-results | ../planning/engineering-verification.md#f11-circular-column-results
+F01,services/canonical_family.py,302,17,67ea2a31,full_text,bound request calculation and verdict across member exports | existing service calculation and decision binding | current bound station request output and disposition | replay validation and nested stale decisions | original build and result binding | request and calculation identity on reload,mixed,../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-slender-column-results | ../planning/engineering-verification.md#f11-circular-column-results | ../planning/engineering-verification.md#f11-supplied-slab-results
 F01,services/import_ledger.py,187,2,,queued,,,
 F01,services/imports.py,1348,23,,queued,,,
 F01,services/serialization.py,553,16,e59d1b3b,full_text,JSON projection of checked request and strength records,keep,../planning/engineering-verification.md#f11-four-corner-results
@@ -56,8 +56,8 @@ F02,tables.py,30,0,758af7e8,full_text,compatibility exports,keep,../planning/eng
 F03,codes/is456/column/_layered_section.py,74,1,671013e3,full_text,net layer stress and displaced concrete | prescribed force and moment about two origins | opposing face idealisation and axial limits | net layer force and moment basis,keep,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f10-results | ../planning/engineering-verification.md#f11-rectangular-column-results
 F03,codes/is456/column/_strain_compatibility.py,76,3,79757531,full_text,concrete and steel laws for section integration | gross resultants and full compression planes | net concrete and steel equilibrium | four discrete steel forces compared to symmetric section equilibrium | section equilibrium on supplied planes | strain compatibility on original and transferred layouts | net steel stress and signed compression,mixed,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f10-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-slender-column-results | ../planning/engineering-verification.md#f11-circular-column-results
 F03,codes/is456/common/stress_blocks.py,267,6,2dd6ab2e,full_text,block resultants and older stress helpers | historical approximations and design stress | rounded block and integration assumptions | share the same branch resultants with placed bars,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f04-results
-F03,codes/is456/common/supplied_flexure.py,106,2,2dd6ab2e,full_text,developed layers at zero axial force | minimum tensile strain at failure | signed opposite force across the neutral axis | independent equilibrium with shared failure strain,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f04-results
-F03,codes/is456/slab/_flexure.py,56,2,4a5511bd,full_text,strip force and moment conventions,keep,../planning/engineering-verification.md#f03-results
+F03,codes/is456/common/supplied_flexure.py,106,2,67ea2a31,full_text,developed layers at zero axial force | minimum tensile strain at failure | signed opposite force across the neutral axis | independent equilibrium with shared failure strain | signed supplied steel and strain on S1 and FS1 cuts,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f11-supplied-slab-results
+F03,codes/is456/slab/_flexure.py,56,2,bace3f45,full_text,strip force and moment conventions | signed per-metre sizing without early return,mixed,../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f11-supplied-slab-results
 F04,beam/flexure.py,866,15,99327ed2,full_text,per-bar capacity and signed demands | minimum tensile strain in physical bar check | mirrored bars and discontinuous force balance | flange face force equality and mirrored extreme tension depth | net force equilibrium and sign-specific placed bar resistance,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f11-supplied-beam-results
 F04,beam/t_flange.py,790,4,2dd6ab2e,full_text,effective width and compression face applicability,keep,../planning/engineering-verification.md#f04-results
 F04,beam/t_section_geometry.py,522,11,2dd6ab2e,full_text,web and flange extents and bar locations,keep,../planning/engineering-verification.md#f04-results
@@ -73,15 +73,15 @@ F05,codes/is456/column/section_properties.py,75,3,4e597c59,full_text,transformed
 F05,codes/is456/combined_footing/placement.py,153,4,f9c1e0f2,full_text,centre spacing and finite counts from installed pitch | layer order and actual cut location,correct,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f08-results
 F05,codes/is456/deep_beam/geometry.py,83,1,4e597c59,full_text,effective span and lever arm for deep beams,separate,../planning/engineering-verification.md#f05-results
 F05,codes/is456/deep_beam/reinforcement.py,314,7,4e597c59,full_text,tie zone and furthest bar declaration,separate,../planning/engineering-verification.md#f05-results
-F05,codes/is456/flat_slab/geometry.py,137,2,4e597c59,full_text,conservative crossing depths per face and strip,keep,../planning/engineering-verification.md#f05-results
-F05,codes/is456/flat_slab/reinforcement.py,652,17,4e597c59,full_text,strip widths and supplied layer delegation | row order to supplied strip resistance and service depth,keep,../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f05-results
+F05,codes/is456/flat_slab/geometry.py,137,2,67ea2a31,full_text,conservative crossing depths per face and strip | effective spans and governing clear length,keep,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-slab-results
+F05,codes/is456/flat_slab/reinforcement.py,652,17,bace3f45,full_text,strip widths and supplied layer delegation | row order to supplied strip resistance and service depth | top extension units and long-span service in both directions,mixed,../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-slab-results
 F05,codes/is456/staircase/geometry.py,61,1,4e597c59,full_text,horizontal projection and inclined flight,separate,../planning/engineering-verification.md#f05-results
 F05,codes/is456/strap_footing/placement.py,133,3,4e597c59,full_text,top datum and opposite face depths for separate strap model,keep,../planning/engineering-verification.md#f05-results
 F05,codes/is456/wall/reinforcement.py,161,5,4e597c59,full_text,minimum directional wall grids,separate,../planning/engineering-verification.md#f05-results
 F05,core/footing.py,60,1,81dcc8a0,full_text,"dowel path inputs and F06 whole cage boundary | fixed dowel envelope and declared bar path | physical dowel stress, review and bend inputs",keep,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f07-results
 F05,core/geometry.py,328,25,671013e3,full_text,single layer and gross section estimates from actual group centroids | whole bar circle at a rounded hoop corner | round corner envelope shared by fit and schedule checks | actual rounded perimeter containment,mixed,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results
 F05,rebar.py,12,0,4e597c59,full_text,compatibility forwarding to preview,keep,../planning/engineering-verification.md#f05-results
-F05,services/_slab_sections.py,290,4,4e597c59,full_text,retain both crossed depths through placed slab workflows,correct,../planning/engineering-verification.md#f05-results
+F05,services/_slab_sections.py,290,4,bace3f45,full_text,retain both crossed depths through placed slab workflows | normalize effective span for service and keep available checks,correct,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-slab-results
 F05,services/beam_haunch_geometry.py,632,15,4e597c59,full_text,station dependent axes and link seats,separate,../planning/engineering-verification.md#f05-results
 F05,services/beam_layered_edit_placement.py,468,8,4e597c59,full_text,common directional limits with separate placement allowances,merge,../planning/engineering-verification.md#f05-results
 F05,services/beam_physical_flange_geometry.py,819,21,4e597c59,full_text,tied assembly and strip allowances,separate,../planning/engineering-verification.md#f05-results
@@ -122,11 +122,11 @@ F08,beam/section_shear.py,289,4,99327ed2,full_text,downstream station effective 
 F08,beam/shear_torsion.py,1121,11,3a2be9f3,full_text,concurrent hoop grade and area plus incomplete companion axes,correct,../planning/engineering-verification.md#f08-results
 F08,codes/is456/beam/shear.py,709,13,671013e3,full_text,physical selection and conservative pitch boundaries | two vertical legs and 415 MPa yield cap,mixed,../planning/engineering-verification.md#f08-results | ../planning/engineering-verification.md#f11-rectangular-column-results
 F08,codes/is456/beam/torsion.py,607,9,f9c1e0f2,full_text,equivalent actions and direct versus shear reinforcement rates,keep,../planning/engineering-verification.md#f08-results
-F08,codes/is456/flat_slab/punching.py,246,5,f9c1e0f2,full_text,conservative depth on full concentric perimeter | perimeter eligibility and direct stress limits,keep,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f08-results
+F08,codes/is456/flat_slab/punching.py,246,5,67ea2a31,full_text,conservative depth on full concentric perimeter | perimeter eligibility and direct stress limits | interior control perimeter and reaction deduction,keep,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f08-results | ../planning/engineering-verification.md#f11-supplied-slab-results
 F08,codes/is456/footing/one_way_shear.py,238,5,3a2be9f3,full_text,physical tangent and analysis depth comparison boundary | two cut depths and eligible percentage contract,correct,../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f08-results
 F08,codes/is456/footing/punching_shear.py,163,1,f9c1e0f2,full_text,interior perimeter resultant and uncovered edges,keep,../planning/engineering-verification.md#f08-results
 F08,codes/is456/shear.py,27,0,f9c1e0f2,full_text,compatibility routing to shear owner,keep,../planning/engineering-verification.md#f08-results
-F08,codes/is456/slab/shear.py,160,6,f9c1e0f2,full_text,depth and concrete limits at slab cuts,keep,../planning/engineering-verification.md#f08-results
+F08,codes/is456/slab/shear.py,160,6,67ea2a31,full_text,depth and concrete limits at slab cuts | M20 tension fraction and depth factor at the shear boundary,keep,../planning/engineering-verification.md#f08-results | ../planning/engineering-verification.md#f11-supplied-slab-results
 F08,codes/is456/torsion.py,28,1,f9c1e0f2,full_text,compatibility routing to torsion owner,keep,../planning/engineering-verification.md#f08-results
 F08,design/is456/torsion.py,269,4,f9c1e0f2,full_text,public torque check and result boundary,keep,../planning/engineering-verification.md#f08-results
 F08,shear.py,20,0,f9c1e0f2,full_text,legacy shear forwarding,keep,../planning/engineering-verification.md#f08-results
@@ -140,7 +140,7 @@ F09,codes/is456/beam/torsion_serviceability.py,152,5,99327ed2,full_text,transfor
 F09,codes/is456/column/service_section.py,320,15,565ba9ec,full_text,signed strain plane and alternate perimeter controls,keep,../planning/engineering-verification.md#f09-results
 F09,codes/is456/serviceability.py,36,0,565ba9ec,full_text,legacy forwarding of the Annex C owner,keep,../planning/engineering-verification.md#f09-results
 F09,codes/is456/serviceability_limits.py,33,4,99327ed2,full_text,exposure ceiling and elastic strain applicability | service exposure ceiling and strain applicability,keep,../planning/engineering-verification.md#f09-results | ../planning/engineering-verification.md#f11-supplied-beam-results
-F09,codes/is456/slab/serviceability.py,128,4,bf68071a,full_text,simple strip displacement fields and same station differences,correct,../planning/engineering-verification.md#f09-results
+F09,codes/is456/slab/serviceability.py,128,4,bace3f45,full_text,simple strip displacement fields and same station differences | library-owned long-span reduction versus reviewed limits,correct,../planning/engineering-verification.md#f09-results | ../planning/engineering-verification.md#f11-supplied-slab-results
 F09,serviceability.py,36,0,565ba9ec,full_text,legacy facade and support types,keep,../planning/engineering-verification.md#f09-results
 F09,services/beam_instantaneous_service.py,745,15,2f44917e,full_text,elastic extrema and actual crack faces | load identity span station stress applicability and bound reports,mixed,../planning/engineering-verification.md#f09-results | ../planning/engineering-verification.md#f11-supplied-beam-results
 F09,services/beam_service_history.py,641,5,bf68071a,full_text,retain instantaneous failure in summary and HTML,correct,../planning/engineering-verification.md#f09-results
@@ -182,25 +182,25 @@ F11,codes/is456/combined_footing/strength.py,898,8,3a2be9f3,full_text,count and 
 F11,codes/is456/compliance.py,801,15,,queued,,,
 F11,codes/is456/deep_beam/models.py,300,6,,queued,,,
 F11,codes/is456/detailing.py,27,0,,queued,,,
-F11,codes/is456/flat_slab/models.py,316,7,,queued,,,
-F11,codes/is456/flat_slab/moments.py,133,2,,queued,,,
+F11,codes/is456/flat_slab/models.py,316,7,67ea2a31,full_text,regular panel limits and load scope,keep,../planning/engineering-verification.md#f11-supplied-slab-results
+F11,codes/is456/flat_slab/moments.py,133,2,67ea2a31,full_text,total static moment and strip partition,keep,../planning/engineering-verification.md#f11-supplied-slab-results
 F11,codes/is456/footing/_common.py,168,5,f9c1e0f2,full_text,consistent net pressure and section dimensions,keep,../planning/engineering-verification.md#f08-results
 F11,codes/is456/footing/bearing.py,408,3,,queued,,,
 F11,codes/is456/footing/contact.py,112,1,f9c1e0f2,full_text,signed contact plane used for strip and perimeter checks,keep,../planning/engineering-verification.md#f08-results
 F11,codes/is456/footing/fixed_pad.py,408,16,3a2be9f3,full_text,per-side pressure and one-way eligibility with independent punching,correct,../planning/engineering-verification.md#f08-results
 F11,codes/is456/load_analysis.py,843,15,,queued,,,
-F11,codes/is456/slab/built_in_coefficients.py,313,5,,queued,,,
-F11,codes/is456/slab/classification.py,79,1,,queued,,,
-F11,codes/is456/slab/coefficients.py,162,12,,queued,,,
-F11,codes/is456/slab/detailing.py,427,12,4e597c59,full_text,steel per metre and opposite row credit | directional steel area and spacing depth,keep,../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f05-results
-F11,codes/is456/slab/external_coefficients.py,231,7,,queued,,,
-F11,codes/is456/slab/models.py,199,8,,queued,,,
-F11,codes/is456/slab/one_way.py,276,4,4e597c59,full_text,main centroid for flexural demand and depth,keep,../planning/engineering-verification.md#f05-results
-F11,codes/is456/slab/one_way_continuous.py,279,7,,queued,,,
-F11,codes/is456/slab/one_way_detailing.py,451,8,4e597c59,full_text,use both placed depths for distribution spacing,correct,../planning/engineering-verification.md#f05-results
-F11,codes/is456/slab/topology.py,196,7,,queued,,,
-F11,codes/is456/slab/two_way.py,472,10,,queued,,,
-F11,codes/is456/slab/two_way_complete.py,469,8,,queued,,,
+F11,codes/is456/slab/built_in_coefficients.py,313,5,bace3f45,full_text,continuous station inventory and original load components,correct,../planning/engineering-verification.md#f11-supplied-slab-results
+F11,codes/is456/slab/classification.py,79,1,67ea2a31,full_text,one and two-way span boundary,keep,../planning/engineering-verification.md#f11-supplied-slab-results
+F11,codes/is456/slab/coefficients.py,162,12,67ea2a31,full_text,coefficient provenance and applicable physical edges,keep,../planning/engineering-verification.md#f11-supplied-slab-results
+F11,codes/is456/slab/detailing.py,427,12,bace3f45,full_text,steel per metre and opposite row credit | directional steel area and spacing depth | actual bar rows and shear bounds across active signed cuts,mixed,../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-slab-results
+F11,codes/is456/slab/external_coefficients.py,231,7,67ea2a31,full_text,external action evidence and support signs,keep,../planning/engineering-verification.md#f11-supplied-slab-results
+F11,codes/is456/slab/models.py,199,8,67ea2a31,full_text,strip width and normalized geometry,keep,../planning/engineering-verification.md#f11-supplied-slab-results
+F11,codes/is456/slab/one_way.py,276,4,67ea2a31,full_text,main centroid for flexural demand and depth | simple UDL strip scaling and limiting moment,keep,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-slab-results
+F11,codes/is456/slab/one_way_continuous.py,279,7,bace3f45,full_text,shared signed span and support before overload selection,correct,../planning/engineering-verification.md#f11-supplied-slab-results
+F11,codes/is456/slab/one_way_detailing.py,451,8,bace3f45,full_text,use both placed depths for distribution spacing | distribution row overlap and long-span basic limit,correct,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-slab-results
+F11,codes/is456/slab/topology.py,196,7,67ea2a31,full_text,edge continuity pairs and corner lift,keep,../planning/engineering-verification.md#f11-supplied-slab-results
+F11,codes/is456/slab/two_way.py,472,10,bace3f45,full_text,largest capacity utilization across both overloaded axes,correct,../planning/engineering-verification.md#f11-supplied-slab-results
+F11,codes/is456/slab/two_way_complete.py,469,8,bace3f45,full_text,bind coefficients to physical axes and retain four signed checks,correct,../planning/engineering-verification.md#f11-supplied-slab-results
 F11,codes/is456/staircase/actions.py,244,2,,queued,,,
 F11,codes/is456/staircase/design.py,576,6,,queued,,,
 F11,codes/is456/staircase/models.py,198,5,,queued,,,
@@ -215,9 +215,9 @@ F11,design/is456/beam.py,1504,25,2f44917e,full_text,load check and report a save
 F11,design/is456/column.py,1768,38,732cfd57,full_text,saved input through response and member status | four-corner load check and HTML entry points | revalidate typed rectangular station and detailing loads | public circular input revalidation,correct,../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-circular-column-results
 F11,design/is456/combined_footing.py,351,5,,queued,,,
 F11,design/is456/deep_beam.py,266,4,,queued,,,
-F11,design/is456/flat_slab.py,286,4,,queued,,,
+F11,design/is456/flat_slab.py,286,4,bace3f45,full_text,revalidate supplied layout and bind flat calculation,correct,../planning/engineering-verification.md#f11-supplied-slab-results
 F11,design/is456/isolated_footing.py,427,8,48265afe,full_text,forward optional grid and movement inputs to the same design,keep,../planning/engineering-verification.md#f06-results
-F11,design/is456/slab.py,787,14,4e597c59,full_text,bind request placement to main and distribution checks,merge,../planning/engineering-verification.md#f05-results
+F11,design/is456/slab.py,787,14,bace3f45,full_text,bind request placement to main and distribution checks | revalidate supplied request and bind slab decision,mixed,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-slab-results
 F11,design/is456/staircase.py,267,4,,queued,,,
 F11,design/is456/strap_footing.py,309,4,,queued,,,
 F11,design/is456/wall.py,259,4,,queued,,,
@@ -252,18 +252,18 @@ F11,services/contracts/column_circular.py,157,3,79757531,full_text,physical spir
 F11,services/contracts/column_member.py,251,7,2812b4d5,full_text,recheck copied and nested four-corner inputs | retain four-corner validation through shared input check | signed actions and independent tied or positioned placement inputs | retain signed member request and geometry boundary,mixed,../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-slender-column-results
 F11,services/contracts/column_member_detailing.py,248,8,79757531,full_text,member zones and identity with physical splice criteria | axis inputs and contact lap station inventory | end clearances and cut revision evidence,keep,../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-slender-column-results | ../planning/engineering-verification.md#f11-circular-column-results
 F11,services/contracts/column_section.py,224,8,4a5511bd,full_text,signed prescribed response and applicability,keep,../planning/engineering-verification.md#f03-results
-F11,services/contracts/common.py,572,21,671013e3,full_text,typed input and request hashes | strict input decoding and error translation for physical columns | strict copied mappings and arrays with legacy absence preserved | nested typed edits preserve complete validated inputs,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results
-F11,services/contracts/family_f1.py,351,4,671013e3,full_text,concrete and steel grades accepted at intake | column input strength domain versus method scope,keep,../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-rectangular-column-results
-F11,services/contracts/family_f2.py,331,4,,queued,,,
+F11,services/contracts/common.py,572,21,67ea2a31,full_text,typed input and request hashes | strict input decoding and error translation for physical columns | strict copied mappings and arrays with legacy absence preserved | nested typed edits preserve complete validated inputs | validation of copied nested slab data,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-supplied-slab-results
+F11,services/contracts/family_f1.py,351,4,67ea2a31,full_text,concrete and steel grades accepted at intake | column input strength domain versus method scope | ordinary slab geometry and layout alternatives,keep,../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-supplied-slab-results
+F11,services/contracts/family_f2.py,331,4,67ea2a31,full_text,regular flat slab input and evidence scope,keep,../planning/engineering-verification.md#f11-supplied-slab-results
 F11,services/contracts/family_f3.py,368,3,48265afe,full_text,distinguish missing transverse allowance and explicit zero,correct,../planning/engineering-verification.md#f06-results
 F11,services/deep_beam_api.py,246,4,,queued,,,
 F11,services/evidence.py,400,8,,queued,,,
 F11,services/family_facade_registry.py,191,4,,queued,,,
 F11,services/fixed_pad.py,170,1,3a2be9f3,full_text,propagate cut eligibility and scope in connected results,correct,../planning/engineering-verification.md#f08-results
-F11,services/flat_slab_api.py,362,6,,queued,,,
+F11,services/flat_slab_api.py,362,6,67ea2a31,full_text,regular interior strip and punching dispositions,keep,../planning/engineering-verification.md#f11-supplied-slab-results
 F11,services/footing_api.py,1097,15,3a2be9f3,full_text,carry assembled failures through the depth search | publish physical governing cut without restoring unqualified area,correct,../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f08-results
 F11,services/intelligence.py,35,0,,queued,,,
-F11,services/slab_api.py,980,9,4e597c59,full_text,share reinforcement and final section checks,merge,../planning/engineering-verification.md#f05-results
+F11,services/slab_api.py,980,9,bace3f45,full_text,share reinforcement and final section checks | shared continuous workflow and physical width on failure,mixed,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-slab-results
 F11,services/staircase_api.py,232,4,,queued,,,
 F11,services/strap_footing_api.py,280,6,,queued,,,
 F11,services/supplied_beam_check.py,567,8,2f44917e,full_text,composed physical decision with gaps | sizing and real row verdicts under a changed diameter | calculation identity and incomplete anchorage decisions | V2 physical face and magnitude with copied input and report binding,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-beam-results
@@ -306,7 +306,7 @@ F12,services/connected_joints.py,381,7,,queued,,,
 F12,services/contracts/ductile_frame.py,104,0,,queued,,,
 F12,services/contracts/ductile_joint.py,378,7,,queued,,,
 F12,services/contracts/frame_actions.py,131,3,,queued,,,
-F12,services/contracts/slab_action_set.py,167,5,,queued,,,
+F12,services/contracts/slab_action_set.py,167,5,67ea2a31,full_text,row uniqueness and reviewed service requirements,keep,../planning/engineering-verification.md#f11-supplied-slab-results
 F12,services/ductile_frame.py,451,10,,queued,,,
 F12,services/ductile_joint.py,496,14,,queued,,,
 F12,services/floor_column.py,317,3,671013e3,full_text,paired action signs and station caller with separate service status,keep,../planning/engineering-verification.md#f11-rectangular-column-results
@@ -319,7 +319,7 @@ F12,services/gravity_workflow.py,1411,22,48265afe,full_text,forward the grid and
 F12,services/pad_connection.py,320,3,81dcc8a0,full_text,signed D12D transfer with restraint limits,keep,../planning/engineering-verification.md#f07-results
 F12,services/pad_resistance.py,370,4,81dcc8a0,full_text,D12E development and restraint outcomes,keep,../planning/engineering-verification.md#f07-results
 F12,services/pad_transfer.py,387,5,,queued,,,
-F12,services/slab_action_set.py,644,12,,queued,,,
+F12,services/slab_action_set.py,644,12,bace3f45,full_text,preserve all active checks and revalidate row set,correct,../planning/engineering-verification.md#f11-supplied-slab-results
 F12,services/slab_beam_line.py,285,5,,queued,,,
 F13,beam_optimization/__init__.py,24,0,,queued,,,
 F13,beam_optimization/contracts.py,412,0,,queued,,,
@@ -432,7 +432,7 @@ F14,services/column_member_outputs.py,645,10,7653a777,full_text,station governor
 F14,services/contracts/__init__.py,39,0,,queued,,,
 F14,services/contracts/etabs_w3.py,1935,42,,queued,,,
 F14,services/dashboard.py,555,8,,queued,,,
-F14,services/design_summary.py,1009,17,2f44917e,full_text,sizing eligibility and stale or incomplete results | expose nominal and placement outcomes separately | stale evidence and separate instantaneous service and action rows,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f11-supplied-beam-results
+F14,services/design_summary.py,1009,17,bace3f45,full_text,sizing eligibility and stale or incomplete results | expose nominal and placement outcomes separately | stale evidence and separate instantaneous service and action rows | signed overloads and actual width plus flat extension and service,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-supplied-slab-results
 F14,services/ductile_exterior_joint_outputs.py,326,8,,queued,,,
 F14,services/ductile_frame_outputs.py,395,8,,queued,,,
 F14,services/ductile_joint_outputs.py,487,8,,queued,,,

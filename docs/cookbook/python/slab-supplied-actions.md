@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-15
+last_updated: 2026-12-29
 doc_type: guide
 complexity: intermediate
 tags: [slab, supplied-actions, canonical-api, library-030]
@@ -77,6 +77,17 @@ takes precedence over that HOLD: the result retains evaluated failures and is
 `FAIL` when any conclusive strength failure exists. Missing reviewed service
 evidence yields a reviewed-service `HOLD`; it does not erase the available ULS
 outcome.
+
+On the [F11 source build](../../planning/engineering-verification.md#f11-supplied-slab-results),
+inspect each row's `signed_moments_knm_per_m`,
+`support_shear_magnitude_kn_per_m` and `checks` even if a section fails.
+An unavailable sizing area on an overloaded cut cannot be used to
+select bars. Read the supplied strain and resistance separately.
+For the B04 built-in row at 100 kN/m² the retained support values are
+−120 and −75.2 kN·m/m. The shear screen gives 200 kN/m. It takes the
+least active depth and least active tension area independently.
+Confirm actual support conditions and the reviewed service basis before
+using a result. Reload saved requests when changing builds.
 
 ## Python API
 

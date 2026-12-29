@@ -5,7 +5,7 @@
 **Status:** Internal implementation evidence; qualified review required
 **Importance:** Critical
 **Created:** 2026-08-10
-**Last Updated:** 2026-12-19
+**Last Updated:** 2026-12-29
 
 ## Source lock
 
@@ -166,9 +166,16 @@ The 36.898 kN·m/m equilibrium moment is diagnostic only.
 
 * Use signed per-metre cuts. Width scales physical totals once. For solid
   slabs the span/depth screen uses the bottom main depth or the smaller bottom
-  panel depth. For placed strips and panels the shear screen takes the
-  minimum depth and minimum area across active tension rows. These are
-  conservative screening inputs. No new shear or direct service model is implied.
+  panel depth. Across declared and placed layouts the shear screen uses
+  the minimum depth and minimum steel area over active rows, including
+  negative support cuts. These separate bounds may occur at different
+  positions. See the [F11 shear threshold](../planning/engineering-verification.md#f11-supplied-slab-results).
+* Check the span inventory before using Table 12 or 13. Only a run with
+  at least four spans has an interior support away from both end spans.
+  Use the same short effective span in strength and the service screen.
+  Preserve active axes when attaching external coefficients. Retain signed
+  cuts, bar checks, shear and the reviewed limit even if sizing exceeds
+  the singly reinforced limit. Mark missing service evidence separately.
 * Replay the 216 original S1 inputs separately. In the placement study
   apply two orders to every schedule. Continuous variants copy the main
   schedule to the top and use a 12 mm distribution layer. The two-way
