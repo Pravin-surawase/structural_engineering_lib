@@ -229,7 +229,12 @@ def _qualify_profile(
     started = time.perf_counter()
     output = output_root / profile
     try:
-        output.mkdir(parents=True, exist_ok=True)
+        # Some public drivers require a fresh destination. Keep the first
+        # attempt intact and bind a repeated profile to its own evidence.
+        if output.exists():
+            output = Path(tempfile.mkdtemp(prefix=f"{profile}-", dir=output_root))
+        else:
+            output.mkdir(parents=True)
         with tempfile.TemporaryDirectory(prefix=f"s5_{profile}_") as raw:
             scratch = Path(raw)
             venv = scratch / "venv"
@@ -312,6 +317,7 @@ def _qualify_profile(
             return {
                 "status": "PASS",
                 "elapsed_seconds": time.perf_counter() - started,
+                "output_directory": output.name,
                 "source_head_at_execution": source_head,
                 "frozen_python_tree": python_tree,
                 "verification_inputs_sha256": verification_inputs_sha256,
@@ -321,6 +327,7 @@ def _qualify_profile(
         return {
             "status": "FAIL",
             "error": str(exc),
+            "output_directory": output.name,
             "elapsed_seconds": time.perf_counter() - started,
         }
 
