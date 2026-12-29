@@ -92,7 +92,7 @@ def test_deep_beam_requires_an_integer_face_grid_count(invalid):
         vertical_side_bar_spacing_mm=200.0,
         horizontal_side_bar_spacing_mm=175.0,
     )
-    assert deep_beam.design(deep_beam.load(payload)).engineering_status.value == "PASS"
+    assert deep_beam.design(deep_beam.load(payload)).engineering_status.value == "HOLD"
 
     payload["materials_reinforcement"]["face_grid_count"] = invalid
     for load, value in (
@@ -255,6 +255,7 @@ def test_slab_layout_null_is_distinct_from_using_only_declared_depth(recipe):
 
 
 _NEW_REINFORCEMENT = {
+    "deep_beam": {"tie_layout"},
     "wall": {
         "nominal_cover_mm",
         "maximum_aggregate_size_mm",
@@ -489,3 +490,39 @@ def test_every_family_admission_defaults_schema_and_json_policy(recipe):
     with pytest.raises(InputContractError) as error:
         load_json(duplicate)
     assert any(issue.code == "DUPLICATE_JSON_KEY" for issue in error.value.issues)
+
+
+def test_deep_beam_layout_is_bound_to_the_saved_result():
+    from structural_lib.design.is456 import deep_beam
+
+    data = deepcopy(
+        next(
+            r.payload for r in recipes.recipe_specs() if r.module == deep_beam.__name__
+        )
+    )
+    held = deep_beam.design(deep_beam.load(data))
+    assert "tie_layout" in summarize(held).open_checks
+    layout = {
+        "bar_centres_mm": [[85, 60], [215, 60], [85, 250], [215, 250]],
+        "nominal_cover_mm": 25,
+        "maximum_aggregate_size_mm": 20,
+        "left_support_width_mm": 200,
+        "right_support_width_mm": 200,
+        "left_end_distance_mm": 900,
+        "right_end_distance_mm": 900,
+    }
+    data["materials_reinforcement"]["tie_layout"] = layout
+    request = deep_beam.load_json(json.dumps(data))
+    good = deep_beam.design(request)
+    assert summarize(good).eligible
+    assert good.to_dict()["request"] == {
+        **data,
+        "schema_version": request.schema_version,
+    }
+    layout["right_end_distance_mm"] = 800
+    failed = deep_beam.design(deep_beam.load(data))
+    assert "right_end_fit" in summarize(failed).failed_checks
+    assert summarize(replace(good, calculation=failed.calculation)).status == "STALE"
+    actions = request.actions.model_copy(update={"hanging_load_kn": 400})
+    with pytest.raises(InputContractError):
+        deep_beam.design(request.model_copy(update={"actions": actions}))

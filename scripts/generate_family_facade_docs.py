@@ -764,7 +764,7 @@ assert failed.calculation.qualified_review_required
         engineering_failure = _WALL_STAIRCASE_EXAMPLES[alias]
         transport_notes = _WALL_STAIRCASE_TRANSPORT[alias]
     elif workflow.journey_id == "is456.deep-beam.simply-supported/v1":
-        last_updated = "2026-12-08"
+        last_updated = "2026-12-30"
         input_groups = _five_group_input_reference(workflow.request_type, alias)
         engineering_failure = _DEEP_BEAM_EXAMPLES
         transport_notes = _DEEP_BEAM_TRANSPORT
@@ -1355,12 +1355,15 @@ steel_stress = 0.87 * 500
 bond_stress = 1.5 * 1.6  # M30 plain-bar tension basis, adjusted for deformed bars
 development_length = 22 * steel_stress / (4 * bond_stress)
 
-assert result.engineering_status.value == "PASS"
+assert result.engineering_status.value == "HOLD"
+assert not result.calculation.shear_deemed_satisfied_within_clause_29_scope
 assert isclose(checked.geometry.effective_span_mm, span)
 assert isclose(checked.geometry.effective_span_to_depth_ratio, span / depth)
 assert isclose(checked.geometry.lever_arm_mm, lever_arm)
 assert isclose(checked.placement.permitted_zone_depth_mm, 0.25 * depth - 0.05 * span)
-assert isclose(checked.positive_tie.required_area_mm2, 900e6 / (steel_stress * lever_arm))
+assert isclose(checked.positive_tie.required_force_kn, 900e3 / lever_arm)
+assert isclose(checked.positive_tie.hand_required_area_mm2, 900e6 / (steel_stress * lever_arm))
+assert isclose(checked.positive_tie.required_area_mm2, 900e6 * 1.15 / (500 * lever_arm))
 assert isclose(checked.positive_tie.provided_area_mm2, pi * 22**2)
 assert isclose(checked.anchorage.required_embedment_mm, 0.8 * development_length)
 assert isclose(checked.vertical_side_face.required_area_mm2_per_m, 0.0012 * 300 * 1000)
@@ -1370,6 +1373,47 @@ assert isclose(checked.horizontal_side_face.provided_area_mm2_per_m, 2 * pi * 10
 assert checked.external_bearing_nodal_prerequisite_satisfied
 assert result.calculation.qualified_review_required
 ```
+
+The original request omits the bar layout. It stays on `HOLD` unless a
+known failure governs. The area for equilibrium uses Fe500 divided by
+1.15. The rounded 0.87 factor remains visible for the hand comparison
+and for full-stress development. Neither area proves that the bars fit.
+
+### Add the actual tie and both end dimensions
+
+The separate synthetic example below has four uncoated straight bars and
+two aligned rows. Each centre is `[x, y]` in mm from the left side of the
+section and upwards from the bottom tension face. Count and largest y
+must match the schedule. The check keeps the entire bar within the band.
+Use the applicable project cover. The screen checks the mild minimum and
+bar diameter, with each side grid reserved as two crossed layers. For a
+single grid this profile reserves the left side. Alternative arrangements,
+exposure requirements and construction tolerances need separate review.
+
+```python
+placed = json.loads(request_json)
+layout = placed["materials_reinforcement"]["tie_layout"] = {
+    "bar_centres_mm": [[85, 60], [215, 60], [85, 250], [215, 250]],
+    "nominal_cover_mm": 25, "maximum_aggregate_size_mm": 20,
+    "left_support_width_mm": 200, "right_support_width_mm": 200,
+    "left_end_distance_mm": 900, "right_end_distance_mm": 900,
+}
+drawn = deep_beam.design(deep_beam.load(placed))
+assert drawn.engineering_status.value == "PASS"
+assert drawn.calculation.reinforcement.positive_tie.effective_depth_mm == 1845
+assert drawn.calculation.reinforcement.anchorage.right_available_mm == 875
+layout["right_end_distance_mm"] = 874
+too_short = deep_beam.design(deep_beam.load(placed))
+assert too_short.engineering_status.value == "FAIL"
+assert too_short.calculation.reinforcement.anchorage.right_available_mm == 849
+```
+
+Measure end distances and net bar lengths from the inner support faces.
+The centred bearing widths must reconcile both spans. Here each 900 mm
+end distance includes a synthetic 700 mm projection beyond its bearing.
+The example tests a given moment and does not analyse the projection or
+its weight. Both 850 mm straight lengths must fit after cover and each
+must develop at least 797.5 mm. No credit is taken for returns or hooks.
 
 Reducing the right embedment to 790 mm triggers an anchorage failure. A
 request without external nodal verification is refused separately.
@@ -1402,7 +1446,8 @@ else:
 _DEEP_BEAM_TRANSPORT = """Submit a flat request at
 `/api/v1/design/deep-beam/simply-supported` with `case_id` and the geometry,
 actions, reinforcement and evidence fields shown above. The flat interface
-requires every request field. It emits qualified review in the result. The
+accepts the same optional `tie_layout` at the top level. An otherwise adequate
+request without that evidence returns HTTP 200 with `data.status="HOLD"`. The
 grouped request also requires `evidence_review.qualified_review_required=True`.
 Submit finite JSON numbers, integer main-bar and face-grid counts and exact
 booleans. A completed inadequate check returns HTTP 200 with
@@ -1412,7 +1457,7 @@ prerequisites return HTTP 422.
 Use the lesser of the centre-to-centre span and 1.15 times the clear span.
 An effective-span-to-overall-depth ratio of 2 is outside this route. Use one
 side-face grid through 200 mm web width and two above 200 mm. The embedment
-values measure the available length beyond each support face. The workflow
+values measure the straight bar lengths beyond each inner support face. The workflow
 checks the supplied positive tie, placement, continuity, both embedments
 and side-face reinforcement. Supply a qualified external bearing and nodal
 zone reference. The returned Clause 29 shear flag denotes satisfaction

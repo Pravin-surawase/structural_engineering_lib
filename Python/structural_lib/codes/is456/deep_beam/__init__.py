@@ -14,6 +14,7 @@ from structural_lib.codes.is456.deep_beam.models import (
     DeepBeamLeverArmCase,
     DeepBeamReinforcementInput,
     DeepBeamSupportType,
+    DeepBeamTieLayout,
 )
 from structural_lib.codes.is456.deep_beam.reinforcement import (
     DeepBeamAnchorageResult,
@@ -37,6 +38,7 @@ __all__ = [
     "DeepBeamReinforcementResult",
     "DeepBeamSideFaceDirectionResult",
     "DeepBeamSupportType",
+    "DeepBeamTieLayout",
     "DeepBeamTieResult",
     "check_simply_supported_deep_beam_reinforcement",
     "resolve_simply_supported_deep_beam_geometry",

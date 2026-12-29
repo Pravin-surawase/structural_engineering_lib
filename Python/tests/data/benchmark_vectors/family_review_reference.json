@@ -567,14 +567,15 @@
     {
       "journey_id": "is456.deep-beam.simply-supported/v1",
       "request_sha256": "83057a810bbc47c5773a040d81732823f3d086356e49900ae76804ed350d2082",
-      "expected_engineering_status": "PASS",
+      "expected_engineering_status": "HOLD",
       "source_clauses": [
         "29.2",
         "29.3",
         "26.2.1",
-        "32.5"
+        "32.5",
+        "36.4.2.1"
       ],
-      "independent_method": "Deep-beam lever arm, tie equilibrium and .8 Ld embedment; two face grids counted separately.",
+      "independent_method": "Deep-beam tie equilibrium, rounded hand check, .8 Ld and two face grids. Bar centres and available ends are missing.",
       "metrics": [
         {
           "path": "calculation.reinforcement.geometry.lever_arm_mm",
@@ -584,7 +585,21 @@
           "relative_tolerance": 1e-10
         },
         {
+          "path": "calculation.reinforcement.positive_tie.required_force_kn",
+          "expected": 642.8571428571429,
+          "unit": "kN",
+          "absolute_tolerance": 1e-07,
+          "relative_tolerance": 1e-10
+        },
+        {
           "path": "calculation.reinforcement.positive_tie.required_area_mm2",
+          "expected": 1478.5714285714284,
+          "unit": "mm2",
+          "absolute_tolerance": 1e-07,
+          "relative_tolerance": 1e-10
+        },
+        {
+          "path": "calculation.reinforcement.positive_tie.hand_required_area_mm2",
           "expected": 1477.8325123152708,
           "unit": "mm2",
           "absolute_tolerance": 1e-07,

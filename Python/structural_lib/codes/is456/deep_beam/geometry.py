@@ -49,23 +49,25 @@ def resolve_simply_supported_deep_beam_geometry(
         raise DeepBeamContractError("geometry must be a DeepBeamGeometry")
 
     centre_component = geometry.centre_to_centre_span_mm
-    clear_component = 1.15 * geometry.clear_span_mm
+    # Apply 115% as a rational factor. 1.15 * 2600 rounds below 2990,
+    # otherwise admitting an exact span/depth of two.
+    clear_component = 23 * geometry.clear_span_mm / 20
     effective_span = min(centre_component, clear_component)
     ratio = effective_span / geometry.overall_depth_mm
-    if ratio >= 2.0:
+    if effective_span >= 2 * geometry.overall_depth_mm:
         raise DeepBeamContractError(
             "effective_span_mm / overall_depth_mm must be less than 2.0 "
             "for the simply supported Clause 29 route"
         )
 
-    if ratio < 1.0:
+    if effective_span < geometry.overall_depth_mm:
         lever_arm_case = DeepBeamLeverArmCase.RATIO_BELOW_ONE
-        lever_arm_mm = 0.6 * effective_span
+        lever_arm_mm = 3 * effective_span / 5
     else:
         lever_arm_case = DeepBeamLeverArmCase.RATIO_ONE_TO_TWO
-        lever_arm_mm = 0.2 * (effective_span + 2.0 * geometry.overall_depth_mm)
+        lever_arm_mm = (effective_span + 2 * geometry.overall_depth_mm) / 5
 
-    reinforcement_zone_depth = 0.25 * geometry.overall_depth_mm - 0.05 * effective_span
+    reinforcement_zone_depth = (5 * geometry.overall_depth_mm - effective_span) / 20
     return DeepBeamGeometryResult(
         input=geometry,
         centre_to_centre_span_component_mm=centre_component,

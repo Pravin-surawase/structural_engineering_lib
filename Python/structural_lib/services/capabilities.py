@@ -491,6 +491,7 @@ _CAPABILITIES = (
             "external bearing/compression-nodal verification."
         ),
         held_cases=(
+            "A tie_layout is needed for PASS. Check straight uncoated bars on aligned rows, full end cover and the reserved side-grid envelope. Tolerances, returns and actual load transfer require separate review.",
             "Continuous and cantilever deep beams, negative moment, openings, dapped ends, corbels, coupling beams, hollow/flanged/irregular sections, prestress, and hanging action are excluded.",
             "The workflow does not generate loads or reactions and does not calculate bearing, support, compression-strut, or nodal-zone capacity.",
             "Automatic section or bar selection, bundles, splices, transverse-enclosure design, crack width, deflection, fire, and seismic/IS 13920 checks are excluded.",
@@ -1134,7 +1135,7 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
                     "aggregate positive tie and detailing disposition",
                     "enumeration",
                     True,
-                    "PASS or FAIL",
+                    "PASS, FAIL or HOLD",
                 ),
                 _field(
                     "request.centre_to_centre_span_mm",
@@ -1179,6 +1180,13 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
                     "literal true only",
                 ),
                 _field(
+                    "request.tie_layout",
+                    "bar centres, cover, aggregate, centred bearings and concrete ends",
+                    "DeepBeamTieLayout",
+                    False,
+                    "mm. Omission holds an otherwise adequate check.",
+                ),
+                _field(
                     "reinforcement.geometry",
                     "Clause 29 classification, effective span, and lever arm",
                     "DeepBeamGeometryResult",
@@ -1190,14 +1198,14 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
                     "required and provided positive tie check",
                     "DeepBeamTieResult",
                     True,
-                    "typed PASS or FAIL result with mm2 areas",
+                    "tie force in kN, resistance in kN m and steel areas in mm2",
                 ),
                 _field(
                     "reinforcement.placement",
-                    "positive tie placement-zone check",
+                    "actual bar placement, cover, clear gaps and tension band",
                     "DeepBeamPlacementResult",
                     True,
-                    "typed PASS or FAIL result with mm distances",
+                    "PASS, FAIL or HOLD with distances in mm",
                 ),
                 _field(
                     "reinforcement.anchorage",
@@ -1225,7 +1233,7 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
                     "composed Clause 29 reinforcement disposition",
                     "enumeration",
                     True,
-                    "PASS or FAIL",
+                    "PASS, FAIL or HOLD",
                 ),
                 _field(
                     "qualified_review_required",
@@ -1247,6 +1255,7 @@ _SEMANTIC_CONTRACT = IS456SemanticContract(
                     "status",
                     "PASS only when classification, positive tie, placement, continuity, both anchorages, both side-face directions, and the external prerequisite pass.",
                     (
+                        "Missing tie layout gives HOLD unless a known inadequacy governs.",
                         "The bounded Clause 29 shear-deemed-satisfied statement is not a bearing or nodal-zone capacity approval.",
                         "PASS is bounded software evidence, not professional design approval.",
                     ),

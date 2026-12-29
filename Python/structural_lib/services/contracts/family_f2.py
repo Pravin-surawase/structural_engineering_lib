@@ -6,7 +6,14 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BeforeValidator, Field, StrictBool, StrictInt, TypeAdapter
+from pydantic import (
+    BeforeValidator,
+    Field,
+    StrictBool,
+    StrictInt,
+    TypeAdapter,
+    field_validator,
+)
 
 from structural_lib.services.canonical_family import FamilyIdentityV1
 from structural_lib.services.contracts.common import (
@@ -207,7 +214,31 @@ class DeepActionsV1(StrictPublicModel):
     action_basis_reference: str = Field(min_length=1)
 
 
-class DeepMaterialsReinforcementV1(StrictPublicModel):
+class DeepTieLayoutV1(StrictPublicModel):
+    """Main bar (x, y) centres from left and tension faces and straight ends."""
+
+    bar_centres_mm: tuple[tuple[float, float], ...] = Field(min_length=1)
+    nominal_cover_mm: float = Field(gt=0)
+    maximum_aggregate_size_mm: float = Field(gt=0)
+    left_support_width_mm: float = Field(gt=0)
+    right_support_width_mm: float = Field(gt=0)
+    left_end_distance_mm: float = Field(gt=0)
+    right_end_distance_mm: float = Field(gt=0)
+
+    @field_validator("bar_centres_mm", mode="before")
+    @classmethod
+    def _freeze_centres(cls, value: object) -> object:
+        """Accept JSON arrays without relaxing strict coordinate validation."""
+        if isinstance(value, (list, tuple)):
+            return tuple(
+                tuple(pair) if isinstance(pair, list) else pair for pair in value
+            )
+        return value
+
+
+class DeepMaterialsReinforcementV1(_ExtendedReinforcementV1):
+    _extensions = frozenset(["tie_layout"])
+    tie_layout: DeepTieLayoutV1 | None = None
     concrete_grade_nmm2: Literal[20, 25, 30, 35, 40, 45, 50, 55, 60]
     steel_grade_nmm2: Literal[415, 500]
     main_bar_count: StrictInt = Field(gt=0)

@@ -17,6 +17,7 @@ __all__ = [
     "DeepBeamLeverArmCase",
     "DeepBeamReinforcementInput",
     "DeepBeamSupportType",
+    "DeepBeamTieLayout",
 ]
 
 
@@ -42,6 +43,7 @@ class DeepBeamCheckStatus(StrEnum):
 
     PASS = "PASS"  # nosec B105
     FAIL = "FAIL"
+    HOLD = "HOLD"
 
 
 def _positive_finite(value: float, field_name: str, unit: str) -> float:
@@ -208,11 +210,87 @@ class DeepBeamActionInput:
 
 
 @dataclass(frozen=True)
+class DeepBeamTieLayout:
+    """Straight, uncoated parallel bars on an aligned grid, all dimensions in mm.
+
+    Each centre is (x from the left web face, y above the tension face).
+    End distances run from each inner bearing face to the concrete end,
+    including any projection beyond the full, centred bearing.
+    """
+
+    bar_centres_mm: tuple[tuple[float, float], ...]
+    nominal_cover_mm: float
+    maximum_aggregate_size_mm: float
+    left_support_width_mm: float
+    right_support_width_mm: float
+    left_end_distance_mm: float
+    right_end_distance_mm: float
+
+    def __post_init__(self) -> None:
+        for name in (
+            "nominal_cover_mm",
+            "maximum_aggregate_size_mm",
+            "left_support_width_mm",
+            "right_support_width_mm",
+            "left_end_distance_mm",
+            "right_end_distance_mm",
+        ):
+            object.__setattr__(
+                self, name, _positive_finite(getattr(self, name), name, "mm")
+            )
+        if (
+            self.left_end_distance_mm < self.left_support_width_mm
+            or self.right_end_distance_mm < self.right_support_width_mm
+        ):
+            raise DeepBeamContractError(
+                "Each concrete end must contain its full support width"
+            )
+        if (
+            not isinstance(self.bar_centres_mm, (list, tuple))
+            or not self.bar_centres_mm
+        ):
+            raise DeepBeamContractError("bar_centres_mm requires x,y pairs")
+        points = []
+        for pair in self.bar_centres_mm:
+            if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                raise DeepBeamContractError(
+                    "Each bar_centres_mm entry must contain x and y"
+                )
+            points.append(
+                (
+                    _nonnegative_finite(pair[0], "x", "mm"),
+                    _nonnegative_finite(pair[1], "y", "mm"),
+                )
+            )
+        object.__setattr__(self, "bar_centres_mm", tuple(points))
+
+    def check_schedule(
+        self, geometry: DeepBeamGeometry, count: int, furthest_mm: float
+    ) -> None:
+        if len(self.bar_centres_mm) != count:
+            raise DeepBeamContractError("bar_centres_mm must match main_bar_count")
+        if max(y for _, y in self.bar_centres_mm) != furthest_mm:
+            raise DeepBeamContractError(
+                "Furthest main bar centre conflicts with bar_centres_mm"
+            )
+        centres = (
+            geometry.clear_span_mm
+            + (self.left_support_width_mm + self.right_support_width_mm) / 2
+        )
+        if not math.isclose(
+            centres, geometry.centre_to_centre_span_mm, rel_tol=0, abs_tol=1e-8
+        ):
+            raise DeepBeamContractError(
+                "Centred support widths conflict with the clear and centre spans"
+            )
+
+
+@dataclass(frozen=True)
 class DeepBeamReinforcementInput:
     """Caller-provided positive tie, anchorage, and side-face reinforcement.
 
     Bar diameters, spacings, tension-face distance, and support embedments are
-    in mm. Areas are computed; this contract never selects bars. Bundles and
+    in mm. The furthest distance refers to a bar centre. Areas are computed; this contract never selects bars. Bundles and
     splices are outside the first INDIA-2 deep-beam route.
     """
 
@@ -231,6 +309,7 @@ class DeepBeamReinforcementInput:
     horizontal_side_bar_diameter_mm: float
     horizontal_side_bar_spacing_mm: float
     reinforcement_basis_reference: str
+    tie_layout: DeepBeamTieLayout | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.action, DeepBeamActionInput):
@@ -253,6 +332,14 @@ class DeepBeamReinforcementInput:
                 self,
                 name,
                 _positive_finite(getattr(self, name), name, "mm"),
+            )
+        if self.tie_layout is not None:
+            if not isinstance(self.tie_layout, DeepBeamTieLayout):
+                raise DeepBeamContractError("tie_layout must be a DeepBeamTieLayout")
+            self.tie_layout.check_schedule(
+                self.action.geometry,
+                self.main_bar_count,
+                self.furthest_main_bar_from_tension_face_mm,
             )
         for name in ("left_support_embedment_mm", "right_support_embedment_mm"):
             object.__setattr__(

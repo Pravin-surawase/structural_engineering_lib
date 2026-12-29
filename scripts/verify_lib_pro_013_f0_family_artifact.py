@@ -417,7 +417,7 @@ def _f2_recipes() -> list[Recipe]:
             },
             ("geometry_topology", "openings_present"),
             True,
-            "PASS",
+            "HOLD",
         ),
         Recipe(
             "is456.flat-slab.regular-interior/v1",

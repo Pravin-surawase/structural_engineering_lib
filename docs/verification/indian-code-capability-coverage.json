@@ -208,6 +208,7 @@
             "design_simply_supported_deep_beam_is456"
           ],
           "limitations": [
+            "A tie_layout is needed for PASS. Check straight uncoated bars on aligned rows, full end cover and the reserved side-grid envelope. Tolerances, returns and actual load transfer require separate review.",
             "Continuous and cantilever deep beams, negative moment, openings, dapped ends, corbels, coupling beams, hollow/flanged/irregular sections, prestress, and hanging action are excluded.",
             "The workflow does not generate loads or reactions and does not calculate bearing, support, compression-strut, or nodal-zone capacity.",
             "Automatic section or bar selection, bundles, splices, transverse-enclosure design, crack width, deflection, fire, and seismic/IS 13920 checks are excluded.",
@@ -663,6 +664,7 @@
           "registration_status": "REGISTERED",
           "functions": [
             "structural_lib.codes.is456.combined_footing.strength.check_symmetric_combined_footing_strength",
+            "structural_lib.codes.is456.deep_beam.reinforcement.check_simply_supported_deep_beam_reinforcement",
             "structural_lib.codes.is456.footing.detailing.detail_isolated_footing_bottom_steel",
             "structural_lib.codes.is456.staircase.design.design_straight_flight_staircase",
             "structural_lib.codes.is456.strap_footing.strength.check_property_line_strap_footing_strength",
@@ -693,6 +695,7 @@
           "registration_status": "REGISTERED",
           "functions": [
             "structural_lib.codes.is456.beam.detailing.mild_exposure_limits",
+            "structural_lib.codes.is456.deep_beam.reinforcement.check_simply_supported_deep_beam_reinforcement",
             "structural_lib.codes.is456.staircase.design.design_straight_flight_staircase",
             "structural_lib.codes.is456.strap_footing.strength.check_property_line_strap_footing_strength",
             "structural_lib.codes.is456.wall.reinforcement.check_wall_minimum_reinforcement"
@@ -717,6 +720,7 @@
           "category": "detailing",
           "registration_status": "REGISTERED",
           "functions": [
+            "structural_lib.codes.is456.deep_beam.reinforcement.check_simply_supported_deep_beam_reinforcement",
             "structural_lib.codes.is456.strap_footing.strength.check_property_line_strap_footing_strength"
           ]
         },

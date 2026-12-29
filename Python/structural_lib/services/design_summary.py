@@ -741,6 +741,140 @@ def _wall_checks(c: BracedWallDesignResult) -> list[CheckSummary]:
     return checks
 
 
+def _deep_beam_checks(c: SimplySupportedDeepBeamDesignResult) -> list[CheckSummary]:
+    r = c.reinforcement
+    t, p, a = r.positive_tie, r.placement, r.anchorage
+    checks = [
+        CheckSummary(
+            "positive_tie",
+            t.status,
+            t.provided_area_mm2,
+            "mm²",
+            t.required_area_mm2,
+            effective_depth_mm=t.effective_depth_mm,
+        ),
+        CheckSummary(
+            "tie_force", t.force_status, t.required_force_kn, "kN", t.provided_force_kn
+        ),
+        CheckSummary(
+            "minimum_tie",
+            _outcome(t.provided_area_mm2 >= t.minimum_area_mm2),
+            t.provided_area_mm2,
+            "mm²",
+            t.minimum_area_mm2,
+        ),
+        CheckSummary(
+            "maximum_tie",
+            _outcome(t.provided_area_mm2 <= t.maximum_area_mm2),
+            t.provided_area_mm2,
+            "mm²",
+            t.maximum_area_mm2,
+        ),
+        CheckSummary("continuity", r.continuity_status),
+        CheckSummary(
+            "tie_zone",
+            p.zone_status,
+            p.furthest_bar_edge_mm,
+            "mm",
+            p.permitted_zone_depth_mm,
+        ),
+        CheckSummary(
+            "tie_packing",
+            p.packing_status,
+            r.input.main_bar_count,
+            "bars",
+            p.maximum_aligned_bar_count,
+        ),
+    ]
+    if r.input.tie_layout is None:
+        checks.append(
+            CheckSummary(
+                "tie_layout",
+                "HOLD",
+                reason="Supply bar centres, cover, aggregate, bearing widths and end distances.",
+            )
+        )
+    else:
+        for name, status in (
+            ("tie_cover", p.cover_status),
+            ("side_space", p.side_space_status),
+            ("tie_alignment", p.aligned_status),
+            ("aggregate", p.aggregate_status),
+        ):
+            checks.append(CheckSummary(name, status or "HOLD"))
+        checks.extend(
+            (
+                CheckSummary(
+                    "horizontal_gap",
+                    p.horizontal_gap_status or "HOLD",
+                    p.horizontal_clear_gap_mm,
+                    "mm",
+                    p.minimum_horizontal_gap_mm,
+                ),
+                CheckSummary(
+                    "vertical_gap",
+                    p.vertical_gap_status or "HOLD",
+                    p.vertical_clear_gap_mm,
+                    "mm",
+                    p.minimum_vertical_gap_mm,
+                ),
+            )
+        )
+    for end, length, available in (
+        ("left", a.left_embedment_mm, a.left_available_mm),
+        ("right", a.right_embedment_mm, a.right_available_mm),
+    ):
+        checks.append(
+            CheckSummary(
+                end + "_development",
+                _outcome(length >= a.required_embedment_mm),
+                length,
+                "mm",
+                a.required_embedment_mm,
+            )
+        )
+        if available is not None:
+            checks.append(
+                CheckSummary(
+                    end + "_end_fit",
+                    _outcome(length <= available),
+                    length,
+                    "mm",
+                    available,
+                )
+            )
+    for direction, side in (
+        ("vertical", r.vertical_side_face),
+        ("horizontal", r.horizontal_side_face),
+    ):
+        checks.extend(
+            (
+                CheckSummary(
+                    direction + "_side_area",
+                    side.area_status,
+                    side.provided_area_mm2_per_m,
+                    "mm²/m",
+                    side.required_area_mm2_per_m,
+                ),
+                CheckSummary(
+                    direction + "_side_pitch",
+                    side.spacing_status,
+                    side.provided_spacing_mm,
+                    "mm",
+                    side.maximum_spacing_mm,
+                ),
+                CheckSummary(
+                    direction + "_side_gap",
+                    side.gap_status,
+                    side.clear_gap_mm,
+                    "mm",
+                    side.minimum_clear_gap_mm,
+                ),
+            )
+        )
+    return checks
+
+
 def _family_checks(c: object, governing: dict[str, str]) -> list[CheckSummary]:
     checks: list[CheckSummary] = []
     if isinstance(
@@ -819,16 +953,7 @@ def _family_checks(c: object, governing: dict[str, str]) -> list[CheckSummary]:
     elif isinstance(c, BracedWallDesignResult):
         return _wall_checks(c)
     elif isinstance(c, SimplySupportedDeepBeamDesignResult):
-        tie = c.reinforcement.positive_tie
-        checks.append(
-            CheckSummary(
-                "positive_tie",
-                tie.status,
-                tie.provided_area_mm2,
-                "mm²",
-                tie.required_area_mm2,
-            )
-        )
+        return _deep_beam_checks(c)
     elif isinstance(c, dict) and "governing_check" in c:
         if c["governing_check"]:
             governing["column"] = c["governing_check"]
