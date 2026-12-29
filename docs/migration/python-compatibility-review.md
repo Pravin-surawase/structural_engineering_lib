@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-20
+last_updated: 2026-12-30
 doc_type: guide
 complexity: intermediate
 tags: [python, compatibility, migration]
@@ -13,7 +13,7 @@ tags: [python, compatibility, migration]
 Sixteen internal references have moved to their verified destinations.
 Keep the public imports. [Saved requests](#saved-input-and-result-compatibility)
 now round-trip in both directions for the common 0.33.0 cases.
-No API retirement or release is scheduled.
+For newer requests see [the 0.35.0 upgrade](#upgrading-from-0340-to-0350).
 
 This review compares the [published 0.33.0 wheel](../getting-started/releases.md#v0330-published-and-verified)
 with [source 8f927524](https://github.com/Pravin-surawase/structural_engineering_lib/tree/8f92752430e39690f1b593c3c6323dac6ecf10fc).
@@ -113,6 +113,30 @@ crossing order, coefficients and service coverage. A documented migration
 target need not be a direct runtime delegate.
 
 ## Saved input and result compatibility
+
+### Upgrading from 0.34.0 to 0.35.0
+
+Keep the release, original input, output and drawing revision together.
+Recalculate with the target package before using a quantity, report or
+ranking. A readable request can give a different decision. A rejected
+request needs input corrections before any design decision exists.
+
+| Workflow | What to supply or recheck |
+|---|---|
+| [Braced wall](../cookbook/python/wall-braced-axial.md) | Flat Python and HTTP callers must specify rotational restraint, reinforcement kind and confirmations for two-direction bracing, lateral resistance, diaphragm transfer and connection capacity. Check the facts against the supports before filling any fields. |
+| [Straight stairs](../cookbook/python/staircase-straight-flight.md) | Declare support case, span direction, collinearity, stringers and solid cast-in-place construction for flat calls. Keep grouped v1 values. Check the flight and each landing with its own reinforcement and end details. |
+| [Deep beam](../cookbook/python/deep-beam-simply-supported.md) | Supply the positions of the actual tie bars and the geometry and anchorage at both supports. Keep centre height and lever arm distinct. A missing layout can produce HOLD. Impossible packing fails. |
+| Beams, columns and slabs | Preserve signs, station and case identities. For a slender axis, supply both signed end moments together, including measured zeros. Recheck the actual cage, links, layers, restraints and service actions. Check the overall status even when an individual section passes. |
+| Footings | Supply placement and tolerance information for the assembled mat. Recheck both directions and bar ends. Confirm the reinforcement that continues through each shear cut. |
+
+Beam schedule estimates round cuts upwards to the next 10 mm increment.
+A 3,814 mm estimate becomes 3,820 mm. Weights and costs may increase
+even when the same bars are used. Multi-leg area alone cannot establish
+a cut length for an unspecified link path.
+
+Do not invent favourable values to make a saved request load. Preserve
+known failures even where other checks are incomplete. Keep schedules and
+exports from older versions for comparison only.
 
 ### Upgrading from 0.33.0 to 0.34.0
 

@@ -4,6 +4,42 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.35.0] — Prepared candidate (unreleased; on hold)
+
+### Upgrade from 0.34.0
+
+Recompute saved inputs and regenerate reports, schedules, quantities and
+prices before using them. A previously accepted layout can fail or need
+more evidence. Preserve the original inputs and results for comparison.
+The [upgrade guide](docs/migration/python-compatibility-review.md#upgrading-from-0340-to-0350)
+covers changed requests and decisions.
+
+- Supply the bracing, restraint and reinforcement assumptions for flat wall
+  requests. For straight flights, supply the support arrangement, direction,
+  collinearity, stringers and construction type in Python and HTTP requests.
+- Check actual bar centres, layers, link geometry and anchorages. For deep
+  beams, provide tie positions and evidence at both ends. A feasible area
+  alone cannot qualify the layout. Missing evidence can give HOLD while a
+  known failure remains FAIL.
+
+### Engineering changes
+
+- Use signed steel stresses and check force and moment equilibrium, strain,
+  displaced concrete and reinforcement on both faces. Check the bars that
+  will be placed after sizing.
+- Carry shear, torsion, seismic detailing and joint-face reinforcement
+  through beam checks and reports. Recheck effective depths, lap restraint,
+  link area and staged service deflections including support movement.
+- Check column restraints, length, minimum eccentricities, biaxial actions
+  and confinement against the supplied rectangular or circular cage.
+  Preserve incomplete checks when generating schedules.
+- Check slab support actions and layer order, wall grid fit, stair flights
+  and landings, and deep beam tie equilibrium and placement. Check isolated
+  footing mat clearances, placement tolerances and steel crossing each cut.
+
+These checks apply to the supported cases. The synthetic G+1 building
+remains on HOLD and the R2 foundation review remains paused.
+
 ## [0.34.0] — 2026-12-20
 
 ### Upgrade from 0.33.0

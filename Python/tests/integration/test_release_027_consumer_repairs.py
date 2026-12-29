@@ -93,9 +93,7 @@ def test_consistent_column_demand_preserves_overload(ends):
     assert result["result_envelope"]["engineering_status"] == "FAIL"
 
 
-@pytest.mark.parametrize(
-    "ends", [(0, 0), (-60, 100), (60, -100), (50, 100), (None, 100)]
-)
+@pytest.mark.parametrize("ends", [(0, 0), (-60, 100), (60, -100), (50, 100), (0, 100)])
 def test_slender_signed_ends_and_minimum_defaults_remain_admitted(ends):
     applied = 0 if ends == (0, 0) else 50
     result = api.design_column_is456(
@@ -104,6 +102,14 @@ def test_slender_signed_ends_and_minimum_defaults_remain_admitted(ends):
     assert result["Mux_design_kNm"] >= max(applied, abs(ends[1]))
     assert result["Mux_design_kNm"] >= result["Mux_min_kNm"]
     assert result["Muy_design_kNm"] >= result["Muy_min_kNm"]
+
+
+def test_slender_missing_end_is_not_an_explicit_zero():
+    with pytest.raises(InputContractError) as error:
+        api.design_column_is456(**{**COLUMN, "Mux_kNm": 50}, M1x_kNm=None, M2x_kNm=100)
+    assert [(issue.code, issue.path) for issue in error.value.issues] == [
+        ("COLUMN_END_INCOMPLETE", "M1x_kNm")
+    ]
 
 
 def test_zero_omitted_end_defaults_keep_existing_minimum_eccentricity_basis():

@@ -2451,3 +2451,23 @@ A clean install from PyPI reported 0.34.0.
 
 Software verification covers the named cases. Engineering review remains
 required. The synthetic building stays on HOLD.
+
+## v0.35.0 — Prepared candidate (unreleased; on hold)
+
+This candidate includes all 23 changes merged after `v0.34.0` through
+`b1d23153`. Version 0.35.0 is not tagged or published at this stage.
+Public installation commands remain on the verified version.
+
+| Merged PRs | Scope |
+|---|---|
+| #1233–#1236 | Verified installation guides, seismic beam and joint detailing, engineering review plan and professional practice |
+| #1237–#1240 | Signed inputs, steel behaviour, section equilibrium, sizing and supplied flexural reinforcement |
+| #1241–#1244 | Placed layers, assembled footing cages, development, anchorage, shear and torsion |
+| #1245–#1246 | Staged service deflections, column interaction, lengths and confinement |
+| #1247–#1251 | Supplied beam and column workflows, including slender and circular members, reports and schedules |
+| #1252–#1255 | Supplied slabs, braced walls, straight stairs and deep beams |
+
+Follow the [upgrade guide](../migration/python-compatibility-review.md#upgrading-from-0340-to-0350)
+before reusing saved inputs. The [engineering record](../planning/engineering-verification.md)
+describes individual case limits. G+1 remains on HOLD and D13D remains
+paused. Software qualification does not confer professional approval.

@@ -17,13 +17,16 @@ def test_contract_matrix_has_no_unowned_or_unresolved_components():
     matrix = audit.build_matrix()
     assert matrix["counts"] == {
         "surfaces": 17,
-        "projections": 1488,
+        "projections": 1482,
         "operations": 92,
         "paths": 91,
-        "components": 509,
-        "family_fields": 620,
+        "components": 512,
+        "family_fields": 641,
     }
     assert {
+        "DeepTieLayoutV1",
+        "FootingCageCheck",
+        "RectangularLinkLayoutRequest",
         "FootingDowelPath",
         "DowelPathCheck",
         "SuppliedLayerResistance",

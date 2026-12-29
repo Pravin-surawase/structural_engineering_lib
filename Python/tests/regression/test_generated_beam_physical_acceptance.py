@@ -109,7 +109,13 @@ def test_generated_supplied_and_signed_checks_agree_on_the_same_bars(
         assert combined.is_ok and layout.is_valid
         assert len(beam.bbs(combined).items) == 9
         if bottom:
-            assert beam.bbs(combined).total_weight_kg == 153.42
+            # 1,214 mm development gives raw zone cuts of 3,814 and 5,428 mm.
+            schedule = beam.bbs(combined)
+            assert [item.cut_length_mm for item in schedule.items] == (
+                [3820, 5430, 3820] * 2 + [1310] * 3
+            )
+            # 2 x 25, 3 x 12 and 35 links at 7,850 kg/m³, rounded once.
+            assert schedule.total_weight_kg == 153.63
     else:
         assert not combined.is_ok and not layout.is_valid
         assert {issue.code for issue in combined.issues} == {"FLEXURE.OVER_REINFORCED"}
@@ -209,7 +215,13 @@ def test_leg_area_cannot_supply_a_cut_length_or_drawing(legs, tmp_path):
     ordinary = beam.design_and_detail(_request(wide=True, shear=80))
     multi = beam.design_and_detail(_request(wide=True, shear=80, legs=legs))
     assert ordinary.is_ok and multi.is_ok
-    assert beam.bbs(ordinary).total_weight_kg == 148.36
+    # 971 mm development gives raw zone cuts of 3,571 and 4,942 mm.
+    schedule = beam.bbs(ordinary)
+    assert [item.cut_length_mm for item in schedule.items] == (
+        [3580, 4950, 3580] * 2 + [1510] * 3
+    )
+    # 3 x 20, 2 x 16 and 35 links at 7,850 kg/m³, rounded once.
+    assert schedule.total_weight_kg == 148.68
     assert all(link.legs == legs for link in multi.detailing.detailing.stirrups)
     target = tmp_path / "beam.dxf"
     for action in (

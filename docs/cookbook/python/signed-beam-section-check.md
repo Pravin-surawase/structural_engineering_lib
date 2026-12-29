@@ -35,7 +35,7 @@ fresh check before export. See [F11](../../planning/engineering-verification.md#
 
 Copy the [script](../../../Python/examples/signed_beam_section_check.py)
 and [reference](../../verification/library-029-beam03-beam04-sections.json)
-into a working directory. Install the StructLib 0.34.0 wheel built from the
+into a working directory. Install the StructLib 0.35.0 wheel built from the
 same source revision as this guide in a clean environment. The fixture name
 records the original qualification. Confirm the package and its location
 with `python -m structural_lib install-preflight`.

@@ -5,11 +5,26 @@
 **Status:** Review
 **Importance:** High
 **Created:** 2026-03-31
-**Last Updated:** 2026-12-20
+**Last Updated:** 2026-12-30
 
 ## Current State
 
-Current source metadata: 0.34.0.
+Current source metadata: 0.35.0.
+
+## 0.35.0 prepared candidate
+
+The [release scope](../getting-started/releases.md#v0350--prepared-candidate-unreleased-on-hold)
+includes the 23 changes merged after 0.34.0. Publication is on hold.
+The [upgrade guide](../migration/python-compatibility-review.md#upgrading-from-0340-to-0350)
+describes changed inputs and decisions.
+
+- [x] Verify the six changed footing files against the cage, anchorage and shear cases.
+- [ ] Qualify the retained wheel and source archive, preflight and installed tests.
+- [ ] Pass the required PR checks and Weekly Verification on the same revision.
+- [ ] Obtain independent software review of that revision and both files.
+- [ ] Record staging approval and compare both TestPyPI downloads.
+- [ ] Record production approval, verify the merge and tag the approved revision.
+- [ ] Verify the public archives and installation on PyPI and GitHub.
 
 <a id="0340-prepared-candidate"></a>
 

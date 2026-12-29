@@ -26,7 +26,7 @@ Recalculate from the saved request when the input, result or build changes.
 
 ## Run the worked example
 
-Install the wheel built from the matching 0.34.0 source candidate. Copy the
+Install the wheel built from the matching 0.35.0 source candidate. Copy the
 [example script](../../../Python/examples/beam_instantaneous_service.py)
 and the [frozen cases](../../verification/library-029-serv01-beam-service.json).
 
