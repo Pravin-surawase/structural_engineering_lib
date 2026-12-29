@@ -18,8 +18,8 @@ from structural_lib.services.canonical_family import (
     translate_owner_input_error,
 )
 from structural_lib.services.contracts.common import (
+    _validate_copied_input,
     model_validate_json_or_error,
-    model_validate_or_error,
 )
 from structural_lib.services.contracts.family_f2 import (
     StairActionsV1,
@@ -71,7 +71,7 @@ def input(  # noqa: A001
     geometry_topology : StairGeometryTopologyV1 or Mapping[str, object]
         Dimensions in mm and the supported arrangement and restraints. Mapping inputs use the same strict validation.
     actions : StairActionsV1 or Mapping[str, object]
-        Factored design actions in the units named by each field. Mapping inputs use the same strict validation.
+        Superimposed plan service loads, shares, concrete weight and load factor.
     materials_reinforcement : StairMaterialsReinforcementV1 or Mapping[str, object]
         Material strengths and explicit supplied/permitted reinforcement. Mapping inputs use the same strict validation.
     evidence_review : StairEvidenceReviewV1 or Mapping[str, object]
@@ -105,7 +105,7 @@ def input(  # noqa: A001
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(StaircaseInputV1, locals())
+    return _validate_copied_input(StaircaseInputV1, locals())
 
 
 def load(value: Mapping[str, object] | StaircaseInputV1) -> StaircaseInputV1:
@@ -145,7 +145,7 @@ def load(value: Mapping[str, object] | StaircaseInputV1) -> StaircaseInputV1:
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(StaircaseInputV1, value)
+    return _validate_copied_input(StaircaseInputV1, value)
 
 
 def load_json(value: str | bytes) -> StaircaseInputV1:
@@ -228,6 +228,7 @@ def design(
     """
 
     require_request_type(request, StaircaseInputV1)
+    request = load(request)
     i, g, a, m = (
         request.identity_source,
         request.geometry_topology,
@@ -260,6 +261,7 @@ def design(
         request,
         calculation,
         workflow_id="is456.staircase.straight-flight/v1",
+        bind_artifact=True,
         engineering_status=disposition,
         limitations=calculation.held_cases,
         assumptions=(calculation.supported_case,),

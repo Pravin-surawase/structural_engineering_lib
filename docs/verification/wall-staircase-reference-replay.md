@@ -51,7 +51,8 @@ produce 8.25 and 16.50 kN/m² factored loading. The factored flight load is
 reactions of 69.755 and 73.099 kN. The positive maximum moment is
 68.049 kN·m/m at 2.511 m from the lower support, within the flight.
 
-The stress block gives 921.196 mm²/m required main steel, compared with
+The hand stress block gives 921.196 mm²/m using 0.87 fy. Equilibrium at
+fy/1.15 requires 921.657 mm²/m, compared with
 942.478 mm²/m supplied by Ø12 at 120 mm. The basic L/d screening ratio is
 22.768 against 20. The owner reports `REVIEW_REQUIRED` and the facade
 surfaces `HOLD`. The example verifies a horizontal action model and
@@ -100,11 +101,11 @@ only for the full-width actions. The flight peaks at 48.846348 kN·m/m.
 
 | Synthetic section or alternative | d (mm) | Demand (kN·m/m) | Supplied capacity (kN·m/m) | Result |
 |---|---:|---:|---:|---|
-| 250 mm flight, Ø12 at 150 mm | 224 | 48.846 | 56.656 | Flight passes |
-| 150 mm upper landing, same bars | 124 | 42.342 | 29.433 | Fails |
-| 150 mm upper landing, Ø12 at 100 mm throughout | 124 | 42.342 | 40.907 | Fails |
-| 225 mm landings, Ø12 at 150 mm | 199 | 44.564 | 49.850 | Strength clears, span/depth 22.16 needs review |
-| 250 mm landings, Ø12 at 150 mm | 224 | 45.305 | 56.656 | Limited checks pass |
+| 250 mm flight, Ø12 at 150 mm | 224 | 48.846 | 56.629 | Flight passes |
+| 150 mm upper landing, same bars | 124 | 42.342 | 29.421 | Fails |
+| 150 mm upper landing, Ø12 at 100 mm throughout | 124 | 42.342 | 40.892 | Fails |
+| 225 mm landings, Ø12 at 150 mm | 199 | 44.564 | 49.827 | Strength clears, span/depth 22.16 needs review |
+| 250 mm landings, Ø12 at 150 mm | 224 | 45.305 | 56.629 | Limited checks pass |
 
 The [stress-block calculation](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l6.pdf#page=8)
 uses actual steel area and limits the neutral axis by both the grade ratio
@@ -126,8 +127,35 @@ evidence. Separate continuous-bar schedules at 20 mm clear cover give
 reading the rounded table. The numerical regression uses unrounded inputs.
 Run `./scripts/python_runtime.sh -m pytest Python/tests/integration/test_stair_sections.py`.
 
+At each simple support the supplementary 26.2.3.3(c) screen uses
+max(0, Ld − 1000 M1 / |V|) in mm for M1 in kN·m/m and V in kN/m.
+M1 comes from the continuing landing bars and V from the same end.
+Credit beyond the centre requires separate evidence. In the 1.14 m
+short-span controls the loaded lower and upper seats in separate tests
+require 117.079 and 114.945 mm respectively, despite 820 mm of net length.
+
+## SC02 · Bar fit and decision boundaries
+
+The archived grid varies main and distribution diameters, both pitches
+and implied main cover on the same 4 m span. Replaying it requires explicit
+longitudinal, collinear, cast-in-place solid construction with both landings
+spanning with the flight and no stringers. The test controls share one
+two-row schedule across all three sections. Of 2,108 earlier passes, 992
+lack even minimum cover and 252 more miss the conservative clear gap for
+the distribution row. Of the original 772 rejected or failed cases, 90
+had overlapping bars that raised an exception. All 772 now report failure.
+The revised grid has 864 limited passes and 2,016 failures.
+
+Use a 20 mm mild-exposure floor reduced to 15 mm for main bars up to
+12 mm, always respecting each bar diameter. Check both faces. Compare
+pitch less diameter with the larger of the bar diameter and declared
+aggregate size plus 5 mm. Applying this gap to the transverse bars is a
+conservative library screen. With no aggregate input only the necessary
+geometric bounds are checked. Clear cover and layer order define the actual
+depth, or the depth-only screen assumes the favourable outer main layer.
+
 The full span divided by the shallowest available depth is a conservative
-screen. A missing depth prevents a serviceability pass. Details of bends,
+screen. For 10.8 m at 555 mm the ratio 19.459 exceeds 20 × 10/10.8. A missing depth prevents a serviceability pass. Details of bends,
 anchorage geometry, cover compliance, local force transfer, inclined axial
 effects, cracking and direct deflection still require separate review.
 No engineering approval or additional support topology is implied.

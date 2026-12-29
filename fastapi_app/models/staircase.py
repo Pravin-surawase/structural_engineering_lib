@@ -47,7 +47,10 @@ class StraightFlightStaircaseRequest(BaseModel):
     concrete_unit_weight_kn_per_m3: float = Field(gt=0)
     ultimate_load_factor: float = Field(gt=0)
     load_basis_reference: str = Field(min_length=1)
-    effective_depth_mm: float = Field(gt=0)
+    effective_depth_mm: float | None = Field(gt=0)
+    clear_cover_mm: float | None = Field(default=None, gt=0)
+    main_bars_outer: StrictBool | None = None
+    maximum_aggregate_size_mm: float | None = Field(default=None, gt=0)
     fck_n_per_mm2: float = Field(ge=20, le=40)
     fy_n_per_mm2: Literal[250.0, 415.0, 500.0]
     main_bar_diameter_mm: float = Field(gt=0)
@@ -56,11 +59,11 @@ class StraightFlightStaircaseRequest(BaseModel):
     distribution_bar_spacing_mm: float = Field(gt=0)
     lower_landing: StairLandingReinforcementV1 | None = None
     upper_landing: StairLandingReinforcementV1 | None = None
-    support_case: Literal["landings_span_with_flight"] = "landings_span_with_flight"
-    span_direction: Literal["longitudinal"] = "longitudinal"
-    landings_collinear: _Required = True
-    has_stringer_beams: _Excluded = False
-    is_cast_in_situ_solid: _Required = True
+    support_case: Literal["landings_span_with_flight"]
+    span_direction: Literal["longitudinal"]
+    landings_collinear: _Required
+    has_stringer_beams: _Excluded
+    is_cast_in_situ_solid: _Required
 
 
 class StraightFlightGeometryResponse(BaseModel):
@@ -92,7 +95,9 @@ class StraightFlightActionResponse(BaseModel):
     waist_self_weight_kn_per_m2: float
     step_self_weight_kn_per_m2: float
     landing_self_weight_kn_per_m2: float
+    lower_landing_service_load_kn_per_m2: float
     flight_service_load_kn_per_m2: float
+    upper_landing_service_load_kn_per_m2: float
     lower_landing_factored_load_kn_per_m2: float
     flight_factored_load_kn_per_m2: float
     upper_landing_factored_load_kn_per_m2: float
@@ -103,6 +108,9 @@ class StraightFlightActionResponse(BaseModel):
     maximum_moment_location_mm: float
     maximum_factored_moment_knm_per_m: float
     equilibrium_residual_kn: float
+    equilibrium_moment_residual_knm: float
+    maximum_factored_shear_kn: float
+    maximum_factored_moment_knm: float
     source_refs: tuple[str, ...]
     load_generation_status: str
 
@@ -126,6 +134,16 @@ class StairSectionResponse(BaseModel):
     segment: str
     overall_depth_mm: float
     effective_depth_mm: float
+    clear_cover_mm: float
+    main_bars_outer: bool
+    distribution_effective_depth_mm: float
+    tension_strain: float
+    minimum_tension_strain: float
+    steel_stress_n_per_mm2: float
+    force_residual_n_per_m: float
+    equilibrium_moment_knm_per_m: float
+    minimum_anchorage_beyond_support_mm: float | None
+    anchorage_beyond_support_mm: float | None
     provided_neutral_axis_mm: float
     limiting_neutral_axis_mm: float
     provided_capacity_knm_per_m: float | None

@@ -1225,6 +1225,14 @@ checked = staircase.design(staircase.load(shorter))
 assert checked.engineering_status.value == "PASS"
 assert checked.calculation.qualified_review_required
 
+# Keep the same cover but move flight main steel behind the 8 mm row.
+mat = shorter["materials_reinforcement"]
+mat.update(effective_depth_mm=None, clear_cover_mm=20.0,
+           main_bars_outer=False, maximum_aggregate_size_mm=20.0)
+placed = staircase.design(staircase.load(shorter)).calculation.design
+assert placed.effective_depth_mm == 216.0
+assert isclose(placed.actual_span_to_depth_ratio, 4000.0 / 216.0)
+
 under_reinforced = json.loads(request_json)
 under_reinforced["materials_reinforcement"]["main_bar_spacing_mm"] = 250.0
 failed = staircase.design(staircase.load(under_reinforced))
@@ -1280,14 +1288,14 @@ See the [worked independent comparisons](../../verification/wall-staircase-refer
     "staircase": """Submit a flat request at `/api/v1/design/staircase/straight-flight`
 with `case_id`, `load_basis_reference` and the other fields without their
 Python group names. The flat and scalar service names for the material
-grades are `fck_n_per_mm2` and `fy_n_per_mm2`. Their defaults are
+grades are `fck_n_per_mm2` and `fy_n_per_mm2`. Every entry point requires
 `support_case="landings_span_with_flight"`, `span_direction="longitudinal"`,
 `landings_collinear=True`, `has_stringer_beams=False` and
-`is_cast_in_situ_solid=True`. The grouped request requires the supported
-geometry choices explicitly.
+`is_cast_in_situ_solid=True`. Older flat calls that omitted any of these fields must
+confirm them before resubmitting.
 
 Supply landing and going lengths along the horizontal projection, waist
-thickness normal to the soffit, actual effective depth and one common load
+thickness normal to the soffit, local bar data and one common load
 factor. The calculation adds concrete self-weight to each caller-supplied
 superimposed service load. Each landing share multiplies that landing's full
 service load before factoring. Actions include full-width reactions in kN
@@ -1300,8 +1308,22 @@ the HTTP request. The grouped Python request puts them in
 available across the required cuts at that end. Confirm matching continuous
 bars explicitly. Changed bars require separate transfer review.
 
-Development-length layout, direct
-deflection, crack width and alternate supports require separate checks.
+For each region give `clear_cover_mm` from the soffit and `main_bars_outer`
+together for two touching rows. Set `effective_depth_mm` to `None` (JSON
+`null`) to derive it. A conflicting depth is rejected. Depth alone retains
+the outer-main assumption. Use local centre pitches. Provide the common
+`maximum_aggregate_size_mm` for the aggregate check. The ordinary gap
+screen also applies conservatively to the distribution row. Verify project
+exposure, spacing datum and tolerances on the drawings.
+
+Compare `main_reinforcement_required_mm2_per_m` with actual steel. The
+`ast_required_mm2_per_m` field retains the rounded textbook convention.
+At each landing compare `minimum_anchorage_beyond_support_mm` with the
+separately usable `anchorage_beyond_support_mm` beyond the support centre.
+If positive credit is needed, absent evidence holds and a shortfall fails.
+The basic span/depth screen uses the shallowest section and reduces the
+limit above 10 m. Bar paths, transfer at changes in slope, direct deflection,
+crack width and alternate supports require separate checks.
 
 The HTTP route accepts finite JSON numbers and exact booleans. It returns
 `data.status="REVIEW_REQUIRED"` for the example above. The grouped facade

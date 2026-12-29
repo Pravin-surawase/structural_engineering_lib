@@ -20,6 +20,11 @@ from structural_lib.codes.is456.staircase import (
 
 def _benchmark_geometry(**overrides: object) -> StraightFlightStairGeometry:
     values: dict[str, object] = {
+        "support_case": StairSupportCase.LANDINGS_SPAN_WITH_FLIGHT,
+        "span_direction": StairSpanDirection.LONGITUDINAL,
+        "landings_collinear": True,
+        "has_stringer_beams": False,
+        "is_cast_in_situ_solid": True,
         "lower_landing_effective_length_mm": 750.0,
         "going_mm": 2700.0,
         "upper_landing_effective_length_mm": 1650.0,

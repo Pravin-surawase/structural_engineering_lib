@@ -30760,6 +30760,18 @@
         "additionalProperties": false,
         "description": "Local schedule and the least usable bar development across this end.",
         "properties": {
+          "anchorage_beyond_support_mm": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchorage Beyond Support Mm"
+          },
           "available_development_length_mm": {
             "anyOf": [
               {
@@ -30771,6 +30783,18 @@
               }
             ],
             "title": "Available Development Length Mm"
+          },
+          "clear_cover_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Cover Mm"
           },
           "continuous_with_flight": {
             "anyOf": [
@@ -30794,9 +30818,16 @@
             "type": "number"
           },
           "effective_depth_mm": {
-            "exclusiveMinimum": 0.0,
-            "title": "Effective Depth Mm",
-            "type": "number"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Depth Mm"
           },
           "main_bar_diameter_mm": {
             "exclusiveMinimum": 0.0,
@@ -30807,6 +30838,17 @@
             "exclusiveMinimum": 0.0,
             "title": "Main Bar Spacing Mm",
             "type": "number"
+          },
+          "main_bars_outer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Bars Outer"
           }
         },
         "required": [
@@ -30821,6 +30863,17 @@
       },
       "StairSectionResponse": {
         "properties": {
+          "anchorage_beyond_support_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchorage Beyond Support Mm"
+          },
           "ast_required_mm2_per_m": {
             "anyOf": [
               {
@@ -30843,6 +30896,10 @@
             ],
             "title": "Available Development Length Mm"
           },
+          "clear_cover_mm": {
+            "title": "Clear Cover Mm",
+            "type": "number"
+          },
           "continuous_with_flight": {
             "anyOf": [
               {
@@ -30853,6 +30910,10 @@
               }
             ],
             "title": "Continuous With Flight"
+          },
+          "distribution_effective_depth_mm": {
+            "title": "Distribution Effective Depth Mm",
+            "type": "number"
           },
           "distribution_reinforcement_provided_mm2_per_m": {
             "title": "Distribution Reinforcement Provided Mm2 Per M",
@@ -30866,12 +30927,20 @@
             "title": "Effective Depth Mm",
             "type": "number"
           },
+          "equilibrium_moment_knm_per_m": {
+            "title": "Equilibrium Moment Knm Per M",
+            "type": "number"
+          },
           "factored_moment_knm_per_m": {
             "title": "Factored Moment Knm Per M",
             "type": "number"
           },
           "factored_shear_kn_per_m": {
             "title": "Factored Shear Kn Per M",
+            "type": "number"
+          },
+          "force_residual_n_per_m": {
+            "title": "Force Residual N Per M",
             "type": "number"
           },
           "limiting_moment_knm_per_m": {
@@ -30881,6 +30950,10 @@
           "limiting_neutral_axis_mm": {
             "title": "Limiting Neutral Axis Mm",
             "type": "number"
+          },
+          "main_bars_outer": {
+            "title": "Main Bars Outer",
+            "type": "boolean"
           },
           "main_reinforcement_provided_mm2_per_m": {
             "title": "Main Reinforcement Provided Mm2 Per M",
@@ -30909,8 +30982,23 @@
             "title": "Maximum Main Bar Spacing Mm",
             "type": "number"
           },
+          "minimum_anchorage_beyond_support_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Anchorage Beyond Support Mm"
+          },
           "minimum_reinforcement_mm2_per_m": {
             "title": "Minimum Reinforcement Mm2 Per M",
+            "type": "number"
+          },
+          "minimum_tension_strain": {
+            "title": "Minimum Tension Strain",
             "type": "number"
           },
           "overall_depth_mm": {
@@ -30965,12 +31053,30 @@
           },
           "shear": {
             "$ref": "#/components/schemas/StaircaseShearResponse"
+          },
+          "steel_stress_n_per_mm2": {
+            "title": "Steel Stress N Per Mm2",
+            "type": "number"
+          },
+          "tension_strain": {
+            "title": "Tension Strain",
+            "type": "number"
           }
         },
         "required": [
           "segment",
           "overall_depth_mm",
           "effective_depth_mm",
+          "clear_cover_mm",
+          "main_bars_outer",
+          "distribution_effective_depth_mm",
+          "tension_strain",
+          "minimum_tension_strain",
+          "steel_stress_n_per_mm2",
+          "force_residual_n_per_m",
+          "equilibrium_moment_knm_per_m",
+          "minimum_anchorage_beyond_support_mm",
+          "anchorage_beyond_support_mm",
           "provided_neutral_axis_mm",
           "limiting_neutral_axis_mm",
           "provided_capacity_knm_per_m",
@@ -31308,6 +31414,10 @@
       },
       "StraightFlightActionResponse": {
         "properties": {
+          "equilibrium_moment_residual_knm": {
+            "title": "Equilibrium Moment Residual Knm",
+            "type": "number"
+          },
           "equilibrium_residual_kn": {
             "title": "Equilibrium Residual Kn",
             "type": "number"
@@ -31332,12 +31442,24 @@
             "title": "Lower Landing Factored Load Kn Per M2",
             "type": "number"
           },
+          "lower_landing_service_load_kn_per_m2": {
+            "title": "Lower Landing Service Load Kn Per M2",
+            "type": "number"
+          },
           "lower_support_reaction_kn": {
             "title": "Lower Support Reaction Kn",
             "type": "number"
           },
+          "maximum_factored_moment_knm": {
+            "title": "Maximum Factored Moment Knm",
+            "type": "number"
+          },
           "maximum_factored_moment_knm_per_m": {
             "title": "Maximum Factored Moment Knm Per M",
+            "type": "number"
+          },
+          "maximum_factored_shear_kn": {
+            "title": "Maximum Factored Shear Kn",
             "type": "number"
           },
           "maximum_factored_shear_kn_per_m": {
@@ -31388,6 +31510,10 @@
             "title": "Upper Landing Factored Load Kn Per M2",
             "type": "number"
           },
+          "upper_landing_service_load_kn_per_m2": {
+            "title": "Upper Landing Service Load Kn Per M2",
+            "type": "number"
+          },
           "upper_support_reaction_kn": {
             "title": "Upper Support Reaction Kn",
             "type": "number"
@@ -31403,7 +31529,9 @@
           "waist_self_weight_kn_per_m2",
           "step_self_weight_kn_per_m2",
           "landing_self_weight_kn_per_m2",
+          "lower_landing_service_load_kn_per_m2",
           "flight_service_load_kn_per_m2",
+          "upper_landing_service_load_kn_per_m2",
           "lower_landing_factored_load_kn_per_m2",
           "flight_factored_load_kn_per_m2",
           "upper_landing_factored_load_kn_per_m2",
@@ -31414,6 +31542,9 @@
           "maximum_moment_location_mm",
           "maximum_factored_moment_knm_per_m",
           "equilibrium_residual_kn",
+          "equilibrium_moment_residual_knm",
+          "maximum_factored_shear_kn",
+          "maximum_factored_moment_knm",
           "source_refs",
           "load_generation_status"
         ],
@@ -31425,6 +31556,17 @@
           "actual_span_to_depth_ratio": {
             "title": "Actual Span To Depth Ratio",
             "type": "number"
+          },
+          "anchorage_beyond_support_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchorage Beyond Support Mm"
           },
           "ast_required_mm2_per_m": {
             "anyOf": [
@@ -31452,6 +31594,10 @@
             "title": "Basic Span To Depth Limit",
             "type": "number"
           },
+          "clear_cover_mm": {
+            "title": "Clear Cover Mm",
+            "type": "number"
+          },
           "complete_engineering_design_approved": {
             "const": false,
             "title": "Complete Engineering Design Approved",
@@ -31468,6 +31614,10 @@
             ],
             "title": "Continuous With Flight"
           },
+          "distribution_effective_depth_mm": {
+            "title": "Distribution Effective Depth Mm",
+            "type": "number"
+          },
           "distribution_reinforcement_provided_mm2_per_m": {
             "title": "Distribution Reinforcement Provided Mm2 Per M",
             "type": "number"
@@ -31480,12 +31630,20 @@
             "title": "Effective Depth Mm",
             "type": "number"
           },
+          "equilibrium_moment_knm_per_m": {
+            "title": "Equilibrium Moment Knm Per M",
+            "type": "number"
+          },
           "factored_moment_knm_per_m": {
             "title": "Factored Moment Knm Per M",
             "type": "number"
           },
           "factored_shear_kn_per_m": {
             "title": "Factored Shear Kn Per M",
+            "type": "number"
+          },
+          "force_residual_n_per_m": {
+            "title": "Force Residual N Per M",
             "type": "number"
           },
           "governing_checks": {
@@ -31520,6 +31678,10 @@
               }
             ]
           },
+          "main_bars_outer": {
+            "title": "Main Bars Outer",
+            "type": "boolean"
+          },
           "main_reinforcement_provided_mm2_per_m": {
             "title": "Main Reinforcement Provided Mm2 Per M",
             "type": "number"
@@ -31547,8 +31709,23 @@
             "title": "Maximum Main Bar Spacing Mm",
             "type": "number"
           },
+          "minimum_anchorage_beyond_support_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Anchorage Beyond Support Mm"
+          },
           "minimum_reinforcement_mm2_per_m": {
             "title": "Minimum Reinforcement Mm2 Per M",
+            "type": "number"
+          },
+          "minimum_tension_strain": {
+            "title": "Minimum Tension Strain",
             "type": "number"
           },
           "overall_depth_mm": {
@@ -31631,6 +31808,14 @@
             "title": "Status",
             "type": "string"
           },
+          "steel_stress_n_per_mm2": {
+            "title": "Steel Stress N Per Mm2",
+            "type": "number"
+          },
+          "tension_strain": {
+            "title": "Tension Strain",
+            "type": "number"
+          },
           "upper_landing": {
             "anyOf": [
               {
@@ -31646,6 +31831,16 @@
           "segment",
           "overall_depth_mm",
           "effective_depth_mm",
+          "clear_cover_mm",
+          "main_bars_outer",
+          "distribution_effective_depth_mm",
+          "tension_strain",
+          "minimum_tension_strain",
+          "steel_stress_n_per_mm2",
+          "force_residual_n_per_m",
+          "equilibrium_moment_knm_per_m",
+          "minimum_anchorage_beyond_support_mm",
+          "anchorage_beyond_support_mm",
           "provided_neutral_axis_mm",
           "limiting_neutral_axis_mm",
           "provided_capacity_knm_per_m",
@@ -31792,6 +31987,18 @@
             "title": "Case Id",
             "type": "string"
           },
+          "clear_cover_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Cover Mm"
+          },
           "concrete_unit_weight_kn_per_m3": {
             "exclusiveMinimum": 0.0,
             "title": "Concrete Unit Weight Kn Per M3",
@@ -31808,9 +32015,16 @@
             "type": "number"
           },
           "effective_depth_mm": {
-            "exclusiveMinimum": 0.0,
-            "title": "Effective Depth Mm",
-            "type": "number"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Depth Mm"
           },
           "fck_n_per_mm2": {
             "maximum": 40.0,
@@ -31844,13 +32058,11 @@
           },
           "has_stringer_beams": {
             "const": false,
-            "default": false,
             "title": "Has Stringer Beams",
             "type": "boolean"
           },
           "is_cast_in_situ_solid": {
             "const": true,
-            "default": true,
             "title": "Is Cast In Situ Solid",
             "type": "boolean"
           },
@@ -31861,7 +32073,6 @@
           },
           "landings_collinear": {
             "const": true,
-            "default": true,
             "title": "Landings Collinear",
             "type": "boolean"
           },
@@ -31906,6 +32117,29 @@
             "title": "Main Bar Spacing Mm",
             "type": "number"
           },
+          "main_bars_outer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Bars Outer"
+          },
+          "maximum_aggregate_size_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum Aggregate Size Mm"
+          },
           "riser_mm": {
             "exclusiveMinimum": 0.0,
             "title": "Riser Mm",
@@ -31913,13 +32147,11 @@
           },
           "span_direction": {
             "const": "longitudinal",
-            "default": "longitudinal",
             "title": "Span Direction",
             "type": "string"
           },
           "support_case": {
             "const": "landings_span_with_flight",
-            "default": "landings_span_with_flight",
             "title": "Support Case",
             "type": "string"
           },
@@ -31989,7 +32221,12 @@
           "main_bar_diameter_mm",
           "main_bar_spacing_mm",
           "distribution_bar_diameter_mm",
-          "distribution_bar_spacing_mm"
+          "distribution_bar_spacing_mm",
+          "support_case",
+          "span_direction",
+          "landings_collinear",
+          "has_stringer_beams",
+          "is_cast_in_situ_solid"
         ],
         "title": "StraightFlightStaircaseRequest",
         "type": "object"

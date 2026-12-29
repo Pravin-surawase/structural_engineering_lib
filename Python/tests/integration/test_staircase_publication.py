@@ -18,6 +18,11 @@ def _benchmark_request(
 ) -> services_api.StraightFlightStaircaseInput:
     values: dict[str, object] = {
         "case_id": "STAIR-INDIA-2-NPTEL-EX9.1",
+        "support_case": "landings_span_with_flight",
+        "span_direction": "longitudinal",
+        "landings_collinear": True,
+        "has_stringer_beams": False,
+        "is_cast_in_situ_solid": True,
         "lower_landing_effective_length_mm": 750.0,
         "going_mm": 2700.0,
         "upper_landing_effective_length_mm": 1650.0,

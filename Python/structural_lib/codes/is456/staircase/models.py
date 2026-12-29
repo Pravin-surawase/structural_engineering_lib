@@ -78,11 +78,11 @@ class StraightFlightStairGeometry:
     tread_mm: float
     waist_thickness_mm: float
     landing_thickness_mm: float
-    support_case: StairSupportCase = StairSupportCase.LANDINGS_SPAN_WITH_FLIGHT
-    span_direction: StairSpanDirection = StairSpanDirection.LONGITUDINAL
-    landings_collinear: bool = True
-    has_stringer_beams: bool = False
-    is_cast_in_situ_solid: bool = True
+    support_case: StairSupportCase
+    span_direction: StairSpanDirection
+    landings_collinear: bool
+    has_stringer_beams: bool
+    is_cast_in_situ_solid: bool
 
     def __post_init__(self) -> None:
         for name in (

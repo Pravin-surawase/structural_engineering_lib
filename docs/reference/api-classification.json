@@ -6131,10 +6131,55 @@
             "additionalProperties": false,
             "description": "Local schedule and the least usable bar development across this end.",
             "properties": {
+              "anchorage_beyond_support_mm": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Anchorage Beyond Support Mm"
+              },
               "effective_depth_mm": {
-                "exclusiveMinimum": 0,
-                "title": "Effective Depth Mm",
-                "type": "number"
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Effective Depth Mm"
+              },
+              "clear_cover_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Clear Cover Mm"
+              },
+              "main_bars_outer": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Main Bars Outer"
               },
               "main_bar_diameter_mm": {
                 "exclusiveMinimum": 0,
@@ -6195,10 +6240,55 @@
           "StairMaterialsReinforcementV1": {
             "additionalProperties": false,
             "properties": {
+              "maximum_aggregate_size_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Maximum Aggregate Size Mm"
+              },
               "effective_depth_mm": {
-                "exclusiveMinimum": 0,
-                "title": "Effective Depth Mm",
-                "type": "number"
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Effective Depth Mm"
+              },
+              "clear_cover_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Clear Cover Mm"
+              },
+              "main_bars_outer": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Main Bars Outer"
               },
               "fck_nmm2": {
                 "maximum": 40,
@@ -6305,7 +6395,7 @@
         "title": "StaircaseInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "11ee45f6848dec90fce10afd055dd35c4c8fd691ae8fecbd8343ce54ee70dcc7",
+      "request_schema_sha256": "0a96f195a920fcadca6d261b5f032db8c60bcb73afe8ae5042127a6d07bb374c",
       "request_field_contracts": [
         {
           "path": "$",
@@ -6616,6 +6706,18 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.clear_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.distribution_bar_diameter_mm",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -6677,6 +6779,19 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.lower_landing.anchorage_beyond_support_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": true,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.lower_landing.available_development_length_mm",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -6686,6 +6801,18 @@
           ],
           "unit": "mm",
           "zero_allowed": true,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.lower_landing.clear_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
           "compatibility_aliases": []
         },
         {
@@ -6760,6 +6887,17 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.lower_landing.main_bars_outer",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.main_bar_diameter_mm",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -6784,6 +6922,42 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.main_bars_outer",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.maximum_aggregate_size_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.upper_landing.anchorage_beyond_support_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": true,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.upper_landing.available_development_length_mm",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -6793,6 +6967,18 @@
           ],
           "unit": "mm",
           "zero_allowed": true,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.upper_landing.clear_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
           "compatibility_aliases": []
         },
         {
@@ -6867,6 +7053,17 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.upper_landing.main_bars_outer",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
           "path": "schema_version",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -6878,7 +7075,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 49,
+      "request_field_count": 58,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",
@@ -22015,7 +22212,7 @@
       "module": "structural_lib.design.is456.staircase",
       "export_classification": "preview",
       "declared_export_count": 15,
-      "classified_symbol_count": 26,
+      "classified_symbol_count": 25,
       "symbols": [
         {
           "name": "CanonicalFamilyResultV1",
@@ -22473,23 +22670,6 @@
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
             "signature": "(model: 'type[_ModelT]', value: 'str | bytes') -> '_ModelT'",
-            "docstring_sections": [],
-            "missing_docstring_sections": [],
-            "example_ids": []
-          }
-        },
-        {
-          "name": "model_validate_or_error",
-          "qualified_name": "structural_lib.design.is456.staircase.model_validate_or_error",
-          "kind": "function",
-          "classification": "internal",
-          "declared_export": false,
-          "defined_in": "structural_lib.services.contracts.common",
-          "claim_disposition": "internal",
-          "documentation": {
-            "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
-            "obligations": [],
-            "signature": "(model: 'type[_ModelT]', value: 'Any', *, path_prefix: 'str | None' = None) -> '_ModelT'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []

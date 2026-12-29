@@ -159,7 +159,16 @@ def staircase_reference(request):
     fck, fy = bars["fck_nmm2"], bars["fy_nmm2"]
     demand_term = moment * 1e6 / (0.36 * fck * 1000)
     neutral_axis = 2 * demand_term / (depth + math.sqrt(depth**2 - 1.68 * demand_term))
-    ast = 0.36 * fck * 1000 * neutral_axis / (0.87 * fy)
+    compression = 0.36 * fck * 1000 * neutral_axis
+    ast = compression / (0.87 * fy)
+    # This worked example reaches the design plateau. Check that assumption
+    # independently before using the supplied steel force for resistance.
+    area = provided_bars(bars["main_bar_diameter_mm"], bars["main_bar_spacing_mm"])
+    tension = area * fy / 1.15
+    x = tension / (0.36 * fck * 1000)
+    strain = 0.0035 * (depth - x) / x
+    if strain < 0.002 + fy / 230000:
+        raise AssertionError("The worked example requires a ductile supplied section")
     minimum = (0.0015 if fy == 250 else 0.0012) * 1000 * geometry["waist_thickness_mm"]
     return {
         "status": "REVIEW_REQUIRED",
@@ -173,6 +182,9 @@ def staircase_reference(request):
             "waist_self_weight_kn_per_m2": waist,
             "step_self_weight_kn_per_m2": steps,
             "landing_self_weight_kn_per_m2": landing,
+            "lower_landing_service_load_kn_per_m2": lower_udl / factor,
+            "flight_service_load_kn_per_m2": flight_udl / factor,
+            "upper_landing_service_load_kn_per_m2": upper_udl / factor,
             "lower_landing_factored_load_kn_per_m2": lower_udl,
             "flight_factored_load_kn_per_m2": flight_udl,
             "upper_landing_factored_load_kn_per_m2": upper_udl,
@@ -183,14 +195,19 @@ def staircase_reference(request):
             "maximum_factored_shear_kn_per_m": shear,
             "maximum_factored_moment_knm_per_m": moment,
             "equilibrium_residual_kn": 0.0,
+            "equilibrium_moment_residual_knm": 0.0,
         },
         "design": {
             "ast_required_mm2_per_m": ast,
             "minimum_reinforcement_mm2_per_m": minimum,
-            "main_reinforcement_required_mm2_per_m": max(ast, minimum),
-            "main_reinforcement_provided_mm2_per_m": provided_bars(
-                bars["main_bar_diameter_mm"], bars["main_bar_spacing_mm"]
+            "main_reinforcement_required_mm2_per_m": max(
+                compression * 1.15 / fy, minimum
             ),
+            "main_reinforcement_provided_mm2_per_m": area,
+            "provided_neutral_axis_mm": x,
+            "tension_strain": strain,
+            "steel_stress_n_per_mm2": fy / 1.15,
+            "provided_capacity_knm_per_m": tension * (depth - 0.42 * x) / 1e6,
             "distribution_reinforcement_provided_mm2_per_m": provided_bars(
                 bars["distribution_bar_diameter_mm"],
                 bars["distribution_bar_spacing_mm"],

@@ -775,19 +775,47 @@ def _family_checks(c: object, governing: dict[str, str]) -> list[CheckSummary]:
     elif isinstance(c, PropertyLineStrapFootingDesignResult):
         return _strap_checks(c, governing)
     elif isinstance(c, StraightFlightStaircaseResult):
-        checks.extend(CheckSummary(item, "HOLD") for item in c.design.review_reasons)
-        for segment in (c.design, c.design.lower_landing, c.design.upper_landing):
-            if segment:
-                checks.append(
-                    CheckSummary(
-                        segment.segment,
-                        segment.section_status,
-                        segment.factored_moment_knm_per_m,
-                        "kN·m/m",
-                        segment.provided_capacity_knm_per_m,
-                        effective_depth_mm=segment.effective_depth_mm,
-                    )
+        design = c.design
+        checks.extend(CheckSummary(item, "HOLD") for item in design.review_reasons)
+        for segment in (design, design.lower_landing, design.upper_landing):
+            if segment is None:
+                continue
+            checks.append(
+                CheckSummary(
+                    segment.segment,
+                    segment.section_status,
+                    segment.factored_moment_knm_per_m,
+                    "kN·m/m",
+                    segment.provided_capacity_knm_per_m,
+                    effective_depth_mm=segment.effective_depth_mm,
                 )
+            )
+            # Keep individual failures visible, including both sides of a junction.
+            checks.extend(
+                CheckSummary(
+                    f"{segment.segment}.{item.check_id}",
+                    _outcome(item.passed),
+                    item.actual,
+                    item.unit,
+                    item.limit,
+                    reason=item.comparison,
+                )
+                for item in segment.section_checks
+            )
+        checks.append(
+            CheckSummary(
+                "span_depth",
+                (
+                    "PASS"
+                    if design.serviceability_status == "basic_ratio_satisfied"
+                    else "HOLD"
+                ),
+                design.actual_span_to_depth_ratio,
+                "ratio",
+                design.basic_span_to_depth_limit,
+                reason="Basic screen over the complete span using the shallowest known section.",
+            )
+        )
     elif isinstance(c, BracedWallDesignResult):
         return _wall_checks(c)
     elif isinstance(c, SimplySupportedDeepBeamDesignResult):
