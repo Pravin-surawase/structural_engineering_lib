@@ -5,6 +5,36 @@
 
 ---
 
+## 2026-12-29 — Session: F11 braced walls
+
+**Task:** STRUCTLIB-F11-WALL
+**Agent:** MAIN
+**Branch:** `codex/f11-braced-walls`
+**Focus:** Trace actual restraints, compression and supplied reinforcement through the wall decision.
+
+### Completed
+
+- [Wall controls](planning/engineering-verification.md#f11-braced-wall-results) cover 13 complete library files and both HTTP files. Direct Python, grouped JSON and HTTP matched 555 independently calculated targets each. HAND-01 passed 25 comparisons.
+
+### Issues encountered
+
+- Default support and steel assumptions could grant favourable capacity. The original WA01 screen passed 29 overlapping and 87 touching or under-spaced schedules. A copied action or substituted calculation could mask a failure.
+
+### Root causes and resolutions
+
+- Require explicit bracing evidence, separate floor and side credit and compare total forces at full precision. Check actual directional steel, gap and section fit together. Bind the calculation and preserve concurrent failures. Keep all 159 original failures.
+- The first focused run passed 1,060 Python checks and failed two shared register checks. F07 anchorage changes had outpaced the generated manifest and the F10 column link registration lacked its metadata. Reconciled both while registering wall clauses. All 96 affected checks then passed. HTTP passed 27 tests.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+- Check straight-flight stairs against SC1 and SC02. D13D stays paused and G+1 stays on HOLD.
+
+---
+
 ## 2026-12-29 — Session: F11 supplied slabs
 
 **Task:** STRUCTLIB-F11-SLABS

@@ -9,12 +9,12 @@
 
 ## Start here
 
-**Continue F11 with braced walls.** Read the
-[supplied slab results](#f11-supplied-slab-results) and the
-[wall benchmark](../verification/wall-staircase-reference-replay.md#braced-wall).
-Start at `codes/is456/wall/models.py`. Trace restraint, effective height,
-eccentricity, axial resistance, both reinforcement directions and actual
-fit through WA01 and the public decision. Preserve HAND-01.
+**Continue F11 with the straight-flight staircase.** Read the
+[braced wall results](#f11-braced-wall-results) and
+[stair benchmark](../verification/wall-staircase-reference-replay.md#straight-flight-staircase).
+Start at `codes/is456/staircase/models.py`. Trace support geometry, projected
+loads, local flight and landing sections, reinforcement, physical fit,
+anchorage and serviceability through SC1, SC02 and the public decision.
 Continue one member family at a time through the [review sequence](#review-sequence).
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
@@ -290,7 +290,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. Next verify braced walls. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. Next verify straight-flight stairs. Preserve WA01, ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, SC02 and DB01 for actual fit. |
 | F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
 | F14 · Outputs and regression | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity through consumers. Repeat original, corrected, stale and incomplete examples on a clean install before making a release claim. |
@@ -2085,8 +2085,110 @@ These coefficient and strip checks assume the declared supports, spans
 and loads. Require project evidence for actual continuity, corner hold-down,
 bar clearance, anchorage, reactions and service histories. A span/depth
 screen alone cannot establish displacement or cracking. Preserve SL01
-placement follow-up. G+1 remains on HOLD. D13D stays paused. Continue with
-the braced wall.
+placement follow-up. G+1 remains on HOLD. D13D stays paused. See the
+braced wall results below.
+
+## F11 braced wall results
+
+Read 13 library files in full from `be42eecf` and both HTTP wall files.
+The [register](../verification/python-file-review.csv) now records 237 of
+465 library files read. Of 106 F11 entries, 44 still await a first read.
+Engineering changes are in `b2eddfb8`, outside the published 0.34.0 build.
+Recompute from the request. The [recipe](../cookbook/python/wall-braced-axial.md)
+shows the input migration and a failing grid.
+
+### Support and load checks
+
+- Use the IS 456:2000 controlled source through Amendment 6, clauses
+  32.2.1–5 and 32.5. Amendment 1 confirms the squared effective height
+  in 32.2.5. For each pair of supports use 0.75 of the dimension if both
+  restrain rotation, otherwise 1.0. Take the lesser of the floor and
+  intersecting-wall contributions. Both lateral support systems must
+  exist in this workflow. A mixed restraint gives credit only to its
+  own dimension. Reject effective height over 30 thicknesses.
+- Flat Python and HTTP used to assume both pairs fixed, all four
+  confirmations true and the lower reinforcement ratios. Supply these
+  choices explicitly on both routes. Keep the original grouped v1 request.
+  Verify the actual bracing in both directions, system resistance,
+  diaphragm transfer and connections outside the function. Check
+  connections for the static reaction and the 2.5% vertical load minimum.
+- Derive transverse eccentricity from the applied loads and bearings.
+  For a discontinuous bearing consider the one-third position from the
+  span face, for continuous support the centre, and for loads from above
+  the concentric contribution. Supply the resultant magnitude. The
+  calculation takes at least 0.05t. A resultant on or beyond a face
+  cannot be carried by a finite compression zone alone. Reject that
+  case within this method even if the arithmetic gives a positive area.
+- For [HAND-01](../verification/wall-staircase-reference-replay.md#braced-wall),
+  H = 2,250 mm and t = 150 mm give e = 7.5 mm and H²/(2500t) = 13.5 mm.
+  Compression thickness is 150 − 1.2 × 7.5 − 2 × 13.5 = 114 mm.
+  At M20 the resistance is 684 N/mm or 684 kN/m. The 4 m wall carries
+  2,000 kN against 2,736 kN. Without rotational credit H = 3,000 mm,
+  resistance drops to 2,232 kN and the 2,500 kN control fails.
+  Calculate in decimal units before comparing total kN. The previous
+  binary product rejected the exact 2,736 kN boundary. Keep the next
+  representable load above capacity failing. There is no axial steel credit.
+
+### WA01 physical reinforcement
+
+Reconstruct the 396 original trials using four thicknesses, three heights,
+eleven horizontal pitches and three eccentricities. Make the archived
+implicit bracing and deformed-bar assumptions explicit to isolate the
+effect of placement. Check the area in each repeating cell against its
+own gross area. For Ø10 horizontal bars the missing check was the clear
+gap between parallel rows, even when area and maximum pitch passed.
+Under the ordinary unbundled grid assumption the minimum vertical gap
+here is 15 mm. These are synthetic controls.
+
+| Pitch in mm | Clear gap in mm | Earlier passes now failing |
+|---:|---:|---:|
+| 8 | −2 | 29 |
+| 10 | 0 | 29 |
+| 15 | 5 | 29 |
+| 20 | 10 | 29 |
+| 25 | 15 | 0 |
+
+All 159 historical failures persist. Of 237 historical passes, 121 still
+pass and 116 fail. The 29 original overlap flags are included. Seven
+additional overlaps already failed another check. Summaries now retain
+each failing direction, thickness, aggregate, cover, enclosure and axial
+check. Revalidate copied inputs before design and bind the saved calculation
+to the request and build. A substituted failing calculation previously
+left a positive decision and now reads STALE.
+
+Use 5.3.3, 26.3.2, 26.4 and Table 16 for a nominal screen. Vertical bars
+are separated horizontally and horizontal bars vertically. Check two
+touching orthogonal layers plus the common cover at each face. For a
+100 mm wall with Ø8 and Ø10, 41 mm nominal cover just fits and 41.01 mm
+does not. Supply maximum aggregate size with cover. Without both, only
+necessary bounds are checked and the two project checks stay unknown.
+The section envelope alone cannot clear either bar direction. Above 1%
+vertical steel require confirmation that this steel is unnecessary for
+compression or fail the enclosure screen. This route does not design ties.
+
+### Reproduce the wall checks
+
+A separate standard-library calculation froze the available and required
+concrete area, bar cell areas, clearances and decisions before edits.
+All 555 cases matched through direct Python, grouped JSON and HTTP. They
+include WA01, HAND-01, 16 support, 18 intake, 50 axial, 38 steel and 36
+placement controls. Compare decisions exactly, numeric values to 1e−8
+absolute in their stated units and ratios to 1e−12. The separate printed
+benchmark uses 1e−6. The local study is `structlib-f11-wall` with frozen
+targets SHA-256 `189b42aba768a23956898f3860c3abdfb8c811a8d55add80d9a32e5d1d9be970`.
+The repository keeps the full WA01 reconstruction and boundary regressions.
+
+```bash
+./scripts/python_runtime.sh -m pytest -q Python/tests/codes/is456/wall Python/tests/integration/test_wall_publication.py Python/tests/integration/test_family_facade_convergence.py
+./scripts/python_runtime.sh -m pytest -q fastapi_app/tests/test_wall.py
+```
+
+The independent arithmetic is a software comparison by the same reviewer.
+Project restraint, material classification, cover for exposure and fire,
+tolerances, vibrator access, anchorage, openings and load combinations
+still require evidence. Keep horizontal action, combined flexure, wall
+shear, seismic detailing and two grids outside this result. G+1 stays
+on HOLD and D13D stays paused. Continue with the straight-flight staircase.
 
 ## First session
 
