@@ -673,7 +673,7 @@ class TestHelperFunctions:
         assert check_min_bar_diameter(8.0) is False
 
     def test_check_bar_spacing_circular(self):
-        """Circular bar spacing: arc spacing for 6 bars around 450mm circle."""
+        """Clear distance between adjacent bars on a regular hexagon."""
         spacing, ok, warnings = check_bar_spacing(
             b_mm=450.0,
             D_mm=450.0,
@@ -682,11 +682,18 @@ class TestHelperFunctions:
             num_bars=6,
             is_circular=True,
         )
-        # Effective dia = 450 - 80 - 16 = 354mm
-        # Circumference = π × 354 ≈ 1112.1mm
-        # Clear spacing = (1112.1 - 6 × 16) / 6 ≈ 169.3mm
-        assert spacing == pytest.approx(169.3, abs=1.0)
+        # A regular hexagon has a side equal to its circumradius.
+        assert spacing == pytest.approx(177 - 16)
         assert ok is True
+
+    @pytest.mark.parametrize("diameter,valid", [(570, True), (575, False)])
+    def test_ring_cover_and_peripheral_limit(self, diameter, valid):
+        result = create_column_detailing(
+            diameter, diameter, 40, 30, 500, 6, 25, 10, True
+        )
+        assert result.bar_spacing_mm == diameter / 2 - 40 - 10 - 12.5 - 25
+        assert result.bar_spacing_ok == result.numeric_precheck_passed == valid
+        assert result.physical_restraint_status == "HOLD"
 
     def test_check_bar_spacing_dimension_error(self):
         """Invalid dimensions raise DimensionError."""

@@ -12,14 +12,15 @@ from structural_lib.codes.is456.column.axial import min_eccentricity
 from structural_lib.codes.is456.column.circular import (
     CircularSection,
     check_circular_fixed_compression,
-    circular_bars,
 )
+from structural_lib.codes.is456.column.circular_cage import CircularCage
 from structural_lib.codes.is456.column.positioned_biaxial import PositionedColumnBar
 from structural_lib.codes.is456.common.bond import (
     COMPRESSION_BOND_FACTOR,
     compression_contact_lap_mm,
 )
 from structural_lib.core.result_contract import EngineeringStatus
+from structural_lib.services.column_circular_member import _circular_ratios
 from structural_lib.services.contracts.column_circular import (
     CircularColumnCageV1,
     CircularColumnGeometryV1,
@@ -51,11 +52,24 @@ class _LapRequest(Protocol):
     actions: tuple[CircularDetailingActionV1, ...]
 
 
+def circular_lap_layout_supported(
+    request: _LapRequest, lap: CircularContactLapV1
+) -> bool:
+    """Recognize physical partners independently of the analysis inventory."""
+    steel = request.reinforcement
+    return (
+        isinstance(steel.transverse, CircularRingV1)
+        and steel.bar_count == 8
+        and steel.bar_diameter_mm == 20
+        and lap.bar_id == "B1"
+        and 0 < lap.start_mm < lap.end_mm < request.geometry.unsupported_length_mm
+    )
+
+
 def admits_circular_contact_lap(
     request: _LapRequest, lap: CircularContactLapV1
 ) -> bool:
     """Require one bounded same-load tied perimeter profile at the checked cuts."""
-    steel = request.reinforcement
     length = request.geometry.unsupported_length_mm
     ids = {action.station_id for action in request.actions}
     stations = {action.check_station_mm for action in request.actions}
@@ -64,11 +78,7 @@ def admits_circular_contact_lap(
         for action in request.actions
     }
     return (
-        isinstance(steel.transverse, CircularRingV1)
-        and steel.bar_count == 8
-        and steel.bar_diameter_mm == 20
-        and lap.bar_id == "B1"
-        and 0 < lap.start_mm < lap.end_mm < length
+        circular_lap_layout_supported(request, lap)
         and not any(action.vx_kn or action.vy_kn for action in request.actions)
         and len(concurrent) == 1
         and all(action.station_id is not None for action in request.actions)
@@ -130,7 +140,6 @@ def _ring_placement(
         grid[0] != transverse["stations_mm"][0]
         or grid[-1] != transverse["stations_mm"][-1]
         or clear < request.reinforcement.aggregate_size_mm + 5
-        or min(offsets) < request.end_detail.end_hoop_offset_mm
     ):
         record(
             "COLUMN.CIRCULAR_LAP_RING_PLACEMENT",
@@ -198,14 +207,7 @@ def _phase_strength(
     )
     if checked is None:
         return None
-    ratios = {
-        "contour": checked.contour_ratio,
-        "direct_ray": checked.direct_ratio,
-        **{
-            f"minimum_eccentricity_{axis}": ratio
-            for axis, ratio in checked.minimum_eccentricity_ratios.items()
-        },
-    }
+    ratios = _circular_ratios(checked)
     return {
         "capacity_bar_ids": [bar.bar_id for bar in bars],
         "puz_kn": puz,
@@ -225,10 +227,12 @@ def _phase_strength(
 def check_circular_contact_lap(
     request: _LapRequest,
     lap: CircularContactLapV1,
-    transverse: dict[str, Any],
-    regular_section: dict[str, Any],
+    transverse: dict[str, Any] | None,
+    cage: CircularCage,
     end_required_mm: float,
     record: LapRecord,
+    *,
+    puz_kn: float | None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     """Check a supported assembly and return exact cuts and phased strength evidence."""
     path = f"laps.{lap.lap_id}"
@@ -239,15 +243,7 @@ def check_circular_contact_lap(
     ring_radius = steel.ring_radius_mm
     lower = tuple(
         replace(bar, bar_id=f"B{idx + 1}" if idx else f"{lap.bar_id}-L")
-        for idx, bar in enumerate(
-            circular_bars(
-                geometry.diameter_mm,
-                steel.bar_count,
-                diameter,
-                ring_radius,
-                steel.first_bar_angle_deg,
-            )
-        )
+        for idx, bar in enumerate(cage.bars)
     )
     upper_angle = math.radians(lap.upper_bar_angle_deg)
     partner = replace(
@@ -269,11 +265,11 @@ def check_circular_contact_lap(
         for (first_id, first), (second_id, second) in combinations(centres.items(), 2)
         if {first_id, second_id} != pair
     )
-    clear_required = regular_section["detail"]["minimum_clear_spacing_mm"]
+    clear_required = cage.detail["minimum_clear_spacing_mm"]
     start, end = lap.start_mm, lap.end_mm
     compression_ld = end_required_mm / COMPRESSION_BOND_FACTOR
     lap_required = compression_contact_lap_mm(diameter, end_required_mm)
-    hoop_radius = regular_section["detail"]["transverse_centreline_diameter_mm"] / 2
+    hoop_radius = cage.detail["transverse_centreline_diameter_mm"] / 2
     gaps = {
         mark: hoop_radius - (ring.diameter_mm + diameter) / 2 - math.hypot(*point)
         for mark, point in centres.items()
@@ -289,7 +285,7 @@ def check_circular_contact_lap(
         ring.diameter_mm,
         lap,
     )
-    max_periphery_spacing = regular_section["detail"]["periphery_spacing_mm"]
+    max_periphery_spacing = cage.detail["periphery_spacing_mm"]
     upper_angles = sorted(angles[bar.bar_id] for bar in upper)
     max_periphery_spacing = max(
         max_periphery_spacing,
@@ -298,17 +294,9 @@ def check_circular_contact_lap(
             max(b - a for a, b in pairwise([*upper_angles, upper_angles[0] + 360]))
         ),
     )
-    gross = regular_section["gross_area_mm2"]
-    overlap_ratio = sum(bar.area_mm2 for bar in physical) / gross
-    action = request.actions[0]
-    minimum_stress = (
-        1000 * action.pu_kn / gross
-        - 1e6
-        * math.hypot(action.mx_knm, action.my_knm)
-        * radius
-        / regular_section["gross_inertia_mm4"]
-    )
-    details = {
+    gross = cage.gross_area_mm2
+    overlap_ratio = len(physical) * diameter**2 / geometry.diameter_mm**2
+    details: dict[str, Any] = {
         "lap_id": lap.lap_id,
         "bar_id": lap.bar_id,
         "compression_reference": lap.compression_reference,
@@ -321,25 +309,24 @@ def check_circular_contact_lap(
         "overlap_radial_gaps_to_ring_mm": gaps,
         "minimum_unrelated_clearance_mm": unrelated,
         "minimum_required_unrelated_clearance_mm": clear_required,
-        "minimum_gross_stress_nmm2": minimum_stress,
+        "minimum_gross_stress_nmm2": None,
         "ring_centreline_radius_mm": hoop_radius,
         "ring_outer_cover_mm": steel.nominal_cover_mm,
         "closure_sector_projected_clearance_mm": closure_clearance,
         "longitudinal_maximum_periphery_spacing_mm": max_periphery_spacing,
-        "ordinary_steel_ratio": regular_section["steel_ratio"],
+        "ordinary_steel_ratio": cage.steel_ratio,
         "overlap_physical_steel_ratio": overlap_ratio,
         "spliced_bar_fraction": 1 / steel.bar_count,
         "unsupported_length_over_diameter": geometry.unsupported_length_mm
         / geometry.diameter_mm,
-        "ordinary_ring_pitch_limit_mm": regular_section["detail"][
-            "ordinary_pitch_limit_mm"
-        ],
+        "ordinary_ring_pitch_limit_mm": cage.detail["ordinary_pitch_limit_mm"],
         "end_tension_development_mm": end_required_mm,
         "unmodified_compression_development_mm": compression_ld,
         "maximum_lap_ring_pitch_limit_mm": lap.maximum_lap_ring_pitch_mm,
         "maximum_lap_end_ring_distance_mm": lap.maximum_lap_end_ring_distance_mm,
-        **_ring_placement(request, lap, transverse, path, record),
     }
+    if transverse is not None:
+        details.update(_ring_placement(request, lap, transverse, path, record))
     if end - start < lap_required:
         record(
             "COLUMN.LAP_LENGTH",
@@ -376,6 +363,17 @@ def check_circular_contact_lap(
             "Keep the declared ring closure inside the hoop cover and clear of all longitudinal bars.",
             _FAIL,
         )
+    if puz_kn is None:
+        return details, [], []
+    action = request.actions[0]
+    minimum_stress = (
+        1000 * action.pu_kn / gross
+        - 1e6
+        * math.hypot(action.mx_knm, action.my_knm)
+        * radius
+        / cage.gross_inertia_mm4
+    )
+    details["minimum_gross_stress_nmm2"] = minimum_stress
     if (
         not lap.compression_reference
         or not request.basis.lap_action_continuity_reference
@@ -407,9 +405,8 @@ def check_circular_contact_lap(
     eccentricity = min_eccentricity(
         geometry.unsupported_length_mm, geometry.diameter_mm
     )
-    puz = regular_section["puz_kn"]
     for label, bars in (("LOWER", lower), ("UPPER", upper)):
-        strength = _phase_strength(request, bars, puz, eccentricity)
+        strength = _phase_strength(request, bars, puz_kn, eccentricity)
         if strength is None:
             record(
                 "COLUMN.PM_BASIS",
@@ -450,5 +447,6 @@ def check_circular_contact_lap(
             row
             for row in phases
             if math.isclose(row["utilization"], governing, rel_tol=0, abs_tol=1e-9)
+            and (row["utilization"] > 1) == (governing > 1)
         ],
     )

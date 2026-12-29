@@ -11,6 +11,7 @@ from typing import Any, Literal, Self
 from pydantic import Field, field_validator, model_validator
 
 from structural_lib.codes.is456.beam.shear import _exact_vertical_stirrup_limit_mm
+from structural_lib.codes.is456.column.circular_cage import spiral_turn_separation_mm
 from structural_lib.codes.is456.column.member_detailing import (
     ordinary_column_shear,
     straight_column_bond_lengths,
@@ -33,11 +34,14 @@ from structural_lib.services.canonical_family import (
 from structural_lib.services.column_circular_lap import (
     admits_circular_contact_lap,
     check_circular_contact_lap,
+    circular_lap_layout_supported,
 )
 from structural_lib.services.column_circular_member import (
-    check_circular_member,
+    _check_circular_section,
+    _circular_cage,
     render_circular_member_svg,
 )
+from structural_lib.services.column_member import combined_column_status
 from structural_lib.services.column_member_outputs import _schedule_csv
 from structural_lib.services.contracts.column_circular import (
     CircularColumnCageV1,
@@ -55,7 +59,10 @@ from structural_lib.services.contracts.column_member_detailing import (
     ColumnStraightEndDetailV1,
     ColumnTransverseCutScheduleV1,
 )
-from structural_lib.services.contracts.common import StrictPublicModel
+from structural_lib.services.contracts.common import (
+    StrictPublicModel,
+    _validate_copied_input,
+)
 from structural_lib.services.contracts.family_f1 import ColumnMaterialsV1
 
 WORKFLOW = "is456.column.circular-member-detailing/v1"
@@ -153,11 +160,42 @@ def _circular_section(
     )
 
 
+def _ring_cut(
+    request: CircularColumnDetailingInputV1,
+    steel: CircularRingV1,
+    circumference: float,
+    record: Callable[[str, str, str, EngineeringStatus], None],
+) -> float | None:
+    """The cut register controls fabrication, independently of physical placement."""
+    cut = request.transverse_cut_schedule
+    if (
+        cut is None
+        or cut.detailing_revision != request.basis.detailing_revision
+        or set(cut.cut_lengths_mm) != {steel.tie_id}
+    ):
+        record(
+            "COLUMN.CIRCULAR_RING_CUT_HELD",
+            "transverse_cut_schedule",
+            "Supply the current cut and closure register for the actual ring mark.",
+            EngineeringStatus.HOLD,
+        )
+        return None
+    length = cut.cut_lengths_mm[steel.tie_id]
+    if length < circumference:
+        record(
+            "COLUMN.CIRCULAR_RING_CUT",
+            "transverse_cut_schedule",
+            "The declared closed-ring cut is shorter than the centreline circumference.",
+            EngineeringStatus.FAIL,
+        )
+        return None
+    return length
+
+
 def _schedule_transverse(
     request: CircularColumnDetailingInputV1,
-    section: Result,
-    *,
-    allow_member_end_stations: bool = False,
+    centreline: float,
+    ring_cut_mm: float | None,
 ) -> tuple[dict[str, Any] | None, EngineeringStatus, StructuralIssueV1 | None]:
     placement, steel = request.placement, request.reinforcement.transverse
     cut = request.transverse_cut_schedule
@@ -190,60 +228,17 @@ def _schedule_transverse(
                 "The body interval must contain a whole, bounded number of pitches.",
             ),
         )
-    centreline = section.calculation["detail"]["transverse_centreline_diameter_mm"]
     circumference = math.pi * centreline
     extent_start, extent_end = first, last
     if isinstance(steel, CircularRingV1):
-        if (
-            cut is None
-            or cut.detailing_revision != request.basis.detailing_revision
-            or set(cut.cut_lengths_mm) != {steel.tie_id}
-        ):
-            return (
-                None,
-                EngineeringStatus.HOLD,
-                StructuralIssueV1(
-                    "COLUMN.CIRCULAR_RING_CUT_HELD",
-                    "transverse_cut_schedule",
-                    "Supply the current cut and closure register for the actual ring mark.",
-                ),
-            )
-        count, length_each = round(body) + 1, cut.cut_lengths_mm[steel.tie_id]
-        if length_each < circumference:
-            return (
-                None,
-                EngineeringStatus.FAIL,
-                StructuralIssueV1(
-                    "COLUMN.CIRCULAR_RING_CUT",
-                    "transverse_cut_schedule",
-                    "The declared closed-ring cut is shorter than the centreline circumference.",
-                ),
-            )
-        source = cut.reference
+        count, length_each = round(body) + 1, ring_cut_mm
+        source = cut.reference if cut else None
         stages: tuple[tuple[float, float, float, float], ...] = ()
     else:
         end_pitches = placement.start_anchor_pitch_mm, placement.end_anchor_pitch_mm
         turns = steel.start_extra_turns, steel.end_extra_turns
-        if any(value is None for value in (*end_pitches, *turns)) or cut is not None:
-            return (
-                None,
-                EngineeringStatus.HOLD,
-                StructuralIssueV1(
-                    "COLUMN.CIRCULAR_SPIRAL_ENDS_HELD",
-                    "placement",
-                    "Supply both actual end pitches and turns for the derived spiral cut.",
-                ),
-            )
-        start_pitch, end_pitch = end_pitches
-        start_turns, end_turns = turns
-        assert (
-            start_pitch is not None
-            and end_pitch is not None
-            and start_turns is not None
-            and end_turns is not None
-        )
         if any(
-            p / math.hypot(1, p / (2 * centreline)) < steel.diameter_mm or p > pitch
+            spiral_turn_separation_mm(centreline, p) < steel.diameter_mm or p > pitch
             for p in end_pitches
             if p is not None
         ):
@@ -254,6 +249,24 @@ def _schedule_transverse(
                     "COLUMN.CIRCULAR_SPIRAL_END_PITCH",
                     "placement",
                     "Adjacent end turns require physical separation and pitch at most the body pitch.",
+                ),
+            )
+        start_pitch, end_pitch = end_pitches
+        start_turns, end_turns = turns
+        if (
+            start_pitch is None
+            or end_pitch is None
+            or start_turns is None
+            or end_turns is None
+            or cut is not None
+        ):
+            return (
+                None,
+                EngineeringStatus.HOLD,
+                StructuralIssueV1(
+                    "COLUMN.CIRCULAR_SPIRAL_ENDS_HELD",
+                    "placement",
+                    "Supply both actual end pitches and turns for the derived spiral cut.",
                 ),
             )
         extent_start -= start_turns * start_pitch
@@ -288,6 +301,18 @@ def _schedule_transverse(
                 f"{required_clearance:g} mm at each face.",
             ),
         )
+    nearest = min(extent_start, length - extent_end)
+    if nearest < request.end_detail.end_hoop_offset_mm:
+        return (
+            None,
+            EngineeringStatus.FAIL,
+            StructuralIssueV1(
+                "COLUMN.CIRCULAR_END_PLACEMENT",
+                "end_detail.end_hoop_offset_mm",
+                f"End offset {nearest:g} mm falls below the declared "
+                f"{request.end_detail.end_hoop_offset_mm:g} mm minimum.",
+            ),
+        )
     offset = max(extent_start, length - extent_end)
     if offset > request.end_detail.max_end_hoop_offset_mm:
         return (
@@ -300,20 +325,6 @@ def _schedule_transverse(
                 f"{request.end_detail.max_end_hoop_offset_mm:g} mm limit.",
             ),
         )
-    if any(
-        not extent_start <= row.check_station_mm <= extent_end
-        and not (allow_member_end_stations and row.check_station_mm in (0, length))
-        for row in request.actions
-    ):
-        return (
-            None,
-            EngineeringStatus.HOLD,
-            StructuralIssueV1(
-                "COLUMN.CIRCULAR_STATION_OUTSIDE_GRID",
-                "actions",
-                "A supplied check station is outside the placed transverse member detail.",
-            ),
-        )
     return (
         {
             "bar_id": steel.tie_id,
@@ -322,7 +333,10 @@ def _schedule_transverse(
             "quantity": count,
             "cut_length_mm": length_each,
             "source": source,
-            "stations_mm": [first + i * pitch for i in range(round(body) + 1)],
+            "stations_mm": [first + i * pitch for i in range(round(body))] + [last],
+            "extent_mm": (extent_start, extent_end),
+            "centreline_diameter_mm": centreline,
+            "end_offsets_mm": (extent_start, length - extent_end),
             "spiral_stages": stages,
             "transverse_end_clearance_mm": clearance,
             "start_face_clearance_mm": start_clearance,
@@ -356,22 +370,24 @@ def _check_circular_shear(
             EngineeringStatus.HOLD,
         )
         return [], "HOLD"
-    if any(row.vx_kn and row.vy_kn for row in actions):
+    combined = any(row.vx_kn and row.vy_kn for row in actions)
+    outside_plane = any(
+        row.vy_kn if basis.plane == "x" else row.vx_kn for row in actions
+    )
+    if combined:
         record(
             "COLUMN.COMBINED_SHEAR",
             "actions",
             "Simultaneous nonzero shears require a two-plane interaction basis.",
             EngineeringStatus.HOLD,
         )
-        return [], "HOLD"
-    if any(row.vy_kn if basis.plane == "x" else row.vx_kn for row in actions):
+    elif outside_plane:
         record(
             "COLUMN.CIRCULAR_SHEAR_PLANE_HELD",
             "actions",
             "All nonzero shears must use the declared principal plane.",
             EngineeringStatus.HOLD,
         )
-        return [], "HOLD"
     if (
         not isinstance(steel, CircularRingV1)
         or not steel.closed
@@ -413,8 +429,16 @@ def _check_circular_shear(
         0,
     )
     rows = []
-    for index, action in enumerate(request.actions):
-        signed_demand = action.vx_kn if basis.plane == "x" else action.vy_kn
+    first, last = transverse["extent_mm"]
+    # The equivalent circular area and two-leg upper bound are invariant
+    # under a quarter-turn. With unresolved interaction, retain failures only.
+    demands = (
+        (index, action, plane, demand)
+        for index, action in enumerate(request.actions)
+        for plane, demand in (("x", action.vx_kn), ("y", action.vy_kn))
+        if first <= action.check_station_mm <= last
+    )
+    for index, action, plane, signed_demand in demands:
         if signed_demand == 0.0:
             continue
         shear = ordinary_column_shear(
@@ -429,9 +453,11 @@ def _check_circular_shear(
             pitch_mm=steel.pitch_mm,
         )
         demand = abs(signed_demand)
-        path = f"actions.{index}"
-        pitch_ok = steel.pitch_mm <= pitch_limit + 1e-9
-        capacity_ok = demand <= shear.capacity_kn + 1e-9
+        path = f"actions.{index}.v{plane}_kn"
+        pitch_ok = steel.pitch_mm <= pitch_limit
+        capacity_ok = demand <= shear.capacity_kn
+        if outside_plane and pitch_ok and capacity_ok:
+            continue
         if not pitch_ok:
             record(
                 "COLUMN.SHEAR_LINK_SPACING",
@@ -457,7 +483,8 @@ def _check_circular_shear(
                 **components,
                 "combination_id": action.combination_id,
                 "station_mm": action.check_station_mm,
-                "shear_plane": basis.plane,
+                "shear_plane": plane,
+                "component_only": outside_plane,
                 "signed_demand_kn": signed_demand,
                 "demand_kn": demand,
                 "gross_area_mm2": gross_area,
@@ -470,7 +497,9 @@ def _check_circular_shear(
                 "status": "PASS" if pitch_ok and capacity_ok else "FAIL",
             }
         )
-    return rows, "FAIL" if any(row["status"] == "FAIL" for row in rows) else "PASS"
+    if any(row["status"] == "FAIL" for row in rows):
+        return rows, "FAIL"
+    return rows, "HOLD" if outside_plane or len(rows) != len(actions) else "PASS"
 
 
 def check_circular_column_detailing(request: CircularColumnDetailingInputV1) -> Result:
@@ -506,6 +535,7 @@ def check_circular_column_detailing(request: CircularColumnDetailingInputV1) -> 
     Uses the checked COL05 cage, IS 456 straight development and actual transverse geometry.
     """
     require_request_type(request, CircularColumnDetailingInputV1)
+    request = _validate_copied_input(CircularColumnDetailingInputV1, request)
     steel, mat = request.reinforcement, request.materials
     issues = []
     statuses = []
@@ -555,54 +585,110 @@ def check_circular_column_detailing(request: CircularColumnDetailingInputV1) -> 
             EngineeringStatus.HOLD,
         )
 
-    sections = (
-        [
-            check_circular_member(_circular_section(request, row))
-            for row in request.actions
-        ]
-        if not stale
-        else []
+    first_request = _circular_section(request, request.actions[0])
+    cage = _circular_cage(first_request)
+    centreline = cage.detail.get("transverse_centreline_diameter_mm", 0.0)
+    ring_cut = (
+        _ring_cut(request, steel.transverse, math.pi * centreline, record)
+        if isinstance(steel.transverse, CircularRingV1)
+        else None
     )
-    for section in sections:
+    transverse, placement_status, issue = _schedule_transverse(
+        request, centreline, ring_cut
+    )
+    statuses.append(placement_status)
+    if issue is not None:
+        issues.append(issue)
+    if transverse is not None and not stale:
+        first, last = transverse["extent_mm"]
+        # The contact profile requires the exact end cuts. Its other
+        # stations still have to lie within the physical ring grid.
+        end_cuts = (0.0, request.geometry.unsupported_length_mm) if request.laps else ()
+        if any(
+            row.check_station_mm not in end_cuts
+            and not first <= row.check_station_mm <= last
+            for row in request.actions
+        ):
+            record(
+                "COLUMN.CIRCULAR_STATION_OUTSIDE_GRID",
+                "actions",
+                "A supplied check station is outside the placed transverse member detail.",
+                EngineeringStatus.HOLD,
+            )
+
+    spiral_placement = combined_column_status(
+        placement_status,
+        (
+            EngineeringStatus.PASS
+            if request.basis.placement_reference
+            else EngineeringStatus.HOLD
+        ),
+    )
+    # On a stale analysis keep the physical checks, but evaluate no loads
+    # and do not expose an old row as a checked station.
+    initial = _check_circular_section(
+        first_request, cage, spiral_placement=spiral_placement, current=not stale
+    )
+    sections = []
+    if not stale:
+        sections.append(initial)
+        sections.extend(
+            _check_circular_section(
+                _circular_section(request, row), cage, spiral_placement=spiral_placement
+            )
+            for row in request.actions[1:]
+        )
+    for section in sections or [initial]:
         statuses.append(section.engineering_status)
         issues.extend(section.issues)
-    end_required, _ = straight_column_bond_lengths(
-        steel.bar_diameter_mm, mat.fck_nmm2, mat.fy_nmm2
-    )
+
     ends = request.end_detail
-    if min(ends.start_straight_mm, ends.end_straight_mm) < end_required:
-        record(
-            "COLUMN.END_DEVELOPMENT",
-            "end_detail",
-            "The straight bar projection is shorter than the full-tension development.",
-            EngineeringStatus.FAIL,
+    end_required = None
+    if mat.fck_nmm2 >= 20:
+        end_required, _ = straight_column_bond_lengths(
+            steel.bar_diameter_mm, mat.fck_nmm2, mat.fy_nmm2
         )
-    transverse = None
-    if sections and all(
-        item.engineering_status is EngineeringStatus.PASS for item in sections
-    ):
-        transverse, status, issue = _schedule_transverse(
-            request, sections[0], allow_member_end_stations=contact_lap is not None
-        )
-        statuses.append(status)
-        if issue is not None:
-            issues.append(issue)
-    lap_detail = None
+        if min(ends.start_straight_mm, ends.end_straight_mm) < end_required:
+            record(
+                "COLUMN.END_DEVELOPMENT",
+                "end_detail",
+                "The straight bar projection is shorter than the full-tension development.",
+                EngineeringStatus.FAIL,
+            )
+    lap_detail = lap_geometry = None
     strength_by_phase: list[dict[str, Any]] = []
     governing_strength: list[dict[str, Any]] = []
-    if contact_lap is not None and transverse is not None and member_basis_complete:
+    if (
+        isinstance(proposed_lap, CircularContactLapV1)
+        and circular_lap_layout_supported(request, proposed_lap)
+        and end_required is not None
+    ):
         lap_detail, strength_by_phase, governing_strength = check_circular_contact_lap(
             request,
-            contact_lap,
+            proposed_lap,
             transverse,
-            sections[0].calculation,
+            cage,
             end_required,
             record,
+            puz_kn=(
+                initial.calculation["puz_kn"]
+                if contact_lap is not None
+                and not stale
+                and request.basis.action_source_reference is not None
+                and initial.calculation["strength"] is not None
+                else None
+            ),
         )
+        if lap_detail["minimum_gross_stress_nmm2"] is None:
+            lap_geometry, lap_detail = lap_detail, None
     shear_rows, shear_status = _check_circular_shear(
         request,
         transverse,
-        evidence_current=member_basis_complete and not stale and not request.laps,
+        evidence_current=(
+            not stale
+            and not request.laps
+            and request.basis.action_source_reference is not None
+        ),
         record=record,
     )
     if shear_status != "NOT_APPLICABLE":
@@ -617,15 +703,7 @@ def check_circular_column_detailing(request: CircularColumnDetailingInputV1) -> 
         ),
         default=None,
     )
-    status = (
-        EngineeringStatus.FAIL
-        if EngineeringStatus.FAIL in statuses
-        else (
-            EngineeringStatus.HOLD
-            if EngineeringStatus.HOLD in statuses
-            else EngineeringStatus.PASS
-        )
-    )
+    status = combined_column_status(*statuses)
     rows = []
     if status is EngineeringStatus.PASS and transverse is not None:
         if lap_detail is not None:
@@ -713,6 +791,7 @@ def check_circular_column_detailing(request: CircularColumnDetailingInputV1) -> 
                 {
                     "circular_lap_requested": True,
                     "lap": lap_detail,
+                    "lap_geometry": lap_geometry,
                     "strength_by_phase": strength_by_phase,
                     "governing_strength": governing_strength,
                 }
@@ -725,7 +804,7 @@ def check_circular_column_detailing(request: CircularColumnDetailingInputV1) -> 
                     "shear_status": shear_status,
                     "governing_shear": governing_shear,
                 }
-                if request.shear_basis is not None
+                if request.shear_basis is not None or shear_status != "NOT_APPLICABLE"
                 else {}
             ),
             "bbs": (
@@ -891,11 +970,21 @@ def render_circular_detailing_svg(result: Result) -> str | None:
         'width="320"', 'width="220" height="220" x="255" y="75"', 1
     )
     mark = html.escape(transverse["bar_id"], quote=True)
+    width_scale = 120 / diameter
+    radius = transverse["centreline_diameter_mm"] * width_scale / 2
+    bars = result.calculation["sections"][0]["checked_section"]["calculation"]["bars"]
+    longitudinal = []
+    for bar in bars:
+        x = 60 + bar["x_from_left_mm"] * width_scale
+        longitudinal.append(
+            f'<line class="longitudinal-projection" data-bar-id="{html.escape(bar["bar_id"], quote=True)}" '
+            f'x1="{x:.4f}" x2="{x:.4f}" y1="50" y2="470" stroke-width="{bar["diameter_mm"]*width_scale:.4f}"/>'
+        )
     marks: list[str] = []
     if transverse["role"] == "tied":
         marks.extend(
             f'<line data-mark="{mark}" data-station-mm="{station:g}" '
-            f'x1="70" x2="170" y1="{y(station):.4f}" y2="{y(station):.4f}"/>'
+            f'x1="{120-radius:.4f}" x2="{120+radius:.4f}" y1="{y(station):.4f}" y2="{y(station):.4f}"/>'
             for station in transverse["stations_mm"]
         )
     else:
@@ -906,7 +995,7 @@ def render_circular_detailing_svg(result: Result) -> str | None:
             for index in range(steps + 1):
                 turn = turns * index / steps
                 points.append(
-                    f"{120+50*math.cos(2*math.pi*(phase+turn)):.3f},{y(start+pitch*turn):.4f}"
+                    f"{120+radius*math.cos(2*math.pi*(phase+turn)):.3f},{y(start+pitch*turn):.4f}"
                 )
             phase += turns
         marks.append(
@@ -929,9 +1018,10 @@ def render_circular_detailing_svg(result: Result) -> str | None:
 <title>{html.escape(request.identity.member_id or '')} circular column review elevation</title>
 <desc>Input {input_hash}. Analysis {html.escape(request.basis.analysis_revision)}. Detail {html.escape(request.basis.detailing_revision)}.</desc>
 <rect x="60" y="{y(length):.4f}" width="120" height="{length*scale:.4f}" fill="#f1f5f9" stroke="#334155"/>
-<path d="M 75 50 V 470 M 165 50 V 470" stroke="#172b4d" fill="none"/>
+<g stroke="#172b4d">{''.join(longitudinal)}</g>
 <g stroke="#17616b" stroke-width="1.3">{''.join(marks)}</g>
 {section}
+<text x="255" y="307" font-size="12">Projected elevation · separate axis scales</text>
 <text x="255" y="329" font-size="14">Diameter {diameter:g} mm</text>
 <text x="255" y="352" font-size="14">Clear height {length:g} mm</text>{shear_note}</svg>"""
 
@@ -1059,8 +1149,13 @@ def _shear_report(data: dict[str, Any]) -> str:
         f'<td>{row["utilization"]:.4f}</td><td>{row["status"]}</td></tr>'
         for row in data["shear_rows"]
     )
+    note = (
+        "<p>Individual component failures only. Two-plane resistance is unresolved.</p>"
+        if governor["component_only"]
+        else ""
+    )
     return (
-        f'<h2>Single-plane shear</h2><p>{status}. Governing shear {html.escape(governor["combination_id"])} '
+        f'{note}<h2>Single-plane shear</h2><p>{status}. Governing shear {html.escape(governor["combination_id"])} '
         f'at {governor["station_mm"]:g} mm. V{governor["shear_plane"]} '
         f'{governor["signed_demand_kn"]:+g} kN. Resistance {governor["capacity_kn"]:.2f} kN.</p>'
         f'<p>Effective shear depth {governor["d_mm"]:g} mm and concrete area '
@@ -1075,9 +1170,15 @@ def _shear_report(data: dict[str, Any]) -> str:
 
 def _lap_strength_report(data: dict[str, Any]) -> str:
     """Render physical lap geometry and checked transfer strength."""
-    lap = data.get("lap")
+    lap = data.get("lap") or data.get("lap_geometry")
     if lap is None:
         return ""
+    stress = lap["minimum_gross_stress_nmm2"]
+    compression = (
+        f"Minimum gross-section compressive stress {stress:+.6f} N/mm²."
+        if stress is not None
+        else "Physical checks only. Transfer actions unavailable."
+    )
     rows = "".join(
         f'<tr><th>{html.escape(row["station_id"])}</th><td>{html.escape(row["combination_id"])}</td>'
         f'<td>{html.escape(row["phase"])}</td><td>{row["station_mm"]:g}</td>'
@@ -1120,7 +1221,7 @@ def _lap_strength_report(data: dict[str, Any]) -> str:
         f'unrelated bar clearance {lap["minimum_unrelated_clearance_mm"]:.3f} mm · '
         f'required {lap["minimum_required_unrelated_clearance_mm"]:g} mm.</p>'
         f'<p>Projected ring closure clearance {lap["closure_sector_projected_clearance_mm"]:.3f} mm. '
-        f'Minimum gross-section compressive stress {lap["minimum_gross_stress_nmm2"]:+.6f} N/mm².</p>'
+        f"{compression}</p>"
         f"<ul>{basis}</ul>"
         f"<table><thead><tr><th>Station ID</th><th>Combination</th><th>Layout</th>"
         f"<th>Station (mm)</th><th>P (kN)</th><th>Mx (kN·m)</th><th>My (kN·m)</th>"
@@ -1172,10 +1273,19 @@ def render_circular_detailing_html(result: Result) -> str:
         checked = item["checked_section"]
         actions = checked["request"]["actions"]
         status = checked["envelope"]["engineering_status"]
+        strength = checked["calculation"]["strength"]
+        utilization = (
+            f"{strength['governing_check']} · {strength['governing_ratio']:.6f}"
+            if strength
+            else "Unavailable"
+        )
+        factor = f"{strength['enhancement_factor']:g}" if strength else "—"
         rows.append(
             f"<tr><th>{html.escape(item['combination_id'])}</th><td>{actions['check_station_mm']:g}</td>"
             f"<td>{actions['pu_kn']:g}</td><td>{actions['mx_knm']:g}</td><td>{actions['my_knm']:g}</td>"
-            f"<td>{supplied.vx_kn:g}</td><td>{supplied.vy_kn:g}</td><td>{status}</td></tr>"
+            f"<td>{supplied.vx_kn:g}</td><td>{supplied.vy_kn:g}</td>"
+            f"<td>{html.escape(supplied.station_id or '—')}</td><td>{utilization}</td>"
+            f"<td>{factor}</td><td>{status}</td></tr>"
         )
     issues = "".join(
         f"<li><code>{html.escape(issue.code)}</code> {html.escape(issue.message)}</li>"
@@ -1192,11 +1302,18 @@ def render_circular_detailing_html(result: Result) -> str:
         else "Checked section actions"
     )
     lap_unavailable = (
-        "<p>Physical lap checks unavailable; the rows below are admission diagnostics only.</p>"
+        "<p>Transfer strength unavailable. The regular section checks are diagnostic only.</p>"
         if lap_requested and lap is None
         else ""
     )
+    development = (
+        f"Required straight development {data['end_required_mm']:.2f} mm at each end."
+        if data["end_required_mm"] is not None
+        else "Straight development unavailable for this concrete grade."
+    )
     clearance = (
+        f"<p>Transverse centreline diameter {transverse['centreline_diameter_mm']:g} mm. "
+        f"End offsets {transverse['end_offsets_mm'][0]:g} and {transverse['end_offsets_mm'][1]:g} mm.</p>"
         f"<p>End-face clearances {transverse['start_face_clearance_mm']:g} mm at the start "
         f"and {transverse['end_face_clearance_mm']:g} mm at the end. "
         f"Required {transverse['required_end_clearance_mm']:g} mm from "
@@ -1208,11 +1325,12 @@ def render_circular_detailing_html(result: Result) -> str:
 <html lang="en"><meta charset="utf-8"><title>Circular column detailing</title>
 <h1>Circular column detailing · {html.escape(request.identity.member_id or '')}</h1>
 <p>{_artifact_status_label(result)} · Qualified review required</p>
-<p>Input identity <code>{input_hash}</code>. Analysis revision {html.escape(request.basis.analysis_revision)}.
+<p>Case {html.escape(request.identity.case_id)} · Input identity <code>{input_hash}</code>.
+Analysis revision {html.escape(request.basis.analysis_revision)}. Current revision {html.escape(request.basis.current_analysis_revision)}.
 Detail revision {html.escape(request.basis.detailing_revision)}.</p>
-<p>Required straight development {data['end_required_mm']:.2f} mm at each end.</p>{clearance}
+<p>{development}</p>{clearance}
 {_lap_strength_report(data)}{lap_unavailable}
 <h2>{admission_heading}</h2>
 <table><thead><tr><th>Combination</th><th>Station (mm)</th><th>P (kN)</th><th>Mx (kN·m)</th>
-<th>My (kN·m)</th><th>Vx (kN)</th><th>Vy (kN)</th><th>Section status</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
+<th>My (kN·m)</th><th>Vx (kN)</th><th>Vy (kN)</th><th>Station ID</th><th>Governing check · utilization</th><th>Spiral factor</th><th>Section status</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
 {_shear_report(data)}{drawing_html}{schedule_html}<ul>{issues}{limits}</ul></html>"""

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+from copy import deepcopy
 from io import StringIO
 from pathlib import Path
 from xml.etree import ElementTree
@@ -152,3 +153,41 @@ def test_circular_tied_single_plane_shear_reference(name: str) -> None:
     assert {float(row["governing_shear_station_mm"]) for row in bbs_rows} == {
         expected["governing_action"]["station_mm"]
     }
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["both", "other_row", "off_axis", "stale_cut", "missing_end", "stale_analysis"],
+)
+def test_independent_shear_failure_survives_unrelated_holds(change):
+    raw = deepcopy(_CASES["shear_capacity_fail"]["request"])
+    raw["shear_basis"] = _FIXTURE["supplied_shear_basis"]
+    first, second = raw["actions"]
+    if change == "both":
+        first["vx_kn"] = 12
+    elif change == "other_row":
+        second.update(vx_kn=12, vy_kn=0)
+    elif change == "off_axis":
+        first.update(vx_kn=210, vy_kn=-10)
+    elif change == "stale_cut":
+        raw["transverse_cut_schedule"]["detailing_revision"] = "D0"
+    elif change == "missing_end":
+        raw["basis"]["end_development_reference"] = None
+    else:
+        raw["basis"]["current_analysis_revision"] = "A2"
+    result = column.check_circular_column_detailing(
+        column.load_circular_column_detailing(raw)
+    )
+    calc = result.calculation
+    assert calc["bbs"] is None
+    if change == "stale_analysis":
+        assert result.envelope.overall_status.value == "STALE"
+        assert calc["sections"] == calc["shear_rows"] == []
+        return
+    assert result.engineering_status.value == calc["shear_status"] == "FAIL"
+    governing = calc["governing_shear"]
+    assert governing["combination_id"] == "U1"
+    assert governing["signed_demand_kn"] == (210 if change == "off_axis" else -210)
+    assert governing["capacity_kn"] == pytest.approx(188.0906490258435)
+    assert governing["component_only"] == (change in {"both", "other_row", "off_axis"})
+    assert "COLUMN.SHEAR_CAPACITY" in column.render_circular_detailing_html(result)

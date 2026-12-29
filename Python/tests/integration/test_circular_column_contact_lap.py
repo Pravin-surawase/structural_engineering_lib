@@ -282,3 +282,50 @@ def test_contact_pair_limit_includes_exact_overlap_and_withholds_short_cuts():
             status == "PASS"
         )
         assert bool(column.render_circular_detailing_svg(result)) == (status == "PASS")
+
+
+@pytest.mark.parametrize("station", [30, 2970])
+def test_contact_lap_only_exempts_exact_end_cuts_from_the_ring_grid(station):
+    raw = deepcopy(_CASES[_PASS]["request"])
+    raw["actions"].append(
+        {**raw["actions"][0], "station_id": "EXTRA", "check_station_mm": station}
+    )
+    result = column.check_circular_column_detailing(
+        column.load_circular_column_detailing(raw)
+    )
+    assert result.engineering_status.value == "HOLD"
+    assert any(i.code == "COLUMN.CIRCULAR_STATION_OUTSIDE_GRID" for i in result.issues)
+    assert result.calculation["bbs"] is None
+
+
+@pytest.mark.parametrize(
+    "change", ["stale", "missing_mid", "missing_source", "stale_cut"]
+)
+def test_unavailable_evidence_cannot_hide_a_short_physical_lap(change):
+    raw = deepcopy(_CASES["short_overlap"]["request"])
+    if change == "stale":
+        raw["basis"]["current_analysis_revision"] = "A2"
+    elif change == "missing_mid":
+        raw["actions"].pop(1)
+    elif change == "missing_source":
+        raw["basis"]["action_source_reference"] = None
+    else:
+        raw["transverse_cut_schedule"]["detailing_revision"] = "old"
+    result = column.check_circular_column_detailing(
+        column.load_circular_column_detailing(raw)
+    )
+    assert result.engineering_status.value == "FAIL"
+    assert "COLUMN.LAP_LENGTH" in {i.code for i in result.issues}
+    calc = result.calculation
+    if change == "stale":
+        assert result.envelope.overall_status.value == "STALE"
+        assert calc["sections"] == []
+    if change == "stale_cut":
+        assert calc["lap"]["maximum_lap_pitch_mm"] == 75
+        assert calc["transverse"]["cut_length_mm"] is None
+    else:
+        assert calc["lap"] is None and not calc["strength_by_phase"]
+        assert calc["lap_geometry"]["minimum_gross_stress_nmm2"] is None
+    report = column.render_circular_detailing_html(result)
+    assert "Lap 780 mm" in report and "797.5 mm" in report
+    assert column.render_circular_detailing_bbs_csv(result) is None

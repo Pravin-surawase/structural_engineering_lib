@@ -27,18 +27,28 @@ from structural_lib.codes.is456.column.circular_cage import (
     check_circular_cage,
 )
 from structural_lib.codes.is456.column.helical import _HELICAL_ENHANCEMENT_FACTOR
+from structural_lib.codes.is456.column.positioned_biaxial import (
+    PositionedBiaxialStrength,
+)
 from structural_lib.core.data_types import ColumnClassification, EndCondition
 from structural_lib.core.result_contract import EngineeringStatus, StructuralIssueV1
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
+    _require_bound_family_artifact,
     canonical_family_result,
     require_request_type,
 )
-from structural_lib.services.column_member import record_member_length_failure
+from structural_lib.services.column_member import (
+    _column_scope,
+    combined_column_status,
+    record_member_length_failure,
+)
 from structural_lib.services.contracts.column_circular import (
     CircularColumnInputV1,
     CircularRingV1,
+    CircularSpiralV1,
 )
+from structural_lib.services.contracts.common import _validate_copied_input
 
 _WORKFLOW = "is456.column.circular-member-check/v1"
 _SCOPE = "IS 456:2000 Cl. 25, 38.1 and 39.1–39.6"
@@ -48,6 +58,18 @@ _PASS, _FAIL, _HOLD = (
     EngineeringStatus.HOLD,
 )
 _Result = CanonicalFamilyResultV1[dict[str, Any]]
+
+
+def _circular_ratios(checked: PositionedBiaxialStrength) -> dict[str, float]:
+    """Name the same competing limits in regular and transfer sections."""
+    return {
+        "contour": checked.contour_ratio,
+        "direct_ray": checked.direct_ratio,
+        **{
+            f"minimum_eccentricity_{axis}": ratio
+            for axis, ratio in checked.minimum_eccentricity_ratios.items()
+        },
+    }
 
 
 def _strength(
@@ -68,6 +90,7 @@ def _strength(
         )
         return {
             "method": "short_axial",
+            "governing_check": "short_axial",
             "tied_axial_capacity_kn": tied,
             "axial_capacity_kn": tied * factor,
             "enhancement_factor": factor,
@@ -87,25 +110,32 @@ def _strength(
     )
     if checked is None:
         return None
-    return {**asdict(checked), "method": "fixed_compression", "enhancement_factor": 1.0}
+    ratios = _circular_ratios(checked)
+    return {
+        **asdict(checked),
+        "method": "fixed_compression",
+        "enhancement_factor": 1.0,
+        "governing_check": max(ratios, key=ratios.__getitem__),
+    }
 
 
 def check_circular_member(request: CircularColumnInputV1) -> _Result:
     """Check one circular section, its signed strength and local restraint."""
     require_request_type(request, CircularColumnInputV1)
-    geo, steel, actions, mat = (
-        request.geometry,
-        request.reinforcement,
-        request.actions,
-        request.materials,
-    )
+    request = _validate_copied_input(CircularColumnInputV1, request)
+    return _check_circular_section(request, _circular_cage(request))
+
+
+def _circular_cage(request: CircularColumnInputV1) -> CircularCage:
+    """Resolve the same physical coordinates for all stations of the member."""
+    geo, steel, mat = request.geometry, request.reinforcement, request.materials
     submitted = steel.transverse
     transverse: CircularRing | CircularSpiral | None = None
     if isinstance(submitted, CircularRingV1):
         transverse = CircularRing(**submitted.model_dump(exclude={"kind"}))
     elif submitted is not None:
         transverse = CircularSpiral(**submitted.model_dump(exclude={"kind"}))
-    cage = check_circular_cage(
+    return check_circular_cage(
         diameter_mm=geo.diameter_mm,
         count=steel.bar_count,
         bar_diameter_mm=steel.bar_diameter_mm,
@@ -117,6 +147,17 @@ def check_circular_member(request: CircularColumnInputV1) -> _Result:
         fck=mat.fck_nmm2,
         transverse=transverse,
     )
+
+
+def _check_circular_section(
+    request: CircularColumnInputV1,
+    cage: CircularCage,
+    *,
+    spiral_placement: EngineeringStatus = _PASS,
+    current: bool = True,
+) -> _Result:
+    geo, actions, mat = request.geometry, request.actions, request.materials
+    submitted = request.reinforcement.transverse
     checks: list[dict[str, Any]] = []
     issues: list[StructuralIssueV1] = []
 
@@ -141,11 +182,15 @@ def check_circular_member(request: CircularColumnInputV1) -> _Result:
         )
     for code, message in cage.missing_evidence:
         record(code, _HOLD, "reinforcement.transverse", message)
-    restraint = (
-        _FAIL
-        if any(not check.passed for check in cage.checks)
-        else _HOLD if cage.missing_evidence else _PASS
-    )
+    if isinstance(submitted, CircularSpiralV1) and spiral_placement is not _PASS:
+        cage = replace(cage, spiral_enhancement_eligible=False)
+        record(
+            "COLUMN.SPIRAL_PLACEMENT",
+            spiral_placement,
+            "reinforcement.transverse",
+            "Spiral credit requires verified body and anchorage placement.",
+        )
+    restraint = combined_column_status(*(item["status"] for item in checks))
     record_member_length_failure(
         geo.unsupported_length_mm, geo.diameter_mm, geo.diameter_mm, record
     )
@@ -160,13 +205,7 @@ def check_circular_member(request: CircularColumnInputV1) -> _Result:
         limit=12,
         source_reference=_SCOPE,
     )
-    if mat.fck_nmm2 > 60:
-        record(
-            "COLUMN.CONCRETE_PROFILE",
-            _HOLD,
-            "materials.fck_nmm2",
-            "This profile admits concrete through M60.",
-        )
+    column = _column_scope(le, geo.diameter_mm, mat.fck_nmm2, record)
     eccentricity = min_eccentricity(geo.unsupported_length_mm, geo.diameter_mm)
     puz = (
         calculate_puz_for_area(
@@ -176,7 +215,14 @@ def check_circular_member(request: CircularColumnInputV1) -> _Result:
         else None
     )
     strength_status, strength = _HOLD, None
-    if short and mat.fck_nmm2 <= 60 and cage.section_admitted and puz is not None:
+    if (
+        current
+        and short
+        and column
+        and 20 <= mat.fck_nmm2 <= 60
+        and cage.section_admitted
+        and puz is not None
+    ):
         if actions.pu_kn >= puz:
             strength_status = _FAIL
             record(
@@ -200,11 +246,28 @@ def check_circular_member(request: CircularColumnInputV1) -> _Result:
                 )
             else:
                 strength_status = _PASS if strength["governing_ratio"] <= 1 else _FAIL
+                # Missing anchorage can leave a short axial action between
+                # the two limits. Show the tied value without presuming either
+                # failure or the 5% increase until the spiral is established.
+                if (
+                    strength_status is _FAIL
+                    and strength["method"] == "short_axial"
+                    and isinstance(submitted, CircularSpiralV1)
+                    and submitted.axial_enhancement
+                    and restraint is _HOLD
+                    and actions.pu_kn
+                    <= _HELICAL_ENHANCEMENT_FACTOR * strength["tied_axial_capacity_kn"]
+                ):
+                    strength_status = _HOLD
                 record(
                     "COLUMN.CIRCULAR_STRENGTH",
                     strength_status,
                     "actions",
-                    "Check the admitted short axial capacity or signed fixed-compression interaction.",
+                    (
+                        "Confirm spiral anchorage before deciding this axial demand above the tied capacity."
+                        if strength_status is _HOLD
+                        else "Check the admitted short axial capacity or signed fixed-compression interaction."
+                    ),
                     actual=strength["governing_ratio"],
                     limit=1,
                     source_reference=_SCOPE,
@@ -234,9 +297,8 @@ def check_circular_member(request: CircularColumnInputV1) -> _Result:
             "strength": strength,
         },
         workflow_id=_WORKFLOW,
-        engineering_status=(
-            _FAIL if _FAIL in statuses else _HOLD if _HOLD in statuses else _PASS
-        ),
+        bind_artifact=True,
+        engineering_status=combined_column_status(*statuses),
         assumptions=(
             "Positive Mx compresses the top and positive My compresses the left.",
             "Bar angles increase clockwise from the right, using top-left section coordinates.",
@@ -257,15 +319,12 @@ def check_circular_member(request: CircularColumnInputV1) -> _Result:
 
 
 def _checked_result(result: _Result) -> tuple[CircularColumnInputV1, str]:
-    request, identity = result.request, result.envelope.result_identity
-    if (
-        result.workflow_id != _WORKFLOW
-        or not isinstance(request, CircularColumnInputV1)
-        or identity is None
-        or identity.input_hash is None
+    request = result.request
+    if result.workflow_id != _WORKFLOW or not isinstance(
+        request, CircularColumnInputV1
     ):
         raise TypeError("A circular column member result is required")
-    return request, identity.input_hash
+    return request, _require_bound_family_artifact(result)
 
 
 def render_circular_member_svg(result: _Result) -> str:
@@ -289,7 +348,7 @@ def render_circular_member_svg(result: _Result) -> str:
         for bar in calc["bars"]
     )
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {diameter} {diameter}" width="320" role="img" aria-labelledby="title">
-<title id="title">{escape(result.identity.case_id)} circular column section · {result.engineering_status.value}</title>
+<title id="title">{escape(result.identity.case_id)} circular column section · {result.envelope.overall_status.value}</title>
 <desc>Diameter {diameter:g} mm · Input SHA-256 {input_hash} · Local restraint {calc['restraint_status']}</desc>
 <circle cx="{centre}" cy="{centre}" r="{centre}" fill="#f4f7fa" stroke="#172b4d"/>
 {ring}{bars}</svg>
@@ -366,8 +425,8 @@ def render_circular_member_html(result: _Result) -> str:
 <html lang="en"><meta charset="utf-8"><title>Circular column check</title>
 <style>body{{font:16px system-ui;margin:2rem;color:#172b4d}}svg{{max-width:100%;height:auto}}code{{overflow-wrap:anywhere}}</style>
 <h1>Circular column check</h1>
-<p>Case {escape(result.identity.case_id)} · Station {actions.check_station_mm:g} mm</p>
-<p><strong>Engineering status {result.engineering_status.value}</strong> · {result.envelope.review_status.value}</p>
+<p>Member {escape(result.identity.member_id or 'unspecified')} · Case {escape(result.identity.case_id)} · Station {actions.check_station_mm:g} mm</p>
+<p><strong>Overall status {result.envelope.overall_status.value} · Engineering status {result.engineering_status.value}</strong> · {result.envelope.review_status.value}</p>
 <p>Section strength {calc['strength_status']} · Local restraint {calc['restraint_status']}</p>
 <p>Input SHA-256 <code>{input_hash}</code></p>
 <p>Pu {actions.pu_kn:g} kN · Mx {actions.mx_knm:g} kNm · My {actions.my_knm:g} kNm</p>

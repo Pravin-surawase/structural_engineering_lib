@@ -35,7 +35,7 @@ from structural_lib.services.canonical_family import (
     canonical_family_result,
     require_request_type,
 )
-from structural_lib.services.column_member import _rectangular_column_scope
+from structural_lib.services.column_member import _column_scope
 from structural_lib.services.column_positioned_member import (
     evaluate_positioned_rectangular_cage,
 )
@@ -403,7 +403,7 @@ def _check_slender_rectangular_member(
         )
     # With axis-specific restraint, the longer effective length controls
     # whether both axes fall in the pedestal range.
-    column_profile = _rectangular_column_scope(
+    column_profile = _column_scope(
         max(geometry.x.effective_length_mm, geometry.y.effective_length_mm),
         min(geometry.b_mm, geometry.D_mm),
         request.materials.fck_nmm2,
