@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-15
+last_updated: 2026-12-29
 doc_type: guide
 complexity: advanced
 tags: [column, circular, detailing, bbs, is456]
@@ -27,7 +27,10 @@ extra turns and pitches at both ends.
 
 Use the [example script](../../../Python/examples/circular_column_detailing.py)
 and [frozen cases](../../verification/library-029-col07-circular-member.json)
-with the audited source wheel, version `0.34.0`. Render the original
+with the matching source checkout. The
+[F11 corrections](../../planning/engineering-verification.md#f11-circular-column-results)
+follow the published `0.34.0` package. Recheck saved inputs on the new
+build. Render the original
 checked result with `column.render_circular_detailing_html`,
 `column.render_circular_detailing_svg` or
 `column.render_circular_detailing_bbs_csv`. The SVG and BBS functions return
@@ -41,6 +44,15 @@ The tied case places 20 Ø10 rings. The spiral case uses one continuous
 [independent replay](../../verification/check_library_029_col07_circular_reference.py)
 verifies the quantities and theoretical steel mass of 113.196 kg for
 the tied case and 133.557 kg for the spiral case.
+
+The circular workflow treats `end_hoop_offset_mm` and
+`max_end_hoop_offset_mm` as the declared minimum and maximum distances
+from each end face to the outermost transverse centreline. The rings are
+75 mm from each face. The spiral starts its body at 90 mm, so 1.5 turns
+at 15 mm place its extreme centreline 67.5 mm from the face. Check clear
+cover separately to the steel surface. The member elevation projects
+all eight bars with separate width and length scales. Some bars coincide
+in projection. Use the section and marks to distinguish them.
 
 ## Tied circular shear replay
 
@@ -94,7 +106,11 @@ revision and input hash. The shear outputs identify the governing row and
 station. The passing BBS contains 20 Ø10 rings and eight Ø20 longitudinal
 bars, with a theoretical mass of 113.196 kg.
 The BBS is withheld for a stale ring cut register, missing spiral pitch or
-crowded turns.
+crowded turns. A component beyond the resistance of both legs fails even
+when the other plane is present. An unresolved combination with no
+independent failure stays on HOLD. A stale analysis supplies no current
+shear. The supplied circular area and two-leg assumptions need separate
+justification for a project.
 
 ## One checked circular compression contact lap
 
@@ -121,6 +137,9 @@ detail, use the [circular-member check](circular-column-member-check.md).
 The 840 mm overlap meets the 797.5 mm requirement. The upper transfer
 layout governs at U1 MID and B with a utilization of 0.202402. The drawing
 shows each longitudinal piece, the CL1 bounds and the 26 R1 stations.
+A 780 mm lap fails even when MID or the current analysis is missing.
+In that situation inspect `lap_geometry` for the physical checks.
+The result withholds transfer strength and any schedule.
 The BBS contains 35 pieces with a theoretical mass of 119.633 kg.
 The three FAIL and four HOLD controls retain the diagnostic report and
 withhold the drawing and BBS.

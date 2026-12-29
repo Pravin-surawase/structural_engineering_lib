@@ -5,6 +5,34 @@
 
 ---
 
+## 2026-12-29 — Session: F11 circular columns
+
+**Task:** STRUCTLIB-F11-CIRCULAR
+**Agent:** MAIN
+**Branch:** `codex/f11-circular-columns`
+**Focus:** Trace signed column actions from the supplied circular cage to the drawing and bar schedule.
+
+### Completed
+
+- [F11 evidence](planning/engineering-verification.md#f11-circular-column-results) covers 20 complete library files, 40 archived cases, 111 targeted controls, 289 capacity comparisons, 40 separate helix distance checks and six example exports. Four of 18 detailing cases qualify for nominal schedules.
+
+### Issues encountered
+
+- The section could accept M15 or pedestal geometry. Missing evidence hid short laps and overloads. Spiral strength could rely on unverified placement. End offsets, copied requests and projected bar coordinates could disagree with the claimed cage.
+
+### Root causes and resolutions
+
+- Reuse the physical cage and the common column scope. Check cut evidence, current loads, transfer and physical fit separately. Resolve the minimum helical separation in three dimensions. Bind reports to the original result and project the actual bar centres.
+- In 2,236 selected tests, a new M20 test retained the M30 projections. Verified the 1,000 mm failure and the 1,300 mm pass against 1,132.8125 mm. Preserved the interior ring grid with two further controls. All 142 affected cases passed on the final source.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+- Continue F11 with supplied slabs. D13D stays paused and G+1 remains on HOLD.
+
 ## 2026-12-29 — Session: F11 braced slender columns
 
 **Task:** STRUCTLIB-F11-SLENDER

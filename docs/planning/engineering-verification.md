@@ -9,11 +9,12 @@
 
 ## Start here
 
-**Continue F11 with circular column detailing.** Read the
-[slender results](#f11-slender-column-results) and [short rectangles](#f11-rectangular-column-results).
-Start at `services/column_circular_detailing.py`. Trace the COL05 cage
-through COL07 ring and spiral restraint, confinement eligibility, shear,
-lap transfer, signed actions, anchorage and issued quantities.
+**Continue F11 with supplied slabs.** Read the
+[circular column results](#f11-circular-column-results) and the
+[F05 placement checks](#f05-results). Start at
+`codes/is456/slab/classification.py`. Trace support assumptions and
+effective spans through signed strip actions, actual top and bottom
+layers, serviceability and reports. Preserve the S1 and FS1 originals.
 Continue one member family at a time through the [review sequence](#review-sequence).
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
@@ -289,7 +290,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. Next verify circular detailing. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. Next verify supplied slabs. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
 | F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
 | F14 · Outputs and regression | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity through consumers. Repeat original, corrected, stale and incomplete examples on a clean install before making a release claim. |
@@ -1865,10 +1866,130 @@ controls from the repository root.
 ./scripts/python_runtime.sh -m pytest Python/tests/integration/test_{slender_rectangular_column_member,column_slender_contact_splice,column_stack}.py -q
 ```
 
-Next trace 22 circular COL05 cases and the six detailing, eight lap and
-four shear cases through the supplied rings and spirals. Keep the
-original rectangular and beam controls. Connection acceptance remains
-separate. G+1 stays on HOLD and D13D remains paused.
+Keep these controls alongside the [circular cases](#f11-circular-column-results).
+Connection acceptance remains separate. G+1 stays on HOLD and D13D remains paused.
+
+## F11 circular column results
+
+Starting at `79757531`, read 20 complete library files and traced the
+two public workflows from saved input to status, report and schedule.
+The [register](../verification/python-file-review.csv) now records 217 of
+465 files read in full. Source `732cfd57` follows the 0.34.0 release.
+Recompute saved requests. The changes do not qualify an installed package.
+
+### What changed the decisions
+
+- `load_circular_member`, `load_circular_column_detailing` and the check
+  functions now validate copied nested values, including bracing, station
+  uniqueness and the two credited ring legs. Bind section artifacts to
+  the original input, build, calculation and decision. Altering a bar
+  coordinate or reported utilization invalidates the output.
+- `check_circular_member` applies the shared column scope. M15 formerly
+  passed a section check and raised a bond error in detailing. Both
+  return FAIL with no unsupported development value. Above M60 requires
+  evidence. Use effective length for the short column interval
+  `3 < le/D < 12`, unsupported length for minimum eccentricity. Check
+  hinged, fixed–hinged and fixed ends at both limits and 0.01 mm to
+  either side in effective length.
+- `check_bar_spacing` separates the clear chord between neighbours
+  from the outer peripheral interval. `create_column_detailing` allows
+  for the ring inside the cover. Six Ø25 bars in a Ø575 member with
+  40 mm cover and Ø10 rings have 200 mm clear but 301.069 mm on the
+  periphery. They fail. Ø570 gives 298.451 mm on the periphery.
+  Count-only restraint remains HOLD. Cancel π/4 when comparing circular
+  steel fractions. Four exact 0.8% or 4% boundary cases now pass within
+  this profile. Check ±0.001 mm in diameter.
+- `check_circular_column_detailing` checks the physical grid, closure cut,
+  actions, development, lap geometry and transfer on their own evidence.
+  A stale analysis supplies no current strength or shear. A 780 mm lap
+  still fails against 797.5 mm when MID, the action source or the current
+  cut register is absent. Preserve STALE separately. The two exact end
+  cuts of the supported contact lap are the only exemptions from the
+  ring grid. A 30 mm interior cut before the first 75 mm ring stays held.
+- Apply both declared centre offset bounds to the outermost turns and
+  rings. The 75 mm ring offset cannot satisfy a 76 mm minimum. The
+  67.5 mm spiral offset cannot satisfy 68 mm. Both previously qualified
+  schedules, as did a copied duplicate station. Withhold drawings and
+  BBS on FAIL, HOLD or STALE. Section-only projections remain diagnostic.
+
+### Independent circular example
+
+Check [IS 456:2000](https://www.cracindia.in/admin/uploads/IS-456.pdf)
+clauses 6, 25, 26, 38–40 and [IIT Kharagpur Lesson 22](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m10l22.pdf).
+Treat end offsets, the closure register, shear geometry and the
+supported 4% ceiling as explicit profile or project inputs.
+
+The [Ø450 section](../cookbook/python/circular-column-member-check.md)
+has M30 concrete, eight Fe500 Ø20 bars at radius 165 mm and a Ø10 ring
+or spiral. The clear chord is 106.285533 mm. The periphery interval is
+176.714587 mm. Rebuild coordinates from angle, including rotations.
+Integrate circular concrete chords analytically and add each signed steel
+force net of displaced concrete. At 650 kN, +70 and +40 kN·m the signed
+demand ray gives 183.315 kN·m. The interaction contour governs at
+0.581179 against 0.439804 on the direct ray. The spiral adds no bending
+credit. The largest axial and off-axis moment residuals across 289
+comparisons were below 0.0000001 kN and 0.00000001 kN·m respectively.
+
+At 2,800 kN in short axial compression, the tied limit is 2,720.305 kN.
+Only a qualifying anchored spiral raises it to 2,856.320 kN. Its volume
+ratio is 0.013788 against 0.012470 with strength capped at 415 MPa.
+Missing end pitch leaves that demand on HOLD with factor 1.00.
+Overlapping turns fail. For diameter D and pitch p, minimise the sum of
+the squared chord and squared rise from half to one full turn. A lower
+bound alone could reject physically separate turns. An independent
+grid and interval search agreed within 0.000000001 mm in 40 additional
+comparisons. These numerical limits do not establish site tolerances.
+
+With supplied depth 0.8D and area capped at 0.8Ag, two Ø10 legs at
+150 mm give 51.978006 kN from concrete plus 136.112643 kN from steel.
+Check ±0.0001 kN around the resistance for both axes and Fe250, Fe415
+and Fe500. At −120 kN the specimen passes. A −210 kN component fails
+even with an orthogonal action or stale cut register. Two components
+within their individual bounds remain HOLD without an interaction
+method. No sharing or resultant rule has been assumed.
+
+### Transfer, schedules and replay
+
+For the [CL1 contact pair](../cookbook/python/column-circular-member-detailing.md#one-checked-circular-compression-contact-lap)
+check the lower, overlap and upper sections with 8, 9 and 8 physical
+bars. Use only eight for each strength check. The upper layout governs
+at MID and B with utilization 0.202402. Minimum gross compression is
+0.585902 MPa. Unrelated bars clear by 87.576 mm and the declared
+closure sector clears by 27.705 mm. The pair overlaps 840 mm against
+1.10 × 725 = 797.5 mm. Each straight projection needs 906.25 mm.
+Reducing the concrete grade to M20 raises that to 1,132.8125 mm.
+
+| Member case | Independent quantity basis | Pieces | Length (m) | Mass (kg) |
+|---|---|---:|---:|---:|
+| Tied and single-plane shear, each | Eight 5 m bars, twenty 1,180 mm rings | 28 | 63.600 | 113.196 |
+| Spiral | Eight 5 m bars, one Ø360 centreline with 47 turns at 60 mm and three end turns at 15 mm | 9 | 96.623716 | 133.557 |
+| Contact lap | Seven 5 m bars, 2,970 and 2,870 mm partners, 26 rings | 35 | 71.520 | 119.633 |
+
+Compare each mark at 7,850 kg/m³, the projected centres, station grids,
+revision and input identity. Six example exports matched direct calls.
+The 22 COL05, six continuous, eight lap and four shear cases retain
+11 PASS, 16 FAIL and 13 HOLD engineering outcomes. One HOLD is STALE
+overall. Only four of 18 detailing cases issue schedules.
+
+The local frozen targets (SHA-256 `50b6991ed545a50d4c492a6013692d34f99cc33aa16db37efc97d303bb7353fc`)
+also include 111 targeted controls. Before correction 46 disagreed,
+including 18 known failures hidden by HOLD. All now agree, including
+ten rejected inputs or altered outputs. Keep full precision for decisions.
+For the new comparisons use 10⁻⁵ kN or kN·m, 10⁻⁷ utilization and
+10⁻⁶ mm or kg. Allow half the last displayed digit for rounded values.
+Replay the repository references and regression tests from the root.
+
+```bash
+./scripts/python_runtime.sh docs/verification/check_library_029_col05_reference.py
+./scripts/python_runtime.sh docs/verification/check_library_029_col07_circular_reference.py
+./scripts/python_runtime.sh docs/verification/check_library_030_col07_circular_lap_reference.py
+./scripts/python_runtime.sh docs/verification/check_library_030_col07_circular_shear_reference.py
+./scripts/python_runtime.sh -m pytest -q Python/tests/integration/test_circular_column_*.py Python/tests/codes/is456/column/test_detailing.py
+```
+
+The ordinary model still needs independent project evidence for actual
+restraint, closure, load completeness, seismic detailing and construction.
+Keep G+1 on HOLD and D13D paused. Continue with supplied slabs.
 
 ## First session
 
