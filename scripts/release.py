@@ -1898,6 +1898,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
                 *_repo_only_test_ignore_args(),
             ],
             cwd=temp_root,
+            # The weekly wheel job allows 35 minutes. Keep 10 minutes for
+            # building, installation, import checks and the CLI workflow.
+            timeout=25 * 60,
             env=clean_env,
         )
         _assert_package_import_from_venv(
