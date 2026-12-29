@@ -141,6 +141,21 @@ jobs:
             python ../scripts/release.py authorization-check --version "$RELEASE_VERSION" --target github-release
           fi
 
+      - name: Recheck repository lock and installed Python profiles
+        if: steps.version.outputs.execute == 'true'
+        working-directory: .
+        run: |
+          python -m pip install 'pip-audit>=2.9,<3'
+          python -m scripts._lib.release_dependencies --output dependency-audit
+
+      - name: Preserve release dependency checks
+        if: always() && steps.version.outputs.execute == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-dependency-audits
+          path: dependency-audit/
+          retention-days: 30
+
       - name: Install package
         if: steps.version.outputs.retained != 'true' && steps.version.outputs.execute == 'true'
         run: |

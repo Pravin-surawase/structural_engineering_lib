@@ -54,37 +54,49 @@
       "floor-review-wheel": "PASS",
       "floor-review-sdist": "PASS"
     },
-    "receipt_sha256": "9a75760efc43f32e3cff29a73c47385e18d87af8d52a6fb05e438294c9309cb8",
+    "receipt_sha256": "8b7ef376a3228f64c9f0db4f68e923f5f325075685d295573aa1e97748aa38cf",
     "performance_comparison": {
       "beam": {
-        "median_ratio": 0.06760670797196651,
+        "median_ratio": 0.07029003980123544,
         "limit": 3.0,
         "passed": true
       },
       "batch100": {
-        "median_ratio": 0.17896978318806314,
+        "median_ratio": 0.17869522716421565,
         "limit": 3.0,
         "passed": true
       }
     },
     "verification_update": {
-      "source_head": "ba85faef8e7610de6ada2bebbead4219f713e81a",
-      "changed_verifiers": [
-        "docs/verification/replay_library_027_members.py",
-        "scripts/_lib/release_qualification.py",
-        "scripts/_lib/release_slab_footing.py",
-        "scripts/verify_lib_pro_012_s0_artifact.py"
-      ],
+      "source_head": "ca3c08a66669f845a8665a561a782677e0752d7e",
       "profiles_repeated": [
-        "beam-column-sdist",
+        "base",
+        "sdist",
+        "dev",
+        "dxf",
+        "render",
+        "report",
+        "pdf",
+        "validation",
+        "cad",
+        "pmm",
+        "docs",
+        "etabs",
+        "xlsx",
+        "exports",
+        "transport",
+        "examples",
+        "baseline",
         "beam-column-wheel",
-        "slab-footing-sdist",
+        "beam-column-sdist",
         "slab-footing-wheel",
-        "transport"
+        "slab-footing-sdist",
+        "floor-review-wheel",
+        "floor-review-sdist"
       ],
-      "unaffected_profiles_retained": 18,
-      "basis": "Independent beam equilibrium uses the design steel stress at each actual depth. Slab cases retain shear and service checks alongside the known flexure failures. Repeated profiles use fresh output directories. No build input changed."
-    }
+      "basis": "Reran all 23 environments on the original archives. The pinned installation tools and selected distributions must together match the final package list. Measured base inventory was independently reproduced with CycloneDX and exact-wheel acceptance."
+    },
+    "dependency_inventory_sha256": "fe7bf8c4cd9563d639a536001f39edd85bdfd576e06976e6ad975f9c5a24e8f0"
   },
   "installed_wheel_uat": {
     "schema_version": "exact-wheel-uat-receipt/v1",
@@ -99,7 +111,7 @@
       "recorded_package_files": 466
     },
     "matrix_sha256": "dd52015061a443e16f93bb5828016b5e96a580e3e0ebe4516e31a29db88c7757",
-    "receipt_sha256": "0e79e29acebeb7a601d94db1d7bc829cffff6ad1105c709f75d0373cff2aac1b",
+    "receipt_sha256": "9826ec577b135c0e25bc5866f04b10ea9ad0233db06ca5243ae9b2ebc8804c5e",
     "receipt_method": "Installed the retained 0.35.0 wheel in an isolated base environment. Checked its SHA-256 and all package files against the wheel RECORD.",
     "cases": [
       {
@@ -234,8 +246,8 @@
       {
         "type": "library",
         "name": "pip",
-        "version": "26.0.1",
-        "purl": "pkg:pypi/pip@26.0.1"
+        "version": "26.3.1",
+        "purl": "pkg:pypi/pip@26.3.1"
       },
       {
         "type": "library",
@@ -252,8 +264,8 @@
       {
         "type": "library",
         "name": "setuptools",
-        "version": "82.0.0",
-        "purl": "pkg:pypi/setuptools@82.0.0"
+        "version": "84.2.1",
+        "purl": "pkg:pypi/setuptools@84.2.1"
       },
       {
         "type": "library",
@@ -276,8 +288,8 @@
     "generation": {
       "tool": "cyclonedx-py 7.3.0",
       "target": "clean exact-wheel base environment",
-      "sbom_sha256": "ae2cabe3cbb3357fabfedfa1392f7d683624c9fb141c554aed9552dd440e59e7",
-      "dependency_binding_receipt_sha256": "f20c7279f15ca791fcecd3c4a602f436235a90e49a342c5160945922f2893f8a"
+      "sbom_sha256": "3c100a9f2ba672d8e89f82667dc65a2c6400ed762f8904281901f5f09eb79b23",
+      "dependency_binding_receipt_sha256": "6ecae506a53b3c570c0c5fc6d8a7f97305da7e481653f30092ae50d0031d0250"
     }
   },
   "saved_input_verification": {
@@ -321,5 +333,121 @@
     "decision_controls_sha256": "c0ba056b46dcf7e0e20fb2e6f74705cd1bd11595dfee4f65b21cf49e3b9ccb81"
   },
   "professional_approval": false,
-  "qualified_review_required": true
+  "qualified_review_required": true,
+  "dependency_review": {
+    "observed_utc": "2026-12-29T21:36:08.547142+00:00",
+    "scope": "Retained qualified installations on macOS arm64, Python 3.11.15. Fresh scans are required on the release revision and at publication.",
+    "lock_sha256": "5d397e65ad43d58ddac45af9c434152ad44bcc9da8a2572dc39a5e5c8b036760",
+    "inventory_sha256": "fe7bf8c4cd9563d639a536001f39edd85bdfd576e06976e6ad975f9c5a24e8f0",
+    "locked_versions": 142,
+    "distinct_public_versions": 123,
+    "profile_count": 23,
+    "installed_rows": 556,
+    "public_versions_different_or_absent_from_lock": 78,
+    "unfiltered_audit_summary_sha256": "b1c2f120cc63ba7bbc31031326cabb04dc1819bcd1d2cb81427e7dec6887257b",
+    "public_archive_check": {
+      "verified_versions": 123,
+      "yanked": 0,
+      "receipt_sha256": "93c2ea74373e235b042a35affa45d87adcb71c2dfa94c0576d5c0fe31d7be739"
+    },
+    "findings": [
+      {
+        "aliases": [
+          "GHSA-rr9w-vmjp-9cg9"
+        ],
+        "fix_versions": [],
+        "id": "CVE-2026-137940",
+        "package": "pillow==13.0.0",
+        "profiles": [
+          "repository-lock"
+        ]
+      },
+      {
+        "aliases": [
+          "GHSA-rr9w-vmjp-9cg9"
+        ],
+        "fix_versions": [],
+        "id": "CVE-2026-137940",
+        "package": "pillow==13.0.0",
+        "profiles": [
+          "cad",
+          "exports",
+          "pdf",
+          "render"
+        ]
+      }
+    ],
+    "applicability": {
+      "source": "https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9",
+      "independent_software_reviewer": "Independent Codex release reviewer",
+      "reviewed_at_utc": "2026-12-29T21:17:20Z",
+      "review_scope": "Same distribution pair and optional runtime files before the tool refresh. Qualified files outside the two setup tools did not change.",
+      "opinion": "Scoped risk acceptance could be justified for the reviewed workflows. Reassess after any patch, dependency change or change to image processing.",
+      "replay_at_utc": "2026-12-29T21:33:12.160980+00:00",
+      "replay_sha256": "c7a636e3f9c5a97fa79574ffed7c649596e28a01bf9df85a23b73beecb2079da",
+      "method": "Reinstalled from verified wheel files. Ran the maintained profile probes with import observation. Afterwards each isolated process imported PIL.ImageMath as a positive detector control. No fault was triggered.",
+      "observations": {
+        "render": {
+          "checked_outputs": 6,
+          "affected_modules_loaded": [],
+          "control_detected": [
+            "PIL.ImageMath",
+            "PIL._imagingmath"
+          ]
+        },
+        "pdf": {
+          "checked_outputs": 6,
+          "affected_modules_loaded": [],
+          "control_detected": [
+            "PIL.ImageMath",
+            "PIL._imagingmath"
+          ]
+        },
+        "exports": {
+          "checked_outputs": 13,
+          "affected_modules_loaded": [],
+          "control_detected": [
+            "PIL.ImageMath",
+            "PIL._imagingmath"
+          ]
+        },
+        "cad": {
+          "checked_outputs": 0,
+          "affected_modules_loaded": [],
+          "control_detected": [
+            "PIL.ImageMath",
+            "PIL._imagingmath"
+          ]
+        }
+      },
+      "limits": "The CAD profile checks PyVista availability only. These runs cannot rule out image arithmetic in other workflows, external applications or untested platforms."
+    },
+    "disposition": "HOLD",
+    "scope_decisions": {
+      "base": "CLEAN",
+      "baseline": "CLEAN",
+      "beam-column-sdist": "CLEAN",
+      "beam-column-wheel": "CLEAN",
+      "cad": "HOLD",
+      "dev": "CLEAN",
+      "docs": "CLEAN",
+      "dxf": "CLEAN",
+      "etabs": "CLEAN",
+      "examples": "CLEAN",
+      "exports": "HOLD",
+      "floor-review-sdist": "CLEAN",
+      "floor-review-wheel": "CLEAN",
+      "pdf": "HOLD",
+      "pmm": "CLEAN",
+      "render": "HOLD",
+      "report": "CLEAN",
+      "repository-lock": "HOLD",
+      "sdist": "CLEAN",
+      "slab-footing-sdist": "CLEAN",
+      "slab-footing-wheel": "CLEAN",
+      "transport": "CLEAN",
+      "validation": "CLEAN",
+      "xlsx": "CLEAN"
+    }
+  }
 }

@@ -26,6 +26,55 @@ describes changed inputs and decisions.
 - [ ] Record production approval, verify the merge and tag the approved revision.
 - [ ] Verify the public archives and installation on PyPI and GitHub.
 
+### Current dependency decision
+
+The [0.35.0 review](../verification/library-0350-release-artifacts.json) records
+a hold. The base inventory contains no Pillow. The repository lock and the
+render, PDF, CAD and combined export profiles resolve Pillow 13.0.0. The
+[upstream advisory](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
+concerns availability during image arithmetic. No affected module loaded
+in the four observed workflows. All four positive import controls detected
+the module. The CAD check establishes dependency availability only.
+After a fix, refresh the lock and affected profiles, verify the complete
+installed inventory and repeat both scans. Preserve unrelated evidence only
+when the distribution identities and relevant verification inputs still match.
+
+### Dependency verification for retained releases
+
+The [installation inventory](../verification/library-0350-dependencies.json) records
+the exact versions and archive hashes in each qualified environment. The
+[retained record](../verification/library-0350-release-artifacts.json) binds its
+digest to the wheel, source archive, Python tree and qualification receipt.
+The repository lock also covers application and development packages. It
+cannot predict every version installed by a package consumer.
+
+1. Start each qualification environment without preinstalled packages. Install
+   the hash-pinned tools in `scripts/release-tools.txt`, then install the requested
+   distribution and extras. Require `pip check`, the profile probes and an exact
+   match between both pip reports and the final environment.
+2. Record the reviewed qualification receipt digest and the clean base CycloneDX
+   inventory. Generate the portable inventory from that receipt and the adjacent
+   `installed-outputs` reports. Record the printed digest under
+   `qualification.dependency_inventory_sha256` before independent review.
+3. Run the strict repository and profile scans below. Weekly Verification and
+   publication repeat them. Both require complete results. Inspect the raw reports
+   and the per-profile summary. Missing, skipped, stale or conflicting evidence
+   blocks release. Independent review and publication approvals remain separate.
+
+```bash
+./scripts/python_runtime.sh -m scripts._lib.release_dependencies \
+  --capture "$receipt" --output docs/verification/library-0350-dependencies.json
+./scripts/python_runtime.sh -m scripts._lib.release_dependencies \
+  --output "$evidence_directory"
+```
+
+The scan uses `pip-audit` on already resolved pins. It checks the published
+0.25.0 comparison package separately from the two unpublished 0.35.0 files.
+The retained archive checks verify those two files. Each distinct public
+version is checked once per inventory and mapped back to every affected
+profile. Review a changed resolution as new evidence. These records describe
+the tested platform and do not cover every future installation.
+
 <a id="0340-prepared-candidate"></a>
 
 ## 0.34.0 published and verified

@@ -369,13 +369,13 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-lock.txt
 
-      - name: Audit locked Python dependencies
+      - name: Audit repository lock and installed Python profiles
         run: |
           python -m pip install 'pip-audit>=2.9,<3'
-          pip-audit --strict --no-deps --requirement requirements-lock.txt \
-            --format json --output pip-audit-report.json
+          python -m scripts._lib.release_dependencies --output dependency-audit
 
       - name: Set up Node.js 24
+        if: ${{ !cancelled() }}
         uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -383,6 +383,7 @@ jobs:
           cache-dependency-path: react_app/package-lock.json
 
       - name: Audit production npm dependencies
+        if: ${{ !cancelled() }}
         working-directory: react_app
         run: |
           npm ci
@@ -422,7 +423,7 @@ jobs:
           name: weekly-dependency-audits
           path: |
             requirements-lock.txt
-            pip-audit-report.json
+            dependency-audit/
             react_app/npm-audit-report.json
           retention-days: 30
 

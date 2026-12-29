@@ -134,6 +134,11 @@ def verify_retained(
         "qualification-summary.json": qualification,
         "sbom.json": record["qualified_base_sbom"],
     }
+    if tuple(map(int, version.partition("a")[0].split("."))) >= (0, 35, 0):
+        from .release_dependencies import load_inventory
+
+        inventory, _ = load_inventory(path, record, pair["declared_extras"])
+        documents["dependency-inventory.json"] = inventory
     for name, data in documents.items():
         (evidence / name).write_bytes(encoded(data))
     authorization = json.loads(
