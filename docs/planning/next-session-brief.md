@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.34.0 is published and verified](../getting-started/releases.md#v0340-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.34.0/public-install-verification.json) |
-| **Next** | [F11 · Check deep beams and DB01](engineering-verification.md#start-here). D13D stays paused. The synthetic building remains on HOLD. |
+| **Next** | [F11 · Check isolated footings and F1–F2](engineering-verification.md#start-here). D13D stays paused. The synthetic building remains on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -14,15 +14,15 @@
 
 ## Next work
 
-Read the [stair results](engineering-verification.md#f11-staircase-results).
-The [register](../verification/python-file-review.csv) has 39 of 106 F11
+Read the [deep beam results](engineering-verification.md#f11-deep-beam-results).
+The [register](../verification/python-file-review.csv) has 34 of 106 F11
 entries awaiting a first full read. Read each contributing file in full
 and freeze independent cases before editing.
 
-1. Start at `codes/is456/deep_beam/models.py`. Check all 2,200 DB01
-   layouts, including 61 flagged even without cover under the original
-   centre-distance convention. Check supports, effective span, load
-   position, lever arm, tie force, bar arrangement, anchorage and reports.
+1. Start at `codes/is456/footing/bearing.py` for isolated footings.
+   Replay F1–F2 and F06. Separate service sizing from factored pressure.
+   Trace both axes, punching, the supporting area, dowels and reports.
+   Keep the original 2,200 DB01 inputs separate from the new drawings.
    Preserve SC1, SC02, explicit stair supports and WA01 restraints.
    Preserve all S1 and FS1 decisions, B02 and B04 support selections,
    the declared-depth shear failure and 11 m flat service failure.
@@ -320,7 +320,7 @@ staging and production decisions, and verify public delivery again.
 ## Latest Handoff (auto)
 
 <!-- HANDOFF:START -->
-- Date: 2026-12-29
+- Date: 2026-12-30
 - [F05](engineering-verification.md#f05-results) verified placed depths in beams, S1, CF1 and FS1. Preserve 43 eligible beam layouts out of 81 and the 15 F04 area rejections.
 - [F06](engineering-verification.md#f06-results) rejected 68 clashing layouts and held 34 nominally clear controls without a movement allowance. Retain both connected studies and the verified alternatives. Keep the original loads and placements.
 - [F07](engineering-verification.md#f07-results) followed bond, physical paths, lap restraints and schedules. Preserve the 370 mm full-stress failure and the 1,000 mm synthetic control.
@@ -336,6 +336,7 @@ staging and production decisions, and verify public delivery again.
 - [F11 braced walls](engineering-verification.md#f11-braced-wall-results) matched 555 cases across Python, JSON and HTTP. Retain 121 WA01 passes and 275 failures, 2,736 kN equality and the 2,232 kN control without rotation credit. Verify project restraint, cover and aggregate separately.
 - [F11 stairs](engineering-verification.md#f11-staircase-results) matched 3,334 cases per route. Preserve the SC1 upper landing failure, 864 SC02 passes and 2,016 failures, end anchorage controls and the long-span hold.
 
+- [F11 deep beams](engineering-verification.md#f11-deep-beam-results) matched 4,576 cases per route. Preserve all 61 flags, 1,652 failures and 548 holds in DB01. Only 236 separate synthetic drawings passed. Bearing and nodal checks stay external.
 - The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both connected options and the building remain on HOLD.
 <!-- HANDOFF:END -->
 

@@ -5,15 +5,15 @@
 **Status:** Active
 **Importance:** High
 **Created:** 2026-12-21
-**Last Updated:** 2026-12-29
+**Last Updated:** 2026-12-30
 
 ## Start here
 
-**Continue F11 with deep beams.** Read the [stair results](#f11-staircase-results)
-and start at `codes/is456/deep_beam/models.py`. Reconstruct DB01 across
-2,200 cases, including the 61 flagged layouts. Trace supports, effective
-span, load position, lever arm, tie force, bar packing, anchorage and
-the public decision. Freeze the centre-distance convention before checking fit.
+**Continue F11 with isolated footings.** Read the [deep beam results](#f11-deep-beam-results)
+and start at `codes/is456/footing/bearing.py`. Reconstruct the F1–F2 cases.
+Trace service sizing, factored soil pressure, both flexural and shear
+directions, punching, supporting area, load transfer, physical dowels
+and the saved decision. Preserve the F06 cage and movement controls.
 Continue one member family at a time through the [review sequence](#review-sequence).
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
@@ -289,7 +289,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. Next verify deep beams and DB01. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. Revisit SL01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. Next verify isolated footings and F1–F2. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. Revisit SL01 for actual fit. |
 | F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
 | F14 · Outputs and regression | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity through consumers. Repeat original, corrected, stale and incomplete examples on a clean install before making a release claim. |
@@ -2290,7 +2290,112 @@ The repository retains both full grids and the hand checker.
 ./scripts/python_runtime.sh -m pytest -q fastapi_app/tests/test_staircase.py fastapi_app/tests/test_building_gravity.py
 ```
 
-Continue F11 with deep beams and DB01. Keep G+1 on HOLD and D13D paused.
+See the [deep beam results](#f11-deep-beam-results) for the next review.
+
+## F11 deep beam results
+
+The review started on `db2d4225`. The changes in `c9d3e59f` follow the
+published 0.34.0 package. The [register](../verification/python-file-review.csv)
+records 14 complete library files along this path, six for the first time.
+Both HTTP files were also read in full. The total is now 250 of 465 files,
+with 34 of 106 F11 entries still queued. The [worked recipe](../cookbook/python/deep-beam-simply-supported.md)
+shows how to update a saved request without changing its action.
+
+### Reconstruct the original decisions
+
+DB01 varied web width (225, 250, 300, 350 mm), diameter (20, 22, 25, 28,
+32 mm), count (4 through 14) and maximum bar centre height (30, 35, 40,
+45, 50, 55, 60, 75, 100, 250 mm). All other quantities follow
+[HAND-01](../verification/india-2-deep-g0-scope-evidence.md#independent-benchmark-contract)
+with 1,600 mm net embedment each side and a 200 mm horizontal grid pitch.
+The archived `z_mm` is height above the tension face, distinct from the
+lever arm. Do not assign bar positions or end projections to these inputs.
+
+| Original inputs | Count | Earlier result | Current result |
+|---|---:|---|---|
+| Insufficient steel | 40 | FAIL | FAIL |
+| Impossible even at zero cover and zero required gap | 61 | PASS | FAIL |
+| Additional failures of ordinary aligned packing | 1,551 | PASS | FAIL |
+| No impossibility shown by that screen, centres and ends missing | 548 | PASS | HOLD |
+
+The old placement check compared only the highest centre with the band.
+It returned PASS on all 2,200 layouts. The original independent witness
+checks the disk area and the minimum horizontal separation of consecutive
+centres sorted by x. With diameter φ, cover c and maximum centre height h,
+the vertical separation cannot exceed h − c − φ/2. With zero clear gap
+the required width is at least 2c + φ plus (count − 1) times the square
+root of max(0, φ² − (h − c − φ/2)²), if a centre can fit at all. This
+reproduced all 61 flags at zero cover and 765 at diameter cover, including
+those 61. For DB01-0311, thirteen Ø25 bars in 225 mm with h = 30 mm
+need over 239 mm even with no cover or gap.
+
+For an incomplete request count the maximum ordinary aligned slots with
+minimum cover and clear gaps, even before reserving the face grids.
+Check the whole bar within the tension band. A necessary condition can
+establish failure. It cannot establish a pass. Failure takes priority
+over a missing drawing and neither state permits the Clause 29 shear flag.
+
+### Support, force and end checks
+
+- Apply IS 456:2000 through Amendment 6, 29.1–29.3.4, 26.2.1,
+  26.3.2, 26.4, 26.5.1.1, 36.4.2.1 and the Amendment 3 correction
+  to 32.5. Preserve the caller's positive factored moment, external
+  bearing and nodal confirmation and simple top-loaded solid member.
+  Reject an exact span/depth of two, including the former roundoff pass
+  with clear span 2,600 mm, centres 4,000 mm and depth 1,495 mm. Check
+  both lever branches and reconcile each centred support with the spans.
+- Eighteen synthetic top-load controls used equilibrium at both ends
+  and sections cut from either side of the peak. Only the resulting
+  moment enters the software. For a separate 1,200 kN force at 0.75 m
+  and 100 kN/m over 3 m, reactions are 1,050 and 450 kN. Both cuts
+  give 759.375 kN·m at the force.
+- HAND-01 gives 900 kN·m / 1.4 m = 642.857143 kN. At Fe500 / 1.15
+  this requires 1,478.571429 mm². Retain 1,477.832512 mm² from 0.87 fy
+  as a hand comparison. Four Ø22 bars give 1,520.530844 mm², 661.100367 kN
+  and 925.540514 kN·m. The rounded method would pass 925.8 kN·m.
+  Check steel limits separately using the placed centroid for minimum
+  steel or a lower bound if only the highest centre is known.
+- For uncoated deformed bars in M30 concrete at full 0.87 fy, bond stress is
+  2.4 N/mm². Verify 0.8 × 996.875 = 797.5 mm beyond each inner face
+  independently. For 850 mm net length and 25 mm cover, 875 mm to the
+  concrete end fits and 874.999 mm fails. Never infer end distance
+  from support width. Test both grades, M20–M60, each side and continuity.
+- Supply `tie_layout` for a bounded pass. Check every centre, aligned
+  rows, cover, aggregate, the side grids, pitch, minimum clear distances
+  and usable straight ends. In the separate 2,200 drawing trials use
+  cover max(25 mm, φ), 20 mm aggregate, two 200 mm bearings and 1,650 mm
+  from each inner face to the end. These long projections are synthetic.
+  Fit the widest centred row, then distribute bars in aligned rows up
+  to h. Keep every trial. **236 passed and 1,964 failed** that specific
+  arrangement. The screen reserves both crossed side layers on each
+  reinforced face. It does not rule out special placement methods.
+- Preserve omission and explicit null in v1 saved inputs. Revalidate
+  copied fields so an unsupported hanging load cannot disappear.
+  Replacing a calculation now yields STALE in the summary. Recalculate
+  legacy requests. Do not carry forward earlier pass reports.
+
+### Independent replay and limits
+
+The independent 45-digit decimal calculation and geometry checks were
+frozen before edits (targets SHA-256
+`160e7fab9942232e6452ca0ec09207641ef3b1ef9be02d976c5ef99dea258b68`).
+The same reviewer wrote the comparison and implementation. Direct Python,
+grouped saved JSON and HTTP each matched 4,576 decisions and their
+applicable numerical checks. This includes 176 controls beyond the two
+grids. Each route gave 320 bounded passes, 3,676 failures, 549 holds
+and 31 rejected inputs. Require exact status, 1e−11 for span/depth
+and 1e−7 absolute for unrounded mm, mm², mm²/m, kN, kN·m and N/mm².
+Allow 1e−6 for printed arithmetic only.
+
+```bash
+./scripts/python_runtime.sh -m pytest -q Python/tests/codes/is456/deep_beam Python/tests/integration/test_deep_beam_publication.py Python/tests/integration/test_family_facade_convergence.py fastapi_app/tests/test_deep_beam.py
+```
+
+The external check of statics does not turn this member calculation into
+a support, bearing, strut or nodal capacity design. Review the load path,
+project exposure, tolerances, construction sequence and any non-straight
+anchorage separately. No project approval or release follows. Continue
+F11 with isolated footings and F1–F2. Keep G+1 on HOLD and D13D paused.
 
 ## First session
 
