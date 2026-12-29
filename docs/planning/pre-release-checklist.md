@@ -28,16 +28,27 @@ describes changed inputs and decisions.
 
 ### Current dependency decision
 
-The [0.35.0 review](../verification/library-0350-release-artifacts.json) records
-a hold. The base inventory contains no Pillow. The repository lock and the
-render, PDF, CAD and combined export profiles resolve Pillow 13.0.0. The
-[upstream advisory](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
-concerns availability during image arithmetic. No affected module loaded
-in the four observed workflows. All four positive import controls detected
-the module. The CAD check establishes dependency availability only.
-After a fix, refresh the lock and affected profiles, verify the complete
-installed inventory and repeat both scans. Preserve unrelated evidence only
-when the distribution identities and relevant verification inputs still match.
+The [original audit](../verification/library-0350-release-artifacts.json) recorded
+a hold for Pillow 13.0.0 in the repository lock and four of the 23 installations
+(render, PDF, CAD and combined exports). The base installation excludes Pillow.
+The [upstream advisory](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
+concerns availability during image arithmetic. The affected modules were absent
+during the four observed workflows. All four import controls detected them.
+CAD coverage is limited to dependency availability. Other image operations
+remain outside this assessment.
+
+The [owner decision](../verification/library-0350-pillow-risk.json) allows
+only these exact findings on 0.35.0 through the review process. Both scans
+retain the findings. The summary marks the lock and four profiles
+`ACCEPTED_RISK`. Staging and production each need separate authorization.
+
+- **Before publication** stop at 00:00 UTC on 5 January 2027 or earlier if a fix
+  appears, the relevant evidence changes or live verification fails. Review any
+  change and repeat the affected qualification before proceeding.
+- **After publication** prepare 0.35.1 for a compatible fix or a new release
+  for broader changes. Update affected pins, requalify affected installations,
+  verify all 23 inventories and repeat both audits and release checks.
+  The decision does not carry forward. Follow up manually.
 
 ### Dependency verification for retained releases
 

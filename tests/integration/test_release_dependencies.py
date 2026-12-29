@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import datetime
+import hashlib
+import io
 import json
 import sys
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -13,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from _lib import release_dependencies as deps  # noqa: E402
 from _lib import release_qualification as qualification  # noqa: E402
+from _lib import release_risk as risk  # noqa: E402
 from _lib.release_retained import record_path  # noqa: E402
 
 
@@ -161,6 +166,7 @@ def test_both_workflows_gate_on_same_profile_scanner():
 def test_each_full_audit_can_block_release_independently(
     affected, tmp_path, monkeypatch
 ):
+    monkeypatch.setattr(risk, "DECISIONS", {})
     captured = []
 
     def fake_scan(pins, source, target, cache):
@@ -219,3 +225,207 @@ def test_scanner_cannot_reuse_old_output_or_filter_advisories(tmp_path, monkeypa
         deps._scan({"a==1"}, source, target, tmp_path)
     assert {"--strict", "--no-deps", "--disable-pip"} <= set(command)
     assert not any(arg.startswith("--ignore") for arg in command)
+
+
+def decision():
+    return deps._read(
+        record_path(ROOT, "0.35.0").with_name("library-0350-pillow-risk.json")
+    )
+
+
+def test_exact_risk_preserves_both_findings_and_other_clean_scopes(
+    tmp_path, monkeypatch
+):
+    approved = decision()
+    issue = dict(approved["findings"][0])
+    del issue["profiles"]
+    monkeypatch.setattr(deps, "_scan", lambda *args: [issue.copy()])
+    monkeypatch.setattr(risk, "_verify_source", lambda *args: None)
+    monkeypatch.setattr(risk, "_verify_current", lambda *args: None)
+    # Exercise this archived decision even after future lock updates.
+    digest = deps.sha256
+    monkeypatch.setattr(
+        deps,
+        "sha256",
+        lambda p: (
+            approved["lock_sha256"] if p.name == "requirements-lock.txt" else digest(p)
+        ),
+    )
+    deps.audit(ROOT, tmp_path)
+    result = deps._read(tmp_path / "dependency-audit.json")
+    assert result["decision"] == "ACCEPTED_RISK"
+    assert result["findings"] == approved["findings"]
+    assert result["expires_at_utc"] == approved["expires_at_utc"]
+    scopes = result["scope_decisions"]
+    assert {s for s in scopes if scopes[s] == "ACCEPTED_RISK"} == {
+        "repository-lock",
+        "cad",
+        "exports",
+        "pdf",
+        "render",
+    }
+    assert list(scopes.values()).count("CLEAN") == 19
+    issue["fix_versions"] = ["13.1.0"]
+    with pytest.raises(ValueError, match="exact accepted risk"):
+        deps.audit(ROOT, tmp_path)
+    held = deps._read(tmp_path / "dependency-audit.json")
+    assert held["decision"] == "HOLD"
+    assert held["findings"][0]["fix_versions"] == ["13.1.0"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "added",
+        "missing",
+        "cleared",
+        "alias",
+        "scope",
+        "package",
+        "version",
+        "lock",
+        "inventory",
+        "record",
+        "decision",
+    ],
+)
+def test_a_changed_risk_stops_before_registry_access(tmp_path, monkeypatch, change):
+    approval = decision()
+    version = approval["version"]
+    record = record_path(ROOT, version)
+    rows = approval["findings"]
+    inventory, lock = approval["inventory_sha256"], approval["lock_sha256"]
+    if change == "added":
+        rows.append(dict(rows[0], id="other"))
+    elif change == "missing":
+        rows.pop(0)
+    elif change == "cleared":
+        rows.clear()
+    elif change == "alias":
+        rows[0]["aliases"].clear()
+    elif change == "scope":
+        rows[1]["profiles"].append("base")
+    elif change == "package":
+        rows[1]["package"] = "pillow==13.0.1"
+    elif change == "version":
+        version = "0.35.1"
+    elif change == "lock":
+        lock = "1" * 64
+    elif change == "inventory":
+        inventory = "1" * 64
+    else:
+        for path in (record, record.with_name(risk.DECISIONS[version][0])):
+            suffix = b" " if (change == "record") == (path == record) else b""
+            (tmp_path / path.name).write_bytes(path.read_bytes() + suffix)
+        record = tmp_path / record.name
+    monkeypatch.setattr(
+        risk, "_pillow", lambda: pytest.fail("unexpected registry request")
+    )
+    with pytest.raises(ValueError):
+        risk.reviewed_risk(ROOT, record, version, rows, inventory, lock)
+
+
+def test_source_change_invalidates_review():
+    with pytest.raises(ValueError, match="Source changed"):
+        risk._verify_source(ROOT, {"Python": "0" * 40})
+
+
+def registry_fixture():
+    approval = decision()
+    expected = approval["pillow_registry"]
+    data = {
+        "info": {"name": "pillow", "version": "13.0.0"},
+        "last_serial": expected["last_serial"],
+        "vulnerabilities": [{"id": "sample"}],
+    }
+    expected["advisory_sha256"] = hashlib.sha256(
+        json.dumps(data["vulnerabilities"], sort_keys=True).encode()
+    ).hexdigest()
+    return approval, data
+
+
+def test_decision_expires_or_stops_on_registry_or_advisory_change(monkeypatch):
+    approval, data = registry_fixture()
+    monkeypatch.setattr(risk, "_pillow", lambda: data)
+    start = datetime.datetime.fromisoformat(approval["recorded_at_utc"])
+    end = datetime.datetime.fromisoformat(approval["expires_at_utc"])
+    tick = datetime.timedelta(microseconds=1)
+    for when in (start, end - tick):
+        risk._verify_current(approval, when)
+    for when in (start - tick, end):
+        with pytest.raises(ValueError, match="not current"):
+            risk._verify_current(approval, when)
+    for changed in (
+        dict(data, last_serial=data["last_serial"] + 1),
+        dict(data, info={"name": "pillow", "version": "13.1.0"}),
+        dict(data, vulnerabilities=[]),
+    ):
+        monkeypatch.setattr(risk, "_pillow", lambda: changed)
+        with pytest.raises(ValueError, match="changed"):
+            risk._verify_current(approval, start)
+
+    def unavailable(*args, **kwargs):
+        raise OSError("registry unavailable")
+
+    monkeypatch.undo()
+    monkeypatch.setattr(risk, "urlopen", unavailable)
+    with pytest.raises(OSError, match="registry unavailable"):
+        risk._verify_current(approval, start)
+
+
+def test_both_registry_uploads_verify_files_decision_and_live_state(
+    tmp_path, monkeypatch
+):
+    workflow = yaml.safe_load((ROOT / ".github/workflows/publish.yml").read_text())
+    guards = []
+    for target in ("testpypi", "pypi"):
+        steps = workflow["jobs"]["publish-" + target]["steps"]
+        assert steps[-1]["uses"].startswith("pypa/gh-action-pypi-publish@")
+        guards.append(steps[-2]["run"])
+    assert guards[0] == guards[1]
+    guard = compile("\n".join(guards[0].splitlines()[1:-1]), "publish.yml", "exec")
+    monkeypatch.chdir(tmp_path)
+    approval, data = registry_fixture()
+
+    class Clock(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromisoformat(approval["recorded_at_utc"])
+
+    monkeypatch.setattr(datetime, "datetime", Clock)
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda *a, **kw: io.BytesIO(json.dumps(data).encode()),
+    )
+    monkeypatch.setenv("RELEASE_VERSION", approval["version"])
+    dist = tmp_path / "dist"
+    assets = tmp_path / "release-assets"
+    dist.mkdir()
+    assets.mkdir()
+    raw = assets / "dependency-decision.json"
+    deps._write(raw, approval)
+    for name in ("candidate.whl", "candidate.tar.gz"):
+        (dist / name).write_text(name)
+    manifest = {
+        "package_version": approval["version"],
+        "artifacts": [
+            {"filename": f.name, "sha256": deps.sha256(f)} for f in dist.iterdir()
+        ],
+        "retained_qualification": {"evidence_sha256": {raw.name: deps.sha256(raw)}},
+    }
+    deps._write(assets / "artifact-manifest.json", manifest)
+    exec(guard, {})
+    data["last_serial"] += 1
+    with pytest.raises(SystemExit, match="no longer current"):
+        exec(guard, {})
+    data["last_serial"] -= 1
+    approval["recorded_at_utc"] = approval["expires_at_utc"]
+    with pytest.raises(SystemExit, match="no longer current"):
+        exec(guard, {})
+    raw.write_bytes(raw.read_bytes() + b" ")
+    with pytest.raises(SystemExit, match="decision changed"):
+        exec(guard, {})
+    (dist / "candidate.whl").write_text("changed")
+    with pytest.raises(SystemExit, match="Distributions differ"):
+        exec(guard, {})

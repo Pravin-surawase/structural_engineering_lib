@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from .release_qualification import TOOLS, distribution_target, required_profiles, sha256
+from .release_risk import reviewed_risk
 
 PROJECT = "structural-lib-is456"
 SCHEMA = "release-installations/v1"
@@ -383,13 +384,26 @@ def audit(repo: Path, output: Path) -> None:
         "findings": findings,
         "decision": "HOLD" if findings else "CLEAN",
     }
-    _write(summary, report)
+    _write(summary, {**report, "decision": "HOLD" if findings else "INCOMPLETE"})
     print(
         f"Audited {len(pins)} locked pins and {len(owners)} released package versions across {len(profiles)} profiles."
     )
     for issue in findings:
         print(issue["package"], issue["id"], ", ".join(issue["profiles"]))
-    _check(not findings, "Unresolved dependency findings block publication")
+    # Write the unmodified result first. An invalid or stale decision stays on hold.
+    approval = reviewed_risk(
+        repo, path, version, findings, report["inventory_sha256"], report["lock_sha256"]
+    )
+    if approval is not None:
+        report["decision"] = approval["decision"]
+        report["expires_at_utc"] = approval["expires_at_utc"]
+        for scope in affected:
+            report["scope_decisions"][scope] = approval["decision"]
+        print(
+            "ACCEPTED_RISK for the listed findings only until",
+            approval["expires_at_utc"],
+        )
+    _write(summary, report)
 
 
 def main() -> None:

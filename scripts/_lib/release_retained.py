@@ -139,6 +139,20 @@ def verify_retained(
 
         inventory, _ = load_inventory(path, record, pair["declared_extras"])
         documents["dependency-inventory.json"] = inventory
+        from .release_risk import DECISIONS, reviewed_risk
+
+        if version in DECISIONS:
+            decision = reviewed_risk(
+                repo,
+                path,
+                version,
+                record["dependency_review"]["findings"],
+                qualification["dependency_inventory_sha256"],
+                digest(repo / "requirements-lock.txt"),
+            )
+            if decision is None:
+                raise ValueError("The release requires a reviewed dependency decision")
+            documents["dependency-decision.json"] = decision
     for name, data in documents.items():
         (evidence / name).write_bytes(encoded(data))
     authorization = json.loads(

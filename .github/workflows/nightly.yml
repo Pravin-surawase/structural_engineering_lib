@@ -155,7 +155,7 @@ jobs:
     name: Python coverage shard ${{ matrix.shard }} of 4
     if: inputs.python_trial != 'serial'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     permissions:
       contents: read
       actions: read
