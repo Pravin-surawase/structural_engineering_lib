@@ -182,6 +182,44 @@ def test_exact_slender_boundary_routes_signed_ends_together_and_holds_short_shea
         )
 
 
+@pytest.mark.parametrize("factor", [0.4999, 1.01])
+def test_outside_braced_limits_cannot_bypass_the_profile_on_two_short_axes(factor):
+    spec = design()
+    leg = spec["members"][LOWER]
+    leg["y"] = {
+        "condition": "SUPPLIED",
+        "basis": "sensitivity",
+        "effective_mm": factor * leg["trial_unsupported_length_mm"],
+    }
+    result = run(spec)["members"][LOWER]
+    assert result["axes"]["y"]["status"] == result["trial_status"] == "HOLD"
+
+
+@pytest.mark.parametrize("vx, expected", [(125, "HOLD"), (250, "FAIL")])
+def test_unresolved_shared_hoop_retains_proved_component_failure(vx, expected):
+    spec = design()
+    spec["two_plane_interaction_basis"] = None
+    forces = json.loads(CAPTURE)
+    # Paired reactions close over the 3.2 m segment. Two Ø8 legs at 100 mm.
+    forces["rows"]["U+"][LOWER] = [
+        vx,
+        -1,
+        450,
+        1.6,
+        1.6 * vx,
+        0,
+        -vx,
+        1,
+        -450,
+        1.6,
+        1.6 * vx,
+        0,
+    ]
+    shear = row(run(spec, forces), LOWER, "U+", "i")["shear"]
+    assert shear["planes"][0]["capacity_kn"] == pytest.approx(211.67914904)
+    assert shear["status"] == expected and shear["screen_ratio"] is None
+
+
 @pytest.mark.parametrize("issue", ["missing", "pitch", "cover"])
 def test_strength_overload_survives_concurrent_restraint_problems(issue):
     spec = design("C1" if issue == "cover" else "C2")

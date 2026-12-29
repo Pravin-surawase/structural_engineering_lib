@@ -16,6 +16,9 @@ from structural_lib.codes.is456.column.axial import (
 )
 from structural_lib.codes.is456.column.four_corner import RectangularBarLayout
 from structural_lib.codes.is456.column.positioned import positioned_member_strength
+from structural_lib.codes.is456.column.slender_positioned import (
+    braced_length_in_profile,
+)
 from structural_lib.core.data_types import EndCondition
 from structural_lib.core.errors import InputContractError
 from structural_lib.core.result_contract import EngineeringStatus
@@ -183,7 +186,11 @@ def _planes(trial: _Trial, leg: _Leg) -> _Record:
                 leg.trial_unsupported_length_mm, EndCondition[plane.condition]
             )
         result[axis] = {
-            "status": "RESOLVED",
+            "status": (
+                "RESOLVED"
+                if braced_length_in_profile(leg.trial_unsupported_length_mm, length)
+                else "HOLD"
+            ),
             "effective_mm": length,
             "slenderness": length / depth,
             "classification": classify_column(length, depth).name,
@@ -196,12 +203,8 @@ def _shear(trial: _Trial, cut: _Record, admitted: bool) -> _Record:
     steel = trial.reinforcement
     tie = steel.tie
     both = bool(cut["vx_kn"] and cut["vy_kn"])
-    if (
-        not tie
-        or not tie.closed
-        or (both and trial.two_plane_interaction_basis != _TWO_PLANE_BASIS)
-    ):
-        return {"status": "HOLD", "reason": "Missing closed hoop or shared-hoop basis."}
+    if not tie or not tie.closed:
+        return {"status": "HOLD", "reason": "Missing closed hoop."}
     checks: list[_Record] = []
 
     def record(
@@ -238,6 +241,16 @@ def _shear(trial: _Trial, cut: _Record, admitted: bool) -> _Record:
                 shared_hoop=both,
             )
         )
+    if both and trial.two_plane_interaction_basis != _TWO_PLANE_BASIS:
+        # An unknown allocation cannot rescue a component that already
+        # fails with both hoop legs. Do not imply a combined utilization.
+        return {
+            "status": "FAIL" if any(p["status"] == "FAIL" for p in planes) else "HOLD",
+            "reason": "Independent component limits only. Missing shared-hoop basis.",
+            "planes": planes,
+            "checks": checks,
+            "screen_ratio": None,
+        }
     if both:
         screen = _shared_hoop_result(planes, "shear", record)
         ratio = screen["interaction_utilization"]
@@ -376,7 +389,8 @@ def _slender(
         "status": result.engineering_status.value,
         "source_row_ids": [i["row_id"], j["row_id"]],
         "axes": result.calculation["axes"],
-        "strength": result.calculation["strength"],
+        "strength": result.calculation["strength"]
+        or result.calculation["partial_strength"],
         "issues": [i.code for i in result.issues],
     }
 
@@ -407,6 +421,7 @@ def _segment(
 ) -> _Record:
     leg = trial.members[name]
     axes = _planes(trial, leg)
+    specified = all(p["effective_mm"] is not None for p in axes.values())
     resolved = all(p["status"] == "RESOLVED" for p in axes.values())
     short = resolved and all(p["classification"] == "SHORT" for p in axes.values())
     statuses = [EngineeringStatus(cage["status"])]
@@ -450,7 +465,11 @@ def _segment(
             )
         rows.append(item)
     slender = {}
-    if resolved and not short and layout.strength_supported:
+    if (
+        specified
+        and any(p["classification"] == "SLENDER" for p in axes.values())
+        and layout.strength_supported
+    ):
         for case, ends in groups.items():
             slender[case] = _slender(trial, leg, axes, source, ends)
             statuses.append(EngineeringStatus(slender[case]["status"]))
