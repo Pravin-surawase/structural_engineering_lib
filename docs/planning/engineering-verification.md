@@ -18,11 +18,12 @@ Continue one member family at a time through the [review sequence](#review-seque
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
 
-[0.34.0](../getting-started/releases.md#v0340-published-and-verified) is the
-published comparison build. [PR #1234](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234) reached source at
-`e2378554` after that release. Rebuild results from requests on the chosen
-build. **G+1 remains on HOLD. D13D is paused until the owner explicitly
-restarts it.** F01–F10 and the F11 changes are outside 0.34.0.
+Use [0.35.0](../getting-started/releases.md#v0350-published-and-verified)
+as the published baseline for the next review. It includes the seismic
+beam and joint updates, F01–F10 and F11 through deep beams.
+Retain [0.34.0](../getting-started/releases.md#v0340-published-and-verified)
+for earlier comparisons. Recalculate from saved requests on each build.
+**G+1 remains on HOLD. D13D stays paused until the owner restarts it.**
 
 Use this page for the engineering sequence and review decisions, the
 [task board](../TASKS.md#up-next) for the queue and the

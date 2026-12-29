@@ -4,10 +4,9 @@
 
 | State | Evidence and scope |
 |---|---|
-| **Current** | [StructLib 0.34.0 is published and verified](../getting-started/releases.md#v0340-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.34.0/public-install-verification.json) |
-| **Next** | [0.35.0](pre-release-checklist.md#0350-prepared-candidate) awaits exact review, both hosted checks and staging approval on [PR #1256](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256). The [23 installations](../verification/library-0350-dependencies.json) passed. Keep the [Pillow decision](../verification/library-0350-pillow-risk.json) visible for the lock and four affected profiles. Stop before publication if the evidence changes, a fix appears or the decision expires on 5 January 2027 at 00:00 UTC. |
-| **Dependency follow-up** | After publication, prepare 0.35.1 for a compatible fix or a new release for broader changes. Repeat the affected installations, both audits and release checks. No approval carries forward. No daily automation. |
-| **After publication** | [F11 · Check isolated footings and F1–F2](engineering-verification.md#start-here). D13D stays paused. The synthetic building remains on HOLD. |
+| **Current** | [StructLib 0.35.0 is published and verified](../getting-started/releases.md#v0350-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.35.0/public-install-verification.json) |
+| **Next** | [F11 · Check isolated footings and F1–F2](engineering-verification.md#start-here) against the published 0.35.0 baseline. D13D stays paused. The synthetic building remains on HOLD. |
+| **Dependency follow-up** | The [Pillow decision](../verification/library-0350-pillow-risk.json) covers the exact lock and four profiles for 0.35.0 only and expires on 5 January 2027 at 00:00 UTC. When a fix appears or the evidence changes, prepare 0.35.1 for a compatible fix or a new release for broader changes. Repeat affected installations, both audits and release checks. No daily automation. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -290,7 +289,7 @@ The [floor quickstart](../getting-started/python-quickstart.md#review-one-floor-
 covers prepared CSV and Excel inputs. The installed checks also rejected a
 workbook formula.
 
-1. The published 0.34.0 package description starts with installation and
+1. The published 0.35.0 package description starts with installation and
    an executable beam example. The rendered PyPI page and the clean
    installation were checked after publication.
 2. The public [first-use rehearsal](../guides/first-use-trial.md) produced a
@@ -311,10 +310,12 @@ when resuming an existing branch or starting a separate task.
 
 ## Next package verification
 
-[0.34.0 is published and verified](../getting-started/releases.md#v0340-published-and-verified).
-Both archives matched on TestPyPI, PyPI and GitHub. A clean PyPI install
-reported 0.34.0. The downloaded wheel reproduced the 770 mm² beam example,
-both footing layer orders and the PASS, FAIL and HOLD dowel controls.
+[0.35.0 is published and verified](../getting-started/releases.md#v0350-published-and-verified).
+TestPyPI, PyPI and GitHub delivered identical archives. A clean installation
+reported 0.35.0. All 466 package files matched the reviewed source. The public
+wheel reproduced the 770 mm² beam example, nine column cases and the deep
+beam PASS, FAIL and HOLD controls. The public CLI checks covered the five-beam
+outputs and matched both floor members across the CSV and Excel inputs.
 
 For the next version, qualify its own retained archives, preserve separate
 staging and production decisions, and verify public delivery again.

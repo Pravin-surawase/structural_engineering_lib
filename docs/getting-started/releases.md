@@ -2497,3 +2497,26 @@ files matched the source archive and reviewed Python tree.
 
 Verify the public downloads and installation after publication.
 D13D stays paused and G+1 remains on HOLD.
+
+## v0.35.0 published and verified
+
+[PR #1256](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256)
+merged at [91d46a8d](https://github.com/Pravin-surawase/structural_engineering_lib/commit/91d46a8d69c2bc98a15a8be56c41a05c9ac6b417).
+The [production workflow](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/52634627077)
+published the retained files from that tag without rebuilding them.
+The [GitHub release](https://github.com/Pravin-surawase/structural_engineering_lib/releases/tag/v0.35.0)
+went live on 29 December 2026 at 23:16 UTC (30 December in India).
+
+The [public receipt](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.35.0/public-install-verification.json)
+records identical wheel and source archive downloads from TestPyPI,
+[PyPI](https://pypi.org/project/structural-lib-is456/0.35.0/) and GitHub.
+A clean installation reported 0.35.0. All 466 installed files matched the
+reviewed package source. The examples reproduced the expected beam result,
+the nine column cases and the deep beam PASS, FAIL and HOLD controls.
+All 11 tagged sample downloads matched the Git tree.
+
+The [Pillow decision](../verification/library-0350-pillow-risk.json) remains
+limited to the recorded lock and four optional installations. It expires
+on 5 January 2027 at 00:00 UTC and cannot carry forward. Use the
+[upgrade guide](../migration/python-compatibility-review.md#upgrading-from-0340-to-0350)
+before relying on saved designs. G+1 remains on HOLD and D13D stays paused.

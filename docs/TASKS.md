@@ -2,7 +2,7 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated 2026-12-30.** [0.34.0 is published and verified](getting-started/releases.md#v0340-published-and-verified).
+**Updated 2026-12-30.** [0.35.0 is published and verified](getting-started/releases.md#v0350-published-and-verified).
 F11 now covers [four-corner columns](planning/engineering-verification.md#f11-four-corner-results),
 [supplied beams](planning/engineering-verification.md#f11-supplied-beam-results) and
 [tied and positioned rectangles](planning/engineering-verification.md#f11-rectangular-column-results) in source.
@@ -231,10 +231,10 @@ is an unaccepted proposal. It does not select a subsequent package release.
 
 ## Current Release
 
-**StructLib 0.34.0** is the current public package. The
+**StructLib 0.35.0** is the current public package. The
 [current release guide](getting-started/release-status.md) has the exact install
 pin and rerun guidance for beams, footings and slabs. The
-[publication ledger](getting-started/releases.md#v0340-published-and-verified)
+[publication ledger](getting-started/releases.md#v0350-published-and-verified)
 records the matching wheel and source archive hashes and clean PyPI install.
 
 See the [session brief](planning/next-session-brief.md#current-boundary) for
