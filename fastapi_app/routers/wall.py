@@ -14,27 +14,16 @@ from fastapi_app.models.wall import BracedWallRequest, BracedWallResponse
 router = APIRouter(prefix="/design/wall", tags=["wall"])
 
 
-def _direction_payload(
-    result: wall_api.WallDirectionalReinforcementResult,
-) -> dict[str, object]:
-    return {
-        "minimum_ratio": result.minimum_ratio,
-        "required_area_mm2_per_m": result.required_area_mm2_per_m,
-        "provided_area_mm2_per_m": result.provided_area_mm2_per_m,
-        "provided_ratio": result.provided_ratio,
-        "maximum_spacing_mm": result.maximum_spacing_mm,
-        "provided_spacing_mm": result.provided_spacing_mm,
-        "area_status": result.area_status,
-        "spacing_status": result.spacing_status,
-        "status": result.status,
-    }
-
-
 def _result_payload(result: wall_api.BracedWallDesignResult) -> dict[str, object]:
+    steel = result.reinforcement
     return {
         "case_id": result.case_id,
         "status": result.status,
         "axial": {
+            "rotation_restraint": result.axial.geometry.input.rotation_restraint,
+            "wall_thickness_mm": result.axial.geometry.input.wall_thickness_mm,
+            "height_effective_component_mm": result.axial.geometry.height_effective_component_mm,
+            "lateral_effective_component_mm": result.axial.geometry.lateral_effective_component_mm,
             "effective_height_mm": result.axial.geometry.effective_height_mm,
             "effective_height_to_thickness_ratio": (
                 result.axial.geometry.effective_height_to_thickness_ratio
@@ -56,13 +45,21 @@ def _result_payload(result: wall_api.BracedWallDesignResult) -> dict[str, object
             "load_generation_status": result.axial.load_generation_status,
         },
         "reinforcement": {
-            "vertical": _direction_payload(result.reinforcement.vertical),
-            "horizontal": _direction_payload(result.reinforcement.horizontal),
-            "transverse_enclosure_required": (
-                result.reinforcement.transverse_enclosure_required
-            ),
-            "status": result.reinforcement.status,
-            "source_refs": result.reinforcement.source_refs,
+            "vertical": steel.vertical,
+            "horizontal": steel.horizontal,
+            "minimum_nominal_cover_mm": steel.minimum_nominal_cover_mm,
+            "minimum_grid_thickness_mm": steel.minimum_grid_thickness_mm,
+            "maximum_allowed_aggregate_size_mm": steel.maximum_allowed_aggregate_size_mm,
+            "nominal_cover_mm": steel.input.nominal_cover_mm,
+            "maximum_aggregate_size_mm": steel.input.maximum_aggregate_size_mm,
+            "vertical_steel_not_required_for_compression": steel.input.vertical_steel_not_required_for_compression,
+            "thickness_status": steel.thickness_status,
+            "cover_status": steel.cover_status,
+            "aggregate_status": steel.aggregate_status,
+            "grid_status": steel.grid_status,
+            "transverse_enclosure_required": steel.transverse_enclosure_required,
+            "status": steel.status,
+            "source_refs": steel.source_refs,
         },
         "supported_case": result.supported_case,
         "held_cases": result.held_cases,

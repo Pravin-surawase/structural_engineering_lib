@@ -200,3 +200,56 @@ def test_clause_and_source_provenance_is_machine_visible() -> None:
     assert result.load_generation_status == (
         "not_generated_caller_supplied_factored_action"
     )
+
+
+@pytest.mark.parametrize(
+    "restraint, floor, side, capacity",
+    [
+        ("restrained_both_ends", 2250, 3000, 2736),
+        ("not_restrained_both_ends", 3000, 4000, 2232),
+        ("floors_restrained_only", 2250, 4000, 2736),
+        ("intersecting_walls_restrained_only", 3000, 3000, 2232),
+    ],
+)
+def test_independent_rotation_credit_and_equality(restraint, floor, side, capacity):
+    geometry = _benchmark_geometry(rotation_restraint=WallRotationRestraint(restraint))
+    for demand in (
+        math.nextafter(capacity, 0),
+        capacity,
+        math.nextafter(capacity, math.inf),
+    ):
+        a = check_braced_wall_axial_capacity(
+            _benchmark_input(geometry=geometry, factored_axial_load_kn=demand)
+        )
+        assert (
+            a.geometry.height_effective_component_mm,
+            a.geometry.lateral_effective_component_mm,
+        ) == (floor, side)
+        assert a.total_axial_capacity_kn == capacity
+        assert (a.status == "PASS") == (demand <= capacity)
+
+
+def test_side_restraint_controls_independently():
+    g = _benchmark_geometry(
+        unsupported_height_mm=4000,
+        lateral_restraint_spacing_mm=3000,
+        rotation_restraint=WallRotationRestraint.INTERSECTING_WALLS_RESTRAINED_ONLY,
+    )
+    assert resolve_braced_wall_geometry(g).effective_height_mm == 2250
+    assert (
+        check_braced_wall_axial_capacity(
+            _benchmark_input(geometry=g)
+        ).total_axial_capacity_kn
+        == 2736
+    )
+
+
+@pytest.mark.parametrize("offset", [75, 75.01])
+def test_resultant_outside_compression_contact_is_out_of_scope(offset):
+    # Positive empirical thickness alone cannot justify this load line.
+    with pytest.raises(WallContractError, match="strictly inside"):
+        check_braced_wall_axial_capacity(
+            _benchmark_input(
+                supplied_eccentricity_mm=offset, factored_axial_load_kn=500
+            )
+        )

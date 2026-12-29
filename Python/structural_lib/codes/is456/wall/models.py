@@ -29,6 +29,8 @@ class WallRotationRestraint(StrEnum):
 
     RESTRAINED_BOTH_ENDS = "restrained_both_ends"
     NOT_RESTRAINED_BOTH_ENDS = "not_restrained_both_ends"
+    FLOORS_RESTRAINED_ONLY = "floors_restrained_only"
+    INTERSECTING_WALLS_RESTRAINED_ONLY = "intersecting_walls_restrained_only"
 
 
 class WallAxialStatus(StrEnum):
@@ -202,6 +204,9 @@ class WallReinforcementInput:
     horizontal_bar_diameter_mm: float
     horizontal_bar_spacing_mm: float
     reinforcement_basis_reference: str
+    nominal_cover_mm: float | None = None
+    maximum_aggregate_size_mm: float | None = None
+    vertical_steel_not_required_for_compression: bool | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.geometry, BracedWallGeometry):
@@ -220,6 +225,21 @@ class WallReinforcementInput:
                 self,
                 name,
                 positive_finite(getattr(self, name), name, "mm"),
+            )
+        if (self.nominal_cover_mm is None) != (self.maximum_aggregate_size_mm is None):
+            raise WallContractError(
+                "Supply nominal_cover_mm and maximum_aggregate_size_mm together"
+            )
+        for name in ("nominal_cover_mm", "maximum_aggregate_size_mm"):
+            value = getattr(self, name)
+            if value is not None:
+                object.__setattr__(self, name, positive_finite(value, name, "mm"))
+        if (
+            self.vertical_steel_not_required_for_compression is not None
+            and not isinstance(self.vertical_steel_not_required_for_compression, bool)
+        ):
+            raise WallContractError(
+                "vertical_steel_not_required_for_compression must be a boolean"
             )
         if self.reinforcement_kind in {
             WallReinforcementKind.DEFORMED_415_OR_GREATER,

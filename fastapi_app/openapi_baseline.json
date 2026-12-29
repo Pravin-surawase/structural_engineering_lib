@@ -8185,6 +8185,14 @@
             "title": "Effective Height To Thickness Ratio",
             "type": "number"
           },
+          "height_effective_component_mm": {
+            "title": "Height Effective Component Mm",
+            "type": "number"
+          },
+          "lateral_effective_component_mm": {
+            "title": "Lateral Effective Component Mm",
+            "type": "number"
+          },
           "load_generation_status": {
             "title": "Load Generation Status",
             "type": "string"
@@ -8192,6 +8200,10 @@
           "minimum_eccentricity_mm": {
             "title": "Minimum Eccentricity Mm",
             "type": "number"
+          },
+          "rotation_restraint": {
+            "title": "Rotation Restraint",
+            "type": "string"
           },
           "source_refs": {
             "items": {
@@ -8215,9 +8227,17 @@
           "utilization_ratio": {
             "title": "Utilization Ratio",
             "type": "number"
+          },
+          "wall_thickness_mm": {
+            "title": "Wall Thickness Mm",
+            "type": "number"
           }
         },
         "required": [
+          "rotation_restraint",
+          "wall_thickness_mm",
+          "height_effective_component_mm",
+          "lateral_effective_component_mm",
           "effective_height_mm",
           "effective_height_to_thickness_ratio",
           "minimum_eccentricity_mm",
@@ -8322,7 +8342,6 @@
           },
           "bracing_elements_in_two_directions": {
             "const": true,
-            "default": true,
             "title": "Bracing Elements In Two Directions",
             "type": "boolean"
           },
@@ -8348,7 +8367,6 @@
           },
           "diaphragm_transfer_confirmed": {
             "const": true,
-            "default": true,
             "title": "Diaphragm Transfer Confirmed",
             "type": "boolean"
           },
@@ -8369,13 +8387,11 @@
           },
           "lateral_connection_capacity_confirmed": {
             "const": true,
-            "default": true,
             "title": "Lateral Connection Capacity Confirmed",
             "type": "boolean"
           },
           "lateral_forces_resisted_by_bracing_system": {
             "const": true,
-            "default": true,
             "title": "Lateral Forces Resisted By Bracing System",
             "type": "boolean"
           },
@@ -8384,13 +8400,36 @@
             "title": "Lateral Restraint Spacing Mm",
             "type": "number"
           },
+          "maximum_aggregate_size_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum Aggregate Size Mm"
+          },
+          "nominal_cover_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nominal Cover Mm"
+          },
           "reinforcement_basis_reference": {
             "minLength": 1,
             "title": "Reinforcement Basis Reference",
             "type": "string"
           },
           "reinforcement_kind": {
-            "default": "deformed_415_or_greater",
             "enum": [
               "deformed_415_or_greater",
               "other_bars",
@@ -8400,10 +8439,11 @@
             "type": "string"
           },
           "rotation_restraint": {
-            "default": "restrained_both_ends",
             "enum": [
               "restrained_both_ends",
-              "not_restrained_both_ends"
+              "not_restrained_both_ends",
+              "floors_restrained_only",
+              "intersecting_walls_restrained_only"
             ],
             "title": "Rotation Restraint",
             "type": "string"
@@ -8427,6 +8467,17 @@
             "exclusiveMinimum": 0.0,
             "title": "Vertical Bar Spacing Mm",
             "type": "number"
+          },
+          "vertical_steel_not_required_for_compression": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vertical Steel Not Required For Compression"
           },
           "wall_length_mm": {
             "exclusiveMinimum": 0.0,
@@ -8455,7 +8506,13 @@
           "horizontal_bar_spacing_mm",
           "bracing_basis_reference",
           "action_basis_reference",
-          "reinforcement_basis_reference"
+          "reinforcement_basis_reference",
+          "rotation_restraint",
+          "reinforcement_kind",
+          "bracing_elements_in_two_directions",
+          "lateral_forces_resisted_by_bracing_system",
+          "diaphragm_transfer_confirmed",
+          "lateral_connection_capacity_confirmed"
         ],
         "title": "BracedWallRequest",
         "type": "object"
@@ -35170,8 +35227,24 @@
             "title": "Area Status",
             "type": "string"
           },
+          "clear_spacing_mm": {
+            "title": "Clear Spacing Mm",
+            "type": "number"
+          },
+          "clear_spacing_status": {
+            "enum": [
+              "PASS",
+              "FAIL"
+            ],
+            "title": "Clear Spacing Status",
+            "type": "string"
+          },
           "maximum_spacing_mm": {
             "title": "Maximum Spacing Mm",
+            "type": "number"
+          },
+          "minimum_clear_spacing_mm": {
+            "title": "Minimum Clear Spacing Mm",
             "type": "number"
           },
           "minimum_ratio": {
@@ -35220,6 +35293,9 @@
           "provided_spacing_mm",
           "area_status",
           "spacing_status",
+          "clear_spacing_mm",
+          "minimum_clear_spacing_mm",
+          "clear_spacing_status",
           "status"
         ],
         "title": "WallDirectionalReinforcementResponse",
@@ -35227,8 +35303,81 @@
       },
       "WallReinforcementResponse": {
         "properties": {
+          "aggregate_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PASS",
+                  "FAIL"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aggregate Status"
+          },
+          "cover_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PASS",
+                  "FAIL"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Status"
+          },
+          "grid_status": {
+            "description": "Section thickness, cover and aggregate bounds only. See status for both bar directions and enclosure.",
+            "enum": [
+              "PASS",
+              "FAIL"
+            ],
+            "title": "Grid Status",
+            "type": "string"
+          },
           "horizontal": {
             "$ref": "#/components/schemas/WallDirectionalReinforcementResponse"
+          },
+          "maximum_aggregate_size_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum Aggregate Size Mm"
+          },
+          "maximum_allowed_aggregate_size_mm": {
+            "title": "Maximum Allowed Aggregate Size Mm",
+            "type": "number"
+          },
+          "minimum_grid_thickness_mm": {
+            "title": "Minimum Grid Thickness Mm",
+            "type": "number"
+          },
+          "minimum_nominal_cover_mm": {
+            "title": "Minimum Nominal Cover Mm",
+            "type": "number"
+          },
+          "nominal_cover_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nominal Cover Mm"
           },
           "source_refs": {
             "items": {
@@ -35245,18 +35394,47 @@
             "title": "Status",
             "type": "string"
           },
+          "thickness_status": {
+            "enum": [
+              "PASS",
+              "FAIL"
+            ],
+            "title": "Thickness Status",
+            "type": "string"
+          },
           "transverse_enclosure_required": {
             "title": "Transverse Enclosure Required",
             "type": "boolean"
           },
           "vertical": {
             "$ref": "#/components/schemas/WallDirectionalReinforcementResponse"
+          },
+          "vertical_steel_not_required_for_compression": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vertical Steel Not Required For Compression"
           }
         },
         "required": [
           "vertical",
           "horizontal",
           "transverse_enclosure_required",
+          "nominal_cover_mm",
+          "maximum_aggregate_size_mm",
+          "vertical_steel_not_required_for_compression",
+          "minimum_nominal_cover_mm",
+          "minimum_grid_thickness_mm",
+          "maximum_allowed_aggregate_size_mm",
+          "thickness_status",
+          "cover_status",
+          "aggregate_status",
+          "grid_status",
           "status",
           "source_refs"
         ],

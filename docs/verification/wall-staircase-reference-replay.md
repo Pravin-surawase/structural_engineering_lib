@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-19
+last_updated: 2026-12-29
 doc_type: reference
 ---
 
@@ -32,10 +32,12 @@ compression thickness and 684 kN/m capacity. Demand is 500 kN/m.
 The supplied Ø8 at 250 mm vertical and Ø10 at 250 mm horizontal bars give
 201.062 mm²/m and 314.159 mm²/m against minima of 180 and 300 mm²/m.
 
-The benchmark uses a dimensionally consistent squared effective-height
-term for the slenderness eccentricity. Consult the controlled IS 456 source
-and the documented benchmark convention for clause review. The example
-assumes the caller has already reviewed the stated bracing conditions.
+Amendment 1 to IS 456:2000 confirms the squared effective-height term
+in clause 32.2.5. Use this checker only for the original benchmark with
+both pairs rotationally restrained. Its total resistance is 2,736 kN.
+For mixed support conditions, adjacent load limits and actual grid
+clearances see the [F11 wall controls](../planning/engineering-verification.md#f11-braced-wall-results).
+Project bracing, cover, aggregate and construction still need evidence.
 
 [Typed API, fields and overload example](../cookbook/python/wall-braced-axial.md) ·
 [Frozen HAND-01 arithmetic](india-2-wall-g0-scope-evidence.md#independent-benchmark-contract)

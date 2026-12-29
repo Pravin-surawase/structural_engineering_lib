@@ -33,7 +33,12 @@ class WallGeometryTopologyV1(StrictPublicModel):
     lateral_restraint_spacing_mm: float = Field(gt=0)
     wall_length_mm: float = Field(gt=0)
     wall_thickness_mm: float = Field(ge=100, le=200)
-    rotation_restraint: Literal["restrained_both_ends", "not_restrained_both_ends"]
+    rotation_restraint: Literal[
+        "restrained_both_ends",
+        "not_restrained_both_ends",
+        "floors_restrained_only",
+        "intersecting_walls_restrained_only",
+    ]
     bracing_elements_in_two_directions: Literal[True]
     lateral_forces_resisted_by_bracing_system: Literal[True]
     diaphragm_transfer_confirmed: Literal[True]
@@ -46,7 +51,17 @@ class WallActionsV1(StrictPublicModel):
     action_basis_reference: str = Field(min_length=1)
 
 
-class WallMaterialsReinforcementV1(StrictPublicModel):
+class WallMaterialsReinforcementV1(_ExtendedReinforcementV1):
+    _extensions = frozenset(
+        [
+            "nominal_cover_mm",
+            "maximum_aggregate_size_mm",
+            "vertical_steel_not_required_for_compression",
+        ]
+    )
+    nominal_cover_mm: float | None = Field(default=None, gt=0)
+    maximum_aggregate_size_mm: float | None = Field(default=None, gt=0)
+    vertical_steel_not_required_for_compression: StrictBool | None = None
     concrete_grade_nmm2: Literal[20, 25, 30, 35, 40, 45, 50, 55, 60]
     vertical_bar_diameter_mm: float = Field(gt=0)
     vertical_bar_spacing_mm: float = Field(gt=0)

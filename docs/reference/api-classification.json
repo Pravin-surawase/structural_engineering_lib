@@ -5263,7 +5263,9 @@
               "rotation_restraint": {
                 "enum": [
                   "restrained_both_ends",
-                  "not_restrained_both_ends"
+                  "not_restrained_both_ends",
+                  "floors_restrained_only",
+                  "intersecting_walls_restrained_only"
                 ],
                 "title": "Rotation Restraint",
                 "type": "string"
@@ -5325,6 +5327,44 @@
           "WallMaterialsReinforcementV1": {
             "additionalProperties": false,
             "properties": {
+              "nominal_cover_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Nominal Cover Mm"
+              },
+              "maximum_aggregate_size_mm": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Maximum Aggregate Size Mm"
+              },
+              "vertical_steel_not_required_for_compression": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Vertical Steel Not Required For Compression"
+              },
               "concrete_grade_nmm2": {
                 "enum": [
                   20,
@@ -5416,7 +5456,7 @@
         "title": "BracedWallInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "80fbc1565e430256fd6e5d6e2d6a00fdafc051cf7ed775e4943700a67007133d",
+      "request_schema_sha256": "1b9ea108e4df9f4cd829b31a31defb1385376fce23e7b11d0bebc4f3ffd6be7b",
       "request_field_contracts": [
         {
           "path": "$",
@@ -5680,6 +5720,30 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.maximum_aggregate_size_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.nominal_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.reinforcement_kind",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -5716,6 +5780,17 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.vertical_steel_not_required_for_compression",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
           "path": "schema_version",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -5727,7 +5802,7 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 27,
+      "request_field_count": 30,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",
@@ -21437,7 +21512,7 @@
       "module": "structural_lib.design.is456.wall",
       "export_classification": "preview",
       "declared_export_count": 15,
-      "classified_symbol_count": 26,
+      "classified_symbol_count": 25,
       "symbols": [
         {
           "name": "BracedWallDesignInput",
@@ -21895,23 +21970,6 @@
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
             "signature": "(model: 'type[_ModelT]', value: 'str | bytes') -> '_ModelT'",
-            "docstring_sections": [],
-            "missing_docstring_sections": [],
-            "example_ids": []
-          }
-        },
-        {
-          "name": "model_validate_or_error",
-          "qualified_name": "structural_lib.design.is456.wall.model_validate_or_error",
-          "kind": "function",
-          "classification": "internal",
-          "declared_export": false,
-          "defined_in": "structural_lib.services.contracts.common",
-          "claim_disposition": "internal",
-          "documentation": {
-            "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
-            "obligations": [],
-            "signature": "(model: 'type[_ModelT]', value: 'Any', *, path_prefix: 'str | None' = None) -> '_ModelT'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []

@@ -20,6 +20,12 @@ def _app() -> FastAPI:
 def _payload() -> dict[str, object]:
     return {
         "case_id": "INDIA-2-WALL-HAND-01",
+        "rotation_restraint": "restrained_both_ends",
+        "reinforcement_kind": "deformed_415_or_greater",
+        "bracing_elements_in_two_directions": True,
+        "lateral_forces_resisted_by_bracing_system": True,
+        "diaphragm_transfer_confirmed": True,
+        "lateral_connection_capacity_confirmed": True,
         "unsupported_height_mm": 3000.0,
         "lateral_restraint_spacing_mm": 4000.0,
         "wall_length_mm": 4000.0,
@@ -65,6 +71,9 @@ def test_wall_benchmark_returns_typed_pass_with_provenance() -> None:
         "32.5",
         "32.5.1",
         "32.5.2",
+        "26.3.2",
+        "26.4",
+        "5.3.3",
     ]
     assert data["held_cases"] and data["qualified_review_required"] is True
     assert data["complete_engineering_design_approved"] is False
@@ -180,3 +189,46 @@ def test_wall_is_mounted_in_main_app(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.json()["data"]["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "rotation_restraint",
+        "reinforcement_kind",
+        "bracing_elements_in_two_directions",
+        "lateral_forces_resisted_by_bracing_system",
+        "diaphragm_transfer_confirmed",
+        "lateral_connection_capacity_confirmed",
+    ],
+)
+def test_no_default_bracing_or_bar_grade(key):
+    payload = _payload()
+    del payload[key]
+    assert (
+        TestClient(_app())
+        .post("/api/v1/design/wall/braced-axial", json=payload)
+        .status_code
+        == 422
+    )
+
+
+def test_physical_fit_and_axial_evidence_survive_http_projection():
+    payload = _payload()
+    payload.update(
+        rotation_restraint="intersecting_walls_restrained_only",
+        horizontal_bar_spacing_mm=8,
+        factored_axial_load_kn=2500,
+        nominal_cover_mm=25,
+        maximum_aggregate_size_mm=20,
+    )
+    response = TestClient(_app()).post("/api/v1/design/wall/braced-axial", json=payload)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    steel = data["reinforcement"]
+    assert data["axial"]["total_axial_capacity_kn"] == 2232
+    assert data["axial"]["lateral_effective_component_mm"] == 3000
+    assert steel["minimum_grid_thickness_mm"] == 68
+    assert steel["horizontal"]["clear_spacing_mm"] == -2
+    assert steel["horizontal"]["clear_spacing_status"] == "FAIL"
+    assert data["status"] == steel["status"] == data["axial"]["status"] == "FAIL"

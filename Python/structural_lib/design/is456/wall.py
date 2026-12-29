@@ -15,8 +15,8 @@ from structural_lib.services.canonical_family import (
     translate_owner_input_error,
 )
 from structural_lib.services.contracts.common import (
+    _validate_copied_input,
     model_validate_json_or_error,
-    model_validate_or_error,
 )
 from structural_lib.services.contracts.family_f2 import (
     BracedWallInputV1,
@@ -102,7 +102,7 @@ def input(  # noqa: A001
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(BracedWallInputV1, locals())
+    return _validate_copied_input(BracedWallInputV1, locals())
 
 
 def load(value: Mapping[str, object] | BracedWallInputV1) -> BracedWallInputV1:
@@ -142,7 +142,7 @@ def load(value: Mapping[str, object] | BracedWallInputV1) -> BracedWallInputV1:
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(BracedWallInputV1, value)
+    return _validate_copied_input(BracedWallInputV1, value)
 
 
 def load_json(value: str | bytes) -> BracedWallInputV1:
@@ -225,6 +225,7 @@ def design(
     """
 
     require_request_type(request, BracedWallInputV1)
+    request = load(request)
     i, g, a, m, e = (
         request.identity_source,
         request.geometry_topology,
@@ -248,6 +249,7 @@ def design(
         request,
         calculation,
         workflow_id="is456.wall.braced-axial/v1",
+        bind_artifact=True,
         engineering_status=(
             EngineeringStatus.PASS
             if calculation.status is WallAxialStatus.PASS

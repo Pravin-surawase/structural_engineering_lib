@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-28",
+  "generated": "2026-12-29",
   "module": "structural_lib.api",
   "python": "3.11.15",
   "count": 250,
@@ -72,7 +72,7 @@
     {
       "name": "BracedWallDesignInput",
       "kind": "class",
-      "signature": "(case_id: 'str', unsupported_height_mm: 'float', lateral_restraint_spacing_mm: 'float', wall_length_mm: 'float', wall_thickness_mm: 'float', concrete_grade_nmm2: 'float', factored_axial_load_kn: 'float', supplied_eccentricity_mm: 'float', vertical_bar_diameter_mm: 'float', vertical_bar_spacing_mm: 'float', horizontal_bar_diameter_mm: 'float', horizontal_bar_spacing_mm: 'float', bracing_basis_reference: 'str', action_basis_reference: 'str', reinforcement_basis_reference: 'str', rotation_restraint: \"Literal['restrained_both_ends', 'not_restrained_both_ends']\" = 'restrained_both_ends', reinforcement_kind: \"Literal['deformed_415_or_greater', 'other_bars', 'welded_wire_fabric']\" = 'deformed_415_or_greater', bracing_elements_in_two_directions: 'Literal[True]' = True, lateral_forces_resisted_by_bracing_system: 'Literal[True]' = True, diaphragm_transfer_confirmed: 'Literal[True]' = True, lateral_connection_capacity_confirmed: 'Literal[True]' = True) -> None"
+      "signature": "(case_id: 'str', unsupported_height_mm: 'float', lateral_restraint_spacing_mm: 'float', wall_length_mm: 'float', wall_thickness_mm: 'float', concrete_grade_nmm2: 'float', factored_axial_load_kn: 'float', supplied_eccentricity_mm: 'float', vertical_bar_diameter_mm: 'float', vertical_bar_spacing_mm: 'float', horizontal_bar_diameter_mm: 'float', horizontal_bar_spacing_mm: 'float', bracing_basis_reference: 'str', action_basis_reference: 'str', reinforcement_basis_reference: 'str', rotation_restraint: \"Literal['restrained_both_ends', 'not_restrained_both_ends', 'floors_restrained_only', 'intersecting_walls_restrained_only']\", reinforcement_kind: \"Literal['deformed_415_or_greater', 'other_bars', 'welded_wire_fabric']\", bracing_elements_in_two_directions: 'Literal[True]', lateral_forces_resisted_by_bracing_system: 'Literal[True]', diaphragm_transfer_confirmed: 'Literal[True]', lateral_connection_capacity_confirmed: 'Literal[True]', nominal_cover_mm: 'float | None' = None, maximum_aggregate_size_mm: 'float | None' = None, vertical_steel_not_required_for_compression: 'bool | None' = None) -> None"
     },
     {
       "name": "BracedWallDesignProvenance",

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Context, Decimal, localcontext
 
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.codes.is456.wall.models import (
@@ -70,13 +71,18 @@ def resolve_braced_wall_geometry(
     if not isinstance(geometry, BracedWallGeometry):
         raise WallContractError("geometry must be a BracedWallGeometry")
 
-    factor = (
-        0.75
-        if geometry.rotation_restraint is WallRotationRestraint.RESTRAINED_BOTH_ENDS
-        else 1.0
+    # The two potential restraint systems need independent rotational credit.
+    ends = geometry.rotation_restraint
+    floors = ends in (
+        WallRotationRestraint.RESTRAINED_BOTH_ENDS,
+        WallRotationRestraint.FLOORS_RESTRAINED_ONLY,
     )
-    height_component = factor * geometry.unsupported_height_mm
-    lateral_component = factor * geometry.lateral_restraint_spacing_mm
+    walls = ends in (
+        WallRotationRestraint.RESTRAINED_BOTH_ENDS,
+        WallRotationRestraint.INTERSECTING_WALLS_RESTRAINED_ONLY,
+    )
+    height_component = (0.75 if floors else 1.0) * geometry.unsupported_height_mm
+    lateral_component = (0.75 if walls else 1.0) * geometry.lateral_restraint_spacing_mm
     effective_height = min(height_component, lateral_component)
     slenderness_ratio = effective_height / geometry.wall_thickness_mm
     if slenderness_ratio > 30.0:
@@ -108,48 +114,54 @@ def check_braced_wall_axial_capacity(
         raise WallContractError("design_input must be a BracedWallAxialInput")
 
     geometry = resolve_braced_wall_geometry(design_input.geometry)
-    thickness_mm = design_input.geometry.wall_thickness_mm
-    minimum_eccentricity_mm = 0.05 * thickness_mm
-    design_eccentricity_mm = max(
-        design_input.supplied_eccentricity_mm,
-        minimum_eccentricity_mm,
-    )
-    additional_eccentricity_mm = geometry.effective_height_mm**2 / (
-        2500.0 * thickness_mm
-    )
-    effective_compression_thickness_mm = (
-        thickness_mm - 1.2 * design_eccentricity_mm - 2.0 * additional_eccentricity_mm
-    )
-    if effective_compression_thickness_mm <= 0.0:
-        raise WallContractError(
-            "Clause 32.2.5 effective compression thickness must be positive; "
-            "use the general combined compression/flexure path"
+    # Work in the submitted decimal units. A float evaluation of 0.3 × 114
+    # × 20 × 4 gives 2735.9999999999995 and rejects exactly 2736 kN.
+    # Compare total forces once, without a tolerance on the unsafe side.
+    length_mm = design_input.geometry.wall_length_mm
+    with localcontext(Context(prec=34)):
+        thickness = Decimal(str(design_input.geometry.wall_thickness_mm))
+        height = Decimal(str(geometry.effective_height_mm))
+        minimum = thickness / 20
+        eccentricity = max(Decimal(str(design_input.supplied_eccentricity_mm)), minimum)
+        additional = height**2 / (2500 * thickness)
+        compression = thickness - Decimal("1.2") * eccentricity - 2 * additional
+        if compression <= 0:
+            raise WallContractError(
+                "Clause 32.2.5 effective compression thickness must be positive. "
+                "Use a combined compression and flexure check."
+            )
+        # Compression alone cannot transmit a resultant at or beyond a face.
+        if 2 * eccentricity >= thickness:
+            raise WallContractError(
+                "supplied_eccentricity_mm must locate the compression resultant "
+                "strictly inside the wall thickness"
+            )
+        capacity = (
+            Decimal("0.3")
+            * compression
+            * Decimal(str(design_input.concrete_grade_nmm2))
         )
-
-    # IS 456:2000 Cl. 32.2.5, limit-state empirical capacity per unit length.
-    axial_capacity_n_per_mm = (
-        0.3 * effective_compression_thickness_mm * design_input.concrete_grade_nmm2
+        total_kn = float(capacity * Decimal(str(length_mm)) / 1000)
+    axial_capacity_n_per_mm = float(capacity)
+    axial_demand_n_per_mm = design_input.factored_axial_load_kn * 1000 / length_mm
+    status = (
+        WallAxialStatus.PASS
+        if design_input.factored_axial_load_kn <= total_kn
+        else WallAxialStatus.FAIL
     )
-    wall_length_mm = design_input.geometry.wall_length_mm
-    axial_demand_n_per_mm = (
-        design_input.factored_axial_load_kn * 1000.0 / wall_length_mm
-    )
-    utilization_ratio = axial_demand_n_per_mm / axial_capacity_n_per_mm
-    status = WallAxialStatus.PASS if utilization_ratio <= 1.0 else WallAxialStatus.FAIL
-
     return BracedWallAxialResult(
         input=design_input,
         geometry=geometry,
-        minimum_eccentricity_mm=minimum_eccentricity_mm,
-        design_eccentricity_mm=design_eccentricity_mm,
-        additional_eccentricity_mm=additional_eccentricity_mm,
-        effective_compression_thickness_mm=effective_compression_thickness_mm,
+        minimum_eccentricity_mm=float(minimum),
+        design_eccentricity_mm=float(eccentricity),
+        additional_eccentricity_mm=float(additional),
+        effective_compression_thickness_mm=float(compression),
         axial_capacity_n_per_mm=axial_capacity_n_per_mm,
         axial_capacity_kn_per_m=axial_capacity_n_per_mm,
-        total_axial_capacity_kn=axial_capacity_n_per_mm * wall_length_mm / 1000.0,
+        total_axial_capacity_kn=total_kn,
         axial_demand_n_per_mm=axial_demand_n_per_mm,
         axial_demand_kn_per_m=axial_demand_n_per_mm,
-        utilization_ratio=utilization_ratio,
+        utilization_ratio=design_input.factored_axial_load_kn / total_kn,
         status=status,
         source_refs=_SOURCE_REFS
         + (

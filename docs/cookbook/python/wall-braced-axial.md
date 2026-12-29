@@ -121,6 +121,21 @@ assert failed.calculation.axial.status.value == "FAIL"
 assert failed.calculation.qualified_review_required
 ```
 
+For a synthetic grid, 10 mm horizontal bars at 20 mm centres provide
+ample area but leave only 10 mm between rows. Inspect both checks.
+
+```python
+tight = json.loads(request_json)
+tight["materials_reinforcement"].update(
+    nominal_cover_mm=25, maximum_aggregate_size_mm=20, horizontal_bar_spacing_mm=20
+)
+grid = wall.design(wall.load(tight)).calculation.reinforcement
+assert grid.horizontal.area_status.value == "PASS"
+assert grid.horizontal.clear_spacing_mm == 10
+assert grid.horizontal.minimum_clear_spacing_mm == 15
+assert grid.status.value == "FAIL"
+```
+
 ## Python API
 
 Typed request groups are exported from `structural_lib.design.is456.wall` alongside the
@@ -161,7 +176,7 @@ The calculation owner also checks compatibility among those fields.
 | `geometry_topology.lateral_restraint_spacing_mm` | number (> 0), mm | Required |
 | `geometry_topology.wall_length_mm` | number (> 0), mm | Required |
 | `geometry_topology.wall_thickness_mm` | number (≥ 100, ≤ 200), mm | Required |
-| `geometry_topology.rotation_restraint` | `'restrained_both_ends'`, `'not_restrained_both_ends'` | Required |
+| `geometry_topology.rotation_restraint` | `'restrained_both_ends'`, `'not_restrained_both_ends'`, `'floors_restrained_only'`, `'intersecting_walls_restrained_only'` | Required |
 | `geometry_topology.bracing_elements_in_two_directions` | `True` | Required |
 | `geometry_topology.lateral_forces_resisted_by_bracing_system` | `True` | Required |
 | `geometry_topology.diaphragm_transfer_confirmed` | `True` | Required |
@@ -169,6 +184,9 @@ The calculation owner also checks compatibility among those fields.
 | `actions.factored_axial_load_kn` | number (> 0), kN | Required |
 | `actions.supplied_eccentricity_mm` | number (≥ 0), mm | Required |
 | `actions.action_basis_reference` | string (minimum length 1) | Required |
+| `materials_reinforcement.nominal_cover_mm` | number (> 0), mm or `None` | `None` |
+| `materials_reinforcement.maximum_aggregate_size_mm` | number (> 0), mm or `None` | `None` |
+| `materials_reinforcement.vertical_steel_not_required_for_compression` | boolean or `None` | `None` |
 | `materials_reinforcement.concrete_grade_nmm2` | `20`, `25`, `30`, `35`, `40`, `45`, `50`, `55`, `60`, N/mm2 | Required |
 | `materials_reinforcement.vertical_bar_diameter_mm` | number (> 0), mm | Required |
 | `materials_reinforcement.vertical_bar_spacing_mm` | number (> 0), mm | Required |
@@ -195,21 +213,34 @@ assert rebuilt == request
 
 Submit a flat request at `/api/v1/design/wall/braced-axial`. Use
 `case_id` in place of the grouped identity and include the bracing, action
-and reinforcement reference strings. The flat and scalar service interfaces
-default `rotation_restraint` to `restrained_both_ends`, `reinforcement_kind`
-to `deformed_415_or_greater` and the four bracing confirmations to `True`.
-Populate each confirmation from the project evidence. The grouped request
-requires those choices explicitly. Each interface returns qualified review.
+and reinforcement reference strings. Flat HTTP and Python callers that
+relied on defaults must now provide `rotation_restraint`, `reinforcement_kind`
+and all four bracing confirmations, as in the grouped request. Verify the
+two-direction bracing system, lateral resistance, diaphragm transfer and
+support connection capacity separately. The last check includes the static
+reaction and the 2.5% vertical-load minimum. The library takes the evidence
+as supplied.
 
-Supply one braced wall under positive factored vertical compression with
-the actual transverse eccentricity magnitude and one grid of supplied
-reinforcement. The axial check uses the lesser effective height contribution
-and requires a height-to-thickness ratio of at most 30. The reduced steel
-ratios for deformed bars and welded wire fabric require diameters up to 16 mm.
-The bounded detailing check flags a vertical steel ratio above 1% as a
-failure with transverse enclosure required. The global load path, shear,
-applied moments, openings, two-grid walls and seismic detailing require
-separate checks.
+Use `restrained_both_ends` for rotational restraint at both ends of both
+spans. Use `floors_restrained_only` or `intersecting_walls_restrained_only`
+when only that pair qualifies, or `not_restrained_both_ends` for neither.
+Both lateral support systems must exist. Each qualifying pair earns a 0.75
+factor on its own dimension. The smaller effective dimension governs and
+its ratio to thickness must be at most 30. Supply total factored vertical
+compression in kN and actual resultant eccentricity magnitude in mm, strictly
+inside the section. The minimum eccentricity is 5% of thickness.
+
+Use one ordinary grid with the two perpendicular bar layers touching. Supply
+`nominal_cover_mm` (common to both faces) and `maximum_aggregate_size_mm`
+together. Omitting both retains the minimum geometric screen, with project
+cover and aggregate results unknown. `grid_status` describes the section
+envelope. Use `reinforcement.status` for both rows, clear gaps, pitch, area
+and enclosure. Reduced ratios for deformed bars and welded wire fabric require
+diameters up to 16 mm. Above 1% vertical steel the enclosure screen fails
+unless the caller verifies `vertical_steel_not_required_for_compression=True`.
+No steel credit enters axial resistance. Exposure, tolerances, global load
+path, shear, applied moments, openings, two grids and seismic detailing
+require separate checks.
 
 The HTTP route accepts finite JSON numbers and exact booleans. Valid
 inadequacy returns HTTP 200 with `data.status="FAIL"`. Unsupported geometry,
