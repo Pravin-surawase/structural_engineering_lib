@@ -138,6 +138,29 @@ Do not invent favourable values to make a saved request load. Preserve
 known failures even where other checks are incomplete. Keep schedules and
 exports from older versions for comparison only.
 
+#### Saved inputs checked on the release wheels
+
+We replayed 351 saved requests across 13 families using isolated installs
+of [0.34.0](../verification/library-0340-release-artifacts.json) and
+[0.35.0](../verification/library-0350-release-artifacts.json). In each
+direction, 346 matched a fresh calculation by the receiving version and
+the same five invalid inputs were rejected. The saved inputs were
+unchanged. These cases cover common requests. They do not cover every
+flat Python or HTTP call, or guarantee older readers accept new fields.
+
+Seven overall decisions changed.
+
+| Original evidence | Earlier result | Rechecked result | Control |
+|---|---|---|---|
+| Five [6 m column details](../planning/engineering-verification.md#f11-slender-column-results) with 365 and 465 mm cross-ties | Three PASS, two HOLD | Five FAIL | Including both 135° returns and the 60 mm tails requires 375.398 and 475.398 mm in these cases. The separate 380 and 480 mm register restored three accepted schedules of 164 pieces and 194.593 kg each. The two unresolved action checks still prevented schedules. |
+| Column actions from model-01 against model-02 | HOLD | STALE | The engineering decision remains HOLD. Supply actions from the current revision. |
+| Deep beam with no tie layout | PASS | HOLD | With the [worked layout](../cookbook/python/deep-beam-simply-supported.md), the right end passed at 900 mm and failed at 874 mm. |
+
+We also substituted earlier and missing build identities into each of the
+346 calculated results. No altered result was eligible for reuse. A
+supplied beam can refuse to export the changed result entirely. Recompute
+the original request if this happens.
+
 ### Upgrading from 0.33.0 to 0.34.0
 
 We installed the published 0.33.0 wheel and the [retained 0.34.0 wheel](../verification/library-0340-release-artifacts.json)

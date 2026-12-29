@@ -19,7 +19,7 @@ The [upgrade guide](../migration/python-compatibility-review.md#upgrading-from-0
 describes changed inputs and decisions.
 
 - [x] Verify the six changed footing files against the cage, anchorage and shear cases.
-- [ ] Qualify the retained wheel and source archive, preflight and installed tests.
+- [x] Qualify the [retained wheel and source archive](../verification/library-0350-release-artifacts.json) across 23 installation profiles, pass local preflight and run the installed tests.
 - [ ] Pass the required PR checks and Weekly Verification on the same revision.
 - [ ] Obtain independent software review of that revision and both files.
 - [ ] Record staging approval and compare both TestPyPI downloads.
