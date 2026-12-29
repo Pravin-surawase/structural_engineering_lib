@@ -43,19 +43,29 @@ class BracedWallRequest(BaseModel):
     bracing_basis_reference: str = Field(min_length=1)
     action_basis_reference: str = Field(min_length=1)
     reinforcement_basis_reference: str = Field(min_length=1)
-    rotation_restraint: Literal["restrained_both_ends", "not_restrained_both_ends"] = (
-        "restrained_both_ends"
-    )
+    rotation_restraint: Literal[
+        "restrained_both_ends",
+        "not_restrained_both_ends",
+        "floors_restrained_only",
+        "intersecting_walls_restrained_only",
+    ]
     reinforcement_kind: Literal[
         "deformed_415_or_greater", "other_bars", "welded_wire_fabric"
-    ] = "deformed_415_or_greater"
-    bracing_elements_in_two_directions: _Confirmed = True
-    lateral_forces_resisted_by_bracing_system: _Confirmed = True
-    diaphragm_transfer_confirmed: _Confirmed = True
-    lateral_connection_capacity_confirmed: _Confirmed = True
+    ]
+    bracing_elements_in_two_directions: _Confirmed
+    lateral_forces_resisted_by_bracing_system: _Confirmed
+    diaphragm_transfer_confirmed: _Confirmed
+    lateral_connection_capacity_confirmed: _Confirmed
+    nominal_cover_mm: float | None = Field(default=None, gt=0)
+    maximum_aggregate_size_mm: float | None = Field(default=None, gt=0)
+    vertical_steel_not_required_for_compression: StrictBool | None = None
 
 
 class BracedWallAxialResponse(BaseModel):
+    rotation_restraint: str
+    wall_thickness_mm: float
+    height_effective_component_mm: float
+    lateral_effective_component_mm: float
     effective_height_mm: float
     effective_height_to_thickness_ratio: float
     minimum_eccentricity_mm: float
@@ -82,6 +92,9 @@ class WallDirectionalReinforcementResponse(BaseModel):
     provided_spacing_mm: float
     area_status: Literal["PASS", "FAIL"]
     spacing_status: Literal["PASS", "FAIL"]
+    clear_spacing_mm: float
+    minimum_clear_spacing_mm: float
+    clear_spacing_status: Literal["PASS", "FAIL"]
     status: Literal["PASS", "FAIL"]
 
 
@@ -89,6 +102,18 @@ class WallReinforcementResponse(BaseModel):
     vertical: WallDirectionalReinforcementResponse
     horizontal: WallDirectionalReinforcementResponse
     transverse_enclosure_required: bool
+    nominal_cover_mm: float | None
+    maximum_aggregate_size_mm: float | None
+    vertical_steel_not_required_for_compression: bool | None
+    minimum_nominal_cover_mm: float
+    minimum_grid_thickness_mm: float
+    maximum_allowed_aggregate_size_mm: float
+    thickness_status: Literal["PASS", "FAIL"]
+    cover_status: Literal["PASS", "FAIL"] | None
+    aggregate_status: Literal["PASS", "FAIL"] | None
+    grid_status: Literal["PASS", "FAIL"] = Field(
+        description="Section thickness, cover and aggregate bounds only. See status for both bar directions and enclosure."
+    )
     status: Literal["PASS", "FAIL"]
     source_refs: tuple[str, ...]
 

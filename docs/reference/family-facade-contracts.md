@@ -10,7 +10,7 @@ tags: [canonical-api, field-contracts, lib-pro-012-r0]
 # Family Facade Contracts
 
 This file is generated from the live 13-journey registry and strict request
-models. It covers 622 advertised request-field leaves. The full JSON
+models. It covers 625 advertised request-field leaves. The full JSON
 schemas and per-field decisions are in `api-classification.json`.
 
 ## Exact signatures and schema identities
@@ -23,7 +23,7 @@ schemas and per-field decisions are in `api-classification.json`.
 | `is456.slab.one-way/v1` | `input_one_way(*, identity: 'FamilyIdentityV1 \| Mapping[str, object]', geometry: 'OneWaySlabGeometryV1 \| Mapping[str, object]', actions: 'OneWaySlabActionsV1 \| Mapping[str, object]', materials: 'SlabMaterialsV1 \| Mapping[str, object]', reinforcement: 'OneWaySlabReinforcementV1 \| Mapping[str, object]', serviceability_evidence: 'SlabServiceabilityEvidenceV1 \| Mapping[str, object]') -> 'OneWaySlabInputV1'`<br>`load_one_way(value: 'Mapping[str, object] \| OneWaySlabInputV1') -> 'OneWaySlabInputV1'`<br>`load_one_way_json(value: 'str \| bytes') -> 'OneWaySlabInputV1'` | `design_one_way(request: 'OneWaySlabInputV1') -> 'CanonicalFamilyResultV1[CompleteOneWaySlabDesignResult]'` | `26` | `3c8700afb4bd8966e947ea55bbf561fb9797106493c381158c04eea0b4cfd964` |
 | `is456.slab.continuous-one-way/v1` | `input_continuous_one_way(*, identity: 'FamilyIdentityV1 \| Mapping[str, object]', geometry: 'ContinuousOneWaySlabGeometryV1 \| Mapping[str, object]', actions: 'ContinuousOneWaySlabActionsV1 \| Mapping[str, object]', materials: 'SlabMaterialsV1 \| Mapping[str, object]', reinforcement: 'ContinuousOneWaySlabReinforcementV1 \| Mapping[str, object]', serviceability_evidence: 'SlabServiceabilityEvidenceV1 \| Mapping[str, object]') -> 'ContinuousOneWaySlabInputV1'`<br>`load_continuous_one_way(value: 'Mapping[str, object] \| ContinuousOneWaySlabInputV1') -> 'ContinuousOneWaySlabInputV1'`<br>`load_continuous_one_way_json(value: 'str \| bytes') -> 'ContinuousOneWaySlabInputV1'` | `design_continuous_one_way(request: 'ContinuousOneWaySlabInputV1') -> 'CanonicalFamilyResultV1[ContinuousOneWaySlabDesignResult \| SlabCapacityFailureResult]'` | `39` | `dfdb756945fb7f5fa3548e21f24ea4d4f086673a9678fd2760b7515dd9250b23` |
 | `is456.slab.two-way/v1` | `input_two_way(*, identity: 'FamilyIdentityV1 \| Mapping[str, object]', geometry: 'TwoWaySlabGeometryV1 \| Mapping[str, object]', actions: 'TwoWaySlabActionsV1 \| Mapping[str, object]', materials: 'SlabMaterialsV1 \| Mapping[str, object]', reinforcement: 'TwoWaySlabReinforcementV1 \| Mapping[str, object]', serviceability_evidence: 'SlabServiceabilityEvidenceV1 \| Mapping[str, object]') -> 'TwoWaySlabInputV1'`<br>`load_two_way(value: 'Mapping[str, object] \| TwoWaySlabInputV1') -> 'TwoWaySlabInputV1'`<br>`load_two_way_json(value: 'str \| bytes') -> 'TwoWaySlabInputV1'` | `design_two_way(request: 'TwoWaySlabInputV1') -> 'CanonicalFamilyResultV1[TwoWaySlabPanelWorkflowResult]'` | `41` | `7bfce07d02dc92648a972a91744b06fac386550fd225e04120a6d52628171546` |
-| `is456.wall.braced-axial/v1` | `input(*, identity_source: 'WallIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'WallGeometryTopologyV1 \| Mapping[str, object]', actions: 'WallActionsV1 \| Mapping[str, object]', materials_reinforcement: 'WallMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'WallEvidenceReviewV1 \| Mapping[str, object]') -> 'BracedWallInputV1'`<br>`load(value: 'Mapping[str, object] \| BracedWallInputV1') -> 'BracedWallInputV1'`<br>`load_json(value: 'str \| bytes') -> 'BracedWallInputV1'` | `design(request: 'BracedWallInputV1') -> 'CanonicalFamilyResultV1[BracedWallDesignResult]'` | `27` | `80fbc1565e430256fd6e5d6e2d6a00fdafc051cf7ed775e4943700a67007133d` |
+| `is456.wall.braced-axial/v1` | `input(*, identity_source: 'WallIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'WallGeometryTopologyV1 \| Mapping[str, object]', actions: 'WallActionsV1 \| Mapping[str, object]', materials_reinforcement: 'WallMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'WallEvidenceReviewV1 \| Mapping[str, object]') -> 'BracedWallInputV1'`<br>`load(value: 'Mapping[str, object] \| BracedWallInputV1') -> 'BracedWallInputV1'`<br>`load_json(value: 'str \| bytes') -> 'BracedWallInputV1'` | `design(request: 'BracedWallInputV1') -> 'CanonicalFamilyResultV1[BracedWallDesignResult]'` | `30` | `1b9ea108e4df9f4cd829b31a31defb1385376fce23e7b11d0bebc4f3ffd6be7b` |
 | `is456.staircase.straight-flight/v1` | `input(*, identity_source: 'StairIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'StairGeometryTopologyV1 \| Mapping[str, object]', actions: 'StairActionsV1 \| Mapping[str, object]', materials_reinforcement: 'StairMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'StairEvidenceReviewV1 \| Mapping[str, object]') -> 'StaircaseInputV1'`<br>`load(value: 'Mapping[str, object] \| StaircaseInputV1') -> 'StaircaseInputV1'`<br>`load_json(value: 'str \| bytes') -> 'StaircaseInputV1'` | `design(request: 'StaircaseInputV1') -> 'CanonicalFamilyResultV1[StraightFlightStaircaseResult]'` | `49` | `11ee45f6848dec90fce10afd055dd35c4c8fd691ae8fecbd8343ce54ee70dcc7` |
 | `is456.deep-beam.simply-supported/v1` | `input(*, identity_source: 'DeepIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'DeepGeometryTopologyV1 \| Mapping[str, object]', actions: 'DeepActionsV1 \| Mapping[str, object]', materials_reinforcement: 'DeepMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'DeepEvidenceReviewV1 \| Mapping[str, object]') -> 'DeepBeamInputV1'`<br>`load(value: 'Mapping[str, object] \| DeepBeamInputV1') -> 'DeepBeamInputV1'`<br>`load_json(value: 'str \| bytes') -> 'DeepBeamInputV1'` | `design(request: 'DeepBeamInputV1') -> 'CanonicalFamilyResultV1[SimplySupportedDeepBeamDesignResult]'` | `38` | `a776607cbee9b5ccf1266e637efeeac00d3c329350f2b26cbefe7d46675f1bdb` |
 | `is456.flat-slab.regular-interior/v1` | `input(*, identity_source: 'FlatIdentitySourceV1 \| Mapping[str, object]', geometry_topology: 'FlatGeometryTopologyV1 \| Mapping[str, object]', actions: 'FlatActionsV1 \| Mapping[str, object]', materials_reinforcement: 'FlatMaterialsReinforcementV1 \| Mapping[str, object]', evidence_review: 'FlatEvidenceReviewV1 \| Mapping[str, object]') -> 'FlatSlabInputV1'`<br>`load(value: 'Mapping[str, object] \| FlatSlabInputV1') -> 'FlatSlabInputV1'`<br>`load_json(value: 'str \| bytes') -> 'FlatSlabInputV1'` | `design(request: 'FlatSlabInputV1') -> 'CanonicalFamilyResultV1[RegularInteriorFlatSlabDesignResult]'` | `74` | `7e894d8aeb851e979f82c389b7f76e360a70e3ab3a2a741117f4bee6c8283215` |
@@ -65,7 +65,7 @@ decision rather than a hidden conversion.
 | `kN/m` | 2 |
 | `kN/m2` | 18 |
 | `kPa` | 1 |
-| `mm` | 218 |
+| `mm` | 220 |
 | `mm2` | 4 |
 
 ## Enum and topology values
@@ -119,11 +119,12 @@ decision rather than a hidden conversion.
 ### `is456.wall.braced-axial/v1`
 
 - `schema_version`: `braced-wall-input/v1`
-- `geometry_topology.rotation_restraint`: `restrained_both_ends`, `not_restrained_both_ends`
+- `geometry_topology.rotation_restraint`: `restrained_both_ends`, `not_restrained_both_ends`, `floors_restrained_only`, `intersecting_walls_restrained_only`
 - `geometry_topology.bracing_elements_in_two_directions`: `True`
 - `geometry_topology.lateral_forces_resisted_by_bracing_system`: `True`
 - `geometry_topology.diaphragm_transfer_confirmed`: `True`
 - `geometry_topology.lateral_connection_capacity_confirmed`: `True`
+- `materials_reinforcement.vertical_steel_not_required_for_compression`: `False`, `True`
 - `materials_reinforcement.concrete_grade_nmm2`: `20`, `25`, `30`, `35`, `40`, `45`, `50`, `55`, `60`
 - `materials_reinforcement.reinforcement_kind`: `deformed_415_or_greater`, `other_bars`, `welded_wire_fabric`
 - `evidence_review.qualified_review_required`: `True`

@@ -183,9 +183,79 @@ def test_clause_and_source_provenance_is_machine_visible() -> None:
         "32.5",
         "32.5.1",
         "32.5.2",
+        "26.3.2",
+        "26.4",
+        "5.3",
     ]
     assert result.source_refs == (
         "IS 456:2000 Cl. 32.5-32.5.2",
         "IS456-2000-A6",
+        "IS 456:2000 Cl. 5.3.3, 26.3.2, 26.4 and Table 16",
         "INDIA-2-WALL-HAND-01-REINFORCEMENT",
     )
+
+
+@pytest.mark.parametrize(
+    "direction,aggregate,limit",
+    [
+        ("vertical", 20, 33),
+        ("horizontal", 20, 25),
+        ("vertical", 30, 43),
+        ("horizontal", 30, 30),
+    ],
+)
+@pytest.mark.parametrize("shift", [-0.001, 0, 0.001])
+def test_clearance_axis_is_perpendicular_to_bars(direction, aggregate, limit, shift):
+    r = check_wall_minimum_reinforcement(
+        _reinforcement(
+            maximum_aggregate_size_mm=aggregate,
+            nominal_cover_mm=35,
+            vertical_steel_not_required_for_compression=True,
+            **{direction + "_bar_spacing_mm": limit + shift},
+        )
+    )
+    row = getattr(r, direction)
+    assert row.area_status == row.spacing_status == "PASS"
+    assert row.clear_spacing_status == r.status == ("PASS" if shift >= 0 else "FAIL")
+
+
+def test_grid_across_wall_and_minimum_possible_cover():
+    # Two orthogonal layers need 18 mm. At most 41 mm is left on each face.
+    for cover in (14.99, 15, 41, 41.01):
+        r = check_wall_minimum_reinforcement(
+            _reinforcement(
+                geometry=_geometry(wall_thickness_mm=100),
+                nominal_cover_mm=cover,
+                maximum_aggregate_size_mm=10,
+            )
+        )
+        assert (r.status == "PASS") == (15 <= cover <= 41)
+    thick = check_wall_minimum_reinforcement(
+        _reinforcement(
+            geometry=_geometry(wall_thickness_mm=100),
+            reinforcement_kind=WallReinforcementKind.OTHER_BARS,
+            horizontal_bar_diameter_mm=40,
+        )
+    )
+    assert thick.minimum_grid_thickness_mm == 128
+    assert thick.thickness_status == thick.status == "FAIL"
+
+
+def test_enclosure_requires_explicit_alternative_and_cannot_erase_clash():
+    for gap, exempt, expected in [
+        (100, None, "FAIL"),
+        (100, False, "FAIL"),
+        (100, True, "PASS"),
+        (15, True, "FAIL"),
+    ]:
+        r = check_wall_minimum_reinforcement(
+            _reinforcement(
+                vertical_bar_diameter_mm=16,
+                vertical_bar_spacing_mm=gap,
+                vertical_steel_not_required_for_compression=exempt,
+            )
+        )
+        assert r.transverse_enclosure_required is (not exempt)
+        assert r.status == expected
+    with pytest.raises(WallContractError, match="boolean"):
+        _reinforcement(vertical_steel_not_required_for_compression=1)

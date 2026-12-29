@@ -4,17 +4,28 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
+from itertools import product
+from pathlib import Path
 
 import pytest
 
 import structural_lib
 from structural_lib.codes.is456.wall import WallAxialStatus, WallContractError
+from structural_lib.design import summarize
+from structural_lib.design.is456 import wall
 from structural_lib.services import api as services_api
 
 
 def _benchmark_request(**overrides: object) -> services_api.BracedWallDesignInput:
     values: dict[str, object] = {
         "case_id": "INDIA-2-WALL-HAND-01",
+        "rotation_restraint": "restrained_both_ends",
+        "reinforcement_kind": "deformed_415_or_greater",
+        "bracing_elements_in_two_directions": True,
+        "lateral_forces_resisted_by_bracing_system": True,
+        "diaphragm_transfer_confirmed": True,
+        "lateral_connection_capacity_confirmed": True,
         "unsupported_height_mm": 3000.0,
         "lateral_restraint_spacing_mm": 4000.0,
         "wall_length_mm": 4000.0,
@@ -111,6 +122,9 @@ def test_public_result_names_supported_and_held_boundaries() -> None:
         "32.5",
         "32.5.1",
         "32.5.2",
+        "26.3.2",
+        "26.4",
+        "5.3.3",
     )
     assert result.provenance.source_refs == (
         "IS 456:2000 Cl. 32.2.1-32.2.5",
@@ -118,6 +132,7 @@ def test_public_result_names_supported_and_held_boundaries() -> None:
         "INDIA-2-WALL-HAND-01-BRACING",
         "INDIA-2-WALL-HAND-01-ACTIONS",
         "IS 456:2000 Cl. 32.5-32.5.2",
+        "IS 456:2000 Cl. 5.3.3, 26.3.2, 26.4 and Table 16",
         "INDIA-2-WALL-HAND-01-REINFORCEMENT",
     )
 
@@ -150,3 +165,106 @@ def test_wall_capability_names_only_the_bounded_public_workflow() -> None:
     assert any("two reinforcement grids" in item for item in wall.held_cases)
     assert any("IS 13920" in item for item in wall.held_cases)
     assert wall.qualified_review_required
+
+
+def test_wa01_all_396_schedules_against_independent_cell_geometry():
+    """Original input ranges and assumptions, including all 29 overlap passes."""
+    counts = {"original": 0, "overlap": 0, "retained": 0}
+    for t, height, pitch, offset in product(
+        (125, 150, 180, 200),
+        (2400, 3000, 3600),
+        (8, 10, 15, 20, 25, 35, 100, 200, 250, 300, 400),
+        (0, 15, 25),
+    ):
+        design = structural_lib.design_braced_wall_is456(
+            _benchmark_request(
+                wall_thickness_mm=t,
+                unsupported_height_mm=height,
+                supplied_eccentricity_mm=offset,
+                vertical_bar_spacing_mm=175,
+                horizontal_bar_spacing_mm=pitch,
+            )
+        )
+        # Resist the full load on 4 m of net concrete. Check the steel in
+        # each actual repeating cell rather than calling a per-metre helper.
+        net = t * (1 - 2 * (0.75 * height / t / 50) ** 2) - 1.2 * max(t / 20, offset)
+        capacity = net * 4000 * 6 / 1000
+        assert design.axial.total_axial_capacity_kn == pytest.approx(
+            capacity, abs=1e-8, rel=0
+        )
+        assert (design.axial.status == "PASS") == (capacity >= 2000)
+        minimums = (
+            16 * math.pi >= 0.0012 * t * 175 and 25 * math.pi >= 0.002 * t * pitch
+        )
+        original = capacity >= 2000 and minimums and pitch <= min(450, 3 * t)
+        # The parallel horizontal bars form rows separated vertically.
+        gap = pitch - 10
+        clear = design.reinforcement.horizontal
+        assert clear.clear_spacing_mm == gap
+        assert clear.minimum_clear_spacing_mm == 15
+        assert (clear.clear_spacing_status == "PASS") == (gap >= 15)
+        assert (design.status == "PASS") == (original and gap >= 15)
+        counts["original"] += int(original)
+        counts["overlap"] += int(original and gap < 0)
+        counts["retained"] += int(design.status == "PASS")
+    assert counts == {"original": 237, "overlap": 29, "retained": 121}
+
+
+def _saved_wall():
+    source = (
+        Path(__file__).parents[1] / "data/benchmark_vectors/family_review_inputs.json"
+    )
+    return next(
+        x["request"]
+        for x in json.loads(source.read_text())["cases"]
+        if x["journey_id"] == "is456.wall.braced-axial/v1"
+    )
+
+
+def test_failures_survive_aggregation_and_saved_calculation_swap():
+    payload = _saved_wall()
+    original = wall.design(wall.load(payload))
+    assert original.is_ok
+    assert original.calculation.reinforcement.cover_status is None
+    assert any("unverified" in item for item in original.limitations)
+    payload["actions"]["factored_axial_load_kn"] = 3000
+    payload["materials_reinforcement"].update(
+        horizontal_bar_spacing_mm=8,
+        vertical_bar_spacing_mm=500,
+        nominal_cover_mm=70,
+        maximum_aggregate_size_mm=40,
+    )
+    q = wall.load_json(json.dumps(payload))
+    failed = wall.design(q)
+    assert set(summarize(failed).failed_checks) == {
+        "axial",
+        "vertical.area",
+        "vertical.pitch",
+        "horizontal.clear",
+        "grid.thickness",
+        "grid.aggregate",
+    }
+    saved = failed.to_dict()["calculation"]["reinforcement"]
+    assert saved["horizontal"]["status"] == saved["status"] == "FAIL"
+    stale = dataclasses.replace(original, calculation=failed.calculation)
+    assert not stale.is_ok and summarize(stale).status == "STALE"
+    assert stale.to_dict()["envelope"]["overall_status"] == "STALE"
+    assert summarize(original, current_request=q).status == "STALE"
+
+
+def test_copied_request_cannot_hide_horizontal_action_or_false_confirmation():
+    good = wall.load(_saved_wall())
+    for key, field in (
+        ("actions", {"horizontal_load_kn": 50}),
+        ("geometry_topology", {"diaphragm_transfer_confirmed": 1}),
+        ("evidence_review", {"qualified_review_required": False}),
+    ):
+        group = getattr(good, key).model_copy(update=field)
+        bad = good.model_copy(update={key: group})
+        for operation in (wall.load, wall.design):
+            with pytest.raises(wall.InputContractError):
+                operation(bad)
+        values = _saved_wall()
+        values.pop("schema_version", None)
+        with pytest.raises(wall.InputContractError):
+            wall.input(**(values | {key: group}))

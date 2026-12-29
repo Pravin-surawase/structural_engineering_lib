@@ -333,11 +333,11 @@
         }
       ],
       "registration_summary": {
-        "known_references": 181,
-        "registered_known_references": 104,
+        "known_references": 182,
+        "registered_known_references": 105,
         "metadata_only_references": 77,
         "registration_only_references": 0,
-        "registration_pct": 57.5
+        "registration_pct": 57.7
       },
       "references": [
         {
@@ -592,7 +592,7 @@
           "reference_id": "IS456:2000:26.2.2.1",
           "reference": "26.2.2.1",
           "reference_type": "clause",
-          "title": "Minimum Bend Radius",
+          "title": "Tension Anchorage",
           "category": "detailing",
           "registration_status": "REGISTERED",
           "functions": [
@@ -605,6 +605,15 @@
         {
           "reference_id": "IS456:2000:26.2.2.2",
           "reference": "26.2.2.2",
+          "reference_type": "clause",
+          "title": "Compression Anchorage",
+          "category": "detailing",
+          "registration_status": "METADATA_ONLY",
+          "functions": []
+        },
+        {
+          "reference_id": "IS456:2000:26.2.2.4(b)",
+          "reference": "26.2.2.4(b)",
           "reference_type": "clause",
           "title": "Stirrup Anchorage",
           "category": "detailing",
@@ -654,7 +663,8 @@
           "functions": [
             "structural_lib.codes.is456.combined_footing.strength.check_symmetric_combined_footing_strength",
             "structural_lib.codes.is456.footing.detailing.detail_isolated_footing_bottom_steel",
-            "structural_lib.codes.is456.strap_footing.strength.check_property_line_strap_footing_strength"
+            "structural_lib.codes.is456.strap_footing.strength.check_property_line_strap_footing_strength",
+            "structural_lib.codes.is456.wall.reinforcement.check_wall_minimum_reinforcement"
           ]
         },
         {
@@ -681,7 +691,8 @@
           "registration_status": "REGISTERED",
           "functions": [
             "structural_lib.codes.is456.beam.detailing.mild_exposure_limits",
-            "structural_lib.codes.is456.strap_footing.strength.check_property_line_strap_footing_strength"
+            "structural_lib.codes.is456.strap_footing.strength.check_property_line_strap_footing_strength",
+            "structural_lib.codes.is456.wall.reinforcement.check_wall_minimum_reinforcement"
           ]
         },
         {
@@ -1933,8 +1944,10 @@
           "reference_type": "clause",
           "title": "Aggregates",
           "category": "materials",
-          "registration_status": "METADATA_ONLY",
-          "functions": []
+          "registration_status": "REGISTERED",
+          "functions": [
+            "structural_lib.codes.is456.wall.reinforcement.check_wall_minimum_reinforcement"
+          ]
         },
         {
           "reference_id": "IS456:2000:5.4",
@@ -2424,11 +2437,11 @@
         }
       ],
       "registration_summary": {
-        "known_references": 27,
-        "registered_known_references": 16,
+        "known_references": 28,
+        "registered_known_references": 17,
         "metadata_only_references": 11,
         "registration_only_references": 0,
-        "registration_pct": 59.3
+        "registration_pct": 60.7
       },
       "references": [
         {
@@ -2650,6 +2663,17 @@
           "category": "seismic",
           "registration_status": "METADATA_ONLY",
           "functions": []
+        },
+        {
+          "reference_id": "IS13920:2016:7.4.2",
+          "reference": "7.4.2",
+          "reference_type": "clause",
+          "title": "Column Transverse Reinforcement Layout",
+          "category": "seismic",
+          "registration_status": "REGISTERED",
+          "functions": [
+            "structural_lib.codes.is13920.column.check_column_ductility"
+          ]
         },
         {
           "reference_id": "IS13920:2016:7.6.1",

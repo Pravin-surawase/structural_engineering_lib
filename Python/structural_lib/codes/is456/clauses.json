@@ -5,8 +5,8 @@
     "title": "Plain and Reinforced Concrete - Code of Practice",
     "version": "2000 (Reaffirmed 2021)",
     "source": "Bureau of Indian Standards",
-    "last_updated": "2026-12-26",
-    "total_clauses": 188,
+    "last_updated": "2026-12-29",
+    "total_clauses": 189,
     "includes_references": [
       "IS 13920:2016"
     ],
@@ -1893,6 +1893,16 @@
         "roof joint",
         "shaking direction",
         "principal plane"
+      ]
+    },
+    "IS13920_7.4.2": {
+      "title": "Column Transverse Reinforcement Layout",
+      "section": "IS 13920:2016 - Columns",
+      "category": "seismic",
+      "keywords": [
+        "column links",
+        "cross-ties",
+        "transverse reinforcement"
       ]
     },
     "IS13920_7.6.1": {

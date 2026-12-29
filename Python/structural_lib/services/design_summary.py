@@ -641,6 +641,106 @@ def _strap_checks(
     return checks
 
 
+def _wall_checks(c: BracedWallDesignResult) -> list[CheckSummary]:
+    axial, steel = c.axial, c.reinforcement
+    bars = steel.input
+    checks = [
+        CheckSummary(
+            "axial",
+            axial.status,
+            axial.axial_demand_kn_per_m,
+            "kN/m",
+            axial.axial_capacity_kn_per_m,
+        ),
+        CheckSummary(
+            "effective_height",
+            "CALCULATED",
+            axial.geometry.effective_height_mm,
+            "mm",
+            reason=bars.geometry.rotation_restraint.value,
+        ),
+        CheckSummary(
+            "eccentricity",
+            "CALCULATED",
+            axial.design_eccentricity_mm,
+            "mm",
+            axial.minimum_eccentricity_mm,
+        ),
+        CheckSummary(
+            "slenderness_eccentricity",
+            "CALCULATED",
+            axial.additional_eccentricity_mm,
+            "mm",
+        ),
+        CheckSummary(
+            "grid.thickness",
+            steel.thickness_status,
+            bars.geometry.wall_thickness_mm,
+            "mm",
+            steel.minimum_grid_thickness_mm,
+        ),
+    ]
+    for name, row in (("vertical", steel.vertical), ("horizontal", steel.horizontal)):
+        checks.extend(
+            (
+                CheckSummary(
+                    f"{name}.area",
+                    row.area_status,
+                    row.provided_area_mm2_per_m,
+                    "mm²/m",
+                    row.required_area_mm2_per_m,
+                    direction=name,
+                ),
+                CheckSummary(
+                    f"{name}.pitch",
+                    row.spacing_status,
+                    row.provided_spacing_mm,
+                    "mm",
+                    row.maximum_spacing_mm,
+                    direction=name,
+                ),
+                CheckSummary(
+                    f"{name}.clear",
+                    row.clear_spacing_status,
+                    row.clear_spacing_mm,
+                    "mm",
+                    row.minimum_clear_spacing_mm,
+                    direction=name,
+                ),
+            )
+        )
+    if steel.cover_status is not None and steel.aggregate_status is not None:
+        checks.extend(
+            (
+                CheckSummary(
+                    "grid.cover",
+                    steel.cover_status,
+                    bars.nominal_cover_mm,
+                    "mm",
+                    steel.minimum_nominal_cover_mm,
+                ),
+                CheckSummary(
+                    "grid.aggregate",
+                    steel.aggregate_status,
+                    bars.maximum_aggregate_size_mm,
+                    "mm",
+                    steel.maximum_allowed_aggregate_size_mm,
+                ),
+            )
+        )
+    if steel.transverse_enclosure_required:
+        checks.append(
+            CheckSummary(
+                "vertical.enclosure",
+                "FAIL",
+                steel.vertical.provided_ratio,
+                "ratio",
+                reason="The enclosure exemption was not established. This route cannot design ties.",
+            )
+        )
+    return checks
+
+
 def _family_checks(c: object, governing: dict[str, str]) -> list[CheckSummary]:
     checks: list[CheckSummary] = []
     if isinstance(
@@ -689,15 +789,7 @@ def _family_checks(c: object, governing: dict[str, str]) -> list[CheckSummary]:
                     )
                 )
     elif isinstance(c, BracedWallDesignResult):
-        checks.append(
-            CheckSummary(
-                "axial",
-                c.axial.status,
-                c.axial.axial_demand_kn_per_m,
-                "kN/m",
-                c.axial.axial_capacity_kn_per_m,
-            )
-        )
+        return _wall_checks(c)
     elif isinstance(c, SimplySupportedDeepBeamDesignResult):
         tie = c.reinforcement.positive_tie
         checks.append(

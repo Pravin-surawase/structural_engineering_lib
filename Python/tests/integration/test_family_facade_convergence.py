@@ -255,6 +255,11 @@ def test_slab_layout_null_is_distinct_from_using_only_declared_depth(recipe):
 
 
 _NEW_REINFORCEMENT = {
+    "wall": {
+        "nominal_cover_mm",
+        "maximum_aggregate_size_mm",
+        "vertical_steel_not_required_for_compression",
+    },
     "staircase": {"lower_landing", "upper_landing"},
     "flat_slab": {"bar_layout"},
     "isolated_footing": {"dowel_path", "mat_grid", "mat_transverse_tolerance_mm"},

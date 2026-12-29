@@ -13,7 +13,6 @@ from structural_lib.codes.is456.wall import (
     BracedWallGeometry,
     WallAxialStatus,
     WallContractError,
-    WallDirectionalReinforcementResult,  # noqa: F401 - typed transport mapping
     WallReinforcementInput,
     WallReinforcementKind,
     WallReinforcementResult,
@@ -34,7 +33,7 @@ _SUPPORTED_CASE = (
     "One regular 100-200 mm thick, one-grid, Clause 32.2 braced reinforced-"
     "concrete wall under caller-supplied factored in-plane vertical compression; "
     "the workflow checks empirical axial capacity and caller-provided Clause "
-    "32.5 minimum reinforcement."
+    "32.5 minimum reinforcement and ordinary nominal grid clearances."
 )
 _HELD_CASES = (
     "Applied moment, horizontal action, wall shear, combined flexure, openings, and out-of-plane behavior are excluded.",
@@ -64,16 +63,22 @@ class BracedWallDesignInput:
     bracing_basis_reference: str
     action_basis_reference: str
     reinforcement_basis_reference: str
-    rotation_restraint: Literal["restrained_both_ends", "not_restrained_both_ends"] = (
-        "restrained_both_ends"
-    )
+    rotation_restraint: Literal[
+        "restrained_both_ends",
+        "not_restrained_both_ends",
+        "floors_restrained_only",
+        "intersecting_walls_restrained_only",
+    ]
     reinforcement_kind: Literal[
         "deformed_415_or_greater", "other_bars", "welded_wire_fabric"
-    ] = "deformed_415_or_greater"
-    bracing_elements_in_two_directions: Literal[True] = True
-    lateral_forces_resisted_by_bracing_system: Literal[True] = True
-    diaphragm_transfer_confirmed: Literal[True] = True
-    lateral_connection_capacity_confirmed: Literal[True] = True
+    ]
+    bracing_elements_in_two_directions: Literal[True]
+    lateral_forces_resisted_by_bracing_system: Literal[True]
+    diaphragm_transfer_confirmed: Literal[True]
+    lateral_connection_capacity_confirmed: Literal[True]
+    nominal_cover_mm: float | None = None
+    maximum_aggregate_size_mm: float | None = None
+    vertical_steel_not_required_for_compression: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -184,6 +189,9 @@ def design_braced_wall_is456(
             horizontal_bar_diameter_mm=request.horizontal_bar_diameter_mm,
             horizontal_bar_spacing_mm=request.horizontal_bar_spacing_mm,
             reinforcement_basis_reference=reinforcement_reference,
+            nominal_cover_mm=request.nominal_cover_mm,
+            maximum_aggregate_size_mm=request.maximum_aggregate_size_mm,
+            vertical_steel_not_required_for_compression=request.vertical_steel_not_required_for_compression,
         )
     )
     status = (
@@ -212,15 +220,30 @@ def design_braced_wall_is456(
             "32.5",
             "32.5.1",
             "32.5.2",
+            "26.3.2",
+            "26.4",
+            "5.3.3",
         ),
         source_refs=sources,
     )
+    if request.nominal_cover_mm is None:
+        fit_scope = "Only minimum geometric bounds are checked. Project cover and aggregate fit remain unverified."
+    else:
+        fit_scope = "The nominal grid uses the declared common face cover and maximum aggregate size."
     return BracedWallDesignResult(
         case_id=case_id,
         status=status,
         axial=axial,
         reinforcement=reinforcement,
-        supported_case=_SUPPORTED_CASE,
-        held_cases=_HELD_CASES,
+        supported_case=(
+            _SUPPORTED_CASE
+            if request.nominal_cover_mm is None
+            else f"{_SUPPORTED_CASE} {fit_scope}"
+        ),
+        held_cases=_HELD_CASES
+        + (
+            "Durability, fire, placement tolerances and actual restraint and connection capacity require project evidence.",
+        )
+        + ((fit_scope,) if request.nominal_cover_mm is None else ()),
         provenance=provenance,
     )
