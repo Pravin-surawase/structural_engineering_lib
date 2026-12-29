@@ -29996,6 +29996,17 @@
             "title": "Factored Moment Knm",
             "type": "number"
           },
+          "factored_shear_kn_per_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factored Shear Kn Per M"
+          },
           "governing_region": {
             "title": "Governing Region",
             "type": "string"
@@ -30014,6 +30025,30 @@
             "title": "Result Envelope",
             "type": "object"
           },
+          "serviceability": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serviceability"
+          },
+          "shear": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shear"
+          },
           "source_refs": {
             "items": {
               "type": "string"
@@ -30025,6 +30060,32 @@
             "const": "FAIL",
             "title": "Status",
             "type": "string"
+          },
+          "strip_width_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strip Width Mm"
+          },
+          "strips": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strips"
           },
           "utilization_ratio": {
             "title": "Utilization Ratio",

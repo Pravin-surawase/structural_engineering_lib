@@ -30,6 +30,7 @@ from structural_lib.codes.is456.slab.one_way import (
     OneWaySlabFlexureStatus,
     design_simply_supported_one_way_slab_flexure,
 )
+from structural_lib.codes.is456.slab.serviceability import _basic_span_depth_limit
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.result_contract import (
     CalculationStatus,
@@ -59,6 +60,7 @@ _P8_SOURCE_REFS: tuple[str, ...] = (
     "P8-MAIN-SPACING-01",
     "P8-DIST-SPACING-01",
     "P8-BASIC-LD-01",
+    "IS 456:2000 Cl. 23.2.1(a,b)",
 )
 _P8_LIMITATIONS: tuple[str, ...] = (
     "P8 HOLD: deflection modification factors are not implemented.",
@@ -126,11 +128,6 @@ def _minimum_reinforcement_ratio(fy_n_per_mm2: float) -> float:
     raise SlabContractError(
         "fy_n_per_mm2 must be one of the P8 supported grades: 250, 415, or 500 N/mm2"
     )
-
-
-def _bar_area_mm2(diameter_mm: float) -> float:
-    """Return the circular nominal bar area in square millimetres."""
-    return math.pi * diameter_mm * diameter_mm / 4.0
 
 
 @dataclass(frozen=True)
@@ -293,7 +290,7 @@ def check_simply_supported_one_way_slab_detailing(
     """Check provided reinforcement for the bounded P7 simply supported strip.
 
     The serviceability outcome is deliberately a review boundary: a basic
-    Lx/d ratio at or below 20 is recorded as satisfied, while a higher ratio
+    Lx/d up to 20 (reduced above 10 m) is satisfied, while a higher ratio
     requests qualified review because modification factors and direct
     deflection are outside P8.
     """
@@ -319,11 +316,11 @@ def check_simply_supported_one_way_slab_detailing(
         fy_n_per_mm2=flexure.input.fy_n_per_mm2,
     )
     main_provided_mm2 = supplied.provided_mm2_per_m * strip_width_mm / 1000.0
-    distribution_provided_mm2 = (
-        _bar_area_mm2(detailing_input.distribution_bar_diameter_mm)
-        * strip_width_mm
-        / detailing_input.distribution_bar_spacing_mm
+    distribution = ProvidedSlabBars(
+        detailing_input.distribution_bar_diameter_mm,
+        detailing_input.distribution_bar_spacing_mm,
     )
+    distribution_provided_mm2 = distribution.area_mm2_per_m * strip_width_mm / 1000.0
     maximum_bar_diameter_mm = geometry.thickness_mm / 8.0
     maximum_main_spacing_mm = min(3.0 * flexure.input.d_mm, 300.0)
     # Keep the slab depth cap and check the actual distribution row as well.
@@ -332,7 +329,9 @@ def check_simply_supported_one_way_slab_detailing(
         spacing_depth = min(spacing_depth, detailing_input.d_distribution_mm)
     maximum_distribution_spacing_mm = min(5.0 * spacing_depth, 300.0)
     basic_span_to_depth_ratio = flexure.effective_short_span_mm / flexure.input.d_mm
-    basic_span_to_depth_limit = 20.0
+    basic_span_to_depth_limit = _basic_span_depth_limit(
+        20.0, flexure.effective_short_span_mm
+    )
 
     checks: tuple[OneWaySlabDetailingCheck, ...] = (
         OneWaySlabDetailingCheck(

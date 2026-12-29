@@ -407,8 +407,6 @@ def design_supported_interior_two_way_slab_flexure(
         xu_max_over_d=xu_max_over_d,
         source_refs=source_refs,
     )
-    if isinstance(x_direction, SlabCapacityFailureResult):
-        return x_direction
     y_direction = _direction_result(
         direction="y",
         coefficient=record.alpha_y,
@@ -421,6 +419,12 @@ def design_supported_interior_two_way_slab_flexure(
         xu_max_over_d=xu_max_over_d,
         source_refs=source_refs,
     )
+    if isinstance(x_direction, SlabCapacityFailureResult):
+        if isinstance(y_direction, SlabCapacityFailureResult) and (
+            y_direction.utilization_ratio > x_direction.utilization_ratio
+        ):
+            return y_direction
+        return x_direction
     if isinstance(y_direction, SlabCapacityFailureResult):
         return y_direction
     return TwoWaySlabFlexureResult(

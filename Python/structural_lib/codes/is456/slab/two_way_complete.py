@@ -8,14 +8,20 @@ import math
 from dataclasses import dataclass
 
 from structural_lib.codes.is456.slab._flexure import (
-    calculate_ast_from_rectangular_stress_block,
-    rectangular_limiting_moment_knm,
+    _size_strip,
+    _StripSizing,
+)
+from structural_lib.codes.is456.slab.built_in_coefficients import (
+    resolve_builtin_two_way_panel_coefficients,
 )
 from structural_lib.codes.is456.slab.coefficients import TwoWayPanelCoefficientSet
 from structural_lib.codes.is456.slab.detailing import (
     DISTRIBUTION_SPACING_SOURCE_REF,
     ProvidedSlabBars,
     SlabReinforcementRegionResult,
+    _check_supplied_strips,
+    _CheckedSlabFailure,
+    _CheckedStrip,
     _maximum_slab_bar_diameter_mm,
     check_slab_reinforcement_region,
 )
@@ -25,14 +31,13 @@ from structural_lib.codes.is456.slab.models import (
     slab_capacity_failure,
 )
 from structural_lib.codes.is456.slab.shear import (
-    SlabShearInput,
     SlabShearResult,
-    check_solid_slab_one_way_shear,
 )
 from structural_lib.codes.is456.slab.topology import (
     CornerTorsionClass,
     OrientedSlabPanelGeometry,
     SlabCorner,
+    SlabEdgeContinuity,
     SlabSupportTopology,
 )
 from structural_lib.codes.is456.traceability import clause
@@ -77,6 +82,24 @@ class TwoWayPanelDesignInput:
             raise SlabContractError(
                 "coefficient support_topology_kind must match the physical edge topology"
             )
+        if self.coefficients.verified_by_library:
+            if self.coefficients != resolve_builtin_two_way_panel_coefficients(
+                geometry=self.geometry, topology=self.support_topology
+            ):
+                raise SlabContractError(
+                    "Table 26/27 record does not match the spans and edge conditions"
+                )
+        else:
+            # Both pairs can have the same topology name with the axes swapped.
+            t = self.support_topology
+            for axis, edges, alpha in (
+                ("x", (t.x_min, t.x_max), self.coefficients.alpha_x_negative),
+                ("y", (t.y_min, t.y_max), self.coefficients.alpha_y_negative),
+            ):
+                if (SlabEdgeContinuity.CONTINUOUS in edges) != (alpha > 0):
+                    raise SlabContractError(
+                        f"alpha_{axis}_negative must be positive exactly when a {axis} support is continuous"
+                    )
         for name in (
             "factored_area_load_kn_per_m2",
             "d_x_mm",
@@ -209,60 +232,16 @@ class TwoWayPanelDesignResult:
         )
 
 
-def _moment_region(
-    *,
-    region_id: str,
-    coefficient: float,
-    top_tension: bool,
-    load: float,
-    short_span_m: float,
-    d_mm: float,
-    fck: float,
-    fy: float,
-    thickness: float,
-    bars: ProvidedSlabBars,
-    source_refs: tuple[str, ...],
-) -> TwoWayMomentRegionResult | SlabCapacityFailureResult:
-    moment = coefficient * load * short_span_m**2
-    limiting = rectangular_limiting_moment_knm(
-        b_mm=1000.0, d_mm=d_mm, fck_n_per_mm2=fck, fy_n_per_mm2=fy
-    )
-    if moment > limiting:
-        return slab_capacity_failure(
-            component="two_way_slab_panel_flexure",
-            governing_region=region_id,
-            factored_moment_knm=moment,
-            limiting_moment_knm=limiting,
-            clause_refs=("IS 456:2000 Cl. 24.4", "IS 456:2000 Cl. 38.1"),
-            source_refs=source_refs,
-        )
-    if moment == 0.0:
-        ast, xu = 0.0, 0.0
-    else:
-        ast, xu = calculate_ast_from_rectangular_stress_block(
-            b_mm=1000.0,
-            d_mm=d_mm,
-            factored_moment_knm=moment,
-            fck_n_per_mm2=fck,
-            fy_n_per_mm2=fy,
-        )
-    reinforcement = check_slab_reinforcement_region(
-        region_id=region_id,
-        required_for_moment_mm2_per_m=ast,
-        fck_n_per_mm2=fck,
-        moment_knm_per_m=-moment if top_tension else moment,
-        bars=bars,
-        overall_depth_mm=thickness,
-        effective_depth_mm=d_mm,
-        fy_n_per_mm2=fy,
-    )
+def _moment_region(row: _CheckedStrip, coefficient: float) -> TwoWayMomentRegionResult:
+    cut = row.sizing
+    assert cut.ast_required_mm2_per_m is not None and cut.neutral_axis_mm is not None
     return TwoWayMomentRegionResult(
-        region_id=region_id,
+        region_id=cut.region_id,
         coefficient=coefficient,
-        factored_moment_knm_per_m=moment,
-        ast_required_mm2_per_m=ast,
-        neutral_axis_depth_mm=xu,
-        reinforcement=reinforcement,
+        factored_moment_knm_per_m=abs(cut.signed_moment_knm_per_m),
+        ast_required_mm2_per_m=cut.ast_required_mm2_per_m,
+        neutral_axis_depth_mm=cut.neutral_axis_mm,
+        reinforcement=row.reinforcement,
     )
 
 
@@ -292,72 +271,63 @@ def design_two_way_slab_panel(
         design_input.coefficients.qualified_acceptance_reference,
     )
     top_x, top_y = design_input.support_depths_mm
-    x_negative = _moment_region(
-        region_id="x_negative_continuous_edge",
-        coefficient=coefficients.alpha_x_negative,
-        top_tension=True,
-        d_mm=top_x,
-        bars=design_input.x_negative_bars,
-        load=load,
-        short_span_m=short_span_m,
+    demand = _support_shear_demand_kn_per_m(design_input)
+
+    def cut(
+        name: str, alpha: float, depth: float, bars: ProvidedSlabBars
+    ) -> tuple[_StripSizing, ProvidedSlabBars]:
+        return _size_strip(name, alpha * load * short_span_m**2, depth, fck, fy), bars
+
+    strips, shear = _check_supplied_strips(
+        cut(
+            "x_negative_continuous_edge",
+            -coefficients.alpha_x_negative,
+            top_x,
+            design_input.x_negative_bars,
+        ),
+        cut(
+            "x_positive_middle_strip",
+            coefficients.alpha_x_positive,
+            design_input.d_x_mm,
+            design_input.x_positive_bars,
+        ),
+        cut(
+            "y_negative_continuous_edge",
+            -coefficients.alpha_y_negative,
+            top_y,
+            design_input.y_negative_bars,
+        ),
+        cut(
+            "y_positive_middle_strip",
+            coefficients.alpha_y_positive,
+            design_input.d_y_mm,
+            design_input.y_positive_bars,
+        ),
+        shear_kn_per_m=demand,
+        thickness_mm=thickness,
         fck=fck,
         fy=fy,
-        thickness=thickness,
-        source_refs=source_refs,
     )
-    x_positive = _moment_region(
-        region_id="x_positive_middle_strip",
-        coefficient=coefficients.alpha_x_positive,
-        top_tension=False,
-        d_mm=design_input.d_x_mm,
-        bars=design_input.x_positive_bars,
-        load=load,
-        short_span_m=short_span_m,
-        fck=fck,
-        fy=fy,
-        thickness=thickness,
-        source_refs=source_refs,
-    )
-    y_negative = _moment_region(
-        region_id="y_negative_continuous_edge",
-        coefficient=coefficients.alpha_y_negative,
-        top_tension=True,
-        d_mm=top_y,
-        bars=design_input.y_negative_bars,
-        load=load,
-        short_span_m=short_span_m,
-        fck=fck,
-        fy=fy,
-        thickness=thickness,
-        source_refs=source_refs,
-    )
-    y_positive = _moment_region(
-        region_id="y_positive_middle_strip",
-        coefficient=coefficients.alpha_y_positive,
-        top_tension=False,
-        d_mm=design_input.d_y_mm,
-        bars=design_input.y_positive_bars,
-        load=load,
-        short_span_m=short_span_m,
-        fck=fck,
-        fy=fy,
-        thickness=thickness,
-        source_refs=source_refs,
-    )
-    if (
-        isinstance(x_negative, SlabCapacityFailureResult)
-        or isinstance(x_positive, SlabCapacityFailureResult)
-        or isinstance(y_negative, SlabCapacityFailureResult)
-        or isinstance(y_positive, SlabCapacityFailureResult)
-    ):
-        return max(
-            (
-                region
-                for region in (x_negative, x_positive, y_negative, y_positive)
-                if isinstance(region, SlabCapacityFailureResult)
-            ),
-            key=lambda region: region.utilization_ratio,
+    overloaded = [
+        row.sizing for row in strips if row.sizing.ast_required_mm2_per_m is None
+    ]
+    if overloaded:
+        governing = max(overloaded, key=lambda row: row.utilization)
+        failure = slab_capacity_failure(
+            component="two_way_slab_panel_flexure",
+            governing_region=governing.region_id,
+            factored_moment_knm=abs(governing.signed_moment_knm_per_m),
+            limiting_moment_knm=governing.limiting_moment_knm_per_m,
+            clause_refs=("IS 456:2000 Cl. 24.4", "IS 456:2000 Cl. 38.1"),
+            source_refs=source_refs,
         )
+        return _CheckedSlabFailure(
+            **vars(failure), strips=strips, factored_shear_kn_per_m=demand, shear=shear
+        )
+    x_negative = _moment_region(strips[0], coefficients.alpha_x_negative)
+    x_positive = _moment_region(strips[1], coefficients.alpha_x_positive)
+    y_negative = _moment_region(strips[2], coefficients.alpha_y_negative)
+    y_positive = _moment_region(strips[3], coefficients.alpha_y_positive)
     edge_strip = check_slab_reinforcement_region(
         region_id="edge_strips_minimum_reinforcement",
         required_for_moment_mm2_per_m=0.0,
@@ -406,31 +376,6 @@ def design_two_way_slab_panel(
                 physical_coverage_status="HOLD" if factor else "NOT_APPLICABLE",
             )
         )
-    # Preserve the declared-depth screen. With placed supports include active
-    # top rows in the conservative minimum depth and area used for shear.
-    shear_layers = [
-        (design_input.d_x_mm, design_input.x_positive_bars),
-        (design_input.d_y_mm, design_input.y_positive_bars),
-    ]
-    if isinstance(design_input, _PlacedPanelInput):
-        if coefficients.alpha_x_negative:
-            shear_layers.append((top_x, design_input.x_negative_bars))
-        if coefficients.alpha_y_negative:
-            shear_layers.append((top_y, design_input.y_negative_bars))
-    shear = check_solid_slab_one_way_shear(
-        SlabShearInput(
-            factored_shear_kn=_support_shear_demand_kn_per_m(design_input),
-            strip_width_mm=1000.0,
-            effective_depth_mm=min(depth for depth, _ in shear_layers),
-            overall_depth_mm=design_input.geometry.thickness_mm,
-            fck_n_per_mm2=design_input.fck_n_per_mm2,
-            tension_reinforcement_mm2=min(
-                row.area_mm2_per_m for _, row in shear_layers
-            ),
-            uniformly_distributed_load_only=True,
-            beam_or_wall_supported=True,
-        )
-    )
     return TwoWayPanelDesignResult(
         input=design_input,
         x_negative=x_negative,

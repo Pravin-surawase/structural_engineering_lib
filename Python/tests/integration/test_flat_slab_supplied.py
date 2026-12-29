@@ -4,6 +4,7 @@ import json
 import math
 from collections import Counter
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -322,3 +323,63 @@ def test_mixed_cover_and_largest_crossing_propagate_to_service_and_punching():
     assert a.punching_effective_depth_mm == 240
     assert c.punching.critical_perimeter_mm == 4 * (500 + 240)
     assert c.punching.punching_shear_force_kn == pytest.approx(19.5 * (25 - 0.74**2))
+
+
+def test_extension_is_a_separate_summary_decision_and_bound_to_result():
+    payload = _request(diameter=12, pitch=50, outer=None)
+    m = payload["materials_reinforcement"]
+    m["x"]["support_top_extension_from_face_mm"] = 1350
+    original = fs.design(fs.load(payload))
+    assert original.engineering_status == "PASS"
+    m["x"]["support_top_extension_from_face_mm"] = 1349
+    short = fs.design(fs.load(payload))
+    view = summarize(short)
+    assert view.failed_checks == ("x.support_top_extension",)
+    c = next(item for item in view.checks if item.check == "x.support_top_extension")
+    assert (c.face, c.direction, c.value, c.limit, c.unit) == (
+        "top",
+        "X",
+        1349,
+        1350,
+        "mm",
+    )
+    stale = replace(original, calculation=short.calculation)
+    assert not stale.is_ok and summarize(stale).status == "STALE"
+
+
+@pytest.mark.parametrize("span", [9999, 10000, 10001, 11000])
+def test_no_drop_long_span_reduction_is_applied_once(span):
+    # Cl. 23.2.1(b) and 31.2.1. No other modification factors claimed.
+    q = _request(span=span, outer=None)
+    q["geometry_topology"].update(
+        column_width_x_mm=1000,
+        column_width_y_mm=1000,
+        overall_depth_mm=540,
+        conservative_effective_depth_mm=480,
+    )
+    q["actions"].update(
+        service_dead_load_kn_per_m2=14,
+        service_live_load_kn_per_m2=2,
+        factored_uniform_load_kn_per_m2=24,
+        factored_support_reaction_kn=24 * (span / 1000) ** 2,
+    )
+    for axis in "xy":
+        r = q["materials_reinforcement"][axis]
+        for name in (
+            "column_strip_negative",
+            "column_strip_positive",
+            "middle_strip_negative",
+            "middle_strip_positive",
+        ):
+            dia, pitch = (20, 125) if name == "column_strip_negative" else (16, 175)
+            r[name + "_bars"] = {"diameter_mm": dia, "spacing_mm": pitch}
+        r["support_top_extension_from_face_mm"] = 3400
+    obj = fs.design(fs.load(q))
+    c = obj.calculation
+    assert c.punching.is_adequate_without_punching_reinforcement
+    for service in (c.reinforcement.x_serviceability, c.reinforcement.y_serviceability):
+        assert service.actual_span_depth_ratio == pytest.approx(span / 480)
+        assert service.reviewed_modified_span_depth_limit == pytest.approx(
+            23.4 * min(1, 10000 / span)
+        )
+    assert obj.engineering_status == ("FAIL" if span == 11000 else "PASS")

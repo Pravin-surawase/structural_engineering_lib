@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import runpy
+from dataclasses import replace
+from math import pi
 from pathlib import Path
 
 import pytest
@@ -377,3 +379,152 @@ def test_strain_failure_survives_missing_rows_and_unchecked_coverage(
     assert any(
         f"{region}.supplied_strain" in issue.path for issue in out.envelope.issues
     )
+
+
+@pytest.mark.parametrize("specimen", ["B02", "B04"])
+def test_copied_row_cannot_overwrite_failure(specimen):
+    request = _request(specimen, "builtin")
+    overloaded = request.rows[0].model_copy(
+        update={"factored_area_load_kn_per_m2": 100}
+    )
+    invalid = request.model_copy(update={"rows": (overloaded, *request.rows)})
+    for operation in (slab.load_action_set, slab.check_action_set):
+        with pytest.raises(slab.InputContractError, match="duplicate"):
+            operation(invalid)
+
+
+@pytest.mark.parametrize(
+    "specimen, moments, shear",
+    [
+        ("B02", {"positive_midspan": 75, "negative_support": -90}, 120),
+        (
+            "B04",
+            {
+                "x_negative": -120,
+                "x_positive": 89.6,
+                "y_negative": -75.2,
+                "y_positive": 56,
+            },
+            200,
+        ),
+    ],
+)
+@pytest.mark.parametrize("reviewed", [True, False])
+def test_overload_keeps_concurrent_actions_steel_shear_and_service(
+    specimen, moments, shear, reviewed
+):
+    payload = request_payload(FIXTURE, specimen, "builtin")
+    payload["rows"][1]["factored_area_load_kn_per_m2"] = 100
+    if reviewed:
+        payload["serviceability_evidence"].update(
+            reviewed_base_span_depth_limit=10, reviewed_aggregate_modification_factor=1
+        )
+    else:
+        del payload["serviceability_evidence"]
+    result = slab.check_action_set(slab.load_action_set(payload))
+    c = result.calculation
+    row = c.rows["B"]
+    assert row.uls == result.engineering_status == "FAIL"
+    assert row.signed_moments_knm_per_m == pytest.approx(moments)
+    assert row.support_shear_magnitude_kn_per_m == pytest.approx(shear)
+    assert row.checks["support_shear"].status == "FAIL"
+    assert c.governing_ids["support_shear"] == "B"
+    assert row.reviewed_service == ("FAIL" if reviewed else "HOLD")
+    summary = {check.check: check for check in summarize(result).checks}
+    for key, demand in moments.items():
+        assert row.checks[key + ".section_flexure"].status == "FAIL"
+        assert row.checks[key + ".area"].demand is None
+        assert c.governing_ids[key + ".supplied_resistance"] == "B"
+        actual = summary["B." + key + ".supplied_resistance"]
+        assert actual.status == "FAIL"
+        assert actual.value == pytest.approx(demand)
+        assert actual.face == ("top" if demand < 0 else "bottom")
+
+
+@pytest.mark.parametrize("placed", [False, True])
+@pytest.mark.parametrize(
+    "load,passed", [(113.749, True), (113.75, True), (113.751, False), (125, False)]
+)
+def test_running_support_steel_governs_panel_shear(placed, load, passed):
+    # IS 456 Cl. 40.2.1.1. M20 with 8@275 on top, pt=0.14623%.
+    # The 150 mm slab reaches 1.30 x 0.28 MPa at 45.5 kN/m.
+    p = request_payload(FIXTURE, "B04", "builtin")
+    p.update(rows=p["rows"][:1], required_row_ids=["A"])
+    p["rows"][0]["factored_area_load_kn_per_m2"] = load
+    g = p["geometry"]
+    g.update(
+        x_effective_span_mm=800,
+        y_effective_span_mm=1200,
+        thickness_mm=150,
+        x_min_edge="continuous",
+        y_min_edge="continuous",
+        d_x_mm=125,
+        d_y_mm=125,
+    )
+    if placed:
+        del g["d_x_mm"], g["d_y_mm"]
+        g["bar_layout"] = {
+            "bottom_clear_cover_mm": 13,
+            "top_clear_cover_mm": 13,
+            "bottom_outer_direction": "x",
+            "top_outer_direction": "x",
+        }
+    for axis in ("x", "y"):
+        for sign, spacing in (("positive", 80), ("negative", 275)):
+            p["reinforcement"][f"{axis}_{sign}_bar_diameter_mm"] = 8
+            p["reinforcement"][f"{axis}_{sign}_bar_spacing_mm"] = spacing
+    result = slab.check_action_set(slab.load_action_set(p))
+    shear = result.calculation.rows["A"].owner_result.panel.shear
+    assert shear.tension_steel_percentage == pytest.approx(16 * pi * 1000 / 275 / 1250)
+    assert shear.design_tau_c_n_per_mm2 == pytest.approx(0.364)
+    assert shear.tau_v_n_per_mm2 == pytest.approx(load * 0.4 / 125)
+    assert shear.is_safe_without_shear_reinforcement is passed
+    assert result.engineering_status == ("PASS" if passed else "FAIL")
+
+
+def test_locations_and_spans_must_describe_one_run():
+    p = request_payload(FIXTURE, "B02", "builtin")
+    g = p["geometry"]
+    g.update(short_effective_span_mm=7500, long_effective_span_mm=3000)
+    basis = p["rows"][0]["coefficient_basis"]
+    basis.update(negative_location="other_interior_support_negative")
+    with pytest.raises(slab.InputContractError, match="four spans"):
+        slab.check_action_set(slab.load_action_set(p))
+    basis.update(
+        negative_location="next_to_end_support_negative",
+        shear_location="other_interior_support",
+    )
+    with pytest.raises(slab.InputContractError, match="four spans"):
+        slab.check_action_set(slab.load_action_set(p))
+    g["number_of_spans"] = 4
+    r = slab.check_action_set(slab.load_action_set(p)).calculation.rows["A"]
+    assert r.checks["reviewed_span_depth"].demand == pytest.approx(3000 / 115)
+    assert r.signed_moments_knm_per_m == pytest.approx(
+        {"positive_midspan": 7.5, "negative_support": -9}
+    )
+    assert r.support_shear_magnitude_kn_per_m == pytest.approx(15)
+
+
+def test_external_negative_axis_and_builtin_records_follow_physical_panel():
+    p = request_payload(FIXTURE, "B04", "external")
+    p["rows"][0]["coefficient_basis"]["alpha_x_negative"] = 0
+    with pytest.raises(slab.InputContractError, match="alpha_x_negative"):
+        slab.check_action_set(slab.load_action_set(p))
+    obj = slab.check_action_set(_request("B04", "builtin"))
+    section = obj.calculation.rows["A"].owner_result.panel.input
+    with pytest.raises(ValueError, match="26/27"):
+        replace(section, geometry=replace(section.geometry, y_effective_span_mm=7200))
+    with pytest.raises(ValueError, match="26/27"):
+        replace(
+            section, coefficients=replace(section.coefficients, alpha_y_positive=0.001)
+        )
+
+
+def test_changed_load_invalidates_equivalent_coefficients_and_changed_result_is_stale():
+    obj = slab.check_action_set(_request("B02", "builtin"))
+    section = obj.calculation.rows["A"].owner_result.flexure.input
+    with pytest.raises(ValueError, match="12/13"):
+        replace(section, factored_area_load_kn_per_m2=11)
+    other = replace(obj, calculation=replace(obj.calculation, rows={}))
+    assert not other.is_ok
+    assert summarize(other).status == "STALE"

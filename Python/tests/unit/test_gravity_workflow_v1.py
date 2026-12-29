@@ -877,8 +877,17 @@ def test_slab_capacity_failure_remains_structured_component_fail() -> None:
     assert slab.result_envelope["issues"][0]["code"] == "SLAB_GOVERNING_FAIL"
     assert slab.result is not None
     assert slab.result["reinforcement"]["flexure"]["status"] == "FAIL"
-    assert slab.result["shear"] is None
-    assert slab.result["serviceability"] is None
+    assert (
+        slab.result["shear"]["tau_v_n_per_mm2"]
+        > slab.result["shear"]["tau_c_max_n_per_mm2"]
+    )
+    assert slab.result["serviceability"]["reviewed_modified_span_depth_limit"] == 40
+    assert (
+        slab.result["reinforcement"]["flexure"]["strips"][0]["sizing"][
+            "ast_required_mm2_per_m"
+        ]
+        is None
+    )
 
 
 def test_footing_cannot_relabel_superstructure_handoff_as_complete_external_action() -> (

@@ -322,6 +322,13 @@ class SlabCapacityFailureResponse(BaseModel):
     status: Literal["FAIL"]
     qualified_review_required: Literal[True]
     result_envelope: dict[str, Any]
+    # The complete continuous endpoints retain these even when sizing fails.
+    # The flexure-only endpoint does not evaluate the other checks.
+    strip_width_mm: float | None = None
+    strips: list[dict[str, Any]] | None = None
+    factored_shear_kn_per_m: float | None = None
+    shear: dict[str, Any] | None = None
+    serviceability: dict[str, Any] | None = None
 
 
 class OneWaySlabFlexureResponse(BaseModel):

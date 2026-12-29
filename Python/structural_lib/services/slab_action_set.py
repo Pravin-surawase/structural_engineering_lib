@@ -18,6 +18,7 @@ from structural_lib.codes.is456.slab.coefficients import (
 )
 from structural_lib.codes.is456.slab.detailing import (
     SlabReinforcementRegionResult,
+    _CheckedSlabFailure,
 )
 from structural_lib.codes.is456.slab.models import (
     SlabCapacityFailureResult,
@@ -49,7 +50,7 @@ from structural_lib.services.canonical_family import (
     canonical_family_result,
     translate_owner_input_error,
 )
-from structural_lib.services.contracts.common import model_validate_or_error
+from structural_lib.services.contracts.common import _validate_copied_input
 from structural_lib.services.contracts.slab_action_set import (
     BuiltinOneWaySlabCoefficientBasisV1,
     ContinuousOneWaySlabActionSetInputV1,
@@ -160,12 +161,12 @@ def load_action_set(
     if isinstance(
         value, (ContinuousOneWaySlabActionSetInputV1, TwoWaySlabActionSetInputV1)
     ):
-        return value
+        return _validate_copied_input(type(value), value)
     kind = value.get("kind") if isinstance(value, Mapping) else None
     if kind == "continuous_one_way":
-        return model_validate_or_error(ContinuousOneWaySlabActionSetInputV1, value)
+        return _validate_copied_input(ContinuousOneWaySlabActionSetInputV1, value)
     if kind == "two_way_panel":
-        return model_validate_or_error(TwoWaySlabActionSetInputV1, value)
+        return _validate_copied_input(TwoWaySlabActionSetInputV1, value)
     raise InputContractError(
         (
             InputIssueV1(
@@ -281,26 +282,35 @@ def _capacity_failure(
     row: _RowInput,
     coefficients: _Coefficients,
     failure: SlabCapacityFailureResult,
-    region: str,
 ) -> SlabActionRowResultV1:
-    magnitude = failure.factored_moment_knm
-    moment = -magnitude if "negative" in region else magnitude
+    assert isinstance(failure, _CheckedSlabFailure)
+    moments = {}
+    checks = {}
+    for strip in failure.strips:
+        cut = strip.sizing
+        name = strip.action_key
+        moments[name] = cut.signed_moment_knm_per_m
+        checks[f"{name}.section_flexure"] = _ratio(
+            abs(cut.signed_moment_knm_per_m),
+            cut.limiting_moment_knm_per_m,
+            cut.ast_required_mm2_per_m is not None,
+        )
+        _bar_checks(
+            checks,
+            name,
+            strip.reinforcement,
+            strip.bars.diameter_mm,
+            strip.bars.spacing_mm,
+        )
+    checks["support_shear"] = _shear_check(failure.shear)
     return _checked_row(
         row,
         coefficients,
-        {region: moment},
-        None,
-        {
-            f"{region}.section_flexure": SlabActionCheckV1(
-                magnitude,
-                failure.limiting_moment_knm,
-                failure.utilization_ratio,
-                "FAIL",
-                failure.result_envelope.issues[0].message,
-            )
-        },
+        moments,
+        failure.factored_shear_kn_per_m,
+        checks,
         failure,
-        None,
+        failure.serviceability,
     )
 
 
@@ -335,13 +345,7 @@ def _continuous_row(
             request, row.factored_area_load_kn_per_m2, coefficients
         )
     except ContinuousSlabCapacityExceededError as error:
-        failure = error.result
-        return _capacity_failure(
-            row,
-            coefficients,
-            failure,
-            failure.governing_region.removeprefix("continuous_"),
-        )
+        return _capacity_failure(row, coefficients, error.result)
     positive, negative = (
         strength.flexure.positive_midspan,
         strength.flexure.negative_support,
@@ -408,10 +412,7 @@ def _two_way_row(
     )
     panel = owner.panel
     if isinstance(panel, SlabCapacityFailureResult):
-        failed_region = panel.governing_region.removesuffix(
-            "_continuous_edge"
-        ).removesuffix("_middle_strip")
-        return _capacity_failure(row, coefficients, panel, failed_region)
+        return _capacity_failure(row, coefficients, panel)
     moments = {}
     checks = {}
     tx, ty = panel.input.support_depths_mm
@@ -566,6 +567,7 @@ def check_action_set(
                 ),
             )
         )
+    request = load_action_set(request)
     rows: dict[str, SlabActionRowResultV1] = {}
     try:
         if isinstance(request, ContinuousOneWaySlabActionSetInputV1):
@@ -594,6 +596,7 @@ def check_action_set(
             },
         ),
         workflow_id=_WORKFLOW,
+        bind_artifact=True,
         engineering_status=_status((uls, service, "HOLD" if missing else "PASS")),
         limitations=(
             "Checks the declared factored UDL rows on one supplied geometry and reinforcement revision.",

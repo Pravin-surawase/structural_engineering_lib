@@ -15,8 +15,8 @@ from structural_lib.services.canonical_family import (
     translate_owner_input_error,
 )
 from structural_lib.services.contracts.common import (
+    _validate_copied_input,
     model_validate_json_or_error,
-    model_validate_or_error,
 )
 from structural_lib.services.contracts.family_f2 import (
     FlatActionsV1,
@@ -108,7 +108,7 @@ def input(  # noqa: A001
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(FlatSlabInputV1, locals())
+    return _validate_copied_input(FlatSlabInputV1, locals())
 
 
 def load(value: Mapping[str, object] | FlatSlabInputV1) -> FlatSlabInputV1:
@@ -148,7 +148,7 @@ def load(value: Mapping[str, object] | FlatSlabInputV1) -> FlatSlabInputV1:
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(FlatSlabInputV1, value)
+    return _validate_copied_input(FlatSlabInputV1, value)
 
 
 def load_json(value: str | bytes) -> FlatSlabInputV1:
@@ -231,6 +231,7 @@ def design(
     """
 
     require_request_type(request, FlatSlabInputV1)
+    request = _validate_copied_input(FlatSlabInputV1, request)
     i, g, a, m, e = (
         request.identity_source,
         request.geometry_topology,
@@ -279,6 +280,7 @@ def design(
         request,
         calculation,
         workflow_id="is456.flat-slab.regular-interior/v1",
+        bind_artifact=True,
         engineering_status=EngineeringStatus(calculation.status.value),
         limitations=calculation.held_cases,
         assumptions=(calculation.supported_case,),

@@ -11,7 +11,17 @@ from structural_lib.codes.is456.common.supplied_flexure import (
     OppositeLayer,
     check_supplied_layer,
 )
-from structural_lib.codes.is456.slab.models import SlabContractError
+from structural_lib.codes.is456.slab._flexure import _StripSizing
+from structural_lib.codes.is456.slab.models import (
+    SlabCapacityFailureResult,
+    SlabContractError,
+)
+from structural_lib.codes.is456.slab.serviceability import SlabServiceabilityResult
+from structural_lib.codes.is456.slab.shear import (
+    SlabShearInput,
+    SlabShearResult,
+    check_solid_slab_one_way_shear,
+)
 from structural_lib.codes.is456.traceability import clause
 
 __all__ = [
@@ -43,6 +53,9 @@ class ProvidedSlabBars:
             if not math.isfinite(normalized) or normalized <= 0.0:
                 raise SlabContractError(f"{name} must be finite and positive in mm")
             object.__setattr__(self, name, normalized)
+
+        if self.spacing_mm < self.diameter_mm:
+            raise SlabContractError("Bars in a row cannot overlap")
 
     @property
     def area_mm2_per_m(self) -> float:
@@ -90,8 +103,6 @@ def _crossed_depths_mm(
     first_outer: bool,
 ) -> tuple[float, float]:
     """Depths in caller order, independent of which row is against cover."""
-    if any(b.spacing_mm < b.diameter_mm for b in (first, second)):
-        raise SlabContractError("Bars in a row cannot overlap")
     a, b = first.diameter_mm, second.diameter_mm
     if cover_mm + a + b >= thickness_mm:
         raise SlabContractError("Crossed bars must fit inside the slab")
@@ -268,11 +279,7 @@ def _check_strip_layers(
                 "effective depth conflicts with supplied layer position"
             )
         d = placed
-    if (
-        d is None
-        or not radius < d < thickness_mm - radius
-        or bars.spacing_mm < bars.diameter_mm
-    ):
+    if d is None or not radius < d < thickness_mm - radius:
         raise SlabContractError(
             "supply a non-overlapping layer with its centroid inside the slab"
         )
@@ -425,3 +432,72 @@ def check_slab_reinforcement_region(
         diameter_passed=bars.diameter_mm <= maximum_diameter,
         spacing_passed=bars.spacing_mm <= maximum_spacing,
     )
+
+
+@dataclass(frozen=True)
+class _CheckedStrip:
+    sizing: _StripSizing
+    bars: ProvidedSlabBars
+    reinforcement: SlabReinforcementRegionResult
+
+    @property
+    def action_key(self) -> str:
+        return (
+            self.sizing.region_id.removeprefix("continuous_")
+            .removesuffix("_continuous_edge")
+            .removesuffix("_middle_strip")
+        )
+
+
+@dataclass(frozen=True)
+class _CheckedSlabFailure(SlabCapacityFailureResult):
+    """The legacy governing failure plus the available independent checks."""
+
+    strips: tuple[_CheckedStrip, ...]
+    factored_shear_kn_per_m: float
+    shear: SlabShearResult
+    strip_width_mm: float = 1000.0
+    serviceability: SlabServiceabilityResult | None = None
+
+
+def _check_supplied_strips(
+    *rows: tuple[_StripSizing, ProvidedSlabBars],
+    shear_kn_per_m: float,
+    thickness_mm: float,
+    fck: float,
+    fy: float,
+) -> tuple[tuple[_CheckedStrip, ...], SlabShearResult]:
+    """Check every strip, including those beyond the singly reinforced limit."""
+    checked = tuple(
+        _CheckedStrip(
+            cut,
+            bars,
+            check_slab_reinforcement_region(
+                region_id=cut.region_id,
+                bars=bars,
+                overall_depth_mm=thickness_mm,
+                effective_depth_mm=cut.effective_depth_mm,
+                fy_n_per_mm2=fy,
+                fck_n_per_mm2=fck,
+                moment_knm_per_m=cut.signed_moment_knm_per_m,
+                required_for_moment_mm2_per_m=cut.ast_required_mm2_per_m,
+            ),
+        )
+        for cut, bars in rows
+    )
+    # A conservative screen over active tension rows. These independent
+    # minima need not describe one physical bar. Zero-action rows do not govern.
+    active = [row for row in checked if row.sizing.signed_moment_knm_per_m]
+    shear = check_solid_slab_one_way_shear(
+        SlabShearInput(
+            factored_shear_kn=shear_kn_per_m,
+            strip_width_mm=1000.0,
+            effective_depth_mm=min(row.sizing.effective_depth_mm for row in active),
+            overall_depth_mm=thickness_mm,
+            fck_n_per_mm2=fck,
+            tension_reinforcement_mm2=min(row.bars.area_mm2_per_m for row in active),
+            uniformly_distributed_load_only=True,
+            beam_or_wall_supported=True,
+        )
+    )
+    return checked, shear

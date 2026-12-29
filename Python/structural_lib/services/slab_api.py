@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from structural_lib.codes.is456.slab._flexure import _StripSizing
 from structural_lib.codes.is456.slab.built_in_coefficients import (
     resolve_builtin_one_way_continuous_coefficients,
     resolve_builtin_two_way_panel_coefficients,
@@ -18,6 +19,8 @@ from structural_lib.codes.is456.slab.detailing import (
     DISTRIBUTION_SPACING_SOURCE_REF,
     ProvidedSlabBars,
     SlabReinforcementRegionResult,
+    _check_supplied_strips,
+    _CheckedSlabFailure,
     check_slab_reinforcement_region,
 )
 from structural_lib.codes.is456.slab.external_coefficients import (
@@ -37,8 +40,9 @@ from structural_lib.codes.is456.slab.one_way_continuous import (
     ContinuousOneWaySlabInput,
     ContinuousOneWaySlabResult,
     ContinuousSlabCapacityExceededError,
+    _continuous_actions,
+    _continuous_flexure,
     _PlacedContinuousInput,
-    design_continuous_one_way_slab_flexure,
 )
 from structural_lib.codes.is456.slab.one_way_detailing import (
     OneWaySlabDetailingInput,
@@ -160,6 +164,30 @@ class TwoWaySlabPanelWorkflowResult:
     load_envelope_status: str = _SINGLE_ACTION_LOAD_BOUNDARY
 
 
+def _reviewed_span_depth(
+    span_mm: float,
+    depth_mm: float,
+    base_limit: float,
+    modification: float,
+    source: str,
+    approved: bool,
+    acceptance: str,
+    acknowledged: bool,
+) -> SlabServiceabilityResult:
+    return check_slab_span_depth_serviceability(
+        SlabServiceabilityInput(
+            effective_span_mm=span_mm,
+            effective_depth_mm=depth_mm,
+            reviewed_base_span_depth_limit=base_limit,
+            reviewed_aggregate_modification_factor=modification,
+            limit_source_reference=source,
+            limit_source_is_approved=approved,
+            qualified_acceptance_reference=acceptance,
+            qualified_acceptance_acknowledged=acknowledged,
+        )
+    )
+
+
 def design_one_way_slab_is456(
     *,
     short_effective_span_mm: float,
@@ -262,26 +290,27 @@ def design_complete_one_way_slab_is456(
     positive dimensionless values. Supply the limit source and qualified
     acceptance references, and explicitly pass both approval flags as booleans.
 
-    A flexural capacity failure carries the calculated demand and limit.
-    Its shear and reviewed serviceability checks are unavailable.
+    A flexural capacity failure retains the independent supplied layer,
+    shear and reviewed span/depth comparisons.
     """
-    fck_n_per_mm2 = validate_slab_shear_concrete_grade(fck_n_per_mm2)
-    reinforcement = design_one_way_slab_is456(
-        short_effective_span_mm=short_effective_span_mm,
-        long_effective_span_mm=long_effective_span_mm,
-        thickness_mm=thickness_mm,
+    section = OneWaySlabFlexureInput(
+        geometry=SolidRectangularSlabGeometry(
+            short_effective_span_mm,
+            long_effective_span_mm,
+            thickness_mm,
+            strip_width_mm,
+        ),
         d_mm=d_mm,
         factored_area_load_kn_per_m2=factored_area_load_kn_per_m2,
-        fck_n_per_mm2=fck_n_per_mm2,
+        fck_n_per_mm2=validate_slab_shear_concrete_grade(fck_n_per_mm2),
         fy_n_per_mm2=fy_n_per_mm2,
-        main_bar_diameter_mm=main_bar_diameter_mm,
-        main_bar_spacing_mm=main_bar_spacing_mm,
-        distribution_bar_diameter_mm=distribution_bar_diameter_mm,
-        distribution_bar_spacing_mm=distribution_bar_spacing_mm,
-        strip_width_mm=strip_width_mm,
     )
     return _complete_one_way_slab(
-        reinforcement,
+        section,
+        main_bar_diameter_mm,
+        main_bar_spacing_mm,
+        distribution_bar_diameter_mm,
+        distribution_bar_spacing_mm,
         reviewed_base_span_depth_limit=reviewed_base_span_depth_limit,
         reviewed_aggregate_modification_factor=reviewed_aggregate_modification_factor,
         serviceability_limit_source_reference=serviceability_limit_source_reference,
@@ -292,8 +321,13 @@ def design_complete_one_way_slab_is456(
 
 
 def _complete_one_way_slab(
-    reinforcement: OneWaySlabDesignResult,
+    section: OneWaySlabFlexureInput,
+    main_diameter_mm: float,
+    main_spacing_mm: float,
+    distribution_diameter_mm: float,
+    distribution_spacing_mm: float,
     *,
+    d_distribution_mm: float | None = None,
     reviewed_base_span_depth_limit: float,
     reviewed_aggregate_modification_factor: float,
     serviceability_limit_source_reference: str,
@@ -301,18 +335,63 @@ def _complete_one_way_slab(
     qualified_serviceability_acceptance_reference: str,
     qualified_serviceability_acceptance_acknowledged: bool,
 ) -> CompleteOneWaySlabDesignResult:
+    reinforcement = _one_way_reinforcement(
+        section,
+        main_diameter_mm,
+        main_spacing_mm,
+        distribution_diameter_mm,
+        distribution_spacing_mm,
+        d_distribution_mm=d_distribution_mm,
+    )
+    serviceability = _reviewed_span_depth(
+        section.geometry.short_effective_span_mm,
+        section.d_mm,
+        reviewed_base_span_depth_limit,
+        reviewed_aggregate_modification_factor,
+        serviceability_limit_source_reference,
+        serviceability_limit_source_is_approved,
+        qualified_serviceability_acceptance_reference,
+        qualified_serviceability_acceptance_acknowledged,
+    )
     if isinstance(reinforcement.flexure, SlabCapacityFailureResult):
+        failure = reinforcement.flexure
+        width_m = (section.geometry.strip_width_mm or 1000.0) / 1000.0
+        cut = _StripSizing(
+            failure.governing_region,
+            failure.factored_moment_knm / width_m,
+            section.d_mm,
+            failure.limiting_moment_knm / width_m,
+            None,
+            None,
+        )
+        demand = (
+            section.factored_area_load_kn_per_m2
+            * section.geometry.short_effective_span_mm
+            / 2000
+        )
+        strips, shear = _check_supplied_strips(
+            (cut, ProvidedSlabBars(main_diameter_mm, main_spacing_mm)),
+            shear_kn_per_m=demand,
+            thickness_mm=section.geometry.thickness_mm,
+            fck=section.fck_n_per_mm2,
+            fy=section.fy_n_per_mm2,
+        )
+        checked = _CheckedSlabFailure(
+            **vars(failure),
+            strip_width_mm=section.geometry.strip_width_mm or 1000.0,
+            strips=strips,
+            factored_shear_kn_per_m=demand,
+            shear=shear,
+            serviceability=serviceability,
+        )
         return CompleteOneWaySlabDesignResult(
-            reinforcement=reinforcement,
-            shear=None,
-            serviceability=None,
-            punching_shear_disposition=(
-                "not_evaluated_due_to_flexural_capacity_failure"
-            ),
+            reinforcement=replace(reinforcement, flexure=checked),
+            shear=shear,
+            serviceability=serviceability,
+            punching_shear_disposition=shear.punching_shear_disposition,
         )
     if reinforcement.detailing is None:  # pragma: no cover - guarded invariant
         raise RuntimeError("accepted slab flexure must include detailing")
-    section = reinforcement.flexure.input
     d_mm = section.d_mm
     factored_shear_kn = (
         reinforcement.flexure.line_load_kn_per_m
@@ -331,24 +410,6 @@ def _complete_one_way_slab(
             ),
             uniformly_distributed_load_only=True,
             beam_or_wall_supported=True,
-        )
-    )
-    serviceability = check_slab_span_depth_serviceability(
-        SlabServiceabilityInput(
-            effective_span_mm=reinforcement.flexure.effective_short_span_mm,
-            effective_depth_mm=d_mm,
-            reviewed_base_span_depth_limit=reviewed_base_span_depth_limit,
-            reviewed_aggregate_modification_factor=(
-                reviewed_aggregate_modification_factor
-            ),
-            limit_source_reference=serviceability_limit_source_reference,
-            limit_source_is_approved=serviceability_limit_source_is_approved,
-            qualified_acceptance_reference=(
-                qualified_serviceability_acceptance_reference
-            ),
-            qualified_acceptance_acknowledged=(
-                qualified_serviceability_acceptance_acknowledged
-            ),
         )
     )
     completed_flexure = replace(
@@ -387,37 +448,45 @@ class _ContinuousOneWaySlabStrengthResult:
     shear: SlabShearResult
 
 
-def _check_continuous_one_way_slab_strength(
+def _continuous_design(
     request: ContinuousOneWaySlabInput,
     positive_bars: ProvidedSlabBars,
     negative_bars: ProvidedSlabBars,
     distribution_bars: ProvidedSlabBars,
-) -> _ContinuousOneWaySlabStrengthResult:
+    serviceability: SlabServiceabilityResult | None,
+) -> ContinuousOneWaySlabDesignResult | _ContinuousOneWaySlabStrengthResult:
     fck_n_per_mm2 = validate_slab_shear_concrete_grade(request.fck_n_per_mm2)
-    flexure = design_continuous_one_way_slab_flexure(request)
     thickness_mm = request.geometry.thickness_mm
     d_mm = request.d_mm
     fy_n_per_mm2 = request.fy_n_per_mm2
-    positive = check_slab_reinforcement_region(
-        region_id="continuous_positive_midspan",
-        moment_knm_per_m=flexure.positive_midspan.factored_moment_knm_per_m,
-        fck_n_per_mm2=fck_n_per_mm2,
-        required_for_moment_mm2_per_m=(flexure.positive_midspan.ast_required_mm2_per_m),
-        bars=positive_bars,
-        overall_depth_mm=thickness_mm,
-        effective_depth_mm=d_mm,
-        fy_n_per_mm2=fy_n_per_mm2,
+    span, support, demand = _continuous_actions(request)
+    strips, shear = _check_supplied_strips(
+        (span, positive_bars),
+        (support, negative_bars),
+        shear_kn_per_m=demand,
+        thickness_mm=thickness_mm,
+        fck=fck_n_per_mm2,
+        fy=fy_n_per_mm2,
     )
-    negative = check_slab_reinforcement_region(
-        region_id="continuous_negative_support",
-        moment_knm_per_m=-flexure.negative_support.factored_moment_knm_per_m,
-        fck_n_per_mm2=fck_n_per_mm2,
-        required_for_moment_mm2_per_m=(flexure.negative_support.ast_required_mm2_per_m),
-        bars=negative_bars,
-        overall_depth_mm=thickness_mm,
-        effective_depth_mm=request.support_depth_mm,
-        fy_n_per_mm2=fy_n_per_mm2,
-    )
+    try:
+        flexure = _continuous_flexure(request, span, support, demand)
+    except ContinuousSlabCapacityExceededError as error:
+        failure = error.result
+        if request.coefficients.case_id:
+            failure = replace(
+                failure,
+                source_refs=(*failure.source_refs, request.coefficients.case_id),
+            )
+        raise ContinuousSlabCapacityExceededError(
+            _CheckedSlabFailure(
+                **vars(failure),
+                strip_width_mm=request.geometry.strip_width_mm or 1000.0,
+                strips=strips,
+                factored_shear_kn_per_m=demand,
+                shear=shear,
+                serviceability=serviceability,
+            )
+        ) from error
     distribution = check_slab_reinforcement_region(
         region_id="continuous_distribution",
         required_for_moment_mm2_per_m=0.0,
@@ -431,21 +500,6 @@ def _check_continuous_one_way_slab_strength(
         ),
         fy_n_per_mm2=fy_n_per_mm2,
     )
-    # Force and supplied steel are both totals for a one-metre strip.
-    shear = check_solid_slab_one_way_shear(
-        SlabShearInput(
-            factored_shear_kn=flexure.factored_shear_kn_per_m,
-            strip_width_mm=1000.0,
-            effective_depth_mm=min(d_mm, request.support_depth_mm),
-            overall_depth_mm=thickness_mm,
-            fck_n_per_mm2=fck_n_per_mm2,
-            tension_reinforcement_mm2=min(
-                positive.provided_mm2_per_m, negative.provided_mm2_per_m
-            ),
-            uniformly_distributed_load_only=True,
-            beam_or_wall_supported=True,
-        )
-    )
     source_refs: tuple[str, ...]
     if request.coefficients.verified_by_library:
         source_refs = (
@@ -456,12 +510,23 @@ def _check_continuous_one_way_slab_strength(
         )
     else:
         source_refs = flexure.source_refs + (DISTRIBUTION_SPACING_SOURCE_REF,)
-    return _ContinuousOneWaySlabStrengthResult(
+    strength = _ContinuousOneWaySlabStrengthResult(
         flexure=replace(flexure, source_refs=source_refs),
-        positive_reinforcement=positive,
-        negative_reinforcement=negative,
+        positive_reinforcement=strips[0].reinforcement,
+        negative_reinforcement=strips[1].reinforcement,
         distribution_reinforcement=distribution,
         shear=shear,
+    )
+    if serviceability is None:
+        return strength
+    return ContinuousOneWaySlabDesignResult(
+        flexure=strength.flexure,
+        positive_reinforcement=strength.positive_reinforcement,
+        negative_reinforcement=strength.negative_reinforcement,
+        distribution_reinforcement=strength.distribution_reinforcement,
+        shear=strength.shear,
+        serviceability=serviceability,
+        punching_shear_disposition=strength.shear.punching_shear_disposition,
     )
 
 
@@ -534,7 +599,17 @@ def design_continuous_one_way_slab_is456(
             qualified_coefficient_acceptance_acknowledged
         ),
     )
-    strength = _check_continuous_one_way_slab_strength(
+    serviceability = _reviewed_span_depth(
+        geometry.short_effective_span_mm,
+        d_mm,
+        reviewed_base_span_depth_limit,
+        reviewed_aggregate_modification_factor,
+        serviceability_limit_source_reference,
+        serviceability_limit_source_is_approved,
+        qualified_serviceability_acceptance_reference,
+        qualified_serviceability_acceptance_acknowledged,
+    )
+    checked = _continuous_design(
         ContinuousOneWaySlabInput(
             geometry=geometry,
             d_mm=d_mm,
@@ -553,34 +628,10 @@ def design_continuous_one_way_slab_is456(
         ProvidedSlabBars(positive_bar_diameter_mm, positive_bar_spacing_mm),
         ProvidedSlabBars(negative_bar_diameter_mm, negative_bar_spacing_mm),
         ProvidedSlabBars(distribution_bar_diameter_mm, distribution_bar_spacing_mm),
+        serviceability,
     )
-    serviceability = check_slab_span_depth_serviceability(
-        SlabServiceabilityInput(
-            effective_span_mm=geometry.short_effective_span_mm,
-            effective_depth_mm=d_mm,
-            reviewed_base_span_depth_limit=reviewed_base_span_depth_limit,
-            reviewed_aggregate_modification_factor=(
-                reviewed_aggregate_modification_factor
-            ),
-            limit_source_reference=serviceability_limit_source_reference,
-            limit_source_is_approved=serviceability_limit_source_is_approved,
-            qualified_acceptance_reference=(
-                qualified_serviceability_acceptance_reference
-            ),
-            qualified_acceptance_acknowledged=(
-                qualified_serviceability_acceptance_acknowledged
-            ),
-        )
-    )
-    return ContinuousOneWaySlabDesignResult(
-        flexure=strength.flexure,
-        positive_reinforcement=strength.positive_reinforcement,
-        negative_reinforcement=strength.negative_reinforcement,
-        distribution_reinforcement=strength.distribution_reinforcement,
-        shear=strength.shear,
-        serviceability=serviceability,
-        punching_shear_disposition=strength.shear.punching_shear_disposition,
-    )
+    assert isinstance(checked, ContinuousOneWaySlabDesignResult)
+    return checked
 
 
 def design_continuous_one_way_slab_builtin_is456(
@@ -642,24 +693,27 @@ def design_continuous_one_way_slab_builtin_is456(
         factored_dead_and_fixed_imposed_load_kn_per_m2
         + factored_nonfixed_imposed_load_kn_per_m2
     )
-    try:
-        result = design_continuous_one_way_slab_is456(
-            factored_area_load_kn_per_m2=total_load,
-            positive_moment_coefficient=coefficients.positive_midspan,
-            negative_moment_coefficient=coefficients.negative_support,
-            shear_coefficient=coefficients.shear_support,
-            coefficient_source_reference=coefficients.source_reference,
-            coefficient_source_is_approved=True,
-            qualified_coefficient_acceptance_reference=(
-                coefficients.qualified_acceptance_reference
-            ),
-            qualified_coefficient_acceptance_acknowledged=True,
-            short_effective_span_mm=short_effective_span_mm,
-            long_effective_span_mm=long_effective_span_mm,
-            thickness_mm=thickness_mm,
+    geometry = SolidRectangularSlabGeometry(
+        short_effective_span_mm, long_effective_span_mm, thickness_mm, strip_width_mm
+    )
+    serviceability = _reviewed_span_depth(
+        geometry.short_effective_span_mm,
+        d_mm,
+        reviewed_base_span_depth_limit,
+        reviewed_aggregate_modification_factor,
+        serviceability_limit_source_reference,
+        serviceability_limit_source_is_approved,
+        qualified_serviceability_acceptance_reference,
+        qualified_serviceability_acceptance_acknowledged,
+    )
+    checked = _continuous_design(
+        ContinuousOneWaySlabInput(
+            geometry=geometry,
             d_mm=d_mm,
+            factored_area_load_kn_per_m2=total_load,
             fck_n_per_mm2=fck_n_per_mm2,
             fy_n_per_mm2=fy_n_per_mm2,
+            coefficients=coefficients,
             number_of_spans=number_of_spans,
             maximum_span_variation_percent=maximum_span_variation_percent,
             uniform_cross_section_acknowledged=uniform_cross_section_acknowledged,
@@ -667,48 +721,14 @@ def design_continuous_one_way_slab_builtin_is456(
                 substantially_uniform_load_acknowledged
             ),
             redistribution_applied=redistribution_applied,
-            positive_bar_diameter_mm=positive_bar_diameter_mm,
-            positive_bar_spacing_mm=positive_bar_spacing_mm,
-            negative_bar_diameter_mm=negative_bar_diameter_mm,
-            negative_bar_spacing_mm=negative_bar_spacing_mm,
-            distribution_bar_diameter_mm=distribution_bar_diameter_mm,
-            distribution_bar_spacing_mm=distribution_bar_spacing_mm,
-            reviewed_base_span_depth_limit=reviewed_base_span_depth_limit,
-            reviewed_aggregate_modification_factor=(
-                reviewed_aggregate_modification_factor
-            ),
-            serviceability_limit_source_reference=serviceability_limit_source_reference,
-            serviceability_limit_source_is_approved=(
-                serviceability_limit_source_is_approved
-            ),
-            qualified_serviceability_acceptance_reference=(
-                qualified_serviceability_acceptance_reference
-            ),
-            qualified_serviceability_acceptance_acknowledged=(
-                qualified_serviceability_acceptance_acknowledged
-            ),
-            strip_width_mm=strip_width_mm,
-        )
-    except ContinuousSlabCapacityExceededError as error:
-        assert coefficients.case_id is not None
-        failure = replace(
-            error.result,
-            source_refs=(*error.result.source_refs, coefficients.case_id),
-        )
-        raise ContinuousSlabCapacityExceededError(failure) from error
-    built_in_input = replace(result.flexure.input, coefficients=coefficients)
-    built_in_flexure = replace(
-        result.flexure,
-        input=built_in_input,
-        coefficient_correctness_verified_by_library=True,
-        source_refs=(
-            "IS 456:2000 Cl. 22.5, Table 12 and Table 13",
-            DISTRIBUTION_SPACING_SOURCE_REF,
-            coefficients.source_reference,
-            coefficients.qualified_acceptance_reference,
         ),
+        ProvidedSlabBars(positive_bar_diameter_mm, positive_bar_spacing_mm),
+        ProvidedSlabBars(negative_bar_diameter_mm, negative_bar_spacing_mm),
+        ProvidedSlabBars(distribution_bar_diameter_mm, distribution_bar_spacing_mm),
+        serviceability,
     )
-    return replace(result, flexure=built_in_flexure)
+    assert isinstance(checked, ContinuousOneWaySlabDesignResult)
+    return checked
 
 
 def design_two_way_slab_panel_is456(
@@ -810,26 +830,22 @@ def design_two_way_slab_panel_is456(
             ),
         )
     )
-    if isinstance(panel, SlabCapacityFailureResult):
-        return TwoWaySlabPanelWorkflowResult(panel=panel, serviceability=None)
-    serviceability = check_slab_span_depth_serviceability(
-        SlabServiceabilityInput(
-            effective_span_mm=x_effective_span_mm,
-            effective_depth_mm=min(d_x_mm, d_y_mm),
-            reviewed_base_span_depth_limit=reviewed_base_span_depth_limit,
-            reviewed_aggregate_modification_factor=(
-                reviewed_aggregate_modification_factor
-            ),
-            limit_source_reference=serviceability_limit_source_reference,
-            limit_source_is_approved=serviceability_limit_source_is_approved,
-            qualified_acceptance_reference=(
-                qualified_serviceability_acceptance_reference
-            ),
-            qualified_acceptance_acknowledged=(
-                qualified_serviceability_acceptance_acknowledged
-            ),
-        )
+    serviceability = _reviewed_span_depth(
+        x_effective_span_mm,
+        min(d_x_mm, d_y_mm),
+        reviewed_base_span_depth_limit,
+        reviewed_aggregate_modification_factor,
+        serviceability_limit_source_reference,
+        serviceability_limit_source_is_approved,
+        qualified_serviceability_acceptance_reference,
+        qualified_serviceability_acceptance_acknowledged,
     )
+    if isinstance(panel, SlabCapacityFailureResult):
+        assert isinstance(panel, _CheckedSlabFailure)
+        return TwoWaySlabPanelWorkflowResult(
+            panel=replace(panel, serviceability=serviceability),
+            serviceability=serviceability,
+        )
     panel = replace(
         panel,
         serviceability_dependency=(

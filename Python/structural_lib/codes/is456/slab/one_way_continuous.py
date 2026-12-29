@@ -10,8 +10,11 @@ from numbers import Real
 
 from structural_lib.codes.is456 import materials
 from structural_lib.codes.is456.slab._flexure import (
-    calculate_ast_from_rectangular_stress_block,
-    rectangular_limiting_moment_knm,
+    _size_strip,
+    _StripSizing,
+)
+from structural_lib.codes.is456.slab.built_in_coefficients import (
+    _check_continuous_basis,
 )
 from structural_lib.codes.is456.slab.classification import (
     classify_solid_rectangular_slab,
@@ -82,6 +85,9 @@ class ContinuousOneWaySlabInput:
             raise SlabContractError("number_of_spans must be an integer")
         if self.number_of_spans < 3:
             raise SlabContractError("coefficient method requires at least three spans")
+        _check_continuous_basis(
+            self.coefficients, self.number_of_spans, self.factored_area_load_kn_per_m2
+        )
         variation = self.maximum_span_variation_percent
         if isinstance(variation, bool) or not isinstance(variation, Real):
             raise SlabContractError(
@@ -162,48 +168,101 @@ class ContinuousSlabCapacityExceededError(SlabContractError):
         )
 
 
-def _moment_action(
-    *,
-    action_id: str,
-    location: str,
-    coefficient: float,
-    factored_area_load_kn_per_m2: float,
-    span_m: float,
-    strip_width_m: float,
-    d_mm: float,
-    fck: float,
-    fy: float,
-    source_refs: tuple[str, ...],
-) -> ContinuousOneWaySlabActionResult | SlabCapacityFailureResult:
-    # A one-metre strip turns the area load into line load on the result basis.
-    moment_knm_per_m = coefficient * factored_area_load_kn_per_m2 * span_m**2
-    limit_knm_per_m = rectangular_limiting_moment_knm(
-        b_mm=1000.0, d_mm=d_mm, fck_n_per_mm2=fck, fy_n_per_mm2=fy
-    )
-    if moment_knm_per_m > limit_knm_per_m:
-        return slab_capacity_failure(
-            component="continuous_one_way_slab_flexure",
-            governing_region=action_id,
-            factored_moment_knm=moment_knm_per_m * strip_width_m,
-            limiting_moment_knm=limit_knm_per_m * strip_width_m,
-            clause_refs=("IS 456:2000 Cl. 24.1", "IS 456:2000 Cl. 38.1"),
-            source_refs=source_refs,
+def _continuous_actions(
+    design_input: ContinuousOneWaySlabInput,
+) -> tuple[_StripSizing, _StripSizing, float]:
+    if not isinstance(design_input, ContinuousOneWaySlabInput):
+        raise SlabContractError("design_input must be ContinuousOneWaySlabInput")
+    classification = classify_solid_rectangular_slab(design_input.geometry)
+    if classification.classification is not SlabClassification.ONE_WAY:
+        raise SlabContractError(
+            "continuous one-way route requires Ly/Lx greater than 2"
         )
-    ast, xu = calculate_ast_from_rectangular_stress_block(
-        b_mm=1000.0,
-        d_mm=d_mm,
-        factored_moment_knm=moment_knm_per_m,
-        fck_n_per_mm2=fck,
-        fy_n_per_mm2=fy,
+    load = design_input.factored_area_load_kn_per_m2
+    span_m = design_input.geometry.short_effective_span_mm / 1000.0
+    coefficients = design_input.coefficients
+    fck, fy = design_input.fck_n_per_mm2, design_input.fy_n_per_mm2
+    return (
+        _size_strip(
+            "continuous_positive_midspan",
+            coefficients.positive_midspan * load * span_m**2,
+            design_input.d_mm,
+            fck,
+            fy,
+        ),
+        _size_strip(
+            "continuous_negative_support",
+            -coefficients.negative_support * load * span_m**2,
+            design_input.support_depth_mm,
+            fck,
+            fy,
+        ),
+        coefficients.shear_support * load * span_m,
     )
-    return ContinuousOneWaySlabActionResult(
-        action_id=action_id,
-        location=location,
-        coefficient=coefficient,
-        factored_moment_knm_per_m=moment_knm_per_m,
-        ast_required_mm2_per_m=ast,
-        neutral_axis_depth_mm=xu,
-        limiting_moment_knm_per_m=limit_knm_per_m,
+
+
+def _continuous_flexure(
+    design_input: ContinuousOneWaySlabInput,
+    positive: _StripSizing,
+    negative: _StripSizing,
+    shear_kn_per_m: float,
+) -> ContinuousOneWaySlabResult:
+    strip_width_m = (design_input.geometry.strip_width_mm or 1000.0) / 1000.0
+    source_refs = (
+        "IS 456:2000 Cl. 22.5",
+        design_input.coefficients.source_reference,
+        design_input.coefficients.qualified_acceptance_reference,
+    )
+    overloaded = [
+        cut for cut in (positive, negative) if cut.ast_required_mm2_per_m is None
+    ]
+    if overloaded:
+        governing = max(overloaded, key=lambda row: row.utilization)
+        raise ContinuousSlabCapacityExceededError(
+            slab_capacity_failure(
+                component="continuous_one_way_slab_flexure",
+                governing_region=governing.region_id,
+                factored_moment_knm=abs(governing.signed_moment_knm_per_m)
+                * strip_width_m,
+                limiting_moment_knm=governing.limiting_moment_knm_per_m * strip_width_m,
+                clause_refs=("IS 456:2000 Cl. 24.1", "IS 456:2000 Cl. 38.1"),
+                source_refs=source_refs,
+            )
+        )
+
+    def action(
+        cut: _StripSizing, location: str, coefficient: float
+    ) -> ContinuousOneWaySlabActionResult:
+        assert (
+            cut.ast_required_mm2_per_m is not None and cut.neutral_axis_mm is not None
+        )
+        return ContinuousOneWaySlabActionResult(
+            action_id=cut.region_id,
+            location=location,
+            coefficient=coefficient,
+            factored_moment_knm_per_m=abs(cut.signed_moment_knm_per_m),
+            ast_required_mm2_per_m=cut.ast_required_mm2_per_m,
+            neutral_axis_depth_mm=cut.neutral_axis_mm,
+            limiting_moment_knm_per_m=cut.limiting_moment_knm_per_m,
+        )
+
+    return ContinuousOneWaySlabResult(
+        input=design_input,
+        line_load_kn_per_m=design_input.factored_area_load_kn_per_m2 * strip_width_m,
+        positive_midspan=action(
+            positive, "midspan_bottom", design_input.coefficients.positive_midspan
+        ),
+        negative_support=action(
+            negative,
+            "continuous_support_top",
+            design_input.coefficients.negative_support,
+        ),
+        factored_shear_kn_per_m=shear_kn_per_m,
+        coefficient_correctness_verified_by_library=(
+            design_input.coefficients.verified_by_library
+        ),
+        complete_engineering_design_approved=False,
+        source_refs=source_refs,
     )
 
 
@@ -212,68 +271,4 @@ def design_continuous_one_way_slab_flexure(
     design_input: ContinuousOneWaySlabInput,
 ) -> ContinuousOneWaySlabResult:
     """Produce labeled coefficient actions without redistribution or inference."""
-    if not isinstance(design_input, ContinuousOneWaySlabInput):
-        raise SlabContractError("design_input must be ContinuousOneWaySlabInput")
-    classification = classify_solid_rectangular_slab(design_input.geometry)
-    if classification.classification is not SlabClassification.ONE_WAY:
-        raise SlabContractError(
-            "continuous one-way route requires Ly/Lx greater than 2"
-        )
-    strip_width_m = (design_input.geometry.strip_width_mm or 1000.0) / 1000.0
-    area_load = design_input.factored_area_load_kn_per_m2
-    span_m = design_input.geometry.short_effective_span_mm / 1000.0
-    source_refs = (
-        "IS 456:2000 Cl. 22.5",
-        design_input.coefficients.source_reference,
-        design_input.coefficients.qualified_acceptance_reference,
-    )
-    positive = _moment_action(
-        action_id="continuous_positive_midspan",
-        location="midspan_bottom",
-        coefficient=design_input.coefficients.positive_midspan,
-        factored_area_load_kn_per_m2=area_load,
-        span_m=span_m,
-        strip_width_m=strip_width_m,
-        d_mm=design_input.d_mm,
-        fck=design_input.fck_n_per_mm2,
-        fy=design_input.fy_n_per_mm2,
-        source_refs=source_refs,
-    )
-    negative = _moment_action(
-        action_id="continuous_negative_support",
-        location="continuous_support_top",
-        coefficient=design_input.coefficients.negative_support,
-        factored_area_load_kn_per_m2=area_load,
-        span_m=span_m,
-        strip_width_m=strip_width_m,
-        d_mm=design_input.support_depth_mm,
-        fck=design_input.fck_n_per_mm2,
-        fy=design_input.fy_n_per_mm2,
-        source_refs=source_refs,
-    )
-    if isinstance(positive, SlabCapacityFailureResult) or isinstance(
-        negative, SlabCapacityFailureResult
-    ):
-        failure = max(
-            (
-                region
-                for region in (positive, negative)
-                if isinstance(region, SlabCapacityFailureResult)
-            ),
-            key=lambda region: region.utilization_ratio,
-        )
-        raise ContinuousSlabCapacityExceededError(failure)
-    return ContinuousOneWaySlabResult(
-        input=design_input,
-        line_load_kn_per_m=area_load * strip_width_m,
-        positive_midspan=positive,
-        negative_support=negative,
-        factored_shear_kn_per_m=(
-            design_input.coefficients.shear_support * area_load * span_m
-        ),
-        coefficient_correctness_verified_by_library=(
-            design_input.coefficients.verified_by_library
-        ),
-        complete_engineering_design_approved=False,
-        source_refs=source_refs,
-    )
+    return _continuous_flexure(design_input, *_continuous_actions(design_input))
