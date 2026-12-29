@@ -1,0 +1,92 @@
+{
+  "schema_version": "exact-candidate-review-receipt/v1",
+  "decision": "ACCEPT",
+  "review_scope": "Independent software review of the exact pair, reviewed installation inventory and scoped dependency decision. The hosted checks and release permissions are separate. Applies to staging and unchanged production, subject to separate owner decisions and verified downloads.",
+  "reviewer": {
+    "identity": "Independent Codex release reviewer",
+    "independent": true,
+    "reviewed_at_utc": "2026-12-29T22:07:58Z"
+  },
+  "reviewed_candidate": {
+    "head_sha": "e5e804885fe86809b4ec63401669c3afc1ab8f91",
+    "tree_sha": "0a8fc2435f9008a6e796f9b4be24dc6051fe7269",
+    "python_tree_sha": "08ee7f8c1b5add36e46c723ddaf6d35295cc60a7",
+    "version": "0.35.0",
+    "tag": "v0.35.0",
+    "reviewed_targets": [
+      "testpypi",
+      "pypi",
+      "github-release"
+    ]
+  },
+  "hosted_checks_observed_at_utc": "2026-12-29T22:32:26Z",
+  "hosted_checks": {
+    "required_pr_checks": {
+      "status": "PASS",
+      "head_sha": "e5e804885fe86809b4ec63401669c3afc1ab8f91",
+      "url": "https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/52624217841/job/162847639736"
+    },
+    "weekly_verification": {
+      "status": "PASS",
+      "head_sha": "e5e804885fe86809b4ec63401669c3afc1ab8f91",
+      "url": "https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/52624258015"
+    }
+  },
+  "local_verification": {
+    "artifact_record": "docs/verification/library-0350-release-artifacts.json",
+    "artifact_record_sha256": "b0478ea0bc4478144e092e920a5c91cb653b1c4f899b07a16734cb45090f8543",
+    "build_head": "c7c2d72d50e7fb7a7f149ea2bab1dc5e2b04b905",
+    "qualification_receipt_sha256": "8b7ef376a3228f64c9f0db4f68e923f5f325075685d295573aa1e97748aa38cf",
+    "qualified_installed_profiles": 23,
+    "installed_wheel_acceptance_cases": 29,
+    "distribution_inputs_changed_after_build": false,
+    "inventory_sha256": "fe7bf8c4cd9563d639a536001f39edd85bdfd576e06976e6ad975f9c5a24e8f0",
+    "dependency_decision_sha256": "742538b2ef2fa7e9441ca4d60384f5215f0bc354a445b3f094414318f6d9500d",
+    "dependency_decision": "ACCEPTED_RISK",
+    "expires_at_utc": "2027-01-05T00:00:00Z",
+    "locked_pins": 142,
+    "resolved_public_versions": 123,
+    "dependency_findings": [
+      {
+        "aliases": [
+          "GHSA-rr9w-vmjp-9cg9"
+        ],
+        "fix_versions": [],
+        "id": "CVE-2026-137940",
+        "package": "pillow==13.0.0",
+        "profiles": [
+          "repository-lock"
+        ]
+      },
+      {
+        "aliases": [
+          "GHSA-rr9w-vmjp-9cg9"
+        ],
+        "fix_versions": [],
+        "id": "CVE-2026-137940",
+        "package": "pillow==13.0.0",
+        "profiles": [
+          "cad",
+          "exports",
+          "pdf",
+          "render"
+        ]
+      }
+    ]
+  },
+  "artifacts": [
+    {
+      "filename": "structural_lib_is456-0.35.0-py3-none-any.whl",
+      "size_bytes": 1909927,
+      "sha256": "3e513b150a1e1e81b611c19f24c452ddd4393dbb41fa808eb923df8eb8013a6a"
+    },
+    {
+      "filename": "structural_lib_is456-0.35.0.tar.gz",
+      "size_bytes": 1641624,
+      "sha256": "8e371d782b831ba8ba2f6c578a1d2a3ab9048c6c4a93a48ec5b919b17d3b3c89"
+    }
+  ],
+  "professional_approval": false,
+  "qualified_structural_engineering_review": false,
+  "integration_requirement": "Preserve the reviewed commit in ancestry, exact Python tree, build inputs and both retained archives. Restrict subsequent changes to authorized publication evidence."
+}

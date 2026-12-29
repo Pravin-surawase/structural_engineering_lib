@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-## [0.35.0] — Prepared candidate (unreleased; on hold)
+## [0.35.0] — TestPyPI authorization (2026-12-30)
 
 ### Upgrade from 0.34.0
 
@@ -39,6 +39,16 @@ covers changed requests and decisions.
 
 These checks apply to the supported cases. The synthetic G+1 building
 remains on HOLD and the R2 foundation review remains paused.
+
+### Optional image processing dependencies
+
+The base installation excludes Pillow. During qualification, render, PDF,
+CAD and combined exports resolved Pillow 13.0.0. The [Pillow advisory](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
+concerns a crash in image arithmetic. The affected module stayed unloaded
+during those four workflows. The CAD check covered dependency availability
+only. The [scoped decision](docs/verification/library-0350-pillow-risk.json)
+covers those installations and the repository lock. Check your own resolved
+versions and downstream image processing separately.
 
 ## [0.34.0] — 2026-12-20
 

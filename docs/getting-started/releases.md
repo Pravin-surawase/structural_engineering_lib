@@ -2471,3 +2471,14 @@ Follow the [upgrade guide](../migration/python-compatibility-review.md#upgrading
 before reusing saved inputs. The [engineering record](../planning/engineering-verification.md)
 describes individual case limits. G+1 remains on HOLD and D13D remains
 paused. Software qualification does not confer professional approval.
+
+## v0.35.0 — TestPyPI release authorized (2026-12-30)
+
+The owner authorized an unpublished draft and TestPyPI upload for the
+two [retained archives](../verification/library-0350-release-artifacts.json)
+from [PR #1256](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256).
+The [independent review](../verification/library-0350-exact-candidate-review.json)
+and both hosted checks cover `e5e80488`. The [Pillow decision](../verification/library-0350-pillow-risk.json)
+applies only while the recorded conditions hold. The [owner authorization](../verification/release-publication-authorization.json)
+covers staging. Verify both TestPyPI downloads before seeking approval to merge,
+tag and publish. The current public version remains 0.34.0.
