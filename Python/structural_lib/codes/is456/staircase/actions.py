@@ -56,7 +56,9 @@ class StraightFlightActionResult:
     waist_self_weight_kn_per_m2: float
     step_self_weight_kn_per_m2: float
     landing_self_weight_kn_per_m2: float
+    lower_landing_service_load_kn_per_m2: float
     flight_service_load_kn_per_m2: float
+    upper_landing_service_load_kn_per_m2: float
     lower_landing_factored_load_kn_per_m2: float
     flight_factored_load_kn_per_m2: float
     upper_landing_factored_load_kn_per_m2: float
@@ -71,6 +73,7 @@ class StraightFlightActionResult:
     segments: tuple[StairSegmentActions, ...]
     segment_boundary_moments_knm: tuple[float, float]
     equilibrium_residual_kn: float
+    equilibrium_moment_residual_knm: float
     source_refs: tuple[str, ...]
     load_generation_status: str = "not_generated_caller_supplied_actions"
 
@@ -127,18 +130,16 @@ def analyze_straight_flight_actions(
         + step_self_weight
         + loads.flight_superimposed_service_load_kn_per_m2
     )
-    lower_factored_load = (
-        (landing_self_weight + loads.lower_landing_superimposed_service_load_kn_per_m2)
-        * loads.lower_landing_load_share
-        * loads.ultimate_load_factor
-    )
+    # A share transfers the whole landing pressure to this strip once.
+    lower_service = (
+        landing_self_weight + loads.lower_landing_superimposed_service_load_kn_per_m2
+    ) * loads.lower_landing_load_share
+    upper_service = (
+        landing_self_weight + loads.upper_landing_superimposed_service_load_kn_per_m2
+    ) * loads.upper_landing_load_share
+    lower_factored_load = lower_service * loads.ultimate_load_factor
     flight_factored_load = flight_service_load * loads.ultimate_load_factor
-    upper_factored_load = (
-        (landing_self_weight + loads.upper_landing_superimposed_service_load_kn_per_m2)
-        * loads.upper_landing_load_share
-        * loads.ultimate_load_factor
-    )
-
+    upper_factored_load = upper_service * loads.ultimate_load_factor
     segment_lengths_m = (
         raw_geometry.lower_landing_effective_length_mm / 1000.0,
         raw_geometry.going_mm / 1000.0,
@@ -216,7 +217,11 @@ def analyze_straight_flight_actions(
         segments[1].end_moment_knm_per_m * width_m,
     )
     maximum_shear = max(lower_reaction, upper_reaction)
-    equilibrium_residual = lower_reaction + upper_reaction - total_factored_load
+    # Close the accumulated cuts at the upper support before reporting them.
+    equilibrium_residual = shear + upper_reaction
+    moment_residual = _moment_at_m(
+        total_span_m, lower_reaction, segment_lengths_m, segment_line_loads
+    )
 
     return StraightFlightActionResult(
         input=design_input,
@@ -224,7 +229,9 @@ def analyze_straight_flight_actions(
         waist_self_weight_kn_per_m2=waist_self_weight,
         step_self_weight_kn_per_m2=step_self_weight,
         landing_self_weight_kn_per_m2=landing_self_weight,
+        lower_landing_service_load_kn_per_m2=lower_service,
         flight_service_load_kn_per_m2=flight_service_load,
+        upper_landing_service_load_kn_per_m2=upper_service,
         lower_landing_factored_load_kn_per_m2=lower_factored_load,
         flight_factored_load_kn_per_m2=flight_factored_load,
         upper_landing_factored_load_kn_per_m2=upper_factored_load,
@@ -240,5 +247,6 @@ def analyze_straight_flight_actions(
         segments=tuple(segments),
         segment_boundary_moments_knm=boundary_moments,
         equilibrium_residual_kn=equilibrium_residual,
+        equilibrium_moment_residual_knm=moment_residual,
         source_refs=_SOURCE_REFS + (loads.load_basis_reference,),
     )

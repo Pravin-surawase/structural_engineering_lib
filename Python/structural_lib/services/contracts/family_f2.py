@@ -121,10 +121,17 @@ class StairActionsV1(StrictPublicModel):
     ultimate_load_factor: float = Field(gt=0)
 
 
-class StairLandingReinforcementV1(StrictPublicModel):
+class StairLandingReinforcementV1(_ExtendedReinforcementV1):
     """Local schedule and the least usable bar development across this end."""
 
-    effective_depth_mm: float = Field(gt=0)
+    _extensions = frozenset(
+        ["clear_cover_mm", "main_bars_outer", "anchorage_beyond_support_mm"]
+    )
+    anchorage_beyond_support_mm: float | None = Field(default=None, ge=0)
+
+    effective_depth_mm: float | None = Field(gt=0)
+    clear_cover_mm: float | None = Field(default=None, gt=0)
+    main_bars_outer: StrictBool | None = None
     main_bar_diameter_mm: float = Field(gt=0)
     main_bar_spacing_mm: float = Field(gt=0)
     distribution_bar_diameter_mm: float = Field(gt=0)
@@ -134,9 +141,20 @@ class StairLandingReinforcementV1(StrictPublicModel):
 
 
 class StairMaterialsReinforcementV1(_ExtendedReinforcementV1):
-    _extensions = frozenset(["lower_landing", "upper_landing"])
+    _extensions = frozenset(
+        [
+            "lower_landing",
+            "upper_landing",
+            "clear_cover_mm",
+            "main_bars_outer",
+            "maximum_aggregate_size_mm",
+        ]
+    )
+    maximum_aggregate_size_mm: float | None = Field(default=None, gt=0)
 
-    effective_depth_mm: float = Field(gt=0)
+    effective_depth_mm: float | None = Field(gt=0)
+    clear_cover_mm: float | None = Field(default=None, gt=0)
+    main_bars_outer: StrictBool | None = None
     fck_nmm2: float = Field(ge=20, le=40)
     fy_nmm2: Literal[250, 415, 500]
     main_bar_diameter_mm: float = Field(gt=0)

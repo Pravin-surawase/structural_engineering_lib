@@ -260,7 +260,13 @@ _NEW_REINFORCEMENT = {
         "maximum_aggregate_size_mm",
         "vertical_steel_not_required_for_compression",
     },
-    "staircase": {"lower_landing", "upper_landing"},
+    "staircase": {
+        "lower_landing",
+        "upper_landing",
+        "clear_cover_mm",
+        "main_bars_outer",
+        "maximum_aggregate_size_mm",
+    },
     "flat_slab": {"bar_layout"},
     "isolated_footing": {"dowel_path", "mat_grid", "mat_transverse_tolerance_mm"},
     "combined_footing": {

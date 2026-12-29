@@ -639,7 +639,8 @@
           "category": "detailing",
           "registration_status": "REGISTERED",
           "functions": [
-            "structural_lib.codes.is456.beam.detailing.check_anchorage_at_simple_support"
+            "structural_lib.codes.is456.beam.detailing.check_anchorage_at_simple_support",
+            "structural_lib.codes.is456.staircase.design.design_straight_flight_staircase"
           ]
         },
         {
@@ -663,6 +664,7 @@
           "functions": [
             "structural_lib.codes.is456.combined_footing.strength.check_symmetric_combined_footing_strength",
             "structural_lib.codes.is456.footing.detailing.detail_isolated_footing_bottom_steel",
+            "structural_lib.codes.is456.staircase.design.design_straight_flight_staircase",
             "structural_lib.codes.is456.strap_footing.strength.check_property_line_strap_footing_strength",
             "structural_lib.codes.is456.wall.reinforcement.check_wall_minimum_reinforcement"
           ]
@@ -691,6 +693,7 @@
           "registration_status": "REGISTERED",
           "functions": [
             "structural_lib.codes.is456.beam.detailing.mild_exposure_limits",
+            "structural_lib.codes.is456.staircase.design.design_straight_flight_staircase",
             "structural_lib.codes.is456.strap_footing.strength.check_property_line_strap_footing_strength",
             "structural_lib.codes.is456.wall.reinforcement.check_wall_minimum_reinforcement"
           ]
@@ -1946,6 +1949,7 @@
           "category": "materials",
           "registration_status": "REGISTERED",
           "functions": [
+            "structural_lib.codes.is456.staircase.design.design_straight_flight_staircase",
             "structural_lib.codes.is456.wall.reinforcement.check_wall_minimum_reinforcement"
           ]
         },

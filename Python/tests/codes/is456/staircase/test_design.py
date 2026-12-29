@@ -22,6 +22,8 @@ from structural_lib.codes.is456.staircase import (
     StaircaseDesignStatus,
     StaircaseServiceabilityStatus,
     StairLandingReinforcement,
+    StairSpanDirection,
+    StairSupportCase,
     StraightFlightActionInput,
     StraightFlightDesignInput,
     StraightFlightLoads,
@@ -37,6 +39,11 @@ def _actions(
     ultimate_load_factor: float = 1.5,
 ) -> object:
     geometry = StraightFlightStairGeometry(
+        support_case=StairSupportCase.LANDINGS_SPAN_WITH_FLIGHT,
+        span_direction=StairSpanDirection.LONGITUDINAL,
+        landings_collinear=True,
+        has_stringer_beams=False,
+        is_cast_in_situ_solid=True,
         lower_landing_effective_length_mm=750.0,
         going_mm=2700.0,
         upper_landing_effective_length_mm=upper_landing_effective_length_mm,
@@ -199,7 +206,7 @@ def test_distribution_depth_bound_remains_inclusive(
     )
     overloaded = design_straight_flight_staircase(original_input)
     assert overloaded.status is StaircaseDesignStatus.FAIL
-    assert overloaded.provided_neutral_axis_mm == pytest.approx(25.206045)
+    assert overloaded.provided_neutral_axis_mm == pytest.approx(25.00858460)
     assert overloaded.limiting_neutral_axis_mm == pytest.approx(23.958333)
     assert overloaded.provided_capacity_knm_per_m is None
     # Isolate the distribution spacing boundary on a strain-eligible run.

@@ -44,6 +44,7 @@ _HELD_CASES = (
     "Dog-legged, open-well, quarter-turn, half-turn, bifurcated, cantilever, spiral, transverse, precast, and stringer-supported stairs are excluded.",
     "IS 875 load generation, project load combinations, load patterns, continuity, redistribution, concentrated actions, and seismic behavior are excluded.",
     "Modification factors, direct deflection, crack width, development-length layout, landing torsion, and automatic bar selection remain held.",
+    "Check actual exposure, tolerances, net bar paths and support transfer separately. Depth-only inputs assume outer main bars. Without aggregate size the gap screen checks only necessary bounds.",
     "PASS is bounded software evidence; qualified engineering review and professional approval remain required.",
 )
 
@@ -69,20 +70,23 @@ class StraightFlightStaircaseInput:
     concrete_unit_weight_kn_per_m3: float
     ultimate_load_factor: float
     load_basis_reference: str
-    effective_depth_mm: float
+    effective_depth_mm: float | None
     fck_n_per_mm2: float
     fy_n_per_mm2: float
     main_bar_diameter_mm: float
     main_bar_spacing_mm: float
     distribution_bar_diameter_mm: float
     distribution_bar_spacing_mm: float
-    support_case: Literal["landings_span_with_flight"] = "landings_span_with_flight"
-    span_direction: Literal["longitudinal"] = "longitudinal"
-    landings_collinear: Literal[True] = True
-    has_stringer_beams: Literal[False] = False
-    is_cast_in_situ_solid: Literal[True] = True
+    support_case: Literal["landings_span_with_flight"]
+    span_direction: Literal["longitudinal"]
+    landings_collinear: Literal[True]
+    has_stringer_beams: Literal[False]
+    is_cast_in_situ_solid: Literal[True]
     lower_landing: StairLandingReinforcement | Mapping[str, object] | None = None
     upper_landing: StairLandingReinforcement | Mapping[str, object] | None = None
+    clear_cover_mm: float | None = None
+    main_bars_outer: bool | None = None
+    maximum_aggregate_size_mm: float | None = None
 
 
 def _landing(
@@ -151,6 +155,13 @@ def design_straight_flight_staircase_is456(
     load_basis_reference = _require_non_blank(
         request.load_basis_reference, "load_basis_reference"
     )
+    try:
+        support = StairSupportCase(request.support_case)
+        span = StairSpanDirection(request.span_direction)
+    except (ValueError, TypeError) as exc:
+        raise StaircaseContractError(
+            "Unsupported stair support_case or span_direction"
+        ) from exc
     geometry_input = StraightFlightStairGeometry(
         lower_landing_effective_length_mm=(request.lower_landing_effective_length_mm),
         going_mm=request.going_mm,
@@ -160,8 +171,8 @@ def design_straight_flight_staircase_is456(
         tread_mm=request.tread_mm,
         waist_thickness_mm=request.waist_thickness_mm,
         landing_thickness_mm=request.landing_thickness_mm,
-        support_case=StairSupportCase(request.support_case),
-        span_direction=StairSpanDirection(request.span_direction),
+        support_case=support,
+        span_direction=span,
         landings_collinear=request.landings_collinear,
         has_stringer_beams=request.has_stringer_beams,
         is_cast_in_situ_solid=request.is_cast_in_situ_solid,
@@ -191,6 +202,9 @@ def design_straight_flight_staircase_is456(
             lower_landing=_landing(request.lower_landing),
             upper_landing=_landing(request.upper_landing),
             effective_depth_mm=request.effective_depth_mm,
+            clear_cover_mm=request.clear_cover_mm,
+            main_bars_outer=request.main_bars_outer,
+            maximum_aggregate_size_mm=request.maximum_aggregate_size_mm,
             fck_n_per_mm2=request.fck_n_per_mm2,
             fy_n_per_mm2=request.fy_n_per_mm2,
             main_bar_diameter_mm=request.main_bar_diameter_mm,
@@ -211,6 +225,10 @@ def design_straight_flight_staircase_is456(
         clause_refs=(
             "23.2.1",
             "26.2.1",
+            "26.2.3.3",
+            "26.3.2",
+            "26.4",
+            "5.3.3",
             "26.3.3",
             "26.5.2.2",
             "26.5.2.1",

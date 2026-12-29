@@ -20,6 +20,11 @@ def _app() -> FastAPI:
 def _payload() -> dict[str, object]:
     return {
         "case_id": "STAIR-INDIA-2-NPTEL-EX9.1",
+        "support_case": "landings_span_with_flight",
+        "span_direction": "longitudinal",
+        "landings_collinear": True,
+        "has_stringer_beams": False,
+        "is_cast_in_situ_solid": True,
         "lower_landing_effective_length_mm": 750.0,
         "going_mm": 2700.0,
         "upper_landing_effective_length_mm": 1650.0,
@@ -231,7 +236,7 @@ def test_landing_evidence_is_preserved_over_http() -> None:
     assert d["section_status"] == "PASS"
     assert d["lower_landing"] is None and d["review_reasons"]
     assert d["upper_landing"]["provided_capacity_knm_per_m"] == pytest.approx(
-        29.43305015
+        29.420500264
     )
     assert data["actions"]["segments"][2]["start_moment_knm_per_m"] == pytest.approx(
         42.34177453
@@ -247,3 +252,38 @@ def test_landing_evidence_is_preserved_over_http() -> None:
             ).status_code
             == 422
         )
+
+
+def test_support_evidence_and_valid_but_overlapping_distribution_bars() -> None:
+    client = TestClient(_app())
+    path = "/api/v1/design/staircase/straight-flight"
+    for field in (
+        "support_case",
+        "span_direction",
+        "landings_collinear",
+        "has_stringer_beams",
+        "is_cast_in_situ_solid",
+    ):
+        q = _payload()
+        del q[field]
+        assert client.post(path, json=q).status_code == 422
+    q = dict(
+        _payload(),
+        effective_depth_mm=None,
+        clear_cover_mm=20,
+        main_bars_outer=True,
+        maximum_aggregate_size_mm=20,
+        distribution_bar_diameter_mm=16,
+        distribution_bar_spacing_mm=15,
+    )
+    response = client.post(path, json=q)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["status"] == "FAIL"
+    assert data["design"]["effective_depth_mm"] == 224
+    fit = next(
+        x
+        for x in data["design"]["section_checks"]
+        if x["check_id"] == "INDIA-2C-DIST-FIT"
+    )
+    assert (fit["actual"], fit["limit"], fit["passed"]) == (-1, 25, False)
