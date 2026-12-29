@@ -7312,6 +7312,17 @@
           "DeepMaterialsReinforcementV1": {
             "additionalProperties": false,
             "properties": {
+              "tie_layout": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/DeepTieLayoutV1"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "concrete_grade_nmm2": {
                 "enum": [
                   20,
@@ -7425,6 +7436,71 @@
             "title": "DeepMaterialsReinforcementV1",
             "type": "object"
           },
+          "DeepTieLayoutV1": {
+            "additionalProperties": false,
+            "description": "Main bar (x, y) centres from left and tension faces and straight ends.",
+            "properties": {
+              "bar_centres_mm": {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "minItems": 1,
+                "title": "Bar Centres Mm",
+                "type": "array"
+              },
+              "nominal_cover_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Nominal Cover Mm",
+                "type": "number"
+              },
+              "maximum_aggregate_size_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Maximum Aggregate Size Mm",
+                "type": "number"
+              },
+              "left_support_width_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Left Support Width Mm",
+                "type": "number"
+              },
+              "right_support_width_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Right Support Width Mm",
+                "type": "number"
+              },
+              "left_end_distance_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Left End Distance Mm",
+                "type": "number"
+              },
+              "right_end_distance_mm": {
+                "exclusiveMinimum": 0,
+                "title": "Right End Distance Mm",
+                "type": "number"
+              }
+            },
+            "required": [
+              "bar_centres_mm",
+              "nominal_cover_mm",
+              "maximum_aggregate_size_mm",
+              "left_support_width_mm",
+              "right_support_width_mm",
+              "left_end_distance_mm",
+              "right_end_distance_mm"
+            ],
+            "title": "DeepTieLayoutV1",
+            "type": "object"
+          },
           "FamilyIdentityV1": {
             "additionalProperties": false,
             "description": "Caller-owned replay identity for one bounded family calculation.",
@@ -7526,7 +7602,7 @@
         "title": "DeepBeamInputV1",
         "type": "object"
       },
-      "request_schema_sha256": "a776607cbee9b5ccf1266e637efeeac00d3c329350f2b26cbefe7d46675f1bdb",
+      "request_schema_sha256": "470149fcd117f8703e407f46fd63bbd2c8fedf3c40d693d33d228a00cfe81aca",
       "request_field_contracts": [
         {
           "path": "$",
@@ -7931,6 +8007,91 @@
           "compatibility_aliases": []
         },
         {
+          "path": "materials_reinforcement.tie_layout.bar_centres_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "CODE_AND_MATERIAL_DOMAIN",
+            "COLLECTION_CARDINALITY_AND_UNIQUENESS"
+          ],
+          "unit": null,
+          "zero_allowed": null,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.tie_layout.left_end_distance_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.tie_layout.left_support_width_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.tie_layout.maximum_aggregate_size_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.tie_layout.nominal_cover_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.tie_layout.right_end_distance_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
+          "path": "materials_reinforcement.tie_layout.right_support_width_mm",
+          "dimensions": [
+            "TYPE_AND_FINITE_VALUE",
+            "RANGE_AND_ZERO_POLICY",
+            "UNIT_AND_QUANTITY",
+            "ENUM_AND_TOPOLOGY",
+            "CODE_AND_MATERIAL_DOMAIN"
+          ],
+          "unit": "mm",
+          "zero_allowed": false,
+          "compatibility_aliases": []
+        },
+        {
           "path": "materials_reinforcement.vertical_side_bar_diameter_mm",
           "dimensions": [
             "TYPE_AND_FINITE_VALUE",
@@ -7966,10 +8127,11 @@
           "compatibility_aliases": []
         }
       ],
-      "request_field_count": 38,
+      "request_field_count": 45,
       "unowned_field_paths": [],
       "represented_validation_dimensions": [
         "CODE_AND_MATERIAL_DOMAIN",
+        "COLLECTION_CARDINALITY_AND_UNIQUENESS",
         "COMPATIBILITY_ALIAS_AND_MIGRATION_TARGET",
         "CROSS_FIELD_RELATION",
         "DOWNSTREAM_CONSUMABILITY",
@@ -7979,9 +8141,7 @@
         "TYPE_AND_FINITE_VALUE",
         "UNIT_AND_QUANTITY"
       ],
-      "not_applicable_validation_dimensions": [
-        "COLLECTION_CARDINALITY_AND_UNIQUENESS"
-      ],
+      "not_applicable_validation_dimensions": [],
       "validator_inventory": [
         {
           "request_type": "structural_lib.services.canonical_family.FamilyIdentityV1",
@@ -8028,6 +8188,15 @@
         {
           "request_type": "structural_lib.services.contracts.family_f2.DeepMaterialsReinforcementV1",
           "field_validators": [],
+          "model_validators": [
+            "reject_literal_boolean_coercion"
+          ]
+        },
+        {
+          "request_type": "structural_lib.services.contracts.family_f2.DeepTieLayoutV1",
+          "field_validators": [
+            "_freeze_centres"
+          ],
           "model_validators": [
             "reject_literal_boolean_coercion"
           ]
@@ -22714,8 +22883,8 @@
     {
       "module": "structural_lib.design.is456.deep_beam",
       "export_classification": "preview",
-      "declared_export_count": 15,
-      "classified_symbol_count": 26,
+      "declared_export_count": 16,
+      "classified_symbol_count": 25,
       "symbols": [
         {
           "name": "CanonicalFamilyResultV1",
@@ -22749,23 +22918,6 @@
             "obligations": [
               "CLASSIFIED_PUBLIC_ROLE"
             ],
-            "signature": "",
-            "docstring_sections": [],
-            "missing_docstring_sections": [],
-            "example_ids": []
-          }
-        },
-        {
-          "name": "DeepBeamCheckStatus",
-          "qualified_name": "structural_lib.design.is456.deep_beam.DeepBeamCheckStatus",
-          "kind": "class",
-          "classification": "internal",
-          "declared_export": false,
-          "defined_in": "structural_lib.codes.is456.deep_beam.models",
-          "claim_disposition": "internal",
-          "documentation": {
-            "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
-            "obligations": [],
             "signature": "",
             "docstring_sections": [],
             "missing_docstring_sections": [],
@@ -22868,6 +23020,25 @@
         {
           "name": "DeepMaterialsReinforcementV1",
           "qualified_name": "structural_lib.design.is456.deep_beam.DeepMaterialsReinforcementV1",
+          "kind": "class",
+          "classification": "preview",
+          "declared_export": true,
+          "defined_in": "structural_lib.services.contracts.family_f2",
+          "claim_disposition": "canonical",
+          "documentation": {
+            "role": "CANONICAL_CONTRACT",
+            "obligations": [
+              "CLASSIFIED_PUBLIC_ROLE"
+            ],
+            "signature": "",
+            "docstring_sections": [],
+            "missing_docstring_sections": [],
+            "example_ids": []
+          }
+        },
+        {
+          "name": "DeepTieLayoutV1",
+          "qualified_name": "structural_lib.design.is456.deep_beam.DeepTieLayoutV1",
           "kind": "class",
           "classification": "preview",
           "declared_export": true,
@@ -23173,23 +23344,6 @@
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
             "signature": "(model: 'type[_ModelT]', value: 'str | bytes') -> '_ModelT'",
-            "docstring_sections": [],
-            "missing_docstring_sections": [],
-            "example_ids": []
-          }
-        },
-        {
-          "name": "model_validate_or_error",
-          "qualified_name": "structural_lib.design.is456.deep_beam.model_validate_or_error",
-          "kind": "function",
-          "classification": "internal",
-          "declared_export": false,
-          "defined_in": "structural_lib.services.contracts.common",
-          "claim_disposition": "internal",
-          "documentation": {
-            "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
-            "obligations": [],
-            "signature": "(model: 'type[_ModelT]', value: 'Any', *, path_prefix: 'str | None' = None) -> '_ModelT'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []

@@ -77,7 +77,9 @@ def generate():
                 ).encode()
             ).hexdigest(),
             "expected_engineering_status": (
-                "FAIL" if index in (5, 11) else "HOLD" if index in (7, 10) else "PASS"
+                "FAIL"
+                if index in (5, 11)
+                else "HOLD" if index in (7, 8, 10) else "PASS"
             ),
             "source_clauses": clauses,
             "independent_method": method,
@@ -316,13 +318,19 @@ def generate():
 
     add = case(
         8,
-        ["29.2", "29.3", "26.2.1", "32.5"],
-        "Deep-beam lever arm, tie equilibrium and .8 Ld embedment; two face grids counted separately.",
+        ["29.2", "29.3", "26.2.1", "32.5", "36.4.2.1"],
+        "Deep-beam tie equilibrium, rounded hand check, .8 Ld and two face grids. Bar centres and available ends are missing.",
     )
     for path, value, unit in [
         ("reinforcement.geometry.lever_arm_mm", 0.2 * (3000 + 2 * 2000), "mm"),
+        ("reinforcement.positive_tie.required_force_kn", 900e3 / 1400, "kN"),
         (
             "reinforcement.positive_tie.required_area_mm2",
+            900e6 * 1.15 / (500 * 1400),
+            "mm2",
+        ),
+        (
+            "reinforcement.positive_tie.hand_required_area_mm2",
             900e6 / (0.87 * 500 * 1400),
             "mm2",
         ),

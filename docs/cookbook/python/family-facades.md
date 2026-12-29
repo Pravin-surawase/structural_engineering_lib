@@ -24,7 +24,7 @@ result consumption.
 | `is456.slab.two-way/v1` | [Slab Two Way](slab-two-way.md) | `FAIL` |
 | `is456.wall.braced-axial/v1` | [Wall Braced Axial](wall-braced-axial.md) | `PASS` |
 | `is456.staircase.straight-flight/v1` | [Staircase Straight Flight](staircase-straight-flight.md) | `HOLD` |
-| `is456.deep-beam.simply-supported/v1` | [Deep Beam Simply Supported](deep-beam-simply-supported.md) | `PASS` |
+| `is456.deep-beam.simply-supported/v1` | [Deep Beam Simply Supported](deep-beam-simply-supported.md) | `HOLD` |
 | `is456.flat-slab.regular-interior/v1` | [Flat Slab Regular Interior](flat-slab-regular-interior.md) | `PASS` |
 | `is456.isolated-footing.concentric/v1` | [Isolated Footing Concentric](isolated-footing-concentric.md) | `HOLD` |
 | `is456.combined-footing.symmetric/v1` | [Combined Footing Symmetric](combined-footing-symmetric.md) | `FAIL` |

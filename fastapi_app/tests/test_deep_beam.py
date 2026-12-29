@@ -62,11 +62,11 @@ def test_deep_beam_benchmark_returns_typed_pass_with_provenance() -> None:
     assert response.status_code == 200
     data = response.json()["data"]
     reinforcement = data["reinforcement"]
-    assert data["status"] == "PASS"
+    assert data["status"] == "HOLD"
     assert reinforcement["geometry"]["effective_span_mm"] == pytest.approx(3000.0)
     assert reinforcement["geometry"]["lever_arm_mm"] == pytest.approx(1400.0)
     assert reinforcement["positive_tie"]["required_area_mm2"] == pytest.approx(
-        1477.832512315271, abs=1e-6
+        1478.571428571, abs=1e-6
     )
     assert reinforcement["anchorage"]["required_embedment_mm"] == pytest.approx(797.5)
     assert reinforcement["vertical_side_face"][
@@ -74,7 +74,7 @@ def test_deep_beam_benchmark_returns_typed_pass_with_provenance() -> None:
     ] == pytest.approx(523.598775598299, abs=1e-6)
     assert data["provenance"]["workflow"] == ("design_simply_supported_deep_beam_is456")
     assert "29.3.4" in data["provenance"]["clause_refs"]
-    assert data["shear_deemed_satisfied_within_clause_29_scope"] is True
+    assert data["shear_deemed_satisfied_within_clause_29_scope"] is False
     assert data["qualified_review_required"] is True
     assert data["complete_engineering_design_approved"] is False
 
@@ -183,4 +183,33 @@ def test_deep_beam_is_mounted_in_main_app(client: TestClient) -> None:
     response = client.post("/api/v1/design/deep-beam/simply-supported", json=_payload())
 
     assert response.status_code == 200
-    assert response.json()["data"]["status"] == "PASS"
+    assert response.json()["data"]["status"] == "HOLD"
+
+
+def test_deep_beam_checks_actual_bars_and_each_concrete_end() -> None:
+    client = TestClient(_app())
+    url = "/api/v1/design/deep-beam/simply-supported"
+    layout = {
+        "bar_centres_mm": [[85, 60], [215, 60], [85, 250], [215, 250]],
+        "nominal_cover_mm": 25,
+        "maximum_aggregate_size_mm": 20,
+        "left_support_width_mm": 200,
+        "right_support_width_mm": 200,
+        "left_end_distance_mm": 900,
+        "right_end_distance_mm": 900,
+    }
+    payload = {**_payload(), "tie_layout": layout}
+    data = client.post(url, json=payload).json()["data"]
+    assert data["status"] == "PASS"
+    assert data["reinforcement"]["positive_tie"]["required_force_kn"] == pytest.approx(
+        900 / 1.4
+    )
+    assert data["reinforcement"]["placement"]["vertical_clear_gap_mm"] == 168
+    assert data["shear_deemed_satisfied_within_clause_29_scope"] is True
+    layout["right_end_distance_mm"] = 800
+    failed = client.post(url, json=payload).json()["data"]
+    assert failed["status"] == "FAIL"
+    assert failed["reinforcement"]["anchorage"]["right_available_mm"] == 775
+    assert failed["reinforcement"]["anchorage"]["right_status"] == "FAIL"
+    layout["bar_centres_mm"] = [[85, 60], [215, 60]]
+    assert client.post(url, json=payload).status_code == 422

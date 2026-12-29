@@ -14,6 +14,8 @@ from pydantic import (
     TypeAdapter,
 )
 
+from structural_lib.services.contracts.family_f2 import DeepTieLayoutV1
+
 _StrictBoolean = BeforeValidator(TypeAdapter(StrictBool).validate_python)
 _Required = Annotated[Literal[True], _StrictBoolean]
 _Excluded = Annotated[Literal[False], _StrictBoolean]
@@ -64,6 +66,7 @@ class SimplySupportedDeepBeamRequest(BaseModel):
     top_loaded: _Required
     hanging_action_required: _Excluded
     bearing_nodal_zone_verified: _Required
+    tie_layout: DeepTieLayoutV1 | None = None
 
 
 class DeepBeamGeometryResponse(BaseModel):
@@ -77,6 +80,14 @@ class DeepBeamGeometryResponse(BaseModel):
 
 class DeepBeamTieResponse(BaseModel):
     required_area_mm2: float
+    hand_required_area_mm2: float
+    minimum_area_mm2: float
+    maximum_area_mm2: float
+    force_status: Literal["PASS", "FAIL"]
+    required_force_kn: float
+    provided_force_kn: float
+    moment_resistance_knm: float
+    effective_depth_mm: float | None
     provided_area_mm2: float
     design_steel_stress_nmm2: float
     status: Literal["PASS", "FAIL"]
@@ -85,7 +96,21 @@ class DeepBeamTieResponse(BaseModel):
 class DeepBeamPlacementResponse(BaseModel):
     permitted_zone_depth_mm: float
     furthest_bar_distance_mm: float
-    status: Literal["PASS", "FAIL"]
+    furthest_bar_edge_mm: float
+    maximum_aligned_bar_count: int
+    zone_status: Literal["PASS", "FAIL"]
+    packing_status: Literal["PASS", "FAIL"]
+    status: Literal["PASS", "FAIL", "HOLD"]
+    cover_status: Literal["PASS", "FAIL"] | None
+    side_space_status: Literal["PASS", "FAIL"] | None
+    horizontal_gap_status: Literal["PASS", "FAIL"] | None
+    vertical_gap_status: Literal["PASS", "FAIL"] | None
+    aligned_status: Literal["PASS", "FAIL"] | None
+    aggregate_status: Literal["PASS", "FAIL"] | None
+    horizontal_clear_gap_mm: float | None
+    vertical_clear_gap_mm: float | None
+    minimum_horizontal_gap_mm: float | None
+    minimum_vertical_gap_mm: float | None
 
 
 class DeepBeamAnchorageResponse(BaseModel):
@@ -95,6 +120,8 @@ class DeepBeamAnchorageResponse(BaseModel):
     required_embedment_mm: float
     left_embedment_mm: float
     right_embedment_mm: float
+    left_available_mm: float | None
+    right_available_mm: float | None
     left_status: Literal["PASS", "FAIL"]
     right_status: Literal["PASS", "FAIL"]
     status: Literal["PASS", "FAIL"]
@@ -109,6 +136,9 @@ class DeepBeamSideFaceDirectionResponse(BaseModel):
     provided_face_grid_count: int
     maximum_spacing_mm: float
     provided_spacing_mm: float
+    clear_gap_mm: float
+    minimum_clear_gap_mm: float
+    gap_status: Literal["PASS", "FAIL"]
     area_status: Literal["PASS", "FAIL"]
     spacing_status: Literal["PASS", "FAIL"]
     status: Literal["PASS", "FAIL"]
@@ -123,7 +153,7 @@ class DeepBeamReinforcementResponse(BaseModel):
     vertical_side_face: DeepBeamSideFaceDirectionResponse
     horizontal_side_face: DeepBeamSideFaceDirectionResponse
     external_bearing_nodal_prerequisite_satisfied: Literal[True]
-    status: Literal["PASS", "FAIL"]
+    status: Literal["PASS", "FAIL", "HOLD"]
     shear_deemed_satisfied_within_clause_29_scope: bool
     source_refs: tuple[str, ...]
 
@@ -148,7 +178,7 @@ class SimplySupportedDeepBeamResponse(BaseModel):
     """Typed transport subset of the composed deep-beam result."""
 
     case_id: str
-    status: Literal["PASS", "FAIL"]
+    status: Literal["PASS", "FAIL", "HOLD"]
     reinforcement: DeepBeamReinforcementResponse
     supported_case: str
     held_cases: tuple[str, ...]

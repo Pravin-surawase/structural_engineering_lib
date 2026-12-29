@@ -4,7 +4,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Literal
 
 from structural_lib.codes.is456.deep_beam import (
@@ -15,6 +16,7 @@ from structural_lib.codes.is456.deep_beam import (
     DeepBeamReinforcementInput,
     DeepBeamReinforcementResult,
     DeepBeamSupportType,
+    DeepBeamTieLayout,
     check_simply_supported_deep_beam_reinforcement,
 )
 
@@ -37,6 +39,7 @@ _HELD_CASES = (
     "The workflow does not generate loads or reactions and does not calculate bearing, support, compression-strut, or nodal-zone capacity.",
     "Automatic section or bar selection, bundles, splices, transverse-enclosure design, crack width, deflection, fire, and seismic/IS 13920 checks are excluded.",
     "Generalized strut-and-tie modelling, nonlinear analysis, FEM, professional approval, and release authorization are excluded.",
+    "A tie_layout is needed for PASS. Check straight uncoated bars on aligned rows, full end cover and the reserved side-grid envelope. Tolerances, returns and actual load transfer require separate review.",
 )
 
 
@@ -76,6 +79,22 @@ class SimplySupportedDeepBeamDesignInput:
     top_loaded: Literal[True]
     hanging_action_required: Literal[False]
     bearing_nodal_zone_verified: Literal[True]
+    tie_layout: DeepBeamTieLayout | Mapping[str, object] | None = None
+
+
+def _layout(
+    value: DeepBeamTieLayout | Mapping[str, object] | None,
+) -> DeepBeamTieLayout | None:
+    if value is None or isinstance(value, DeepBeamTieLayout):
+        return value
+    if not isinstance(value, Mapping):
+        raise DeepBeamContractError(
+            "tie_layout must describe actual bars and end dimensions"
+        )
+    try:
+        return DeepBeamTieLayout(**dict(value))  # type: ignore[arg-type]
+    except TypeError as error:
+        raise DeepBeamContractError("Incomplete or invalid tie_layout") from error
 
 
 @dataclass(frozen=True)
@@ -110,9 +129,14 @@ class SimplySupportedDeepBeamDesignResult:
     qualified_review_required: bool = True
     complete_engineering_design_approved: bool = False
 
-    @property
-    def shear_deemed_satisfied_within_clause_29_scope(self) -> bool:
-        return self.reinforcement.shear_deemed_satisfied_within_clause_29_scope
+    shear_deemed_satisfied_within_clause_29_scope: bool = field(init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "shear_deemed_satisfied_within_clause_29_scope",
+            self.reinforcement.shear_deemed_satisfied_within_clause_29_scope,
+        )
 
 
 def _require_non_blank(value: object, field_name: str) -> str:
@@ -179,6 +203,7 @@ def design_simply_supported_deep_beam_is456(
     reinforcement = check_simply_supported_deep_beam_reinforcement(
         DeepBeamReinforcementInput(
             action=action,
+            tie_layout=_layout(request.tie_layout),
             main_bar_count=request.main_bar_count,
             main_bar_diameter_mm=request.main_bar_diameter_mm,
             furthest_main_bar_from_tension_face_mm=(
@@ -230,6 +255,10 @@ def design_simply_supported_deep_beam_is456(
             "29.3.4",
             "26.2.1",
             "26.2.1.1",
+            "26.3.2",
+            "26.4",
+            "26.5.1.1",
+            "36.4.2.1",
             "32.5",
             "32.5.1",
             "32.5.2",

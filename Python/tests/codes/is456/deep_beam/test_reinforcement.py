@@ -72,12 +72,19 @@ def _reinforcement(**overrides: object) -> DeepBeamReinforcementInput:
     return DeepBeamReinforcementInput(**values)  # type: ignore[arg-type]
 
 
-def test_frozen_benchmark_passes_with_exact_intermediates() -> None:
+def test_hand_arithmetic_without_a_drawing_holds() -> None:
     result = check_simply_supported_deep_beam_reinforcement(_reinforcement())
 
     assert result.geometry.effective_span_mm == pytest.approx(3000.0, abs=1e-6)
     assert result.geometry.lever_arm_mm == pytest.approx(1400.0, abs=1e-6)
+    assert result.positive_tie.required_force_kn == pytest.approx(
+        642.857142857, abs=1e-7
+    )
+    assert result.positive_tie.provided_force_kn == pytest.approx(661.1003671, abs=1e-7)
     assert result.positive_tie.required_area_mm2 == pytest.approx(
+        1478.571428571, abs=1e-7
+    )
+    assert result.positive_tie.hand_required_area_mm2 == pytest.approx(
         1477.832512315271, abs=1e-6
     )
     assert result.positive_tie.provided_area_mm2 == pytest.approx(
@@ -96,8 +103,8 @@ def test_frozen_benchmark_passes_with_exact_intermediates() -> None:
     assert result.horizontal_side_face.provided_area_mm2_per_m == pytest.approx(
         628.318530717959, abs=1e-6
     )
-    assert result.status is DeepBeamCheckStatus.PASS
-    assert result.shear_deemed_satisfied_within_clause_29_scope is True
+    assert result.status is DeepBeamCheckStatus.HOLD
+    assert result.shear_deemed_satisfied_within_clause_29_scope is False
     assert result.qualified_review_required is True
     assert result.complete_engineering_approval is False
 
@@ -114,12 +121,13 @@ def test_inadequate_positive_tie_is_a_fail_disposition() -> None:
 
 def test_tie_placement_boundary_and_failure() -> None:
     boundary = check_simply_supported_deep_beam_reinforcement(
-        _reinforcement(furthest_main_bar_from_tension_face_mm=350.0)
+        _reinforcement(furthest_main_bar_from_tension_face_mm=339.0)
     )
-    assert boundary.placement.status is DeepBeamCheckStatus.PASS
+    assert boundary.placement.zone_status is DeepBeamCheckStatus.PASS
+    assert boundary.placement.status is DeepBeamCheckStatus.HOLD
 
     outside = check_simply_supported_deep_beam_reinforcement(
-        _reinforcement(furthest_main_bar_from_tension_face_mm=350.0001)
+        _reinforcement(furthest_main_bar_from_tension_face_mm=339.0001)
     )
     assert outside.placement.status is DeepBeamCheckStatus.FAIL
     assert outside.status is DeepBeamCheckStatus.FAIL
@@ -287,6 +295,9 @@ def test_clause_and_source_provenance_is_machine_visible() -> None:
         "29.3.4",
         "26.2.1",
         "26.2.1.1",
+        "26.3.2",
+        "26.4",
+        "26.5.1.1",
         "32.5",
         "32.5.1",
         "32.5.2",
@@ -294,6 +305,7 @@ def test_clause_and_source_provenance_is_machine_visible() -> None:
     assert result.source_refs == (
         "IS 456:2000 Cl. 29.1(b), 29.2, 29.3.1, 29.3.4",
         "IS 456:2000 Cl. 26.2.1-26.2.1.1, 32.5-32.5.2",
+        "IS 456:2000 Cl. 5.3.3, 26.3.2, 26.4, Table 16, 26.5.1.1, 36.4.2.1",
         "IS456-2000-A6",
         "IS456-AMD3-DEEP-SIDEFACE",
         "INDIA-2-DEEP-HAND-01-GEOMETRY",

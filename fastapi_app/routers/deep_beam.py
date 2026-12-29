@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
 
 from fastapi import APIRouter, status
 from fastapi.encoders import jsonable_encoder
@@ -17,22 +16,6 @@ from fastapi_app.models.deep_beam import (
 from fastapi_app.models.response import APIResponse, error_response, success_response
 
 router = APIRouter(prefix="/design/deep-beam", tags=["deep-beam"])
-
-
-def _side_face_payload(result: Any) -> dict[str, object]:
-    return {
-        "minimum_ratio": result.minimum_ratio,
-        "required_area_mm2_per_m": result.required_area_mm2_per_m,
-        "provided_area_mm2_per_m": result.provided_area_mm2_per_m,
-        "provided_ratio": result.provided_ratio,
-        "required_face_grid_count": result.required_face_grid_count,
-        "provided_face_grid_count": result.provided_face_grid_count,
-        "maximum_spacing_mm": result.maximum_spacing_mm,
-        "provided_spacing_mm": result.provided_spacing_mm,
-        "area_status": result.area_status,
-        "spacing_status": result.spacing_status,
-        "status": result.status,
-    }
 
 
 def _result_payload(
@@ -58,14 +41,9 @@ def _result_payload(
             "positive_tie": reinforcement.positive_tie,
             "placement": reinforcement.placement,
             "continuity_status": reinforcement.continuity_status,
-            "anchorage": {
-                **vars(reinforcement.anchorage),
-                "status": reinforcement.anchorage.status,
-            },
-            "vertical_side_face": _side_face_payload(reinforcement.vertical_side_face),
-            "horizontal_side_face": _side_face_payload(
-                reinforcement.horizontal_side_face
-            ),
+            "anchorage": reinforcement.anchorage,
+            "vertical_side_face": reinforcement.vertical_side_face,
+            "horizontal_side_face": reinforcement.horizontal_side_face,
             "external_bearing_nodal_prerequisite_satisfied": (
                 reinforcement.external_bearing_nodal_prerequisite_satisfied
             ),

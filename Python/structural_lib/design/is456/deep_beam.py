@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from structural_lib.codes.is456.deep_beam import (
-    DeepBeamCheckStatus,
     DeepBeamContractError,
 )
 from structural_lib.core.errors import InputContractError, InputIssueV1
@@ -18,8 +17,8 @@ from structural_lib.services.canonical_family import (
     translate_owner_input_error,
 )
 from structural_lib.services.contracts.common import (
+    _validate_copied_input,
     model_validate_json_or_error,
-    model_validate_or_error,
 )
 from structural_lib.services.contracts.family_f2 import (
     DeepActionsV1,
@@ -28,6 +27,7 @@ from structural_lib.services.contracts.family_f2 import (
     DeepGeometryTopologyV1,
     DeepIdentitySourceV1,
     DeepMaterialsReinforcementV1,
+    DeepTieLayoutV1,
 )
 from structural_lib.services.deep_beam_api import (
     SimplySupportedDeepBeamDesignInput,
@@ -41,6 +41,7 @@ __all__ = [
     "DeepGeometryTopologyV1",
     "DeepIdentitySourceV1",
     "DeepMaterialsReinforcementV1",
+    "DeepTieLayoutV1",
     "FamilyIdentityV1",
     "CanonicalFamilyResultV1",
     "DeepBeamInputV1",
@@ -105,7 +106,7 @@ def input(  # noqa: A001
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(DeepBeamInputV1, locals())
+    return _validate_copied_input(DeepBeamInputV1, locals())
 
 
 def load(value: Mapping[str, object] | DeepBeamInputV1) -> DeepBeamInputV1:
@@ -145,7 +146,7 @@ def load(value: Mapping[str, object] | DeepBeamInputV1) -> DeepBeamInputV1:
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(DeepBeamInputV1, value)
+    return _validate_copied_input(DeepBeamInputV1, value)
 
 
 def load_json(value: str | bytes) -> DeepBeamInputV1:
@@ -228,6 +229,7 @@ def design(
     """
 
     require_request_type(request, DeepBeamInputV1)
+    request = load(request)
     i, g, a, m, e = (
         request.identity_source,
         request.geometry_topology,
@@ -255,11 +257,8 @@ def design(
         request,
         calculation,
         workflow_id="is456.deep-beam.simply-supported/v1",
-        engineering_status=(
-            EngineeringStatus.PASS
-            if calculation.status is DeepBeamCheckStatus.PASS
-            else EngineeringStatus.FAIL
-        ),
+        engineering_status=EngineeringStatus(calculation.status.value),
+        bind_artifact=True,
         limitations=calculation.held_cases,
         assumptions=(calculation.supported_case,),
         provenance=calculation.provenance.source_refs,
