@@ -1,0 +1,65 @@
+{
+  "authority": "Repository owner",
+  "basis": "Low-severity availability issue. The affected modules were absent throughout four observed workflows. All four import controls detected them. Downstream image operations remain outside the assessment. CAD verifies dependency availability only.",
+  "decision": "ACCEPTED_RISK",
+  "expires_at_utc": "2027-01-05T00:00:00Z",
+  "findings": [
+    {
+      "aliases": [
+        "GHSA-rr9w-vmjp-9cg9"
+      ],
+      "fix_versions": [],
+      "id": "CVE-2026-137940",
+      "package": "pillow==13.0.0",
+      "profiles": [
+        "repository-lock"
+      ]
+    },
+    {
+      "aliases": [
+        "GHSA-rr9w-vmjp-9cg9"
+      ],
+      "fix_versions": [],
+      "id": "CVE-2026-137940",
+      "package": "pillow==13.0.0",
+      "profiles": [
+        "cad",
+        "exports",
+        "pdf",
+        "render"
+      ]
+    }
+  ],
+  "follow_up": "If a fix or relevant change arrives after publication, assess 0.35.1 or a new release for broader changes. Requalify affected profiles and repeat both audits. Approval does not carry forward.",
+  "independent_review": {
+    "commit": "ae2d3e4c41677eb203455ad7756422dbc172bec1",
+    "identity": "Independent Codex release reviewer",
+    "reviewed_utc": "2026-12-29T21:36:35Z"
+  },
+  "inventory_sha256": "fe7bf8c4cd9563d639a536001f39edd85bdfd576e06976e6ad975f9c5a24e8f0",
+  "lock_sha256": "5d397e65ad43d58ddac45af9c434152ad44bcc9da8a2572dc39a5e5c8b036760",
+  "owner_instruction": "Accept this specific, time-limited risk for 0.35.0",
+  "pillow_registry": {
+    "advisory_sha256": "b8ecb854ccc623491fd0dd18e5540e4b91192a4a1d5e6460c305945ea3f7cce9",
+    "last_serial": 42342064,
+    "project": "pillow",
+    "version": "13.0.0"
+  },
+  "publication_authorized": false,
+  "recorded_at_utc": "2026-12-29T21:58:31Z",
+  "release_evidence_sha256": "b0478ea0bc4478144e092e920a5c91cb653b1c4f899b07a16734cb45090f8543",
+  "schema_version": "release-dependency-decision/v1",
+  "scope": "Only the repository lock and four qualified profiles with the exact listed findings. No other package, version, use or advisory is covered.",
+  "source_objects": {
+    "Dockerfile.fastapi": "71e28bb3dbb1302dc6947459cd083a3839ed8d37",
+    "Python": "08ee7f8c1b5add36e46c723ddaf6d35295cc60a7",
+    "fastapi_app": "51429fc7d759aead9a1e77f35e7e0a124021c0d7",
+    "requirements.txt": "d40c8cfa56dcfd4d8613ff306dcd77bc79b5dbfe",
+    "scripts/_lib/release_beam_column.py": "cf5074ab80f484ef649428424989bc26cb627b3e",
+    "scripts/_lib/release_qualification.py": "4ed90ea35be7997b5d5b2eea63bc738218003e5a",
+    "scripts/_lib/release_qualification_probe.py": "c7f0604320afcba01353557e554d6cd905196312",
+    "scripts/dxf_render.py": "926c89bfbf12968852b6dff3a0dbec1165a9c8c3",
+    "scripts/release-tools.txt": "6878425ff2b8b5b709b27973ae54399a2943795f"
+  },
+  "version": "0.35.0"
+}

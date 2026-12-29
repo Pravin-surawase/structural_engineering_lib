@@ -2451,3 +2451,49 @@ A clean install from PyPI reported 0.34.0.
 
 Software verification covers the named cases. Engineering review remains
 required. The synthetic building stays on HOLD.
+
+## v0.35.0 — Prepared candidate (unreleased; on hold)
+
+This candidate includes all 23 changes merged after `v0.34.0` through
+`b1d23153`. Version 0.35.0 is not tagged or published at this stage.
+Public installation commands remain on the verified version.
+
+| Merged PRs | Scope |
+|---|---|
+| #1233–#1236 | Verified installation guides, seismic beam and joint detailing, engineering review plan and professional practice |
+| #1237–#1240 | Signed inputs, steel behaviour, section equilibrium, sizing and supplied flexural reinforcement |
+| #1241–#1244 | Placed layers, assembled footing cages, development, anchorage, shear and torsion |
+| #1245–#1246 | Staged service deflections, column interaction, lengths and confinement |
+| #1247–#1251 | Supplied beam and column workflows, including slender and circular members, reports and schedules |
+| #1252–#1255 | Supplied slabs, braced walls, straight stairs and deep beams |
+
+Follow the [upgrade guide](../migration/python-compatibility-review.md#upgrading-from-0340-to-0350)
+before reusing saved inputs. The [engineering record](../planning/engineering-verification.md)
+describes individual case limits. G+1 remains on HOLD and D13D remains
+paused. Software qualification does not confer professional approval.
+
+## v0.35.0 — TestPyPI release authorized (2026-12-30)
+
+The owner authorized an unpublished draft and TestPyPI upload for the
+two [retained archives](../verification/library-0350-release-artifacts.json)
+from [PR #1256](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256).
+The [independent review](../verification/library-0350-exact-candidate-review.json)
+and both hosted checks cover `e5e80488`. The [Pillow decision](../verification/library-0350-pillow-risk.json)
+applies only while the recorded conditions hold. The [owner authorization](../verification/release-publication-authorization.json)
+covers staging. Verify both TestPyPI downloads before seeking approval to merge,
+tag and publish. The current public version remains 0.34.0.
+
+## v0.35.0 — Production release authorized (2026-12-30)
+
+The owner authorized merging [PR #1256](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256)
+after final checks, tagging the verified merge and publishing the same two
+archives to PyPI and GitHub. Both [TestPyPI downloads](https://test.pypi.org/project/structural-lib-is456/0.35.0/)
+from the [staging run](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/52628998575)
+matched the [reviewed archives](../verification/library-0350-release-artifacts.json)
+byte for byte. The clean installed wheel reported 0.35.0. All 466 package
+files matched the source archive and reviewed Python tree.
+
+[Independent review](../verification/library-0350-exact-candidate-review.json) · [Dependency decision](../verification/library-0350-pillow-risk.json) · [Owner authorization](../verification/release-publication-authorization.json)
+
+Verify the public downloads and installation after publication.
+D13D stays paused and G+1 remains on HOLD.

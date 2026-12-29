@@ -141,6 +141,21 @@ jobs:
             python ../scripts/release.py authorization-check --version "$RELEASE_VERSION" --target github-release
           fi
 
+      - name: Recheck repository lock and installed Python profiles
+        if: steps.version.outputs.execute == 'true'
+        working-directory: .
+        run: |
+          python -m pip install 'pip-audit>=2.9,<3'
+          python -m scripts._lib.release_dependencies --output dependency-audit
+
+      - name: Preserve release dependency checks
+        if: always() && steps.version.outputs.execute == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-dependency-audits
+          path: dependency-audit/
+          retention-days: 30
+
       - name: Install package
         if: steps.version.outputs.retained != 'true' && steps.version.outputs.execute == 'true'
         run: |
@@ -505,9 +520,13 @@ jobs:
           path: release-assets/
 
       - name: Verify downloaded artifact identity
-        run: |
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+        run: &verify_downloaded_pair |
           python - <<'PY'
-          import hashlib, json
+          import hashlib, json, os
+          from datetime import datetime, timezone
+          from urllib.request import Request, urlopen
           from pathlib import Path
           manifest = json.loads(Path("release-assets/artifact-manifest.json").read_text())
           expected = {item["filename"]: item["sha256"] for item in manifest["artifacts"]}
@@ -515,7 +534,30 @@ jobs:
               path.name: hashlib.sha256(path.read_bytes()).hexdigest()
               for path in Path("dist").iterdir() if path.is_file()
           }
-          assert actual == expected, {"expected": expected, "actual": actual}
+          if actual != expected or len(actual) != 2:
+              raise SystemExit("Distributions differ from the verified pair")
+          if manifest["package_version"] != os.environ["RELEASE_VERSION"]:
+              raise SystemExit("Release version changed after validation")
+          if manifest["package_version"] == "0.35.0":
+              raw = Path("release-assets/dependency-decision.json").read_bytes()
+              expected_hash = manifest["retained_qualification"]["evidence_sha256"]["dependency-decision.json"]
+              if hashlib.sha256(raw).hexdigest() != expected_hash:
+                  raise SystemExit("Reviewed dependency decision changed before upload")
+              risk = json.loads(raw)
+              expected = risk["pillow_registry"]
+              with urlopen(Request("https://pypi.org/pypi/pillow/json", headers={"Cache-Control": "no-cache"}), timeout=30) as response:
+                  data = json.load(response)
+              advisory = hashlib.sha256(json.dumps(data["vulnerabilities"], sort_keys=True).encode()).hexdigest()
+              now = datetime.now(timezone.utc)
+              if (risk["decision"] != "ACCEPTED_RISK"
+                  or risk["version"] != manifest["package_version"]
+                  or data["info"]["name"].lower() != expected["project"]
+                  or data["last_serial"] != expected["last_serial"]
+                  or data["info"]["version"] != expected["version"]
+                  or advisory != expected["advisory_sha256"]
+                  or now < datetime.fromisoformat(risk["recorded_at_utc"].replace("Z", "+00:00"))
+                  or now >= datetime.fromisoformat(risk["expires_at_utc"].replace("Z", "+00:00"))):
+                  raise SystemExit("Pillow decision is no longer current. Stop before upload.")
           PY
 
       - name: Publish to TestPyPI
@@ -547,18 +589,9 @@ jobs:
           path: release-assets/
 
       - name: Verify downloaded artifact identity
-        run: |
-          python - <<'PY'
-          import hashlib, json
-          from pathlib import Path
-          manifest = json.loads(Path("release-assets/artifact-manifest.json").read_text())
-          expected = {item["filename"]: item["sha256"] for item in manifest["artifacts"]}
-          actual = {
-              path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-              for path in Path("dist").iterdir() if path.is_file()
-          }
-          assert actual == expected, {"expected": expected, "actual": actual}
-          PY
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+        run: *verify_downloaded_pair
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1

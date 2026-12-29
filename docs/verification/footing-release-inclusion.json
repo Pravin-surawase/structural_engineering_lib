@@ -12,8 +12,8 @@
   ],
   "scope": "FOOT-ISO-RC-V1 phases A-D1 plus reviewed exact-arithmetic, canonical transport, public-domain validation, LIB-PRO-002-E assumption/provenance, and LIB-PRO-007-P3 supported end-anchorage changes: concentric isolated-footing service, detailing, FastAPI route, and React workbench. The 0.32 refresh covers the gross-section minimum steel screen and punching applicability for a full interior perimeter.",
   "scope_boundary": "Report/export and catalogue closeout were not implemented in D1 and are not claimed by this receipt. The end-anchorage refresh is limited to straight bars, 90-degree bends, and standard 180-degree U-hooks with explicit approved geometry; other arrangements, mechanical anchorage, curtailment, laps, coordinates, and complete bar-bending schedules remain held. Edge and corner punching remain outside the full-interior method.",
-  "latest_reviewed_head": "771db22b515d8a12cad7449b88be9cdba624c0a1",
-  "latest_reviewed_tree": "75e188c48de880be05243c6906bbd0364ff6d2a3",
+  "latest_reviewed_head": "b1d231539fc7dafc0e6861d960a21e88693e1eaa",
+  "latest_reviewed_tree": "0f986d56c8836fefdb5c820b96b7aada2c542298",
   "reviewed_refreshes": [
     {
       "task": "INDIA-2-CLOSEOUT",
@@ -64,16 +64,21 @@
       "task": "RELEASE-0340-FOOTING",
       "commit": "771db22b515d8a12cad7449b88be9cdba624c0a1",
       "basis": "PRs #1223 and #1228 check the supplied footing mats, path, depth, one-way shear, anchorage and measured quantities. Missing dowel evidence holds the result and known failures remain visible. The six changed files passed 256 Python and 16 HTTP tests. The frozen F1 and F2 controls reproduced 25,805 comparisons and the supplied footing workflow reproduced 41,244. The release scope excludes R2 foundation acceptance."
+    },
+    {
+      "task": "RELEASE-0350-FOOTING",
+      "commit": "b1d231539fc7dafc0e6861d960a21e88693e1eaa",
+      "basis": "PRs #1242 through #1244. Reviewed the six changed Python and HTTP files for assembled mat checks, bar returns, transverse movement and continuing steel at each depth-specific shear cut. The focused runs passed 272 Python tests and 17 HTTP tests. Missing placement evidence keeps the relevant hold. This does not qualify the R2 foundation."
     }
   ],
   "required_owned_file_sha256": {
-    "Python/structural_lib/codes/is456/footing/detailing.py": "8715ce2e6f2e42c7f63c4d8532f05075147eec1d7faa9e4f376ab2f9fcd6531c",
-    "Python/structural_lib/services/footing_api.py": "8f41ee93512f2ff971aebe532c5b99e6a50dbab7d1a0a45c6267a29676a8e65f",
-    "Python/tests/test_footing_api.py": "58ad1a0db568f31ee88bd97f9c37757a75f23a10ad85c3b87b50ba3601fc7ba1",
-    "Python/tests/test_footing_detailing.py": "d0975e751bf176122e83b91e8469439f269aab1785e3b2950d151cc75418f851",
-    "fastapi_app/models/footing.py": "17073604399093b03bbf1152dff1fe3586267176ea8118b8e41cbb5f0509651d",
+    "Python/structural_lib/codes/is456/footing/detailing.py": "8f21927c2a4868e979d4631e86f010a544556be4df1acc183e0494e0f8da9552",
+    "Python/structural_lib/services/footing_api.py": "85c9895f420ce814baf8389c1445e9405d9f6594725ba60c04383e307b9191c0",
+    "Python/tests/test_footing_api.py": "c5f557bd09d2d73f1ac868dd2356a08616403beedc518845f9e493b0e47acdc2",
+    "Python/tests/test_footing_detailing.py": "c8051094fba918dba0753fe7c2d3b69bf730ce25e76b37339f2deaa67c290018",
+    "fastapi_app/models/footing.py": "6de7bcf61cbbc67b98af2f684ca2b920744f466ec5821ef6310d1dbf5b2dd618",
     "fastapi_app/routers/footing.py": "f59b04e13f147def807f47553ebf1ea5bea6ad10a35ba5b8f2df2e27931de956",
-    "fastapi_app/tests/test_footing.py": "4d16e0bd8f1270039797648b9d4ef5ba7155203c028e22330b7972077b4b6300",
+    "fastapi_app/tests/test_footing.py": "2dfe031a0903f65110e6b176e9ccdbdb643208ab02e08aea478f1b9dd098c590",
     "react_app/src/features/footing/ConcentricIsolatedFootingPage.tsx": "7065be7cb39be4dd0008cadbcb05ba708d31ba13a65b530608f0f527f042d1a6",
     "react_app/src/features/footing/FootingInputForm.tsx": "d6144c17ad02c1d2d7c23bb6c5fc7299f529dd0fd4c1f1cd6ebf92497ce6270a",
     "react_app/src/features/footing/FootingResults.tsx": "37aef3eb3e90101251c17b16c09022bfa2db49882f38edbb8e112a0be35fce97",

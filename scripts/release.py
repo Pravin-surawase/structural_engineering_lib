@@ -33,6 +33,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _lib.release_qualification import install_tools_command
 from _lib.utils import REPO_ROOT
 from bump_version import read_published_version
 from node_runtime import (
@@ -1117,7 +1118,7 @@ def _clean_wheel_import_version(wheel: Path) -> str:
     with tempfile.TemporaryDirectory(prefix="release_candidate_") as tmp:
         temp_root = Path(tmp)
         venv_dir = temp_root / "venv"
-        _run_check([sys.executable, "-m", "venv", str(venv_dir)])
+        _run_check([sys.executable, "-m", "venv", "--without-pip", str(venv_dir)])
         pip = _bin_path(venv_dir, "pip")
         python = _bin_path(venv_dir, "python")
         clean_env = {
@@ -1125,6 +1126,9 @@ def _clean_wheel_import_version(wheel: Path) -> str:
             for key, value in os.environ.items()
             if key not in {"PYTHONPATH", "VIRTUAL_ENV"}
         }
+        _run_check(
+            install_tools_command(python, temp_root / "bootstrap.json"), env=clean_env
+        )
         _run_check(
             [str(pip), "install", "--disable-pip-version-check", str(wheel)],
             env=clean_env,
@@ -1808,7 +1812,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
     with tempfile.TemporaryDirectory(prefix="verify_release_") as tmp:
         venv_dir = Path(tmp) / "venv"
-        _run_check([sys.executable, "-m", "venv", str(venv_dir)])
+        _run_check([sys.executable, "-m", "venv", "--without-pip", str(venv_dir)])
 
         pip = _bin_path(venv_dir, "pip")
         python = _bin_path(venv_dir, "python")
@@ -1818,7 +1822,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
             if key not in {"PYTHONPATH", "VIRTUAL_ENV"}
         }
 
-        _run_check([str(pip), "install", "--upgrade", "pip"], env=clean_env)
+        _run_check(
+            install_tools_command(python, Path(tmp) / "bootstrap.json"), env=clean_env
+        )
 
         if args.source == "wheel":
             wheel = _find_wheel(wheel_dir, args.version)
@@ -1898,6 +1904,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
                 *_repo_only_test_ignore_args(),
             ],
             cwd=temp_root,
+            # The weekly wheel job allows 35 minutes. Keep 10 minutes for
+            # building, installation, import checks and the CLI workflow.
+            timeout=25 * 60,
             env=clean_env,
         )
         _assert_package_import_from_venv(

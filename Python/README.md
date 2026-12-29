@@ -2,7 +2,7 @@
 
 IS 456 reinforced-concrete design library (Python package).
 
-**Version:** 0.34.0 (normal/final version format; publication state is in the release ledger)
+**Version:** 0.35.0 (normal/final version format; publication state is in the release ledger)
 **Status:** [![Weekly Verification](https://github.com/Pravin-surawase/structural_engineering_lib/actions/workflows/nightly.yml/badge.svg)](https://github.com/Pravin-surawase/structural_engineering_lib/actions/workflows/nightly.yml)
 
 > ⚠️ **Pre-1.0 API:** APIs may change until v1.0. For reproducible results, pin to an exact release.
@@ -57,6 +57,21 @@ print("Ast required (mm²):", round(result.calculation.flexure.Ast_required))
 
 Expect engineering status `PASS` and required tension steel of `770 mm²`
 for this supplied example.
+
+## Upgrading from 0.34.0 to 0.35.0
+
+Recompute the original requests with the new version. Preserve the previous
+outputs for comparison. Recheck the actual bars, links, depths, supports
+and anchorage before regenerating schedules, quantities and prices.
+
+Flat wall and stair requests now require explicit assumptions. Confirm
+bracing and restraint for walls, and how the flight and landings are
+supported for stairs. A deep beam tie needs actual positions and evidence
+at both ends. Missing evidence can leave the design on HOLD. A layout
+that cannot fit can fail even when its steel area meets the demand.
+
+See the [upgrade guide](https://github.com/Pravin-surawase/structural_engineering_lib/blob/main/docs/migration/python-compatibility-review.md#upgrading-from-0340-to-0350)
+for inputs, saved results and examples.
 
 ## Upgrading from 0.33.0 to 0.34.0
 

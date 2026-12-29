@@ -5,11 +5,86 @@
 **Status:** Review
 **Importance:** High
 **Created:** 2026-03-31
-**Last Updated:** 2026-12-20
+**Last Updated:** 2026-12-30
 
 ## Current State
 
-Current source metadata: 0.34.0.
+Current source metadata: 0.35.0.
+
+## 0.35.0 prepared candidate
+
+The [release scope](../getting-started/releases.md#v0350--prepared-candidate-unreleased-on-hold)
+includes the 23 changes merged after 0.34.0. Publication is on hold.
+The [upgrade guide](../migration/python-compatibility-review.md#upgrading-from-0340-to-0350)
+describes changed inputs and decisions.
+
+- [x] Verify the six changed footing files against the cage, anchorage and shear cases.
+- [x] Qualify the [retained wheel and source archive](../verification/library-0350-release-artifacts.json) across 23 installation profiles, pass local preflight and run the installed tests.
+- [ ] Pass the required PR checks and Weekly Verification on the same revision.
+- [ ] Obtain independent software review of that revision and both files.
+- [ ] Record staging approval and compare both TestPyPI downloads.
+- [ ] Record production approval, verify the merge and tag the approved revision.
+- [ ] Verify the public archives and installation on PyPI and GitHub.
+
+### Current dependency decision
+
+The [original audit](../verification/library-0350-release-artifacts.json) recorded
+a hold for Pillow 13.0.0 in the repository lock and four of the 23 installations
+(render, PDF, CAD and combined exports). The base installation excludes Pillow.
+The [upstream advisory](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
+concerns availability during image arithmetic. The affected modules were absent
+during the four observed workflows. All four import controls detected them.
+CAD coverage is limited to dependency availability. Other image operations
+remain outside this assessment.
+
+The [owner decision](../verification/library-0350-pillow-risk.json) allows
+only these exact findings on 0.35.0 through the review process. Both scans
+retain the findings. The summary marks the lock and four profiles
+`ACCEPTED_RISK`. Staging and production each need separate authorization.
+
+- **Before publication** stop at 00:00 UTC on 5 January 2027 or earlier if a fix
+  appears, the relevant evidence changes or live verification fails. Review any
+  change and repeat the affected qualification before proceeding.
+- **After publication** prepare 0.35.1 for a compatible fix or a new release
+  for broader changes. Update affected pins, requalify affected installations,
+  verify all 23 inventories and repeat both audits and release checks.
+  The decision does not carry forward. Follow up manually.
+
+### Dependency verification for retained releases
+
+The [installation inventory](../verification/library-0350-dependencies.json) records
+the exact versions and archive hashes in each qualified environment. The
+[retained record](../verification/library-0350-release-artifacts.json) binds its
+digest to the wheel, source archive, Python tree and qualification receipt.
+The repository lock also covers application and development packages. It
+cannot predict every version installed by a package consumer.
+
+1. Start each qualification environment without preinstalled packages. Install
+   the hash-pinned tools in `scripts/release-tools.txt`, then install the requested
+   distribution and extras. Require `pip check`, the profile probes and an exact
+   match between both pip reports and the final environment.
+2. Record the reviewed qualification receipt digest and the clean base CycloneDX
+   inventory. Generate the portable inventory from that receipt and the adjacent
+   `installed-outputs` reports. Record the printed digest under
+   `qualification.dependency_inventory_sha256` before independent review.
+3. Run the strict repository and profile scans below. Weekly Verification and
+   publication repeat them. Both require complete results. Inspect the raw reports
+   and the per-profile summary. Missing, skipped, stale or conflicting evidence
+   blocks release. Independent review and publication approvals remain separate.
+
+```bash
+./scripts/python_runtime.sh -m scripts._lib.release_dependencies \
+  --capture "$receipt" --output docs/verification/library-0350-dependencies.json
+./scripts/python_runtime.sh -m scripts._lib.release_dependencies \
+  --output "$evidence_directory"
+```
+
+The scan uses `pip-audit` on already resolved pins. It checks the published
+0.25.0 comparison package separately from the two unpublished 0.35.0 files.
+The retained archive checks verify those two files. Each distinct public
+version is checked once per inventory and mapped back to every affected
+profile. Review a changed resolution as new evidence. These records describe
+the tested platform and do not cover every future installation.
 
 <a id="0340-prepared-candidate"></a>
 

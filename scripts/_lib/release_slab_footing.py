@@ -8,6 +8,7 @@ import math
 import shutil
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -51,14 +52,14 @@ SLAB_DIRECT_SERVICE_CASES = (
 )
 
 
-def _has_direct_service(version: str) -> bool:
+def _release(version: str) -> tuple[int, int]:
     major, minor, _ = version.split(".", maxsplit=2)
-    return (int(major), int(minor)) >= (0, 30)
+    return int(major), int(minor)
 
 
 def input_paths(repo: Path, version: str) -> tuple[Path, ...]:
     legacy = (Path(__file__), *(repo / "Python/examples" / name for name in EXAMPLES))
-    if not _has_direct_service(version):
+    if _release(version) < (0, 30):
         return legacy
     return (
         *legacy,
@@ -75,7 +76,20 @@ def near(record: dict, field: str, expected: float, *, tolerance: float = 1e-8) 
         raise ValueError(f"{field}: {actual!r} differs from {expected!r}")
 
 
-def verify_slab(cases: dict[str, dict]) -> None:
+def _check_retained_serviceability(
+    service: dict, *, span_mm: int, limit: float, status: str
+) -> None:
+    # Both overloaded controls have a governing effective depth of 125 mm.
+    near(service, "actual_span_depth_ratio", span_mm / 125)
+    near(service, "reviewed_modified_span_depth_limit", limit)
+    near(service, "utilization", span_mm / (125 * limit))
+    assert service["status"] == status
+    assert service["verified_by_library"] is False
+    assert service["direct_deflection_status"].startswith("held_")
+    assert service["crack_width_status"].startswith("held_")
+
+
+def verify_slab(cases: dict[str, dict], *, retain_checks: bool) -> None:
     # B01: 1 m strip, 3 m effective span, M20/Fe415 and d=125 mm.
     result = cases["baseline"]["result"]
     reinforcement = result["reinforcement"]
@@ -121,16 +135,33 @@ def verify_slab(cases: dict[str, dict]) -> None:
     failure = overloaded["reinforcement"]["flexure"]
     assert failure["result_envelope"]["engineering_status"] == "FAIL"
     assert overloaded["reinforcement"]["detailing"] is None
-    assert overloaded["shear"] is None and overloaded["serviceability"] is None
-    assert overloaded["punching_shear_disposition"] == (
-        "not_evaluated_due_to_flexural_capacity_failure"
-    )
+    if retain_checks:
+        # The flexure failure must not obscure 75 kN on a 1 m strip.
+        cut = overloaded["shear"]
+        near(cut, "tau_v_n_per_mm2", 50 * 3 / 2 / 125)
+        near(cut, "design_tau_c_n_per_mm2", tau_c * 1.3)
+        assert cut["status"] == "increase_depth_or_engineer_reinforcement"
+        assert overloaded["punching_shear_disposition"] == (
+            "not_applicable_to_supported_beam_or_wall_supported_udl_panel"
+        )
+        _check_retained_serviceability(
+            overloaded["serviceability"],
+            span_mm=3000,
+            limit=20 * 1.2,
+            status="satisfied_with_reviewed_limit",
+        )
+        assert not overloaded["complete_engineering_design_approved"]
+    else:
+        assert overloaded["shear"] is None and overloaded["serviceability"] is None
+        assert overloaded["punching_shear_disposition"] == (
+            "not_evaluated_due_to_flexural_capacity_failure"
+        )
     review_limit = cases["review-limit-fail"]["result"]["serviceability"]
     assert review_limit["status"] == "limit_exceeded"
     assert review_limit["utilization"] > 1.0
 
 
-def verify_slab_coefficients(cases: dict[str, dict]) -> None:
+def verify_slab_coefficients(cases: dict[str, dict], *, retain_checks: bool) -> None:
     """Check the frozen B02/B04 slab ledger for both coefficient sources."""
     load_boundary = (
         "not_generated_single_caller_supplied_factored_udl_or_coefficient_basis"
@@ -193,7 +224,18 @@ def verify_slab_coefficients(cases: dict[str, dict]) -> None:
     panel = overloaded["panel"]
     assert panel["status"] == panel["result_envelope"]["engineering_status"] == "FAIL"
     assert panel["governing_region"] == "x_negative_continuous_edge"
-    assert overloaded["serviceability"] is None
+    if retain_checks:
+        near(panel["shear"], "tau_v_n_per_mm2", 100 * 4 / 2 / 125)
+        near(panel["shear"], "tau_c_max_n_per_mm2", 2.8 / 2)
+        assert panel["shear"]["status"] == "exceeds_maximum_shear_stress"
+        _check_retained_serviceability(
+            overloaded["serviceability"],
+            span_mm=4000,
+            limit=30,
+            status="limit_exceeded",
+        )
+    else:
+        assert overloaded["serviceability"] is None
     assert overloaded["load_envelope_status"] == load_boundary
     assert not overloaded["complete_engineering_design_approved"]
 
@@ -402,14 +444,18 @@ def qualify(config: dict[str, Any]) -> dict[str, Any]:
     drivers.mkdir()
     examples = EXAMPLES.copy()
     fixture = drivers / Path(SLAB_DIRECT_SERVICE_FIXTURE).name
-    if _has_direct_service(config["version"]):
+    release = _release(config["version"])
+    retain_checks = release >= (0, 35)
+    if release >= (0, 30):
         examples[SLAB_DIRECT_SERVICE_DRIVER] = SLAB_DIRECT_SERVICE_CASES
         examples[FLAT_SLAB_CONTROL_DRIVER] = FLAT_SLAB_CONTROL_CASES
         shutil.copyfile(repo / SLAB_DIRECT_SERVICE_FIXTURE, fixture)
     verifiers = {
-        "slab_one_way_reference.py": verify_slab,
+        "slab_one_way_reference.py": partial(verify_slab, retain_checks=retain_checks),
         "isolated_footing_reference.py": verify_footing,
-        "slab_coefficient_references.py": verify_slab_coefficients,
+        "slab_coefficient_references.py": partial(
+            verify_slab_coefficients, retain_checks=retain_checks
+        ),
         FLAT_SLAB_CONTROL_DRIVER: verify_flat_slab_controls,
     }
     records = {}

@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
+TOOLS = Path(__file__).resolve().parents[1] / "release-tools.txt"
 PROBE = Path(__file__).with_name("release_qualification_probe.py")
 REQUIRED_RESOURCES = (
     "structural_lib/py.typed",
@@ -172,6 +173,72 @@ def _run(command: list[str], *, cwd: Path, env: dict[str, str]) -> str:
     return result.stdout
 
 
+def install_tools_command(python: Path, report: Path) -> list[str]:
+    """Populate a pip-free venv only from reviewed, hash-pinned tool wheels."""
+    return [
+        sys.executable,
+        "-I",
+        "-m",
+        "pip",
+        "--python",
+        str(python),
+        "install",
+        "--disable-pip-version-check",
+        "--only-binary=:all:",
+        "--require-hashes",
+        "--report",
+        str(report),
+        "-r",
+        str(TOOLS),
+    ]
+
+
+def installed_inventory(
+    python: Path, output: Path, scratch: Path, env: dict[str, str]
+) -> list[dict[str, Any]]:
+    """Reconcile both install transactions with the final environment."""
+    rows = []
+    for filename in ("bootstrap.json", "installation.json"):
+        report = json.loads((output / filename).read_text())
+        if report["version"] != "1":
+            raise ValueError(f"Unknown installer report format in {filename}")
+        for item in report["install"]:
+            rows.append(
+                {
+                    "name": item["metadata"]["name"],
+                    "version": item["metadata"]["version"],
+                    "archive_hashes": item["download_info"]["archive_info"]["hashes"],
+                }
+            )
+    final = json.loads(
+        _run(
+            [
+                str(python),
+                "-I",
+                "-m",
+                "pip",
+                "list",
+                "--format=json",
+                "--disable-pip-version-check",
+            ],
+            cwd=scratch,
+            env=env,
+        )
+    )
+
+    def versions(packages: list[dict[str, Any]]) -> dict[str, str]:
+        pins = {
+            re.sub(r"[-_.]+", "-", p["name"].lower()): p["version"] for p in packages
+        }
+        if len(pins) != len(packages):
+            raise ValueError("Duplicate package across release installations")
+        return pins
+
+    if versions(rows) != versions(final):
+        raise ValueError("Installer reports differ from final installed environment")
+    return rows
+
+
 def _client_requirements(repo: Path) -> list[str]:
     """Select only explicitly named application-client dependencies."""
     names = {
@@ -229,12 +296,26 @@ def _qualify_profile(
     started = time.perf_counter()
     output = output_root / profile
     try:
-        output.mkdir(parents=True, exist_ok=True)
+        # Some public drivers require a fresh destination. Keep the first
+        # attempt intact and bind a repeated profile to its own evidence.
+        if output.exists():
+            output = Path(tempfile.mkdtemp(prefix=f"{profile}-", dir=output_root))
+        else:
+            output.mkdir(parents=True)
         with tempfile.TemporaryDirectory(prefix=f"s5_{profile}_") as raw:
             scratch = Path(raw)
             venv = scratch / "venv"
-            _run([sys.executable, "-m", "venv", str(venv)], cwd=scratch, env=env)
+            _run(
+                [sys.executable, "-m", "venv", "--without-pip", str(venv)],
+                cwd=scratch,
+                env=env,
+            )
             python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            _run(
+                install_tools_command(python, output / "bootstrap.json"),
+                cwd=scratch,
+                env=env,
+            )
             target = distribution_target(profile, wheel, sdist)
             if profile in extras:
                 target += f"[{profile}]"
@@ -298,20 +379,13 @@ def _qualify_profile(
                     f"Qualification probe returned no result for {profile}"
                 )
             result = json.loads(output_json)
-            installed = json.loads(pip_report.read_text())["install"]
-            result["installed_distributions"] = [
-                {
-                    "name": item["metadata"]["name"],
-                    "version": item["metadata"]["version"],
-                    "archive_hashes": item.get("download_info", {})
-                    .get("archive_info", {})
-                    .get("hashes", {}),
-                }
-                for item in installed
-            ]
+            result["installed_distributions"] = installed_inventory(
+                python, output, scratch, env
+            )
             return {
                 "status": "PASS",
                 "elapsed_seconds": time.perf_counter() - started,
+                "output_directory": output.name,
                 "source_head_at_execution": source_head,
                 "frozen_python_tree": python_tree,
                 "verification_inputs_sha256": verification_inputs_sha256,
@@ -321,6 +395,7 @@ def _qualify_profile(
         return {
             "status": "FAIL",
             "error": str(exc),
+            "output_directory": output.name,
             "elapsed_seconds": time.perf_counter() - started,
         }
 
@@ -395,6 +470,7 @@ def qualify_artifacts(
             str(path.relative_to(repo)): sha256(path)
             for path in (
                 Path(__file__),
+                TOOLS,
                 PROBE,
                 repo / "scripts/verify_lib_pro_013_f0_family_artifact.py",
                 repo / "scripts/verify_lib_pro_012_s0_artifact.py",
