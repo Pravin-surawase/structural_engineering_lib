@@ -1,17 +1,21 @@
 # Python Examples
 
 Use a source tag that matches the installed package version. These commands
-pair the verified 0.34.0 wheel with the released example files. Run the examples
+pair the verified 0.35.0 wheel with the released example files. Run the examples
 from the repository root so the interpreter resolves the installed package.
 
 ```bash
-git clone --branch v0.34.0 --single-branch https://github.com/Pravin-surawase/structural_engineering_lib.git
+git clone --branch v0.35.0 --single-branch https://github.com/Pravin-surawase/structural_engineering_lib.git
 cd structural_engineering_lib
 python3 -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
-python3 -m pip install "structural-lib-is456==0.34.0"
+python3 -m pip install "structural-lib-is456==0.35.0"
 python3 -m structural_lib install-preflight
 ```
+
+For a historical replay that names an earlier release, use its matching
+tag and wheel together. The [current release guide](../../docs/getting-started/release-status.md)
+records the verified public installation.
 
 ## Bounded slab and footing reference cases
 
@@ -28,13 +32,17 @@ python3 -I Python/examples/isolated_footing_reference.py --case transfer-fail
 python3 -I Python/examples/isolated_footing_reference.py --case assumption-hold
 ```
 
-The slab fixture is the simply supported INDIA-1D strip; its controls retain a
-capacity failure and reviewed span/depth limit failure. The footing fixture is
-the square, uniform-depth, concentric INDIA-1C case; `transfer-fail` uses 4Ø10
-dowels and `assumption-hold` changes only the soil-pressure origin. Read the
-reported `status`, `calculation_status`, `detailing_status`, `failed_checks`,
-`hold_reasons`, and `provenance` rather than treating a successful process exit
-as an engineering decision.
+The simply supported INDIA-1D slab has a span-to-depth ratio of 24.
+The baseline meets its reviewed limit of 24. The lower limit of 20 is
+exceeded in `review-limit-fail`. The `capacity-fail` case retains its
+flexural failure. The strip still needs a qualified engineering review.
+
+The square concentric INDIA-1C footing baseline remains on **HOLD** in
+0.35.0 because it omits the dowel path. The `transfer-fail` case with
+four 10 mm dowels reports **FAIL** for load transfer and retains the
+missing-path reason. The `assumption-hold` case also needs verification
+of the soil-pressure basis. Read the result fields and provenance even
+when the script exits successfully.
 
 To replay a retained candidate, use its matching source snapshot and set
 `CANDIDATE_WHEEL` to the path of its retained wheel. Use a clean virtual environment.
@@ -2215,7 +2223,7 @@ python3 examples/full_pipeline_synthetic.py \
   --output-dir ./output/demo_50
 ```
 
-Install `structural-lib-is456[dxf]==0.34.0` and omit `--skip-dxf` to generate
+Install `structural-lib-is456[dxf]==0.35.0` and omit `--skip-dxf` to generate
 drawings. `sample_beam_design.csv` is strict CLI input;
 `sample_building_beams.csv` is an educational fixture for
 `complete_beam_design.py` and includes output-like columns that the strict CLI

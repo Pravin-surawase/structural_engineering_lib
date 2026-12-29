@@ -11,20 +11,20 @@
 
 Current source metadata: 0.35.0.
 
-## 0.35.0 prepared candidate
+<a id="0350-prepared-candidate"></a>
 
-The [release scope](../getting-started/releases.md#v0350--prepared-candidate-unreleased-on-hold)
-includes the 23 changes merged after 0.34.0. Publication is on hold.
-The [upgrade guide](../migration/python-compatibility-review.md#upgrading-from-0340-to-0350)
+## 0.35.0 published and verified
+
+The [release ledger](../getting-started/releases.md#v0350-published-and-verified)
+covers the 23 changes merged after 0.34.0. The [upgrade guide](../migration/python-compatibility-review.md#upgrading-from-0340-to-0350)
 describes changed inputs and decisions.
 
 - [x] Verify the six changed footing files against the cage, anchorage and shear cases.
-- [x] Qualify the [retained wheel and source archive](../verification/library-0350-release-artifacts.json) across 23 installation profiles, pass local preflight and run the installed tests.
-- [ ] Pass the required PR checks and Weekly Verification on the same revision.
-- [ ] Obtain independent software review of that revision and both files.
-- [ ] Record staging approval and compare both TestPyPI downloads.
-- [ ] Record production approval, verify the merge and tag the approved revision.
-- [ ] Verify the public archives and installation on PyPI and GitHub.
+- [x] Qualify the [retained archives](../verification/library-0350-release-artifacts.json) across 23 installation profiles, pass local preflight and run the installed tests.
+- [x] Complete [independent review](../verification/library-0350-exact-candidate-review.json), [PR checks](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/52624217841) and [Weekly Verification](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/52624258015) on the reviewed revision.
+- [x] Record staging approval and compare both TestPyPI downloads.
+- [x] Record production approval, verify [PR #1256](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256) and tag the matching merge.
+- [x] Compare both files on PyPI and GitHub and [verify the public install](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.35.0/public-install-verification.json).
 
 ### Current dependency decision
 
@@ -37,18 +37,16 @@ during the four observed workflows. All four import controls detected them.
 CAD coverage is limited to dependency availability. Other image operations
 remain outside this assessment.
 
-The [owner decision](../verification/library-0350-pillow-risk.json) allows
-only these exact findings on 0.35.0 through the review process. Both scans
-retain the findings. The summary marks the lock and four profiles
-`ACCEPTED_RISK`. Staging and production each need separate authorization.
+The [owner decision](../verification/library-0350-pillow-risk.json) covered
+only those findings for 0.35.0. Both scans retained the findings and marked
+the lock and four profiles `ACCEPTED_RISK`. The release checks required
+current evidence and separate staging and production authorization. The
+decision expires on 5 January 2027 at 00:00 UTC and cannot carry forward.
 
-- **Before publication** stop at 00:00 UTC on 5 January 2027 or earlier if a fix
-  appears, the relevant evidence changes or live verification fails. Review any
-  change and repeat the affected qualification before proceeding.
-- **After publication** prepare 0.35.1 for a compatible fix or a new release
-  for broader changes. Update affected pins, requalify affected installations,
-  verify all 23 inventories and repeat both audits and release checks.
-  The decision does not carry forward. Follow up manually.
+When a fix appears or relevant evidence changes, prepare 0.35.1 for a
+compatible correction or a new release for broader changes. Update affected
+pins, requalify affected installations, verify all 23 inventories and repeat
+both audits and the release checks. Follow up manually.
 
 ### Dependency verification for retained releases
 
@@ -80,7 +78,7 @@ cannot predict every version installed by a package consumer.
 ```
 
 The scan uses `pip-audit` on already resolved pins. It checks the published
-0.25.0 comparison package separately from the two unpublished 0.35.0 files.
+0.25.0 comparison package separately from the two retained 0.35.0 files.
 The retained archive checks verify those two files. Each distinct public
 version is checked once per inventory and mapped back to every affected
 profile. Review a changed resolution as new evidence. These records describe

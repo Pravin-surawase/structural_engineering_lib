@@ -31,14 +31,15 @@ This is the easiest path for beginners.
 
 From your project folder, use Python 3.11 or later to install the
 [verified public package](release-status.md) in a virtual environment.
-For an unpublished candidate, follow the retained-wheel or source instructions
-in the [examples guide](../../Python/examples/README.md).
+Use the 0.35.0 pins below for these public examples. Some historical
+[worked examples](../../Python/examples/README.md) specify an earlier
+wheel and matching source tag to reproduce a previous result.
 
 **macOS or Linux**
 
 ```bash
 python3 -m venv .venv
-./.venv/bin/python -m pip install "structural-lib-is456==0.34.0"
+./.venv/bin/python -m pip install "structural-lib-is456==0.35.0"
 ./.venv/bin/python -m structural_lib install-preflight
 ```
 
@@ -46,7 +47,7 @@ python3 -m venv .venv
 
 ```powershell
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install "structural-lib-is456==0.34.0"
+.\.venv\Scripts\python.exe -m pip install "structural-lib-is456==0.35.0"
 .\.venv\Scripts\python.exe -m structural_lib install-preflight
 ```
 
@@ -65,23 +66,23 @@ engineer.
 ## Review one floor from PyPI
 
 Use the environment from [Fast install](#fast-install-no-repo-clone).
-Install Excel support and check that preflight reports 0.34.0 and
+Install Excel support and check that preflight reports 0.35.0 and
 `xlsx: installed`.
 
 ```bash
-./.venv/bin/python -m pip install "structural-lib-is456[xlsx]==0.34.0"
+./.venv/bin/python -m pip install "structural-lib-is456[xlsx]==0.35.0"
 ./.venv/bin/python -m structural_lib install-preflight
 ```
 
 On Windows:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install "structural-lib-is456[xlsx]==0.34.0"
+.\.venv\Scripts\python.exe -m pip install "structural-lib-is456[xlsx]==0.35.0"
 .\.venv\Scripts\python.exe -m structural_lib install-preflight
 ```
 
-Download the synthetic [CSV sample](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.34.0/Python/examples/floor_review/prepared.csv)
-and [Excel sample](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.34.0/Python/examples/floor_review/prepared.xlsx)
+Download the synthetic [CSV sample](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.35.0/Python/examples/floor_review/prepared.csv)
+and [Excel sample](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.35.0/Python/examples/floor_review/prepared.xlsx)
 as `prepared.csv` and `prepared.xlsx` in your project directory. Run the
 following commands from that directory.
 
@@ -109,7 +110,7 @@ and ETABS export profiles.
 ## Google Colab quick install
 
 ```python
-%pip install -q "structural-lib-is456[dxf]==0.34.0"
+%pip install -q "structural-lib-is456[dxf]==0.35.0"
 ```
 
 Then: `Runtime > Restart runtime` and rerun.
@@ -120,7 +121,7 @@ Then: `Runtime > Restart runtime` and rerun.
 
 Create a project folder and run [Fast install](#fast-install-no-repo-clone)
 there. For optional DXF output, install
-`structural-lib-is456[dxf]==0.34.0` using the same interpreter.
+`structural-lib-is456[dxf]==0.35.0` using the same interpreter.
 
 <a id="2-canonical-beam-design-no-files"></a>
 
@@ -201,9 +202,9 @@ for retained aliases and supported entrypoints.
 
 <a id="check-supplied-bars-in-the-development-source"></a>
 
-## Check supplied bars in 0.34.0
+## Check supplied bars in 0.35.0
 
-Use the 0.34.0 wheel for these calls. To run the [complete example](https://github.com/Pravin-surawase/structural_engineering_lib/blob/v0.34.0/Python/examples/design_summary.py),
+Use the 0.35.0 wheel for these calls. To run the [complete example](https://github.com/Pravin-surawase/structural_engineering_lib/blob/v0.35.0/Python/examples/design_summary.py),
 download the matching source tag and run
 `python -m structural_lib install-preflight`, then
 `python Python/examples/design_summary.py`. The example uses synthetic
@@ -219,10 +220,10 @@ steel = beam.required_steel(
     width_mm=300, depth_mm=550, effective_depth_mm=502,
     fck_nmm2=25, fy_nmm2=500, moment_magnitude_knm=91.2091777363,
 )
-print(steel.area_mm2, summarize(steel).status)  # 444.511... CALCULATED on current source
+print(steel.area_mm2, summarize(steel).status)  # 444.511... CALCULATED
 ```
 
-Current source sizes ideal steel at `fy/1.15` and applies both the tabulated
+Version 0.35.0 sizes ideal steel at `fy/1.15` and applies both the tabulated
 depth limit and the minimum tensile strain. Released 0.34.0 reported
 444.289 mm² in this example. Recalculate from inputs after upgrading.
 Choose the tension face before supplying the magnitude. A failed sizing
@@ -456,9 +457,9 @@ synthetic generator. Repository examples are intentionally not bundled in the
 installed wheel.
 
 ```bash
-git clone --branch v0.34.0 --single-branch https://github.com/Pravin-surawase/structural_engineering_lib.git
+git clone --branch v0.35.0 --single-branch https://github.com/Pravin-surawase/structural_engineering_lib.git
 cd structural_engineering_lib
-python -m pip install "structural-lib-is456==0.34.0"
+python -m pip install "structural-lib-is456==0.35.0"
 python -m structural_lib install-preflight
 python Python/examples/full_pipeline_synthetic.py --count 500 --output-dir ./output/demo_500 --skip-dxf
 ```
@@ -470,7 +471,7 @@ For DXF output, install the matching optional extra and use a separate output
 directory.
 
 ```bash
-python -m pip install "structural-lib-is456[dxf]==0.34.0"
+python -m pip install "structural-lib-is456[dxf]==0.35.0"
 python -m structural_lib install-preflight
 python Python/examples/full_pipeline_synthetic.py --count 500 --output-dir ./output/demo_500_dxf
 ```
@@ -481,7 +482,7 @@ Use the virtual environment from [Fast install](#fast-install-no-repo-clone).
 For the `python` commands below, activate the environment or use its interpreter
 path from that section.
 
-Save the [0.34.0 sample CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.34.0/Python/examples/sample_beam_design.csv) as `beams.csv` in
+Save the [0.35.0 sample CSV](https://raw.githubusercontent.com/Pravin-surawase/structural_engineering_lib/v0.35.0/Python/examples/sample_beam_design.csv) as `beams.csv` in
 your project folder, or copy the complete input below.
 
 ```csv
@@ -592,7 +593,7 @@ For the supported-case boundary and rejected-input example, see the
 
 ## 9) Troubleshooting
 - "Module not found": ensure the venv is activated and you installed `structural-lib-is456`.
-- DXF generation missing: install `structural-lib-is456[dxf]==0.34.0`.
+- DXF generation missing: install `structural-lib-is456[dxf]==0.35.0`.
 - Tests failing on path issues: run commands from the repo root.
 ## 10) Sample Files & Examples
 
