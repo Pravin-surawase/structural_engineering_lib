@@ -14,7 +14,7 @@
 
 ### Completed
 
-- [Deep beam results](planning/engineering-verification.md#f11-deep-beam-results) cover 14 complete library files and both HTTP files. Python, saved JSON and HTTP each matched 4,576 reference cases. Focused checks covered 1,249 Python, 29 compatibility and 60 HTTP tests.
+- [Deep beam results](planning/engineering-verification.md#f11-deep-beam-results) cover 16 complete library files and both HTTP files. Python, saved JSON and HTTP each matched 4,576 reference cases. Focused checks covered 1,249 Python, 29 compatibility, nine catalogue and 60 HTTP tests.
 
 ### Issues encountered
 
@@ -25,6 +25,7 @@
 - Check force equilibrium and the actual bar envelope, both centred bearings, straight ends and side grids. Preserve known failures and hold incomplete layouts. Revalidate copies and bind saved calculations. The original DB01 grid now gives 1,652 failures and 548 holds. The separate synthetic layouts give 236 bounded passes.
 
 - The initial centre conversion exposed a process-specific function address in the generated public signature. A field validator keeps the signature stable across processes. The compatibility ledger and round trips passed.
+- The deep beam capability changed the shared workflow catalogue. Regenerate the beam tool manifest to refresh its catalogue digest without changing any executable tool.
 
 ### Rework and recurrence
 

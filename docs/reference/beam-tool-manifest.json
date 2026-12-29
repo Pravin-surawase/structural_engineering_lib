@@ -9,7 +9,7 @@
   "schema_version": "1.0",
   "source": {
     "catalog_schema_version": "1.0",
-    "catalog_sha256": "9c62ecde4a4f380a29b5472072d9d4e7e02938b75fe5d908faf6936f605aa1fd",
+    "catalog_sha256": "c058c47a4f2259f52159d13a25acdbc181cca8307b02c498a04f817daea2572c",
     "catalog_version": "1.3.0"
   },
   "tools": [

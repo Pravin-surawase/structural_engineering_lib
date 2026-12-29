@@ -268,10 +268,10 @@ F11,services/staircase_api.py,232,4,4d0280fd,full_text,"explicit supported case,
 F11,services/strap_footing_api.py,280,6,,queued,,,
 F11,services/supplied_beam_check.py,567,8,2f44917e,full_text,composed physical decision with gaps | sizing and real row verdicts under a changed diameter | calculation identity and incomplete anchorage decisions | V2 physical face and magnitude with copied input and report binding,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-beam-results
 F11,services/testing_strategies.py,710,22,,queued,,,
-F11,services/tool_manifest.py,162,7,,queued,,,
+F11,services/tool_manifest.py,162,7,db2d4225,full_text,deep beam capability changes the catalogue digest without exposing an executable tool,keep,../planning/engineering-verification.md#f11-deep-beam-results
 F11,services/wall_api.py,226,3,b2eddfb8,full_text,"explicit bracing, supplied material category and fit limitations",correct,../planning/engineering-verification.md#f11-braced-wall-results
 F11,services/workbench_beam.py,316,7,,queued,,,
-F11,services/workflow_catalog.py,551,9,,queued,,,
+F11,services/workflow_catalog.py,551,9,db2d4225,full_text,component disclosure for deep beams and independent approval boundary,keep,../planning/engineering-verification.md#f11-deep-beam-results
 F11,services/workflow_runner.py,562,16,,queued,,,
 F12,codes/is13920/__init__.py,25,2,,queued,,,
 F12,codes/is13920/beam.py,292,7,,queued,,,

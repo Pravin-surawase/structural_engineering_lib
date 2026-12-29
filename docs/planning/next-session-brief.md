@@ -15,7 +15,7 @@
 ## Next work
 
 Read the [deep beam results](engineering-verification.md#f11-deep-beam-results).
-The [register](../verification/python-file-review.csv) has 34 of 106 F11
+The [register](../verification/python-file-review.csv) has 32 of 106 F11
 entries awaiting a first full read. Read each contributing file in full
 and freeze independent cases before editing.
 

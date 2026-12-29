@@ -2296,9 +2296,9 @@ See the [deep beam results](#f11-deep-beam-results) for the next review.
 
 The review started on `db2d4225`. The changes in `c9d3e59f` follow the
 published 0.34.0 package. The [register](../verification/python-file-review.csv)
-records 14 complete library files along this path, six for the first time.
-Both HTTP files were also read in full. The total is now 250 of 465 files,
-with 34 of 106 F11 entries still queued. The [worked recipe](../cookbook/python/deep-beam-simply-supported.md)
+records 16 complete library files along this path, eight for the first time.
+Both HTTP files were also read in full. The total is now 252 of 465 files,
+with 32 of 106 F11 entries still queued. The [worked recipe](../cookbook/python/deep-beam-simply-supported.md)
 shows how to update a saved request without changing its action.
 
 ### Reconstruct the original decisions
