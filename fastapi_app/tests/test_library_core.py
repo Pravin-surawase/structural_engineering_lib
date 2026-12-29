@@ -180,6 +180,7 @@ def test_one_way_slab_capacity_miss_serializes_engineering_fail(client):
     failure = data["flexure"]
     assert failure["status"] == "FAIL"
     assert failure["factored_moment_knm"] == pytest.approx(56.25)
+    assert "strips" not in failure and "shear" not in failure
     assert failure["limiting_moment_knm"] == pytest.approx(27.5925, abs=0.001)
     assert failure["result_envelope"]["intake_status"] == "VALID"
     assert failure["result_envelope"]["calculation_status"] == "COMPLETED"
@@ -434,6 +435,11 @@ def test_supplied_continuous_capacity_exceeded_returns_engineering_fail(client):
     assert failure["status"] == "FAIL"
     assert failure["governing_region"] == "continuous_negative_support"
     assert failure["factored_moment_knm"] == pytest.approx(45)
+    assert failure["strip_width_mm"] == 500
+    assert failure["strips"][1]["sizing"]["signed_moment_knm_per_m"] == pytest.approx(
+        -90
+    )
+    assert failure["factored_shear_kn_per_m"] == pytest.approx(120)
     assert failure["result_envelope"]["calculation_status"] == "COMPLETED"
     assert "NPTEL-L18-B02" in failure["source_refs"]
 
@@ -468,7 +474,11 @@ def test_two_way_slab_capacity_miss_serializes_engineering_fail(client):
     assert data["panel"]["status"] == "FAIL"
     assert data["panel"]["governing_region"] == "x_negative_continuous_edge"
     assert data["panel"]["result_envelope"]["engineering_status"] == "FAIL"
-    assert data["serviceability"] is None
+    assert data["serviceability"]["actual_span_depth_ratio"] == 32
+    assert data["panel"]["shear"]["tau_v_n_per_mm2"] == pytest.approx(200 / 125)
+    assert [
+        row["sizing"]["signed_moment_knm_per_m"] for row in data["panel"]["strips"]
+    ] == pytest.approx([-120, 89.6, -75.2, 56])
 
 
 def test_two_way_slab_reports_governing_y_region_when_x_also_exceeds_capacity(client):
@@ -558,6 +568,14 @@ def test_builtin_continuous_endpoint_resolves_tables_12_and_13(client, strip_wid
     assert failure["status"] == "FAIL"
     assert failure["governing_region"] == "continuous_negative_support"
     assert failure["factored_moment_knm"] == pytest.approx(90 * strip_width_mm / 1000)
+    assert [
+        row["sizing"]["signed_moment_knm_per_m"] for row in failure["strips"]
+    ] == pytest.approx([75, -90])
+    assert failure["factored_shear_kn_per_m"] == pytest.approx(120)
+    assert failure["shear"]["tau_v_n_per_mm2"] == pytest.approx(120 / 115)
+    assert failure["serviceability"]["actual_span_depth_ratio"] == pytest.approx(
+        3000 / 115
+    )
     assert failure["result_envelope"]["engineering_status"] == "FAIL"
     assert "IS456_TABLE_12_13" in failure["source_refs"]
     assert (

@@ -5,8 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from structural_lib.codes.is456.slab.detailing import SlabStripCheck
+from structural_lib.codes.is456.slab.detailing import (
+    SlabStripCheck,
+    _CheckedSlabFailure,
+)
 from structural_lib.codes.is456.slab.models import SlabCapacityFailureResult
+from structural_lib.codes.is456.slab.shear import SlabShearResult
 from structural_lib.core.data_types import FlexureResult, TorsionResult
 from structural_lib.core.result_contract import (
     FreshnessStatus,
@@ -152,18 +156,41 @@ def _slab_checks(
     ),
 ) -> list[CheckSummary]:
     checks: list[CheckSummary] = []
+    shear: SlabShearResult | None
     if isinstance(c, SlabCapacityFailureResult):
-        return [
+        negative = "negative" in c.governing_region
+        checks.append(
             CheckSummary(
                 c.governing_region,
                 "FAIL",
-                c.factored_moment_knm,
+                -c.factored_moment_knm if negative else c.factored_moment_knm,
                 "kN·m",
                 c.limiting_moment_knm,
+                face="top" if negative else "bottom",
+                width_mm=(
+                    c.strip_width_mm if isinstance(c, _CheckedSlabFailure) else None
+                ),
                 reason=c.component,
             )
-        ]
-    if isinstance(c, CompleteOneWaySlabDesignResult):
+        )
+        if not isinstance(c, _CheckedSlabFailure):
+            return checks
+        for row in c.strips:
+            strip = row.reinforcement.supplied_flexure
+            if strip:
+                name = row.sizing.region_id
+                checks.extend(
+                    _strip(
+                        name + ".supplied",
+                        strip,
+                        width_mm=c.strip_width_mm,
+                        direction=(
+                            name[0].upper() if name.startswith(("x_", "y_")) else "main"
+                        ),
+                    )
+                )
+        shear = c.shear
+    elif isinstance(c, CompleteOneWaySlabDesignResult):
         main = c.reinforcement
         if isinstance(main.flexure, SlabCapacityFailureResult):
             return _slab_checks(main.flexure)
@@ -261,7 +288,12 @@ def _action_checks(
     for row_id, row in c.rows.items():
         owner = row.owner_result
         strips: dict[str, SlabStripCheck | None] = {}
-        if isinstance(
+        if isinstance(owner, _CheckedSlabFailure):
+            strips = {
+                cut.action_key: cut.reinforcement.supplied_flexure
+                for cut in owner.strips
+            }
+        elif isinstance(
             owner,
             (ContinuousOneWaySlabDesignResult, _ContinuousOneWaySlabStrengthResult),
         ):
@@ -324,6 +356,32 @@ def _action_checks(
 def _flat_slab_checks(c: RegularInteriorFlatSlabDesignResult) -> list[CheckSummary]:
     checks: list[CheckSummary] = []
     for direction, group in (("X", c.reinforcement.x), ("Y", c.reinforcement.y)):
+        checks.append(
+            CheckSummary(
+                f"{direction.lower()}.support_top_extension",
+                _outcome(group.support_top_extension_passed),
+                group.provided_support_top_extension_from_face_mm,
+                "mm",
+                group.required_support_top_extension_from_face_mm,
+                face="top",
+                direction=direction,
+            )
+        )
+        service = (
+            c.reinforcement.x_serviceability
+            if direction == "X"
+            else c.reinforcement.y_serviceability
+        )
+        checks.append(
+            CheckSummary(
+                f"{direction.lower()}.span_depth",
+                _outcome(service.is_satisfied),
+                service.actual_span_depth_ratio,
+                "ratio",
+                service.reviewed_modified_span_depth_limit,
+                direction=direction,
+            )
+        )
         for zone in group.regions:
             strip = zone.provided_check.supplied_flexure
             # The region owns the decision when opposite steel is unverified.
@@ -368,6 +426,10 @@ def _flat_slab_checks(c: RegularInteriorFlatSlabDesignResult) -> list[CheckSumma
         CheckSummary(
             "punching",
             _outcome(c.punching.is_adequate_without_punching_reinforcement),
+            c.punching.nominal_punching_stress_n_per_mm2,
+            "N/mm²",
+            c.punching.no_reinforcement_capacity_n_per_mm2,
+            effective_depth_mm=c.reinforcement.punching_effective_depth_mm,
         )
     )
     checks.append(

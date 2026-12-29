@@ -38,6 +38,7 @@ from structural_lib.codes.is456.slab.models import SlabContractError
 from structural_lib.codes.is456.slab.serviceability import (
     SlabServiceabilityInput,
     SlabServiceabilityResult,
+    _basic_span_depth_limit,
     check_slab_span_depth_serviceability,
 )
 from structural_lib.codes.is456.traceability import clause
@@ -525,7 +526,7 @@ def _design_direction(
         moments.middle_strip_positive_moment_knm,
     )
     required_extension = (
-        _SUPPORT_TOP_EXTENSION_FACTOR * moments.governing_clear_span_m * 1000.0
+        _SUPPORT_TOP_EXTENSION_FACTOR * geometry.governing_clear_span_mm
     )
     return FlatSlabDirectionReinforcementResult(
         direction=moments.direction,
@@ -554,7 +555,9 @@ def _serviceability(
             SlabServiceabilityInput(
                 effective_span_mm=effective_span_mm,
                 effective_depth_mm=effective_depth_mm,
-                reviewed_base_span_depth_limit=_BASE_CONTINUOUS_SPAN_DEPTH_LIMIT,
+                reviewed_base_span_depth_limit=_basic_span_depth_limit(
+                    _BASE_CONTINUOUS_SPAN_DEPTH_LIMIT, effective_span_mm
+                ),
                 reviewed_aggregate_modification_factor=(_FLAT_SLAB_SPAN_DEPTH_FACTOR),
                 limit_source_reference=(
                     "IS 456:2000 Cl. 23.2.1 and 31.2.1; " "INDIA-2-FLAT-G0-NO-DROP"

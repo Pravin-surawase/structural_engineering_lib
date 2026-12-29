@@ -17,6 +17,7 @@ from structural_lib.codes.is456.slab.coefficients import (
 )
 from structural_lib.codes.is456.slab.detailing import (
     ProvidedSlabBars,
+    _CheckedSlabFailure,
     _crossed_depths_mm,
     _mat_depths_mm,
 )
@@ -27,13 +28,10 @@ from structural_lib.codes.is456.slab.models import (
 from structural_lib.codes.is456.slab.one_way import OneWaySlabFlexureInput
 from structural_lib.codes.is456.slab.one_way_continuous import (
     ContinuousOneWaySlabInput,
-    ContinuousSlabCapacityExceededError,
     _PlacedContinuousInput,
 )
 from structural_lib.codes.is456.slab.serviceability import (
-    SlabServiceabilityInput,
     SlabServiceabilityResult,
-    check_slab_span_depth_serviceability,
 )
 from structural_lib.codes.is456.slab.shear import validate_slab_shear_concrete_grade
 from structural_lib.codes.is456.slab.topology import (
@@ -64,10 +62,10 @@ from structural_lib.services.slab_api import (
     CompleteOneWaySlabDesignResult,
     ContinuousOneWaySlabDesignResult,
     TwoWaySlabPanelWorkflowResult,
-    _check_continuous_one_way_slab_strength,
     _complete_one_way_slab,
+    _continuous_design,
     _ContinuousOneWaySlabStrengthResult,
-    _one_way_reinforcement,
+    _reviewed_span_depth,
 )
 
 
@@ -76,17 +74,15 @@ def _reviewed_service(
 ) -> SlabServiceabilityResult | None:
     if evidence is None:
         return None
-    return check_slab_span_depth_serviceability(
-        SlabServiceabilityInput(
-            effective_span_mm=span_mm,
-            effective_depth_mm=depth_mm,
-            reviewed_base_span_depth_limit=evidence.reviewed_base_span_depth_limit,
-            reviewed_aggregate_modification_factor=evidence.reviewed_aggregate_modification_factor,
-            limit_source_reference=evidence.serviceability_limit_source_reference,
-            limit_source_is_approved=evidence.serviceability_limit_source_is_approved,
-            qualified_acceptance_reference=evidence.qualified_serviceability_acceptance_reference,
-            qualified_acceptance_acknowledged=evidence.qualified_serviceability_acceptance_acknowledged,
-        )
+    return _reviewed_span_depth(
+        span_mm,
+        depth_mm,
+        evidence.reviewed_base_span_depth_limit,
+        evidence.reviewed_aggregate_modification_factor,
+        evidence.serviceability_limit_source_reference,
+        evidence.serviceability_limit_source_is_approved,
+        evidence.qualified_serviceability_acceptance_reference,
+        evidence.qualified_serviceability_acceptance_acknowledged,
     )
 
 
@@ -124,16 +120,14 @@ def _one_way_section(request: OneWaySlabInputV1) -> CompleteOneWaySlabDesignResu
         fck_n_per_mm2=validate_slab_shear_concrete_grade(mat.fck_nmm2),
         fy_n_per_mm2=mat.fy_nmm2,
     )
-    reinforcement = _one_way_reinforcement(
+    return _complete_one_way_slab(
         section,
         r.main_bar_diameter_mm,
         r.main_bar_spacing_mm,
         r.distribution_bar_diameter_mm,
         r.distribution_bar_spacing_mm,
         d_distribution_mm=distribution_depth,
-    )
-    return _complete_one_way_slab(
-        reinforcement, **request.serviceability_evidence.model_dump(mode="python")
+        **request.serviceability_evidence.model_dump(mode="python"),
     )
 
 
@@ -190,33 +184,12 @@ def _continuous_section(
         substantially_uniform_load_acknowledged=basis.substantially_uniform_load_acknowledged,
         redistribution_applied=basis.redistribution_applied,
     )
-    try:
-        strength = _check_continuous_one_way_slab_strength(
-            data, bottom, top, distribution
-        )
-    except ContinuousSlabCapacityExceededError as error:
-        if not coefficients.case_id:
-            raise
-        raise ContinuousSlabCapacityExceededError(
-            replace(
-                error.result,
-                source_refs=(*error.result.source_refs, coefficients.case_id),
-            )
-        ) from error
     service = _reviewed_service(
-        request.serviceability_evidence, g.short_effective_span_mm, depth
+        request.serviceability_evidence,
+        data.geometry.short_effective_span_mm,
+        data.d_mm,
     )
-    if service is None:
-        return strength
-    return ContinuousOneWaySlabDesignResult(
-        flexure=strength.flexure,
-        positive_reinforcement=strength.positive_reinforcement,
-        negative_reinforcement=strength.negative_reinforcement,
-        distribution_reinforcement=strength.distribution_reinforcement,
-        shear=strength.shear,
-        serviceability=service,
-        punching_shear_disposition=strength.shear.punching_shear_disposition,
-    )
+    return _continuous_design(data, bottom, top, distribution, service)
 
 
 def _panel_section(
@@ -299,21 +272,22 @@ def _panel_section(
             ),
         )
     )
-    service = None
+    service = _reviewed_service(
+        request.serviceability_evidence, geometry.x_effective_span_mm, min(dx, dy)
+    )
     if isinstance(panel, SlabCapacityFailureResult):
-        if coefficients.case_id:
-            panel = replace(
-                panel, source_refs=(*panel.source_refs, coefficients.case_id)
-            )
-    else:
-        service = _reviewed_service(
-            request.serviceability_evidence, g.x_effective_span_mm, min(dx, dy)
+        assert isinstance(panel, _CheckedSlabFailure)
+        refs = (
+            (*panel.source_refs, coefficients.case_id)
+            if coefficients.case_id
+            else panel.source_refs
         )
-        if service is not None:
-            panel = replace(
-                panel,
-                serviceability_dependency="evaluated_by_composed_workflow_with_reviewed_limit_carrier",
-            )
+        panel = replace(panel, serviceability=service, source_refs=refs)
+    elif service is not None:
+        panel = replace(
+            panel,
+            serviceability_dependency="evaluated_by_composed_workflow_with_reviewed_limit_carrier",
+        )
     return coefficients, TwoWaySlabPanelWorkflowResult(
         panel=panel, serviceability=service
     )

@@ -490,3 +490,56 @@ def test_distribution_pitch_preserves_both_placed_depths(kind, outer, main_depth
         else:
             assert c.distribution_reinforcement.maximum_spacing_mm == 240
             assert slab.check_action_set(_actions(q)).engineering_status == expected
+
+
+def test_one_way_declared_distribution_bars_cannot_overlap():
+    q = deepcopy(INPUTS["is456.slab.one-way/v1"])
+    q["reinforcement"].update(
+        distribution_bar_diameter_mm=8, distribution_bar_spacing_mm=4
+    )
+    with pytest.raises(slab.InputContractError, match="overlap"):
+        slab.design_one_way(slab.load_one_way(q))
+
+
+def test_basic_long_span_limit_and_separate_explicit_reviewed_limit():
+    q = deepcopy(INPUTS["is456.slab.one-way/v1"])
+    q["geometry"].update(
+        short_effective_span_mm=11000,
+        long_effective_span_mm=24000,
+        thickness_mm=600,
+        effective_depth_mm=560,
+    )
+    q["actions"]["factored_area_load_kn_per_m2"] = 4
+    q["serviceability_evidence"].update(
+        reviewed_base_span_depth_limit=20, reviewed_aggregate_modification_factor=1
+    )
+    c = slab.design_one_way(slab.load_one_way(q)).calculation
+    assert c.reinforcement.detailing.basic_span_to_depth_limit == pytest.approx(
+        200 / 11
+    )
+    assert c.reinforcement.detailing.serviceability_escalation
+    assert c.serviceability.reviewed_modified_span_depth_limit == 20
+
+
+@pytest.mark.parametrize("width", [500, 1250])
+@pytest.mark.parametrize("kind", ["one_way", "continuous_one_way"])
+def test_overload_preserves_physical_width_and_per_metre_cuts(kind, width):
+    q = _placed(kind)
+    q["geometry"]["strip_width_mm"] = width
+    if kind == "one_way":
+        q["actions"]["factored_area_load_kn_per_m2"] = 125
+        result = slab.design_one_way(slab.load_one_way(q))
+        # q L²/8
+        moments = [122.5]
+    else:
+        q["actions"]["factored_dead_and_fixed_imposed_load_kn_per_m2"] = 122.5
+        result = slab.design_continuous_one_way(slab.load_continuous_one_way(q))
+        # 3 m span, 122.5 fixed and 2.5 movable, both factored in kN/m²
+        moments = [94.125, -112.75]
+    total, *checks = summarize(result).checks
+    assert total.status == "FAIL"
+    assert total.width_mm == width and total.unit == "kN·m"
+    assert total.value == pytest.approx(moments[-1] * width / 1000)
+    cuts = [check for check in checks if check.check.endswith(".supplied")]
+    assert [check.value for check in cuts] == pytest.approx(moments)
+    assert all(c.width_mm == width and c.unit == "kN·m/m" for c in cuts)

@@ -355,11 +355,11 @@ def test_complete_one_way_capacity_miss_returns_structured_fail() -> None:
     assert failure.limiting_moment_knm == pytest.approx(27.5925, abs=0.001)
     assert failure.result_envelope.engineering_status is EngineeringStatus.FAIL
     assert result.reinforcement.detailing is None
-    assert result.shear is None
-    assert result.serviceability is None
-    assert result.punching_shear_disposition == (
-        "not_evaluated_due_to_flexural_capacity_failure"
-    )
+    assert result.shear.tau_v_n_per_mm2 == pytest.approx(75 / 100)
+    assert not result.shear.is_safe_without_shear_reinforcement
+    assert result.serviceability.actual_span_depth_ratio == 30
+    assert not result.serviceability.is_satisfied
+    assert result.punching_shear_disposition == result.shear.punching_shear_disposition
 
 
 def test_complete_two_way_capacity_miss_returns_structured_fail() -> None:
@@ -368,7 +368,11 @@ def test_complete_two_way_capacity_miss_returns_structured_fail() -> None:
     assert isinstance(result.panel, SlabCapacityFailureResult)
     assert result.panel.governing_region == "x_negative_continuous_edge"
     assert result.panel.result_envelope.engineering_status is EngineeringStatus.FAIL
-    assert result.serviceability is None
+    assert result.serviceability.actual_span_depth_ratio == 32
+    assert result.panel.shear.tau_v_n_per_mm2 == pytest.approx(200 / 125)
+    assert [
+        x.sizing.signed_moment_knm_per_m for x in result.panel.strips
+    ] == pytest.approx([-120, 89.6, -75.2, 56])
 
 
 def test_two_way_capacity_failure_names_highest_utilization_region() -> None:

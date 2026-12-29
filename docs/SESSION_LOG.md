@@ -5,6 +5,34 @@
 
 ---
 
+## 2026-12-29 — Session: F11 supplied slabs
+
+**Task:** STRUCTLIB-F11-SLABS
+**Agent:** MAIN
+**Branch:** `codex/f11-supplied-slabs`
+**Focus:** Follow support and span assumptions through actual bars, signed cuts, shear and service checks.
+
+### Completed
+
+- [F11 evidence](planning/engineering-verification.md#f11-supplied-slab-results) covers 33 complete library files and both HTTP files. All 136 new controls match their frozen targets. Replayed S1, FS1, SL06, HAND-01, 558 placement variants and 50 P1/P3 histories.
+
+### Issues encountered
+
+- Support selection, geometry and coefficient records could disagree. The shear check missed a weaker support row. A long flat panel retained the short-span limit. A duplicate copied row could mask an overload.
+
+### Root causes and resolutions
+
+- Use one span and support basis for signed demands and service. Check every active strip before choosing the governing overload. Preserve the physical width, both faces, shear and service through the summaries and HTTP responses. Validate copied inputs and bind the calculation to its request and build.
+- After 1,530 Python checks, the HTTP comparison exposed dropped evidence and the width review exposed a fallback to one metre. Reran 552 affected Python tests and 61 HTTP tests successfully, including 500 and 1,250 mm strips.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+- Continue F11 with braced walls. D13D stays paused and G+1 remains on HOLD.
+
 ## 2026-12-29 — Session: F11 circular columns
 
 **Task:** STRUCTLIB-F11-CIRCULAR

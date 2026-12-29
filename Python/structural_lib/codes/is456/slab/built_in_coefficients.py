@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import bisect
 import math
+from dataclasses import dataclass
 from enum import StrEnum
+from numbers import Real
 
 from structural_lib.codes.is456.slab.coefficients import (
     CoefficientMethod,
@@ -150,6 +152,50 @@ def _weighted_coefficient(
     ) / total
 
 
+@dataclass(frozen=True, kw_only=True)
+class _ContinuousTableValues(OneWayContinuousCoefficientSet):
+    """Retain the two actions that determined the equivalent coefficients."""
+
+    fixed_kn_per_m2: float
+    nonfixed_kn_per_m2: float
+
+
+def _check_continuous_basis(
+    values: OneWayContinuousCoefficientSet, spans: int, load_kn_per_m2: float
+) -> None:
+    if not values.verified_by_library:
+        return
+    if not isinstance(values, _ContinuousTableValues) or not values.case_id:
+        raise SlabContractError(
+            "Resolve built-in coefficients from both load components"
+        )
+    locations = values.case_id.split("|")
+    if len(locations) != 3:
+        raise SlabContractError("Expected two moment locations and one shear location")
+    positive, negative, shear = locations
+    if spans == 3 and (
+        negative == OneWayMomentLocation.OTHER_INTERIOR_SUPPORT_NEGATIVE
+        or shear == OneWayShearLocation.OTHER_INTERIOR_SUPPORT
+    ):
+        raise SlabContractError(
+            "An interior support other than those next to the ends requires at least four spans"
+        )
+    if not math.isclose(
+        values.fixed_kn_per_m2 + values.nonfixed_kn_per_m2,
+        load_kn_per_m2,
+        rel_tol=1e-14,
+    ) or values != resolve_builtin_one_way_continuous_coefficients(
+        factored_dead_and_fixed_imposed_load_kn_per_m2=values.fixed_kn_per_m2,
+        factored_nonfixed_imposed_load_kn_per_m2=values.nonfixed_kn_per_m2,
+        positive_location=positive,
+        negative_location=negative,
+        shear_location=shear,
+    ):
+        raise SlabContractError(
+            "Table 12/13 values must match the supplied load and locations"
+        )
+
+
 def resolve_builtin_one_way_continuous_coefficients(
     *,
     factored_dead_and_fixed_imposed_load_kn_per_m2: float,
@@ -159,6 +205,12 @@ def resolve_builtin_one_way_continuous_coefficients(
     shear_location: OneWayShearLocation | str,
 ) -> OneWayContinuousCoefficientSet:
     """Resolve equivalent Table 12/13 coefficients for explicit load components."""
+    for load in (
+        factored_dead_and_fixed_imposed_load_kn_per_m2,
+        factored_nonfixed_imposed_load_kn_per_m2,
+    ):
+        if isinstance(load, bool) or not isinstance(load, Real):
+            raise SlabContractError("factored load components must be real in kN/m²")
     fixed = float(factored_dead_and_fixed_imposed_load_kn_per_m2)
     nonfixed = float(factored_nonfixed_imposed_load_kn_per_m2)
     if (
@@ -185,7 +237,9 @@ def resolve_builtin_one_way_continuous_coefficients(
         raise SlabContractError(
             "negative_location must select a negative support moment"
         )
-    return OneWayContinuousCoefficientSet(
+    return _ContinuousTableValues(
+        fixed_kn_per_m2=fixed,
+        nonfixed_kn_per_m2=nonfixed,
         positive_midspan=_weighted_coefficient(
             fixed, nonfixed, _TABLE_12_FIXED[positive], _TABLE_12_NONFIXED[positive]
         ),

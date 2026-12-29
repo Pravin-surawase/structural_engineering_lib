@@ -9,12 +9,12 @@
 
 ## Start here
 
-**Continue F11 with supplied slabs.** Read the
-[circular column results](#f11-circular-column-results) and the
-[F05 placement checks](#f05-results). Start at
-`codes/is456/slab/classification.py`. Trace support assumptions and
-effective spans through signed strip actions, actual top and bottom
-layers, serviceability and reports. Preserve the S1 and FS1 originals.
+**Continue F11 with braced walls.** Read the
+[supplied slab results](#f11-supplied-slab-results) and the
+[wall benchmark](../verification/wall-staircase-reference-replay.md#braced-wall).
+Start at `codes/is456/wall/models.py`. Trace restraint, effective height,
+eccentricity, axial resistance, both reinforcement directions and actual
+fit through WA01 and the public decision. Preserve HAND-01.
 Continue one member family at a time through the [review sequence](#review-sequence).
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
@@ -290,7 +290,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. Next verify supplied slabs. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. Next verify braced walls. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
 | F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
 | F14 · Outputs and regression | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity through consumers. Repeat original, corrected, stale and incomplete examples on a clean install before making a release claim. |
@@ -1989,7 +1989,104 @@ Replay the repository references and regression tests from the root.
 
 The ordinary model still needs independent project evidence for actual
 restraint, closure, load completeness, seismic detailing and construction.
-Keep G+1 on HOLD and D13D paused. Continue with supplied slabs.
+Keep G+1 on HOLD and D13D paused. See the supplied slab results below.
+
+## F11 supplied slab results
+
+Read 33 library files in full from `67ea2a31` and followed both FastAPI
+model and router files through serialization. The
+[register](../verification/python-file-review.csv) now records 233 of
+465 library files read, with 47 of the 106 F11 entries still queued.
+Source `bace3f45` follows release 0.34.0. Reload the original request
+and recompute. A changed load, reordered layer or substituted calculation
+invalidates the earlier result.
+
+### What changes the slab decision
+
+- Use the supplied effective spans. In the continuous example, both input
+  orders of 3,000 and 7,500 mm now use 3,000 mm throughout. With 135 mm
+  effective depth the service ratio is 22.222. One route formerly used
+  55.556 and failed. The two-way panel requires X to be short. Preserve
+  the ratio of 2 on the two-way side for this four-edge domain.
+- Bind Tables 12 and 13 to the fixed and movable components and support
+  inventory. A run of three spans has no interior support other than the
+  two next to the ends. With factored loads 7.5 and 2.5 kN/m², B02 gives
+  +7.875 and −9.250 kN·m/m and 12.375 kN/m at the end. Bind Tables 26
+  and 27 to actual edge pairs, corner restraint and span ratio. External
+  values remain caller reviewed. Negative coefficients must agree with
+  the continuous axes. A matching topology name alone can hide an axis swap.
+- Calculate the concurrent demands before sizing. A 4 × 6 m B04 control
+  under 100 kN/m² retains X −120 and +89.6, Y −75.2 and +56 kN·m/m, and
+  200 kN/m shear. All four sections exceed the sizing limit. Keep their
+  supplied bar checks and omit unavailable required areas. The original
+  returned one moment, no shear and a service HOLD even with a reviewed
+  failing limit. Select the governing overload by demand divided by
+  resistance. In the unequal depth control Y governs despite the larger X
+  moment. Preserve signed per-metre values separately from total strip
+  demand. At 1,250 mm width, −112.75 kN·m/m gives −140.9375 kN·m.
+- Check the steel actually supplied on each face. Reject overlapping
+  rows including auxiliary bars. In the synthetic 800 × 1,200 mm M20
+  panel, h = 150 mm, d = 125 mm, Ø8 at 275 mm on top and Ø8 at 80 mm
+  below, the declared-depth route used the bottom area alone. At
+  125 kN/m² the 0.400 N/mm² demand passed against 0.625. It fails
+  against 1.30 × 0.28 = 0.364 N/mm². Both depth routes pass at 113.749
+  and 113.750 kN/m² and fail at 113.751. The shear screen uses the
+  minimum depth and minimum area across active tension rows separately.
+  These bounds may come from different cuts. They do not establish the
+  actual reaction distribution or steel development at a support.
+- Reduce library-owned basic span/depth limits above 10 m. The 11 m
+  no-drop flat panel has L/d = 22.917. The limit falls from 23.4 to
+  26 × 0.9 × 10/11 = 21.273 and the panel fails even though punching
+  passes. Keep externally reviewed aggregate limits intact. Report both
+  axes and the failed extension at 1,349 mm against 1,350 mm. Compare
+  in mm before rounding.
+- Validate copied inputs too. A duplicate row could overwrite a higher
+  load. Reject conflicting depth bases and stale coefficient records.
+  Retain known failures alongside missing service evidence or incomplete
+  load coverage. Both continuous HTTP routes now carry strip width,
+  individual cuts, shear demand and check, and reviewed service on overload.
+
+### Independent controls and retained evidence
+
+Freeze targets separately from production using IS 456:2000 clauses 22.5,
+23.2.1, 24, 26, 31, 38 and 40, Annex D and the
+[worked slab cases](../verification/is456-slab-evidence.md).
+Calculate each load contribution separately. Enumerate all physical edge
+pairs before looking up coefficients. Compare exact decisions and use
+1e−8 absolute tolerance in the reported engineering units for new numerical
+controls. Rounded hand examples are explanatory. The 136 controls yielded
+41 differences on the starting build and zero on the corrected source.
+Several controls exercise the same defect. They include 32 three- and
+four-span selections, 16 restrained layouts at each of three ratios and
+three free-corner controls.
+
+| Independent replay | Outcome within the stated model |
+|---|---|
+| S1 originals and signed cuts | 216 requests, 59 PASS and 13 FAIL in each of three families. All four local P1/P3 cuts pass. Across 36 signed cuts retain 12 strain failures and four resistance failures. |
+| [FS1](../verification/india-2-flat-family-acceptance-evidence.md) | 63 schedules × five arrangements, 2,520 regions and 52,599 comparisons. Declared depth gives 21 failures, X outside 15, Y outside 18, swapped 15. All 15 original flags persist. Without verified bottom evidence retain 15 FAIL and 48 HOLD. Replayed all 315 HTTP requests. |
+| Placement and saved requests | 432 ordinary and 126 mixed flat variants, 2,016 cuts, 25,463 comparisons. JSON reloads and 288 single versus action-set comparisons agree. The separate F05 slab replay matched 920 quantities. |
+| [F09 histories](#f09-results) | All 50 P1/P3 histories reproduced. At 4 m final displacement is 19.770 and 18.248 mm against 16 mm. At 3,825 mm the sensitivity gives 15.619 and 14.546 mm against 15.300 mm. Keep the assumed seats and construction timing explicit. |
+| SL06 and flat HAND-01 | Two rows and five controls for each of B02 and B04. All 45 independent flat reference quantities matched. |
+
+Use the [signed action checks](../../Python/tests/integration/test_slab_supplied_actions.py),
+[strip checks](../../Python/tests/integration/test_slab_supplied_flexure.py)
+and [flat checks](../../Python/tests/integration/test_flat_slab_supplied.py).
+For the original placement comparison retain absolute tolerances of
+1e−10 in strain, 1e−7 mm in neutral axis, 1e−6 N/mm² in stress, 1e−5 N
+in force closure and 1e−7 kN·m or kN·m/m in resistance.
+
+```bash
+./scripts/python_runtime.sh docs/verification/check_library_030_sl06_reference.py
+./scripts/python_runtime.sh -m pytest -q Python/tests/codes/is456/slab Python/tests/integration/test_slab_supplied_*.py Python/tests/integration/test_flat_slab_supplied.py
+./scripts/python_runtime.sh -m pytest -q fastapi_app/tests/test_library_core.py
+```
+
+These coefficient and strip checks assume the declared supports, spans
+and loads. Require project evidence for actual continuity, corner hold-down,
+bar clearance, anchorage, reactions and service histories. A span/depth
+screen alone cannot establish displacement or cracking. Preserve SL01
+placement follow-up. G+1 remains on HOLD. D13D stays paused. Continue with
+the braced wall.
 
 ## First session
 

@@ -63,6 +63,7 @@ async def check_footing_load_transfer(request: FootingLoadTransferRequest):
 @router.post(
     "/slab/one-way",
     response_model=APIResponse[OneWaySlabDesignResponse],
+    response_model_exclude_unset=True,
     summary="Design a simply supported one-way slab strip",
 )
 async def design_one_way_slab(request: OneWaySlabDesignRequest):

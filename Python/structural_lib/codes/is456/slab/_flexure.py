@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from structural_lib.codes.is456 import materials
 from structural_lib.codes.is456.common.stress_blocks import (
     calculate_ast_from_rectangular_stress_block as _calculate_ast_from_rectangular_stress_block,
@@ -54,3 +56,39 @@ def calculate_ast_from_rectangular_stress_block(
         raise SlabContractError(
             "factored moment is outside the P7 rectangular stress-block domain"
         ) from exc
+
+
+@dataclass(frozen=True)
+class _StripSizing:
+    """One signed cut per metre. Overload removes sizing, never the action."""
+
+    region_id: str
+    signed_moment_knm_per_m: float
+    effective_depth_mm: float
+    limiting_moment_knm_per_m: float
+    ast_required_mm2_per_m: float | None
+    neutral_axis_mm: float | None
+
+    @property
+    def utilization(self) -> float:
+        return abs(self.signed_moment_knm_per_m) / self.limiting_moment_knm_per_m
+
+
+def _size_strip(
+    region_id: str, moment_knm_per_m: float, depth_mm: float, fck: float, fy: float
+) -> _StripSizing:
+    limit = rectangular_limiting_moment_knm(
+        b_mm=1000.0, d_mm=depth_mm, fck_n_per_mm2=fck, fy_n_per_mm2=fy
+    )
+    area = xu = None
+    if moment_knm_per_m == 0:
+        area = xu = 0.0
+    elif abs(moment_knm_per_m) <= limit:
+        area, xu = calculate_ast_from_rectangular_stress_block(
+            b_mm=1000.0,
+            d_mm=depth_mm,
+            factored_moment_knm=abs(moment_knm_per_m),
+            fck_n_per_mm2=fck,
+            fy_n_per_mm2=fy,
+        )
+    return _StripSizing(region_id, moment_knm_per_m, depth_mm, limit, area, xu)

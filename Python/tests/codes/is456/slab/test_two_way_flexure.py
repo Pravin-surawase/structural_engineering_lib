@@ -208,3 +208,13 @@ def test_explicit_strip_width_scales_the_per_strip_moments() -> None:
     )
     assert result.line_load_kn_per_m == pytest.approx(5.0)
     assert result.x_direction.factored_moment_knm == pytest.approx(6.4)
+
+
+def test_two_direction_overload_uses_highest_ratio_not_axis_order():
+    # Both cuts overload. The Y demand is lower, but its depth is only 90 mm.
+    result = design_supported_interior_two_way_slab_flexure(
+        _input(factored_area_load_kn_per_m2=100, d_y_mm=90)
+    )
+    assert result.governing_region == "y_direction"
+    assert result.factored_moment_knm == pytest.approx(96)
+    assert result.utilization_ratio == pytest.approx(4.295284670850618)

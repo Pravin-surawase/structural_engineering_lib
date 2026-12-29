@@ -77,6 +77,11 @@ class _StripProfile:
         }
 
 
+def _basic_span_depth_limit(base: float, span_mm: float) -> float:
+    """Cl. 23.2.1(a,b) for library-owned non-cantilever basic limits only."""
+    return base * min(1.0, 10000.0 / span_mm)
+
+
 class SlabServiceabilityStatus(StrEnum):
     SATISFIED_WITH_REVIEWED_LIMIT = "satisfied_with_reviewed_limit"
     LIMIT_EXCEEDED = "limit_exceeded"

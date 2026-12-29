@@ -39,8 +39,8 @@ from structural_lib.services.contracts.common import (
     StrictPublicModel as StrictPublicModel,
 )
 from structural_lib.services.contracts.common import (
+    _validate_copied_input,
     model_validate_json_or_error,
-    model_validate_or_error,
 )
 from structural_lib.services.contracts.family_f1 import (
     ContinuousOneWaySlabActionsV1,
@@ -191,7 +191,7 @@ def input_one_way(
     The operation delegates to the maintained family service/code owner;
     returned ``provenance`` identifies that owner and its source references.
     """
-    return model_validate_or_error(OneWaySlabInputV1, locals())
+    return _validate_copied_input(OneWaySlabInputV1, locals())
 
 
 def input_continuous_one_way(
@@ -245,7 +245,7 @@ def input_continuous_one_way(
     The operation delegates to the maintained family service/code owner;
     returned ``provenance`` identifies that owner and its source references.
     """
-    return model_validate_or_error(ContinuousOneWaySlabInputV1, locals())
+    return _validate_copied_input(ContinuousOneWaySlabInputV1, locals())
 
 
 def input_two_way(
@@ -299,7 +299,7 @@ def input_two_way(
     The operation delegates to the maintained family service/code owner;
     returned ``provenance`` identifies that owner and its source references.
     """
-    return model_validate_or_error(TwoWaySlabInputV1, locals())
+    return _validate_copied_input(TwoWaySlabInputV1, locals())
 
 
 def load_one_way(value: Mapping[str, object] | OneWaySlabInputV1) -> OneWaySlabInputV1:
@@ -336,7 +336,7 @@ def load_one_way(value: Mapping[str, object] | OneWaySlabInputV1) -> OneWaySlabI
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(OneWaySlabInputV1, value)
+    return _validate_copied_input(OneWaySlabInputV1, value)
 
 
 def load_one_way_json(value: str | bytes) -> OneWaySlabInputV1:
@@ -414,7 +414,7 @@ def load_continuous_one_way(
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(ContinuousOneWaySlabInputV1, value)
+    return _validate_copied_input(ContinuousOneWaySlabInputV1, value)
 
 
 def load_continuous_one_way_json(value: str | bytes) -> ContinuousOneWaySlabInputV1:
@@ -490,7 +490,7 @@ def load_two_way(value: Mapping[str, object] | TwoWaySlabInputV1) -> TwoWaySlabI
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(TwoWaySlabInputV1, value)
+    return _validate_copied_input(TwoWaySlabInputV1, value)
 
 
 def load_two_way_json(value: str | bytes) -> TwoWaySlabInputV1:
@@ -570,6 +570,7 @@ def design_one_way(
     """
 
     require_request_type(request, OneWaySlabInputV1)
+    request = _validate_copied_input(OneWaySlabInputV1, request)
     try:
         calculation = _one_way_section(request)
     except SlabContractError as error:
@@ -626,6 +627,7 @@ def design_continuous_one_way(
     """
 
     require_request_type(request, ContinuousOneWaySlabInputV1)
+    request = _validate_copied_input(ContinuousOneWaySlabInputV1, request)
     a = request.actions
     try:
         coefficients = _resolve_continuous_coefficients(
@@ -699,6 +701,7 @@ def design_two_way(
     """
 
     require_request_type(request, TwoWaySlabInputV1)
+    request = _validate_copied_input(TwoWaySlabInputV1, request)
     try:
         _, calculation = _panel_section(
             request, request.actions.factored_area_load_kn_per_m2
@@ -740,6 +743,7 @@ def _result(
         request,
         calculation,
         workflow_id=workflow_id,
+        bind_artifact=True,
         engineering_status=(
             EngineeringStatus.HOLD
             if held and passed
