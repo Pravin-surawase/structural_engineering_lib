@@ -375,7 +375,16 @@ def supplied_controls(output):
         }
 
     major, minor, _ = version("structural-lib-is456").split(".", 2)
-    physical_check = (int(major), int(minor)) >= (0, 33)
+    release = int(major), int(minor)
+    physical_check = release >= (0, 33)
+    # Independent rectangular equilibrium, in N and mm. The supplied area
+    # check moved from the rounded hand factor to the steel law in 0.35.
+    depth = 500 - 40 - 8 - 20 / 2
+    demand = 150e6
+    block = 0.36 * 25 * 300
+    axis = 2 * demand / (block * (depth + math.sqrt(depth**2 - 1.68 * demand / block)))
+    steel_stress = 500 / 1.15 if release >= (0, 35) else 0.87 * 500
+    required_mm2 = block * axis / steel_stress
     insufficient = ["BEAM_TENSION_REINFORCEMENT_AREA_INSUFFICIENT"]
     if physical_check:
         insufficient.append("FLEXURE.MOMENT_EXCEEDED")
@@ -418,7 +427,7 @@ def supplied_controls(output):
                 same("supplied physical verdict", flexure["status"], "FAIL")
             area = result.longitudinal.checks["tension_area"]
             near("provided steel", area["provided_mm2"], 628.3185307179587)
-            near("required steel", area["required_mm2"], 905.7458469878037)
+            near("required steel", area["required_mm2"], required_mm2)
             cases[name].update(
                 required_mm2=area["required_mm2"], provided_mm2=area["provided_mm2"]
             )

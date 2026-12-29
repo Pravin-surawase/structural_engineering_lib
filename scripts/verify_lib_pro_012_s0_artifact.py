@@ -17,6 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 _PYTHON_PROBE = r"""
 import copy
+from importlib.metadata import version
 import inspect
 import json
 import math
@@ -150,7 +151,10 @@ invalid_detailing = copy.deepcopy(valid.detailing)
 invalid_detailing.span = 0.0
 rejections.append(rejects("bbs_direct_input", lambda: compute_bbs(invalid_detailing)))
 expected_xu = (444.0 - math.sqrt(444.0**2 - 4 * 0.42 * 150e6 / (0.36 * 25 * 300))) / (2 * 0.42)
-expected_ast = 0.36 * 25 * 300 * expected_xu / (0.87 * 500)
+# Preserve the pre-0.35 hand coefficient for wheels that used it.
+major, minor, _ = version("structural-lib-is456").split(".", 2)
+steel_stress = 500 / 1.15 if (int(major), int(minor)) >= (0, 35) else 0.87 * 500
+expected_ast = 0.36 * 25 * 300 * expected_xu / steel_stress
 if not math.isclose(valid.design.flexure.Ast_required, expected_ast):
     raise AssertionError(valid.design.flexure.Ast_required)
 valid_torsion = design_torsion(**torsion)
