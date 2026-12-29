@@ -251,7 +251,22 @@ One nonzero principal shear component can be
 checked at a station inside the tied zone. The field pitch of 120 mm gives
 114.353 kN of resistance for local X and 147.211 kN for local Y. The worked
 rows at 3000 mm use −75 and +95 kN in separate cases. A −150 kN X row
-fails, and simultaneous nonzero components remain HOLD.
+fails. In source after 0.34.0 simultaneous shear remains unqualified for
+this profile. An individual component above its full hoop limit still
+fails. The physical zone pitches govern the member grid. Both station
+lists must match under the same combination, axial load and signed
+moments. Retain all required interior stations. The [braced column
+checks](column-four-corner-member-check.md#slender-rectangular-columns-with-actual-bars)
+apply before a schedule can be issued.
+
+The full-span end releases also bound the supplied effective lengths.
+For example, two hinged ends and a 6 m unsupported interval require a
+6 m effective length in this prismatic non-sway model. A shorter
+independently braced interval requires its own restraint evidence.
+Read `governing_section` for the station, the applicable physical layout
+and the controlling check. A minimum eccentricity may govern even when
+the supplied moments are zero. The station shown for a tied maximum is
+one controlling location. The governing shear can occur elsewhere.
 
 ## Replay the bounded slender contact lap
 

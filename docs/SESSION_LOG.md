@@ -5,6 +5,35 @@
 
 ---
 
+## 2026-12-29 — Session: F11 braced slender columns
+
+**Task:** STRUCTLIB-F11-SLENDER
+**Agent:** MAIN
+**Branch:** `codex/f11-braced-slender`
+**Focus:** Trace signed member actions through station coverage, physical reinforcement, shear and the issued schedule.
+
+### Completed
+
+- [F11 evidence](planning/engineering-verification.md#f11-slender-column-results) records 21 full library rereads, 83 member and detailing comparisons and six B2 trial checks. All agree after the correction. Replayed the earlier rectangles, four corners, C2 controls and six exported examples.
+
+### Issues encountered
+
+- Deleting the critical interior station could qualify a schedule. Missing evidence masked overloads. Nominal tie pitch overruled the physical grid. Station reports lost the governing minimum eccentricity.
+
+### Root causes and resolutions
+
+- Separate sufficient coverage from the check of each current row. Bound effective lengths by the supported restraint model. Check each physical layout and interval. Retain known shear failures without assigning an unsupported interaction. Carry the governing check and freshness into reports.
+
+- In 1,848 selected tests, one new assertion used the simple moment ratio where the interaction contour governed. Corrected the assertion against the frozen independent target. All ten tests in the affected file passed.
+
+### Rework and recurrence
+
+- None encountered.
+
+### What next
+
+- Continue F11 with circular columns. D13D stays paused and G+1 remains on HOLD.
+
 ## 2026-12-29 — Session: F11 tied and positioned columns
 
 **Task:** STRUCTLIB-F11-RECTANGLES

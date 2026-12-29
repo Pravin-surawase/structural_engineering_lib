@@ -340,8 +340,30 @@ Use `--case supplied_second_order` to see the interior station govern using
 the supplied deflection-aware actions with zero further addition. For a
 custom check, save one complete request and pass it with `--input`.
 
-First-order inputs need an explicit declaration of no transverse member
-load. Supplied second-order inputs need a local-deflection basis, the current
-analysis revision and the required critical stations. This profile uses
-unreduced additional moments. Global sway, member shear, joint anchorage,
-splices and member-wide fabrication have separate scope.
+The following changes are in source after 0.34.0. First-order inputs need
+an explicit declaration of no transverse member load. The braced method
+uses unreduced additions. With a transverse load or an unknown load basis,
+the supplied end sections can still disprove adequacy. The calculation
+withholds equivalent pairs and cannot pass the member.
+
+For each axis give the unsupported interval, its effective length and the
+restraint reference. The prismatic non-sway profile screens the ratio of
+effective to unsupported length between 0.5 and 1 inclusive. A value
+outside this range requires review. A ratio within the range still needs
+a justified restraint model. Do not substitute the full height or the
+effective length for the unsupported interval in the eccentricity check.
+
+For supplied second-order actions declare the local-deflection analysis,
+the current revision, and every required critical station including both
+ends. When either axis is slender, include at least one required interior
+station. Use the actual locations of critical combinations. There is no
+automatic midpoint assumption. Missing coverage prevents a PASS. The
+software still checks available current rows for overload. A stale
+revision gives engineering HOLD and overall STALE on an otherwise valid
+member. Recalculate with current actions before issuing any schedule.
+
+Read the simultaneous moment ratio in `evaluated[id]["ratio"]` and the
+full section decision including minimum eccentricity in
+`evaluated[id]["governing_ratio"]`. A held partial screen can expose
+`partial_strength` for diagnosis. Global sway, shear, joint anchorage,
+splices and member-wide fabrication require separate checks.

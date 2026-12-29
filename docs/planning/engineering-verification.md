@@ -9,11 +9,11 @@
 
 ## Start here
 
-**Continue F11 with braced slender rectangular columns.** Read the
-[short rectangles](#f11-rectangular-column-results), [four-corner](#f11-four-corner-results)
-and [beam](#f11-supplied-beam-results) comparisons. Start at
-`services/column_slender_member.py`. Compare the first-order and supplied
-second-order routes, restraints, signed stations and physical cages.
+**Continue F11 with circular column detailing.** Read the
+[slender results](#f11-slender-column-results) and [short rectangles](#f11-rectangular-column-results).
+Start at `services/column_circular_detailing.py`. Trace the COL05 cage
+through COL07 ring and spiral restraint, confinement eligibility, shear,
+lap transfer, signed actions, anchorage and issued quantities.
 Continue one member family at a time through the [review sequence](#review-sequence).
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
@@ -289,7 +289,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. Next verify slender rectangular members, then circular detailing. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. Next verify circular detailing. Preserve ST1/2, SC1, S1, CF1 and FS1 controls. Revisit SL01, WA01, SC02 and DB01 for actual fit. |
 | F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
 | F14 · Outputs and regression | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity through consumers. Repeat original, corrected, stale and incomplete examples on a clean install before making a release claim. |
@@ -1753,8 +1753,7 @@ ratios agree with the table. When both effective lengths are at or
 below three times the smaller side, hold the pedestal case. Reuse the
 grade check and input and report binding on this route too. Twelve
 of 16 additional comparisons disagreed before that change. All 16 now
-agree and all 22 COL04 reference cases replay. The separate F11 review
-of slender action derivation and critical station coverage remains next.
+agree and all 22 COL04 reference cases replay. The [slender review](#f11-slender-column-results) continues through critical stations.
 
 The initial 80 controls had 33 disagreements, including copied inputs
 and stale or altered reports. All 80 now agree. Revalidate typed inputs,
@@ -1770,6 +1769,106 @@ D13D stays paused.
 ./scripts/python_runtime.sh docs/verification/check_library_029_col07_splice_reference.py
 ./scripts/python_runtime.sh docs/verification/check_library_029_col07_mixed_reference.py
 ```
+
+## F11 slender column results
+
+Starting at `2812b4d5`, read 21 complete library files again for COL04,
+the COL07 continuous and contact-lap paths and the B2 trial caller.
+[Register](../verification/python-file-review.csv) entries identify the
+files. The source correction is `7653a777`. These changes follow the
+published 0.34.0 package. Reload signed requests on the new build.
+
+### When the ends pass and the interior fails
+
+The [6 m example](../cookbook/python/column-member-detailing.md) has a
+300 × 400 mm section, M25 concrete, eight Fe415 bars of 20 mm diameter
+with 60 mm centre offsets and 500 kN compression. For a synthetic,
+pin-ended member with constant gross stiffness, solve
+`M'' + P M/(EI) = 0` in each plane. Use N and mm, E = 25,000 MPa and
+the appropriate gross inertia. With `q = sqrt(P/EI)`, the independent
+check is `[Ma sin(q(L-z)) + Mb sin(qz)] / sin(qL)`. A centred difference
+solution on 1,024 and 2,048 intervals with extrapolation agreed within
+0.0000001 kN·m. This example tests coverage. Actual cracked stiffness,
+frame stability and local deflection evidence remain with the analysis.
+
+| Supplied action pair at each end (kN·m) | Interior z (mm) | Interior pair (kN·m) | Section utilization |
+|---|---:|---|---|
+| (−50, +30) at both ends | 3,000 | (−52.950656, +33.272128) | 0.626566 |
+| (−80, +48) at both ends | 3,000 | (−84.721049, +53.235404) | 0.949063 at each end, 1.032508 here |
+| (0, +99) then (0, +98) | 2,929.6875 | (0, +109.249603) | 1.067489 at the sampled peak |
+
+Removing MID from both the required and supplied lists in the second
+case formerly allowed a PASS and a 164-piece schedule. An empty interior
+inventory can no longer qualify a slender axis. Require both ends and
+at least one declared and supplied interior location. This software
+check cannot prove the caller found all critical sections. The third
+case shows why a fixed midpoint rule would be inadequate.
+
+Match current rows by station, combination, force and signed moments.
+A known overload controls even if another station is absent. Partial
+success remains HOLD. Stale actions cannot establish a current failure
+or qualify a schedule. Preserve STALE on the nested result. Apply no
+further local addition to supplied second-order actions.
+
+### Lengths, actual steel and transfer
+
+- Check [IS 456:2000](https://www.cracindia.in/admin/uploads/IS-456.pdf)
+  clauses 25, 26, 39.6–39.7, 40 and Annex E alongside
+  [IIT Kharagpur Lesson 27](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m10l27.pdf#page=12).
+  Limit this prismatic non-sway model to effective lengths between half
+  and all of each unsupported interval. Account for stated full-span
+  releases. Retain supplied lengths and HOLD conflicts. The ideal bounds
+  do not establish fixity or replace the recommended values.
+- With 6 m unsupported, effective X/Y lengths 3,900/6,000 mm give ratios
+  9.75/20 and independent minimum eccentricities 25.333/22 mm. For
+  first-order (−60, +25) and (−30, −25) kN·m without transverse member
+  load, the minor-axis initial 10 plus 30 kN·m gives equivalent bounds
+  (−60, ±40), utilization 0.737937. Keep these separate from physical
+  stations. An unconfirmed load profile permits only an end screen.
+- Use independent strip integration of concrete and displaced steel with
+  signed uniaxial capacities, interaction and a separate demand ray.
+  At 1,800 kN and zero applied moments, Y minimum demand is 39.6 kN·m.
+  The original and shifted layouts give ratios 1.073301 and 1.079560.
+  The old station summaries showed zero. At 500 kN and +102.73 kN·m
+  about Y, moving the contact partners changes 0.999923 to 1.000134.
+  Keep that upper failure even if the lower inventory is incomplete.
+- Use the physical grid, including the widest interval and the local
+  restraint at each cut. For two 8 mm Fe415 legs at 120 mm the separate
+  X/Y limits are 114.353410/147.210664 kN. Check 0.0001 kN either side.
+  Simultaneous components remain on HOLD without an applicable method.
+  A component exceeding both legs still fails. The B2 trial with a
+  211.679149 kN X limit retains HOLD at 125 kN and fails at 250 kN
+  without assigning a combined capacity.
+- Keep the original D1 cuts of 365/465 mm failed against lower bounds
+  375.398/475.398 mm. D2 at 380/480 mm with 52 levels gives 164 pieces,
+  169.760 m and 194.593 kg. The S1 lap provides 720 mm against 709.205 mm
+  and gives 166 pieces, 174.407 m and 199.410 kg. These are nominal
+  schedules requiring qualified review. Withhold them on FAIL, HOLD or
+  STALE. Preserve revision and governing station on diagnostic reports.
+
+### Replay and remaining work
+
+The local frozen comparison contains 22 COL04, nine COL07, seven S1,
+six signed first-order and 39 targeted controls. There were 24 mismatches,
+including seven false passes and five hidden failures. All 83 now agree
+(31 PASS, 27 HOLD, 21 FAIL and four rejected inputs). Three of six
+additional stack checks changed and all six agree. Use full precision at
+decisions. Compare new integrated force and moment targets to 0.00001 kN
+and kN·m, utilization and shear to 0.0000001 and 0.0000001 kN respectively.
+Allow half the last digit for hand-rounded displays. Replay the checked-in
+controls from the repository root.
+
+```bash
+./scripts/python_runtime.sh docs/verification/check_library_029_col04_reference.py
+./scripts/python_runtime.sh docs/verification/check_library_029_col07_slender_reference.py
+./scripts/python_runtime.sh docs/verification/check_library_030_col07_slender_lap_reference.py
+./scripts/python_runtime.sh -m pytest Python/tests/integration/test_{slender_rectangular_column_member,column_slender_contact_splice,column_stack}.py -q
+```
+
+Next trace 22 circular COL05 cases and the six detailing, eight lap and
+four shear cases through the supplied rings and spirals. Keep the
+original rectangular and beam controls. Connection acceptance remains
+separate. G+1 stays on HOLD and D13D remains paused.
 
 ## First session
 
