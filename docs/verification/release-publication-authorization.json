@@ -4,13 +4,15 @@
   "version": "0.35.0",
   "tag": "v0.35.0",
   "authorized_targets": [
-    "testpypi"
+    "testpypi",
+    "pypi",
+    "github-release"
   ],
   "authorized_by": "Pravin Surawase (repository owner)",
-  "authorized_at_utc": "2026-12-29T22:17:34Z",
-  "owner_instruction": "Yes, stage these exact files after the checks pass",
-  "owner_instruction_evidence": "The owner approved an unpublished GitHub draft and TestPyPI staging for the unchanged pair from e5e80488 on PR #1256 after PR and Weekly checks pass and while the recorded Pillow decision remains current. Verify both TestPyPI downloads before seeking the production decision.",
-  "authorization_basis": "Staging only. Merge, tag and public publication require a separate decision.",
+  "authorized_at_utc": "2026-12-29T23:05:25Z",
+  "owner_instruction": "yes, lets merge PR #1256 after final checks, tag v0.35.0 and publish the same verified files to PyPI and GitHub. make sure everything is verified after publication too.",
+  "owner_instruction_evidence": "After the two TestPyPI downloads matched the independently reviewed archives, the owner authorized merging PR #1256 after final checks, tagging its verified merge and publishing those same files to PyPI and GitHub. Staging was authorized separately on the preceding commit.",
+  "authorization_basis": "Preserve reviewed ancestry and the Python tree. Require the scoped dependency decision to remain current, complete hosted checks and verify public files and installation.",
   "exact_candidate_review_receipt": "docs/verification/library-0350-exact-candidate-review.json",
   "exact_candidate_review_receipt_sha256": "bc92126b88b33b3beda17964b2ed1d7e4c44f1ebb88619a0d4a9fabf7d16e288",
   "independent_review_waiver": null,

@@ -2482,3 +2482,18 @@ and both hosted checks cover `e5e80488`. The [Pillow decision](../verification/l
 applies only while the recorded conditions hold. The [owner authorization](../verification/release-publication-authorization.json)
 covers staging. Verify both TestPyPI downloads before seeking approval to merge,
 tag and publish. The current public version remains 0.34.0.
+
+## v0.35.0 — Production release authorized (2026-12-30)
+
+The owner authorized merging [PR #1256](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256)
+after final checks, tagging the verified merge and publishing the same two
+archives to PyPI and GitHub. Both [TestPyPI downloads](https://test.pypi.org/project/structural-lib-is456/0.35.0/)
+from the [staging run](https://github.com/Pravin-surawase/structural_engineering_lib/actions/runs/52628998575)
+matched the [reviewed archives](../verification/library-0350-release-artifacts.json)
+byte for byte. The clean installed wheel reported 0.35.0. All 466 package
+files matched the source archive and reviewed Python tree.
+
+[Independent review](../verification/library-0350-exact-candidate-review.json) · [Dependency decision](../verification/library-0350-pillow-risk.json) · [Owner authorization](../verification/release-publication-authorization.json)
+
+Verify the public downloads and installation after publication.
+D13D stays paused and G+1 remains on HOLD.
