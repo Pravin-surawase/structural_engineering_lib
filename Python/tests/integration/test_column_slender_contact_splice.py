@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+from copy import deepcopy
 from io import StringIO
 from pathlib import Path
 from xml.etree import ElementTree
@@ -197,3 +198,49 @@ def test_slender_contact_splice_frozen_reference(name):
         in {"M_LEFT-L", "M_RIGHT-L", "M_LEFT-U", "M_RIGHT-U"}
     ]
     assert centres == expected["svg_markers"]["side_pair_centres_mm"]
+
+
+@pytest.mark.parametrize(
+    "pu,status,y_capacity", [(500, "PASS", 102.717093), (1800, "FAIL", 36.681609)]
+)
+def test_minimum_eccentricity_governs_the_actual_lap_layout(pu, status, y_capacity):
+    # Independently integrated pure Y capacity with both side partners shifted.
+    data = deepcopy(_CASES["s1_pass"]["request"])
+    data["second_order"]["pu_kn"] = pu
+    for row, station in zip(
+        data["actions"], data["second_order"]["stations"], strict=True
+    ):
+        row.update(pu_kn=pu, mx_knm=0, my_knm=0)
+        station.update(mx_knm=0, my_knm=0)
+    result = column.check_column_member_detailing(
+        column.load_slender_column_member_detailing(data)
+    )
+    assert result.engineering_status == status
+    governed = result.calculation["governing_section"]["section"]
+    assert (
+        governed["governing_check"] == "MIN-ECC-Y"
+        and governed["governing_layout"] == "upper"
+    )
+    assert governed["utilization"] == pytest.approx(pu * 0.022 / y_capacity, abs=1e-7)
+    assert all(r["section"]["status"] == status for r in result.calculation["actions"])
+    assert "MIN-ECC-Y" in column.render_column_member_detailing_html(result)
+    assert bool(column.render_column_member_bbs_csv(result)) == (status == "PASS")
+
+
+def test_missing_station_cannot_hide_overload_above_the_lap():
+    data = deepcopy(_CASES["s1_pass"]["request"])
+    data["second_order"]["required_station_ids"].append("extra")
+    for row in (data["actions"][-1], data["second_order"]["stations"][-1]):
+        row.update(mx_knm=0, my_knm=102.73)
+    result = column.check_column_member_detailing(
+        column.load_slender_column_member_detailing(data)
+    )
+    assert result.engineering_status == "FAIL"
+    assert "COLUMN.REQUIRED_STATIONS" in {issue.code for issue in result.issues}
+    gov = result.calculation["governing_section"]
+    assert gov["station_id"] == "B" and gov["section"]["physical_phase"] == "UPPER_ONLY"
+    # The interaction contour governs over the direct ratio for an overload.
+    # Puz = 2103.982237 kN, alpha = 1 + (500 / Puz - 0.2) / 0.6.
+    contour = (102.73 / 102.717093) ** 1.062740986
+    assert gov["section"]["utilization"] == pytest.approx(contour, abs=1e-7)
+    assert column.render_column_member_bbs_csv(result) is None

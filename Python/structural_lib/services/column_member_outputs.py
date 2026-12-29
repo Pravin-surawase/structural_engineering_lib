@@ -19,6 +19,7 @@ from structural_lib.services.column_member_detailing import (
     DetailingRequest,
     Result,
 )
+from structural_lib.services.column_slender_member import _slender_basis_html
 from structural_lib.services.column_tied_member import rectangular_section_markup
 from structural_lib.services.contracts.column_member_detailing import (
     ColumnMemberDetailingInputV1,
@@ -331,16 +332,21 @@ def render_column_member_detailing_svg(result: Result) -> str | None:
         view_width = 560
     governing_note = ""
     governing_section = data.get("governing_section")
-    if slender_lap_requested and governing_section is not None:
+    if (
+        isinstance(request, SlenderColumnMemberDetailingInputV1)
+        and governing_section is not None
+    ):
         section_governor = governing_section.get("section") or {}
         layout = section_governor.get("governing_layout", "declared")
-        phase = governing_section.get("physical_phase") or section_governor.get("phase")
+        phase = section_governor.get("physical_phase") or section_governor.get(
+            "governing_check"
+        )
         station_id = governing_section.get("station_id")
         station = governing_section.get("station_mm")
         location = station_id or (
             f"{station:g} mm" if station is not None else "supplied station"
         )
-        phase_text = f" · {phase}" if phase else ""
+        phase_text = f" · {escape(str(phase))}" if phase else ""
         ratio = section_governor.get(
             "utilization", section_governor.get("governing_ratio")
         )
@@ -457,6 +463,8 @@ def render_column_member_detailing_html(result: Result) -> str:
                 f"<br>Strength {section['strength_status']}{ratio_text}"
                 f"<br>Restraint {section['restraint_status']}"
             )
+            if section.get("governing_check"):
+                section_status += f"<br>{escape(section['governing_check'])}"
         section_hash = section["input_hash"] if section else ""
         shear = row["shear"]
         if shear is None:
@@ -578,21 +586,17 @@ def render_column_member_detailing_html(result: Result) -> str:
         if governing_section and governing_section_ratio is not None
         else ""
     )
-    slender_lap_basis = ""
-    if slender_lap_requested:
-        assert isinstance(request, SlenderColumnMemberDetailingInputV1)
-        continuity = request.basis.lap_action_continuity_reference or "not declared"
-        second_order_basis = (
-            request.second_order.member_deflection_basis or "not declared"
-        )
+    slender_basis = ""
+    if isinstance(request, SlenderColumnMemberDetailingInputV1):
         provenance = request.basis.action_source_reference or "not declared"
-        slender_lap_basis = (
-            "<p>Slender lap projection uses the supplied concurrent factored second-order rows "
-            f"from <code>{escape(provenance)}</code>; revised analysis basis: "
-            f"<code>{escape(second_order_basis)}</code>; continuity basis: "
-            f"<code>{escape(continuity)}</code>. Compression must be evidenced over the whole overlap. "
-            "Tie pitch, end restraint and physical splice checks remain product checks shown below.</p>"
-        )
+        slender_basis = f"<p>Action source {escape(provenance)} · Current revision {escape(request.basis.current_analysis_revision)}</p>"
+        if data["slender_member"]:
+            slender_basis += _slender_basis_html(data["slender_member"]["calculation"])
+        if slender_lap_requested:
+            continuity = request.basis.lap_action_continuity_reference or "not declared"
+            slender_basis += f"<p>Compression evidence over the whole overlap · {escape(continuity)}</p>"
+        if governing_section_detail.get("governing_check"):
+            governing_section_text += f"<p>Controlling check {escape(governing_section_detail['governing_check'])}</p>"
     end_governor = ""
     if mixed_splice:
         lengths = next(
@@ -609,9 +613,12 @@ def render_column_member_detailing_html(result: Result) -> str:
     end_text = f"{end_length:.2f} mm" if end_length is not None else "unavailable"
     lap_text = f"{lap_length:.2f} mm" if lap_length is not None else "unavailable"
     geometry = request.geometry
-    dimensions = f"{geometry.b_mm:g} × {geometry.D_mm:g} mm · Unsupported length {geometry.unsupported_length_mm:g} mm"
-    if not isinstance(request, SlenderColumnMemberDetailingInputV1):
-        dimensions += f" · {escape(geometry.end_condition)}"
+    length_label = (
+        "Member length"
+        if isinstance(request, SlenderColumnMemberDetailingInputV1)
+        else "Unsupported length"
+    )
+    dimensions = f"{geometry.b_mm:g} × {geometry.D_mm:g} mm · {length_label} {geometry.unsupported_length_mm:g} mm · {escape(geometry.end_condition)}"
     assumptions = "".join(f"<li>{escape(item)}</li>" for item in result.assumptions)
     bars = data["cage"]["bars"] if data["cage"] else data["longitudinal_bars"]
     bar_info = "".join(
@@ -635,7 +642,7 @@ def render_column_member_detailing_html(result: Result) -> str:
         f"Provided {request.end_detail.start_straight_mm:g} mm at the start and "
         f"{request.end_detail.end_straight_mm:g} mm at the end. "
         f"{end_governor}Base compression lap requirement {lap_text}.</p>"
-        f"{slender_lap_basis}{governing_text}{governing_section_text}<h2>Supplied concurrent actions</h2><table><thead><tr>"
+        f"{slender_basis}{governing_text}{governing_section_text}<h2>Supplied concurrent actions</h2><table><thead><tr>"
         "<th>Combination</th><th>Station (mm)</th><th>Pu / Mx / My (kN / kNm / kNm)</th><th>Vx / Vy (kN)</th>"
         f"<th>Section</th><th>Zone</th>{phase_header}<th>Shear</th><th>Pitch (mm)</th><th>d (mm)</th><th>Vc / Vus (kN)</th><th>Utilization</th>"
         f"</tr></thead><tbody>{''.join(action_rows)}</tbody></table>"

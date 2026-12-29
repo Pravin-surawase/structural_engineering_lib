@@ -23,6 +23,7 @@ from structural_lib.codes.is456.common.bond import (
     compression_contact_lap_mm,
     stagger_distance_mm,
 )
+from structural_lib.core.data_types import EndCondition
 from structural_lib.core.result_contract import (
     EngineeringStatus,
     FreshnessStatus,
@@ -528,8 +529,7 @@ def _check_rectangular_shear(
     # Even without an admitted interaction, one component can fail with
     # the entire hoop. Never credit two separate passes as a combined pass.
     if not admitted and (
-        isinstance(request, SlenderColumnMemberDetailingInputV1)
-        or request.basis.analysis_revision != request.basis.current_analysis_revision
+        request.basis.analysis_revision != request.basis.current_analysis_revision
         or request.basis.action_source_reference is None
     ):
         return None
@@ -856,7 +856,7 @@ def _slender_detailing_actions(
     request: SlenderColumnMemberDetailingInputV1,
     zones: list[ColumnTieZoneV1],
     grid: list[float],
-    valid_zones: set[str],
+    zone_status: dict[str, EngineeringStatus],
     record: _Record,
     splice: ContactSplice | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
@@ -871,17 +871,21 @@ def _slender_detailing_actions(
         return [], None
 
     second_order = request.second_order
+    # COL07 controls the physical pitch in every zone. The nominal section
+    # pitch must not overrule the member grid or add credit for missing ties.
+    widest = max(zones, key=lambda zone: zone.pitch_mm) if grid else None
     section_request = SlenderRectangularColumnInputV1(
         identity=request.identity,
         geometry=request.restraint,
         materials=request.materials,
-        reinforcement=request.reinforcement,
+        reinforcement=_zone_cage(request.reinforcement, widest),
         actions=second_order,
         analysis_revision=request.basis.analysis_revision,
         current_analysis_revision=request.basis.current_analysis_revision,
     )
     result = _check_slender_rectangular_member(
         section_request,
+        end_condition=EndCondition[request.geometry.end_condition],
         strength_station_ids=(
             {
                 row.station_id
@@ -901,9 +905,10 @@ def _slender_detailing_actions(
                 check["message"],
                 check.get("source_reference", "Checked COL04 member"),
             )
-    section = result.calculation["strength"]
+    section = result.calculation["strength"] or result.calculation["partial_strength"]
+    action_status = result.calculation["action_status"]
     upper_section = None
-    if splice is not None and section is not None:
+    if splice is not None and result.calculation["section_eligible"]:
         assert not isinstance(splice.upper, tuple)
         upper_bars = splice.upper_bars
         upper_rows = {
@@ -921,7 +926,11 @@ def _slender_detailing_actions(
             record(code, status, f"lap_layouts.upper.{path}", message, source, **values)
 
         _, upper_section = _slender_section_strength(
-            section_request, upper_bars, upper_rows, record_upper
+            section_request,
+            upper_bars,
+            upper_rows,
+            record_upper,
+            complete=action_status is _PASS,
         )
     section_identity = result.envelope.result_identity
     assert section_identity is not None
@@ -931,25 +940,42 @@ def _slender_detailing_actions(
         station = action.check_station_mm
         station_id = ids[station]
         path = f"actions.{index}"
-        summary = {
+        matching = [zone for zone in zones if zone.start_mm <= station <= zone.end_mm]
+        # The end offsets use the adjacent restraint grid. A nonzero shear
+        # still needs a physical interval containing the cut.
+        adjacent = matching or [zones[0] if station < zones[0].start_mm else zones[-1]]
+        restraint_status = (
+            combined_column_status(*(zone_status[z.zone_id] for z in adjacent))
+            if grid
+            else _HOLD
+        )
+        checked_row = section["evaluated"].get(station_id) if section else None
+        local_ratio = checked_row["governing_ratio"] if checked_row else None
+        strength_status = (
+            result.calculation["strength_status"]
+            if section is None
+            else _HOLD if local_ratio is None else _FAIL if local_ratio > 1 else _PASS
+        )
+        summary: dict[str, Any] = {
             "combination_id": action.combination_id,
+            "station_id": station_id,
             "station_mm": station,
             "action": action.model_dump(),
             "section": {
-                "status": result.engineering_status.value,
-                "strength_status": result.calculation["strength_status"].value,
-                "restraint_status": result.calculation["restraint_status"].value,
+                "status": combined_column_status(
+                    strength_status, restraint_status, action_status
+                ).value,
+                "strength_status": strength_status.value,
+                "restraint_status": restraint_status.value,
                 "input_hash": section_identity.input_hash,
-                "utilization": (
-                    section["evaluated"].get(station_id, {}).get("ratio")
-                    if section
-                    else None
+                "utilization": local_ratio,
+                "governing_check": (
+                    checked_row["governing_check"] if checked_row else None
                 ),
             },
             "shear": None,
         }
         if splice is not None:
-            summary["station_id"] = station_id
             inside_overlap = splice.start_mm <= station <= splice.end_mm
             layouts = {}
             for label, strength in (("lower", section), ("upper", upper_section)):
@@ -962,7 +988,8 @@ def _slender_detailing_actions(
                         if inside_overlap
                         else f"{label.upper()}_ONLY"
                     ),
-                    "governing_ratio": checked["ratio"],
+                    "governing_ratio": checked["governing_ratio"],
+                    "governing_check": checked["governing_check"],
                     "contour_ratio": checked["contour_ratio"],
                     "direct_ratio": checked["direct_ratio"],
                     "puz_kn": strength["puz_kn"],
@@ -985,10 +1012,13 @@ def _slender_detailing_actions(
             expected_layouts = int(station <= splice.end_mm) + int(
                 station >= splice.start_mm
             )
-            status = (
+            layout_status = (
                 _FAIL
                 if utilization is not None and utilization > 1
                 else _HOLD if len(layouts) < expected_layouts else _PASS
+            )
+            status = combined_column_status(
+                layout_status, restraint_status, action_status
             )
             physical_phase = (
                 layouts[governing_layout]["physical_phase"]
@@ -997,6 +1027,13 @@ def _slender_detailing_actions(
             )
             summary["section"] = {
                 "status": status.value,
+                "strength_status": layout_status.value,
+                "restraint_status": restraint_status.value,
+                "governing_check": (
+                    layouts[governing_layout]["governing_check"]
+                    if governing_layout
+                    else None
+                ),
                 "input_hash": None,
                 "utilization": utilization,
                 "splice_layouts": layouts,
@@ -1017,10 +1054,11 @@ def _slender_detailing_actions(
             )
         rows.append(summary)
         if (
-            not action.vx_kn and not action.vy_kn
-        ) or result.envelope.freshness_status is FreshnessStatus.STALE:
+            not (action.vx_kn or action.vy_kn)
+            or result.envelope.freshness_status is FreshnessStatus.STALE
+            or request.basis.action_source_reference is None
+        ):
             continue
-        matching = [zone for zone in zones if zone.start_mm <= station <= zone.end_mm]
         if not grid or not matching:
             record(
                 "COLUMN.SHEAR_ZONE_REQUIRED",
@@ -1032,9 +1070,7 @@ def _slender_detailing_actions(
             continue
         zone = max(matching, key=lambda item: item.pitch_mm)
         summary["zone_id"] = zone.zone_id
-        if request.reinforcement.tie is not None and all(
-            item.zone_id in valid_zones for item in matching
-        ):
+        if request.reinforcement.tie is not None and restraint_status is _PASS:
             summary["shear"] = _check_rectangular_shear(
                 request, action, zone, path, record
             )
@@ -1219,7 +1255,7 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
     cross_ties: tuple[dict[str, Any], ...] = ()
     tied_cage = None
     bars: list[dict[str, Any]] = []
-    valid_zones = set()
+    zone_status: dict[str, EngineeringStatus] = {}
     positioned = isinstance(request, PositionedColumnMemberDetailingInputV1)
     bars_positioned = (
         tuple(PositionedColumnBar(**bar.model_dump()) for bar in steel.bars)
@@ -1264,8 +1300,9 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
             cage = asdict(tied_cage) if tied_cage is not None else None
             if cage is None:
                 bars = [asdict(bar) for bar in layout.bars]
-        if all(check["status"] == _PASS.value for check in checks[first:]):
-            valid_zones.add(zone.zone_id)
+        zone_status[zone.zone_id] = combined_column_status(
+            *(EngineeringStatus(check["status"]) for check in checks[first:])
+        )
 
     if cage is not None:
         bars = list(cage["bars"])
@@ -1450,9 +1487,10 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
     slender = None
     if isinstance(request, SlenderColumnMemberDetailingInputV1):
         actions, slender = _slender_detailing_actions(
-            request, zones, grid, valid_zones, record, splice
+            request, zones, grid, zone_status, record, splice
         )
     else:
+        valid_zones = {name for name, status in zone_status.items() if status is _PASS}
         actions = _check_actions(request, zones, grid, valid_zones, record, splice)
     if (
         grid
@@ -1480,20 +1518,17 @@ def check_column_member_detailing(request: DetailingRequest) -> Result:
         ),
         default=None,
     )
-    governing_section = (
-        max(
-            (
-                row
-                for row in actions
-                if row["section"] is not None
-                and row["section"]["utilization"] is not None
-            ),
-            key=lambda row: row["section"]["utilization"],
-            default=None,
-        )
-        if not isinstance(request, SlenderColumnMemberDetailingInputV1)
-        or slender_lap_requested
-        else None
+    governing_section = max(
+        (
+            row
+            for row in actions
+            if row["section"] is not None and row["section"]["utilization"] is not None
+        ),
+        key=lambda row: (
+            row["section"]["utilization"],
+            -row["station_mm"] if "station_id" in row else 0,
+        ),
+        default=None,
     )
     result = canonical_family_result(
         request,

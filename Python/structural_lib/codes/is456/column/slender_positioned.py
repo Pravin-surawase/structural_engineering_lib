@@ -5,11 +5,26 @@ from __future__ import annotations
 from dataclasses import dataclass
 from itertools import product
 
-from structural_lib.core.data_types import ColumnClassification
+from structural_lib.core.data_types import ColumnClassification, EndCondition
 
-from .axial import classify_column, min_eccentricity
+from .axial import classify_column, effective_length, min_eccentricity
 from .long_column import _initial_moment
 from .slenderness import _additional_eccentricity
+
+
+def braced_length_in_profile(
+    unsupported_mm: float,
+    effective_mm: float,
+    condition: EndCondition = EndCondition.FIXED_FIXED,
+) -> bool:
+    """Screen an explicit non-sway length against ideal end-restraint bounds.
+
+    Annex E permits a supplied analysis. The theoretical fixed-fixed and
+    pinned limits bound this prismatic profile. A known end release narrows
+    that range. Do not substitute a recommended length for the supplied one.
+    """
+    lower = effective_length(unsupported_mm, condition, use_theoretical=True)
+    return lower <= effective_mm <= unsupported_mm
 
 
 @dataclass(frozen=True)

@@ -19,10 +19,16 @@ from structural_lib.codes.is456.column.positioned_biaxial import (
     prepare_positioned_capacity,
 )
 from structural_lib.codes.is456.column.slender_positioned import (
+    braced_length_in_profile,
     equivalent_slender_pairs,
     slender_plane_demand,
 )
-from structural_lib.core.result_contract import EngineeringStatus, StructuralIssueV1
+from structural_lib.core.data_types import EndCondition
+from structural_lib.core.result_contract import (
+    EngineeringStatus,
+    FreshnessStatus,
+    StructuralIssueV1,
+)
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
     _require_bound_family_artifact,
@@ -82,12 +88,12 @@ def _cage(
             )
             for bar in layout.bars
         )
-        return (
-            bars,
-            asdict(tied) if tied is not None else None,
-            paths,
-            layout.strength_supported,
-        )
+        outline = asdict(tied) if tied is not None else None
+        if outline is not None and steel.tie is not None:
+            outline["tie_centreline_bend_radius_mm"] = (
+                steel.tie.internal_bend_radius_mm + steel.tie.diameter_mm / 2
+            )
+        return bars, outline, paths, layout.strength_supported
 
     bars = tuple(PositionedColumnBar(**bar.model_dump()) for bar in steel.bars)
     ratio, minimum_ok, maximum_ok, _ = check_longitudinal_limits(
@@ -122,6 +128,8 @@ def _slender_section_strength(
     bars: tuple[PositionedColumnBar, ...],
     rows: dict[str, dict[str, Any]],
     record: Callable[..., None],
+    *,
+    complete: bool = True,
 ) -> tuple[EngineeringStatus, dict[str, Any] | None]:
     geometry, actions, mat = request.geometry, request.actions, request.materials
     puz = _calculate_puz(
@@ -141,6 +149,8 @@ def _slender_section_strength(
             limit=puz,
         )
         return _FAIL, None
+    if not rows:
+        return _HOLD, None
     section = prepare_positioned_capacity(
         b_mm=geometry.b_mm,
         D_mm=geometry.D_mm,
@@ -160,13 +170,20 @@ def _slender_section_strength(
                 geometry.y.unsupported_length_mm,
             )
             if checked is None:
-                break
+                continue
             minimum = checked.minimum_eccentricity_ratios
+            local = {
+                "contour": checked.contour_ratio,
+                "direct": checked.direct_ratio,
+                **{f"MIN-ECC-{key.upper()}": ratio for key, ratio in minimum.items()},
+            }
             evaluated[identifier] = {
                 **row,
                 "contour_ratio": checked.contour_ratio,
                 "direct_ratio": checked.direct_ratio,
                 "ratio": max(checked.contour_ratio, checked.direct_ratio),
+                "governing_ratio": checked.governing_ratio,
+                "governing_check": max(local, key=local.__getitem__),
                 "demand": (
                     asdict(checked.demand) if checked.demand is not None else None
                 ),
@@ -178,7 +195,9 @@ def _slender_section_strength(
             "actions",
             "A signed section equilibrium could not be established for every row.",
         )
-        return _HOLD, None
+        if section is None or not evaluated:
+            return _HOLD, None
+        complete = False
 
     ratios = {
         **{name: row["ratio"] for name, row in evaluated.items()},
@@ -186,20 +205,27 @@ def _slender_section_strength(
     }
     utilization = max(ratios.values())
     governing = min(
-        name for name, ratio in ratios.items() if utilization - ratio < 1e-8
+        name
+        for name, ratio in ratios.items()
+        if utilization - ratio < 1e-8 and (ratio > 1) == (utilization > 1)
     )
-    status = _PASS if utilization <= 1 else _FAIL
+    status = _FAIL if utilization > 1 else _PASS if complete else _HOLD
     record(
         "COLUMN.PM_STRENGTH",
         status,
         "actions",
-        "Check the signed interaction contour, demand rays and separate minimum eccentricities.",
+        (
+            "Check the signed interaction contour, demand rays and separate minimum eccentricities."
+            if complete
+            else "Only the available actions were screened. A partial check cannot establish member adequacy."
+        ),
         actual=utilization,
         limit=1,
         governing_id=governing,
         source_reference=_SOURCE,
     )
     return status, {
+        "complete": complete,
         "axes": {name: asdict(ray) for name, ray in section.axes.items()},
         "puz_kn": puz,
         "alpha_n": section.alpha_n,
@@ -221,6 +247,7 @@ def _check_slender_rectangular_member(
     request: SlenderRectangularColumnInputV1,
     *,
     strength_station_ids: set[str] | None = None,
+    end_condition: EndCondition | None = None,
 ) -> _Result:
     """Bind the full action inventory and evaluate the applicable cage stations."""
     require_request_type(request, SlenderRectangularColumnInputV1)
@@ -242,7 +269,10 @@ def _check_slender_rectangular_member(
     restraint_status = combined_column_status(*(check["status"] for check in checks))
     first_action = len(checks)
     first_order = isinstance(actions, FirstOrderColumnActionsV1)
+    stale = request.analysis_revision != request.current_analysis_revision
     planes = {}
+    length_supported = True
+    limit, _ = unsupported_length_limit(geometry.b_mm, geometry.D_mm)
     for axis, restraint, dimension in (
         ("x", geometry.x, geometry.D_mm),
         ("y", geometry.y, geometry.b_mm),
@@ -258,7 +288,26 @@ def _check_slender_rectangular_member(
             pu_kn=actions.pu_kn,
             end_moments_knm=ends,
         )
-        limit, _ = unsupported_length_limit(geometry.b_mm, geometry.D_mm)
+        # The physical end releases only describe a full unsupported span.
+        condition = (
+            end_condition
+            if end_condition is not None
+            and restraint.unsupported_length_mm == geometry.length_mm
+            else EndCondition.FIXED_FIXED
+        )
+        if not braced_length_in_profile(
+            restraint.unsupported_length_mm, restraint.effective_length_mm, condition
+        ):
+            length_supported = False
+            record(
+                "COLUMN.BRACED_LENGTH_BASIS",
+                _HOLD,
+                f"geometry.{axis}.effective_length_mm",
+                f"Reconcile the {axis.upper()} effective length with the declared braced interval and end releases.",
+                actual=restraint.effective_length_mm,
+                unsupported_length_mm=restraint.unsupported_length_mm,
+                source_reference="IS 456:2000 Annex E and Table 28, prismatic non-sway profile",
+            )
         record(
             "COLUMN.UNSUPPORTED_LENGTH",
             _PASS if restraint.unsupported_length_mm <= limit else _FAIL,
@@ -294,13 +343,16 @@ def _check_slender_rectangular_member(
                 "actions.has_transverse_member_load",
                 "The braced first-order method requires confirmation of no transverse member load.",
             )
-        for identifier, mx, my in equivalent_slender_pairs(planes["x"], planes["y"]):
-            rows[identifier] = {
-                "mx_knm": mx,
-                "my_knm": my,
-                "station_mm": None,
-                "kind": "equivalent_design_pair",
-            }
+        elif length_supported:
+            for identifier, mx, my in equivalent_slender_pairs(
+                planes["x"], planes["y"]
+            ):
+                rows[identifier] = {
+                    "mx_knm": mx,
+                    "my_knm": my,
+                    "station_mm": None,
+                    "kind": "equivalent_design_pair",
+                }
     else:
         for row in actions.stations:
             rows[row.station_id] = {
@@ -322,15 +374,27 @@ def _check_slender_rectangular_member(
         required = set(actions.required_station_ids)
         missing = sorted(required - rows.keys())
         coverage = {rows[key]["station_mm"] for key in required & rows.keys()}
-        if missing or not {0, geometry.length_mm} <= coverage:
+        needs_interior = any(
+            plane.classification == "SLENDER" for plane in planes.values()
+        )
+        interior_missing = needs_interior and not any(
+            0 < z < geometry.length_mm for z in coverage
+        )
+        if missing or not {0, geometry.length_mm} <= coverage or interior_missing:
             record(
                 "COLUMN.REQUIRED_STATIONS",
                 _HOLD,
                 "actions.stations",
-                "Supply the declared critical stations including both member ends.",
+                (
+                    "Supply both ends and declare the interior critical stations of the slender member."
+                    if interior_missing
+                    else "Supply the declared critical stations including both member ends."
+                ),
                 missing_ids=missing,
+                missing_ends_mm=sorted({0, geometry.length_mm} - coverage),
+                interior_missing=interior_missing,
             )
-    if request.analysis_revision != request.current_analysis_revision:
+    if stale:
         record(
             "COLUMN.STALE_ANALYSIS",
             _HOLD,
@@ -339,7 +403,7 @@ def _check_slender_rectangular_member(
         )
     # With axis-specific restraint, the longer effective length controls
     # whether both axes fall in the pedestal range.
-    _rectangular_column_scope(
+    column_profile = _rectangular_column_scope(
         max(geometry.x.effective_length_mm, geometry.y.effective_length_mm),
         min(geometry.b_mm, geometry.D_mm),
         request.materials.fck_nmm2,
@@ -350,7 +414,15 @@ def _check_slender_rectangular_member(
         *(check["status"] for check in checks[first_action:])
     )
     strength_status, strength = _HOLD, None
-    if section_supported and action_status is _PASS:
+    # Coverage cannot make a known overload disappear. Conversely an old
+    # analysis cannot establish a current failure or support a schedule.
+    can_screen = (
+        section_supported
+        and not stale
+        and column_profile
+        and 20 <= request.materials.fck_nmm2 <= 60
+    )
+    if can_screen:
         strength_rows = (
             rows
             if strength_station_ids is None
@@ -361,7 +433,7 @@ def _check_slender_rectangular_member(
             }
         )
         strength_status, strength = _slender_section_strength(
-            request, bars, strength_rows, record
+            request, bars, strength_rows, record, complete=action_status is _PASS
         )
 
     result = canonical_family_result(
@@ -370,6 +442,11 @@ def _check_slender_rectangular_member(
             "scope": "Actual rectangular cage and braced slender-member action check",
             "basis": actions.basis,
             "combination_id": actions.combination_id,
+            "required_station_ids": (
+                ()
+                if isinstance(actions, FirstOrderColumnActionsV1)
+                else actions.required_station_ids
+            ),
             "analysis_revision": request.analysis_revision,
             "current_analysis_revision": request.current_analysis_revision,
             "member_deflection_basis": (
@@ -385,7 +462,10 @@ def _check_slender_rectangular_member(
                 for name, values in planes.items()
             },
             "action_rows": rows,
-            "strength": strength,
+            "action_status": action_status,
+            "section_eligible": can_screen,
+            "strength": strength if strength_status is not _HOLD else None,
+            "partial_strength": strength if strength_status is _HOLD else None,
             "strength_status": strength_status,
             "restraint_status": restraint_status,
             "cage": cage,
@@ -416,12 +496,21 @@ def _check_slender_rectangular_member(
         ),
         limitations=(
             "Prismatic braced members with independently declared axis restraint and effective lengths.",
-            "The supplied analysis and its station inventory must cover the required member actions.",
+            "The caller identifies all critical stations. Interior coverage is necessary for the slender second-order profile and does not establish that no peak was omitted.",
             "Local cage geometry and quantities cover the checked cross section. Member shear, splices, joints, global sway and fabrication require separate checks.",
         ),
         provenance=(COLUMN_SECTION_METHOD, _SOURCE, _CAGE_SOURCE),
     )
-    return replace(result, envelope=replace(result.envelope, issues=tuple(issues)))
+    return replace(
+        result,
+        envelope=replace(
+            result.envelope,
+            issues=tuple(issues),
+            freshness_status=(
+                FreshnessStatus.STALE if stale else FreshnessStatus.CURRENT
+            ),
+        ),
+    )
 
 
 def _checked_result(result: _Result) -> tuple[SlenderRectangularColumnInputV1, str]:
@@ -450,11 +539,38 @@ def render_slender_rectangular_member_svg(result: _Result) -> str:
     hoop_label = escape(hoop.tie_id) if hoop is not None else "not supplied"
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {depth}" width="320" role="img" aria-labelledby="title">
 <title id="title">{case} checked column section · {result.envelope.overall_status.value}</title>
-<desc>{width:g} × {depth:g} mm · Hoop {hoop_label} · Input SHA-256 {input_hash} · Local restraint {calculation['restraint_status']}</desc>
+<desc>{width:g} × {depth:g} mm · Hoop {hoop_label} · Input SHA-256 {input_hash} · Local restraint {calculation['restraint_status']} · Combination {escape(calculation['combination_id'])} · Analysis {escape(calculation['analysis_revision'])}</desc>
 <rect x="0" y="0" width="{width}" height="{depth}" fill="#f4f7fa" stroke="#172b4d"/>
 {''.join(section)}
 </svg>
 """
+
+
+def _slender_basis_html(calc: dict[str, Any]) -> str:
+    """Use the same station inventory and signed action basis in both reports."""
+    first = calc["basis"] == "first_order"
+    axis_rows = "".join(
+        f"<tr><td>{axis.upper()}</td><td>{row['unsupported_length_mm']:g}</td>"
+        f"<td>{row['effective_length_mm']:g}</td><td>{row['slenderness']:.4f}</td>"
+        f"<td>{row['classification']}</td><td>{row['minimum_eccentricity_mm']:.3f}</td>"
+        f"<td>{format(row['initial_moment_knm'], '.3f') if first else '—'}</td>"
+        f"<td>{format(row['end_floor_knm'], '.3f') if first else '—'}</td>"
+        f"<td>{row['additional_moment_knm']:.3f}</td><td>{escape(row['restraint_basis'])}</td></tr>"
+        for axis, row in calc["axes"].items()
+    )
+    info = (
+        "First-order signed end pairs. Equivalent bounds are separate design checks."
+        if first
+        else f"Supplied second-order moments · {escape(calc['member_deflection_basis'] or 'Deflection basis missing')}. "
+        f"Required stations · {escape(', '.join(calc['required_station_ids']) or 'none declared')}. "
+        "No further local addition."
+    )
+    return f"""<h2>Member restraint and additions</h2><p>{info}</p>
+<p>Action basis {calc['action_status']} · Combination {escape(calc['combination_id'])}</p><table>
+<tr><th>Axis</th><th>Unsupported length (mm)</th><th>Effective length (mm)</th><th>Slenderness</th>
+<th>Class</th><th>Minimum eccentricity (mm)</th><th>Initial (kNm)</th><th>End floor (kNm)</th>
+<th>Additional moment (kNm)</th><th>Restraint basis</th></tr>
+{axis_rows}</table>"""
 
 
 def render_slender_rectangular_member_html(result: _Result) -> str:
@@ -462,26 +578,20 @@ def render_slender_rectangular_member_html(result: _Result) -> str:
     request, input_hash = _checked_result(result)
     calc = result.calculation
     status = result.envelope.overall_status.value
-    heading = (
-        "Engineering status"
-        if status == result.engineering_status.value
-        else "Overall status"
-    )
-    strength = calc["strength"]
+    heading = f"Engineering status {result.engineering_status.value}"
+    if status != result.engineering_status.value:
+        heading = f"Overall status {status} · {heading}"
+    strength = calc["strength"] or calc["partial_strength"]
     evaluated = strength["evaluated"] if strength else {}
-    axis_rows = "".join(
-        f"<tr><td>{axis.upper()}</td><td>{row['unsupported_length_mm']:g}</td>"
-        f"<td>{row['effective_length_mm']:g}</td><td>{row['slenderness']:.4f}</td>"
-        f"<td>{row['classification']}</td><td>{row['minimum_eccentricity_mm']:.3f}</td>"
-        f"<td>{row['additional_moment_knm']:.3f}</td><td>{escape(row['restraint_basis'])}</td></tr>"
-        for axis, row in calc["axes"].items()
-    )
     action_rows = []
     for identifier, row in calc["action_rows"].items():
         station = row["station_mm"]
         station_text = f"{station:g}" if station is not None else "Equivalent pair"
+        check = evaluated.get(identifier)
         ratio = (
-            f"{evaluated[identifier]['ratio']:.5f}" if identifier in evaluated else "—"
+            f"{check['governing_ratio']:.5f} · {check['governing_check']}"
+            if check
+            else "—"
         )
         action_rows.append(
             f"<tr><td>{escape(identifier)}</td><td>{station_text}</td>"
@@ -508,27 +618,17 @@ def render_slender_rectangular_member_html(result: _Result) -> str:
         f"<li>{escape(item)}</li>"
         for item in (*result.provenance, *result.assumptions, *result.limitations)
     )
-    deflection_basis = calc["member_deflection_basis"]
-    analysis_basis = (
-        f"<p>Member deflection basis {escape(deflection_basis)}</p>"
-        if deflection_basis
-        else ""
-    )
     return f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Slender rectangular column check</title>
 <style>body{{font:16px system-ui;margin:2rem;color:#172b4d}}table{{border-collapse:collapse}}
 th,td{{padding:.45rem;border:1px solid #c4ceda}}svg{{max-width:100%;height:auto}}code{{overflow-wrap:anywhere}}</style>
 <h1>Slender rectangular column check</h1>
-<p>Case {escape(request.identity.case_id)} · Combination {escape(calc['combination_id'])} · Pu {request.actions.pu_kn:g} kN</p>
+<p>Member {escape(request.identity.member_id or 'unspecified')} · Case {escape(request.identity.case_id)} · Pu {request.actions.pu_kn:g} kN</p>
 <p>Analysis revision {escape(calc['analysis_revision'])} · Current revision {escape(calc['current_analysis_revision'])} · Basis {escape(calc['basis'])}</p>
-{analysis_basis}
-<p><strong>{heading} {status}</strong> · {result.envelope.review_status.value}</p>
+<p><strong>{heading}</strong> · {result.envelope.review_status.value}</p>
 <p>Section strength {calc['strength_status']} · Local restraint {calc['restraint_status']}</p>
 <p>Input SHA-256 <code>{input_hash}</code></p>
-<h2>Member restraint and additions</h2><table>
-<tr><th>Axis</th><th>Unsupported length (mm)</th><th>Effective length (mm)</th><th>Slenderness</th>
-<th>Class</th><th>Minimum eccentricity (mm)</th><th>Additional moment (kNm)</th><th>Restraint basis</th></tr>
-{axis_rows}</table>
+{_slender_basis_html(calc)}
 <h2>Signed action checks</h2><table>
 <tr><th>ID</th><th>Station (mm)</th><th>Mx (kNm)</th><th>My (kNm)</th><th>Utilization</th></tr>
 {''.join(action_rows)}</table>{governing}
