@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-12
+last_updated: 2026-12-29
 doc_type: guide
 ---
 
@@ -20,6 +20,14 @@ or a uniform spiral with the extra turns at each end. The spiral flag
 confinement requirements. A missing closure or end-turn declaration produces
 HOLD. An inadequate declared detail produces FAIL. The section-strength and
 local-restraint outcomes remain independently visible.
+
+The [F11 source checks](../../planning/engineering-verification.md#f11-circular-column-results)
+follow 0.34.0. For this short-column method the effective length divided
+by the diameter must exceed 3 and be below 12. Use the unsupported
+length for minimum eccentricity. A grade below M20 fails. Concrete above
+M60 needs separate evidence. The section alone cannot establish the
+physical placement of the spiral ends. Use the
+[member check](column-circular-member-detailing.md) for that evidence.
 
 ## Run the worked example
 
@@ -62,7 +70,10 @@ The 5% increase applies to the admitted short axial check. Run
 `--case spiral_wide` for a 120 mm spiral that fails the requested
 enhancement checks. The same pitch in `--case spiral_ordinary_wide`
 is checked as ordinary restraint without enhancement. The signed moment
-cases use the ordinary tied interaction basis.
+cases use the ordinary tied interaction basis. At 2,800 kN, missing
+anchorage evidence leaves the axial decision on HOLD with no enhancement
+applied. A confirmed inadequate anchorage fails. A demand above both
+capacities fails even when the end turns are unknown.
 
 This profile covers one short braced station. Slender circular members,
 shear, seismic confinement, splices, joints and member-wide fabrication

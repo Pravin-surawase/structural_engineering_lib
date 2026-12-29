@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.34.0 is published and verified](../getting-started/releases.md#v0340-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1232) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.34.0/public-install-verification.json) |
-| **Next** | [F11 · Check circular column detailing](engineering-verification.md#start-here). D13D stays paused. The synthetic building remains on HOLD. |
+| **Next** | [F11 · Check supplied slabs](engineering-verification.md#start-here). D13D stays paused. The synthetic building remains on HOLD. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
 | **Public guides** | [#1150](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1150) pinned five floor downloads to `v0.32.0` and verified them with their companion files. [#1151](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1151) repaired the first-use beam link and replayed the public exercises. |
@@ -14,22 +14,24 @@
 
 ## Next work
 
-Read the [slender member results](engineering-verification.md#f11-slender-column-results)
-and [short rectangles](engineering-verification.md#f11-rectangular-column-results).
-The [register](../verification/python-file-review.csv) has 62 of 106 F11
-entries awaiting a first full read. Read all contributing files in full
+Read the [circular results](engineering-verification.md#f11-circular-column-results),
+[F05 placement](engineering-verification.md#f05-results) and
+[F09 histories](engineering-verification.md#f09-results).
+The [register](../verification/python-file-review.csv) has 61 of 106 F11
+entries awaiting a first full read. Read each contributing file in full
 and freeze independent cases before editing.
 
-1. Start at `services/column_circular_detailing.py`. Trace COL05 and
-   COL07 through rings and spirals, confinement eligibility, bar centres,
-   physical pitch, signed bending, shear, lap coverage and anchorage.
-   Compare actual cuts and quantities with the drawing, report and BBS.
-   Preserve known failures when other evidence is missing.
-2. Retain the F11 signed stations, original 6 m D1 cut failure, D2
-   proposal, missing restraint, upper splice equilibrium, the 1,474 kN
-   reversal and all 92 unsafe substitutions in 1,260 C2 trials.
+1. Start at `codes/is456/slab/classification.py`. Trace one-way and two-way
+   supports, continuity, effective spans and load ownership into the
+   supplied strip checks. Compare signed support and span actions with
+   the physical faces, layer order, depth, strain, shear, serviceability
+   and summaries. Use S1 and SL06. Preserve the separate 63 FS1 flat-slab
+   controls and the F05 placement variants.
+2. Preserve the 40 circular cases and the held two-plane interaction,
+   the 6 m D1 cut failure and D2 proposal, signed stations, upper splice
+   equilibrium, the 1,474 kN reversal and 92 unsafe C2 substitutions.
 3. Keep the [supplied beam controls](../../Python/tests/integration/test_supplied_beam_workflow.py).
-   Continue through remaining column, slab, wall, stair, deep beam and
+   Continue through the remaining slab, wall, stair, deep beam and
    footing paths. Preserve ST1/2, SC1, S1, CF1 and FS1. Revisit SL01,
    WA01, SC02 and DB01 for actual fit. Leave connections and searches
    to F12 and F13.
@@ -331,6 +333,7 @@ staging and production decisions, and verify public delivery again.
 - [F11 supplied beams](engineering-verification.md#f11-supplied-beam-results) checked two beam lines, 24 saved trials and 48 reports. Preserve immediate service limits and independent strength failures.
 - [F11 rectangular columns](engineering-verification.md#f11-rectangular-column-results) checked both short workflows. Preserve the 80 controls, 14 paired decisions, six missing-hoop checks, 16 alternate input checks and separate D1/D2 cuts.
 - [F11 slender rectangles](engineering-verification.md#f11-slender-column-results) checked 83 action, station, lap and output cases plus six caller checks. Preserve stale diagnostics, the interior overload and both minimum eccentricities.
+- [F11 circular columns](engineering-verification.md#f11-circular-column-results) checked all 40 archived cases and 111 controls. Preserve four eligible schedules, the independent lap and shear failures and the need for actual spiral anchorage.
 - The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both connected options and the building remain on HOLD.
 <!-- HANDOFF:END -->
 

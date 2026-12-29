@@ -282,6 +282,16 @@ def calculate_tie_spacing(
     return min(least_lateral_dim, bar_spacing_limit, _MAX_TIE_SPACING_MM)
 
 
+def circular_bar_spacings(
+    diameter_mm: float, radius_mm: float, bar_dia_mm: float, count: int
+) -> tuple[float, float]:
+    """Clear chord between bars and centre spacing along the column periphery."""
+    return (
+        2 * radius_mm * math.sin(math.pi / count) - bar_dia_mm,
+        math.pi * diameter_mm / count,
+    )
+
+
 def check_bar_spacing(
     b_mm: float,
     D_mm: float,
@@ -293,7 +303,8 @@ def check_bar_spacing(
     """Check longitudinal bar spacing per IS 456 Cl 26.5.3.1(g).
 
     For four corner bars, uses the actual short and long face intervals.
-    For other bar counts, estimates spacing from the perimeter.
+    On a circle, cover here is measured to the longitudinal surface.
+    Other rectangular layouts use a perimeter estimate.
 
     Args:
         b_mm: Column width (mm). Must be > 0.
@@ -339,10 +350,9 @@ def check_bar_spacing(
         if effective_dia <= 0:
             return (0.0, False, ("Insufficient section size for bars and cover",))
 
-        # Arc spacing between bars
-        circumference = math.pi * effective_dia
-        # Clear spacing = (circumference - num_bars * bar_dia) / num_bars
-        clear_spacing = (circumference - num_bars * bar_dia_mm) / num_bars
+        clear_spacing, max_spacing = circular_bar_spacings(
+            D_mm, effective_dia / 2, bar_dia_mm, num_bars
+        )
     else:
         # Approximate clear spacing for a count-only perimeter layout.
         # Available perimeter = 2 * (b - 2*cover - bar_dia) + 2 * (D - 2*cover - bar_dia)
@@ -356,7 +366,7 @@ def check_bar_spacing(
         # Clear spacing between bars along the perimeter
         clear_spacing = (perimeter - num_bars * bar_dia_mm) / num_bars
 
-    max_spacing = clear_spacing
+        max_spacing = clear_spacing
     if not is_circular and num_bars == 4:
         # The gap used for fit is clear, while the maximum periphery
         # spacing is measured between bar centres.
@@ -548,8 +558,11 @@ def create_column_detailing(
     # ===========================================================
     # 3. Longitudinal steel limits (Cl 26.5.3.1a)
     # ===========================================================
+    # Cancel the common circle-area factor before testing the ratio limits.
     steel_ratio, is_min_ok, is_max_ok, ratio_warnings = check_longitudinal_limits(
-        Ag_mm2, asc_provided_mm2, at_lap_section=at_lap_section
+        D_mm**2 if is_circular else Ag_mm2,
+        num_bars * bar_dia_mm**2 if is_circular else asc_provided_mm2,
+        at_lap_section=at_lap_section,
     )
     all_warnings.extend(ratio_warnings)
 
@@ -576,17 +589,17 @@ def create_column_detailing(
     # ===========================================================
     # 6. Bar spacing (Cl 26.5.3.1g)
     # ===========================================================
-    bar_spacing_mm, bar_spacing_ok, spacing_warnings = check_bar_spacing(
-        b_mm, D_mm, cover_mm, bar_dia_mm, num_bars, is_circular
-    )
-    all_warnings.extend(spacing_warnings)
-
-    # ===========================================================
-    # 7. Tie diameter (Cl 26.5.3.2a)
-    # ===========================================================
     tie_dia_required_mm = calculate_tie_diameter(bar_dia_mm)
     if tie_dia_mm is None:
         tie_dia_mm = tie_dia_required_mm
+    # Nominal cover is to the outside of the enclosing ring.
+    longitudinal_cover = cover_mm + tie_dia_mm if is_circular else cover_mm
+    bar_spacing_mm, bar_spacing_ok, spacing_warnings = check_bar_spacing(
+        b_mm, D_mm, longitudinal_cover, bar_dia_mm, num_bars, is_circular
+    )
+    all_warnings.extend(spacing_warnings)
+
+    # 7. Tie diameter (Cl 26.5.3.2a)
     tie_dia_ok = tie_dia_mm >= tie_dia_required_mm
     if not tie_dia_ok:
         all_warnings.append(

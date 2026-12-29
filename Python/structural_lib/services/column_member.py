@@ -89,13 +89,11 @@ def _short_rectangular_profile(
         slenderness_y=le / geometry.b_mm,
         source_reference="IS 456:2000 Cl. 25.1.2, Cl. 25.2 Table 28",
     )
-    column = _rectangular_column_scope(
-        le, min(geometry.b_mm, geometry.D_mm), fck_nmm2, record
-    )
+    column = _column_scope(le, min(geometry.b_mm, geometry.D_mm), fck_nmm2, record)
     return le, short and column
 
 
-def _rectangular_column_scope(
+def _column_scope(
     le: float, least_dimension_mm: float, fck_nmm2: float, record: Callable[..., None]
 ) -> bool:
     """Screen grade and pedestal applicability even for explicitly restrained axes."""

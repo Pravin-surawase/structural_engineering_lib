@@ -591,7 +591,7 @@ def load_circular_member(
     """
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(CircularColumnInputV1, value)
-    return model_validate_or_error(CircularColumnInputV1, value)
+    return _validate_copied_input(CircularColumnInputV1, value)
 
 
 def check_circular_member(
@@ -1721,11 +1721,9 @@ def load_circular_column_detailing(
     ----------
     Uses the COL05 circular cage and checked member placement contract.
     """
-    if isinstance(value, CircularColumnDetailingInputV1):
-        return value
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(CircularColumnDetailingInputV1, value)
-    return model_validate_or_error(CircularColumnDetailingInputV1, value)
+    return _validate_copied_input(CircularColumnDetailingInputV1, value)
 
 
 def load_slender_column_member_detailing(

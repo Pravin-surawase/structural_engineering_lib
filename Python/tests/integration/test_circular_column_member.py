@@ -195,3 +195,64 @@ def test_eligible_spiral_does_not_enhance_interaction(length, method):
     assert calc["strength"]["enhancement_factor"] == (
         1.05 if method == "short_axial" else 1
     )
+
+
+@pytest.mark.parametrize(
+    "length,expected",
+    [(1350, "HOLD"), (1350.01, "PASS"), (5399.99, "PASS"), (5400, "HOLD")],
+)
+def test_short_column_interval_uses_effective_length(length, expected):
+    raw = deepcopy(_CASES["tied"]["request"])
+    raw["actions"]["check_station_mm"] = 1000
+    raw["geometry"]["unsupported_length_mm"] = length
+    result = column.check_circular_member(column.load_circular_member(raw))
+    assert result.engineering_status.value == expected
+    assert (result.calculation["strength"] is not None) == (expected == "PASS")
+
+
+@pytest.mark.parametrize(
+    "count,bar,diameter,boundary", [(16, 25, 500, 0.04), (20, 28, 1400, 0.008)]
+)
+def test_circular_steel_fraction_boundaries(count, bar, diameter, boundary):
+    raw = deepcopy(_CASES["tied"]["request"])
+    raw["actions"].update(mx_knm=0, my_knm=0)
+    for d in (diameter - 0.001, diameter, diameter + 0.001):
+        raw["geometry"].update(diameter_mm=d, unsupported_length_mm=6 * d)
+        raw["reinforcement"].update(
+            bar_count=count, bar_diameter_mm=bar, ring_radius_mm=d / 2 - 50 - bar / 2
+        )
+        result = column.check_circular_member(column.load_circular_member(raw))
+        if d == diameter:
+            assert result.calculation["steel_ratio"] == boundary
+        expected = 0.008 <= count * bar**2 / d**2 <= 0.04
+        assert result.engineering_status.value == ("PASS" if expected else "FAIL")
+
+
+@pytest.mark.parametrize("radius,status", [(169, "HOLD"), (169.01, "FAIL")])
+def test_room_for_minimum_transverse_steel_without_a_submitted_ring(radius, status):
+    raw = deepcopy(_CASES["missing_transverse"]["request"])
+    raw["reinforcement"]["ring_radius_mm"] = radius
+    result = column.check_circular_member(column.load_circular_member(raw))
+    assert result.engineering_status.value == status
+    assert any(i.code == "COLUMN.MINIMUM_HOOP_ROOM" for i in result.issues) == (
+        status == "FAIL"
+    )
+
+
+def test_section_revalidates_typed_input_and_binds_geometry_and_strength():
+    request = column.load_circular_member(_CASES["tied"]["request"])
+    unbraced = request.model_copy(
+        update={"geometry": request.geometry.model_copy(update={"braced": False})}
+    )
+    with pytest.raises(InputContractError):
+        column.load_circular_member(unbraced)
+    with pytest.raises(InputContractError):
+        column.check_circular_member(unbraced)
+    result = column.check_circular_member(request)
+    result.calculation["bars"][0]["x_from_left_mm"] -= 75
+    with pytest.raises(InputContractError):
+        column.render_circular_member_svg(result)
+    result = column.check_circular_member(request)
+    result.calculation["strength"]["governing_ratio"] = 0.01
+    with pytest.raises(InputContractError):
+        column.render_circular_member_html(result)
