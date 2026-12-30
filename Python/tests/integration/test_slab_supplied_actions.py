@@ -61,6 +61,18 @@ def _assert_governors(calculation, expected: dict[str, object]) -> None:
             region = key.removesuffix(".section_flexure")
             expected[f"{region}.supplied_strain"] = min(calculation.rows)
             expected[f"{region}.supplied_resistance"] = row_id
+        if key.endswith(".spacing"):
+            expected[key.removesuffix(".spacing") + ".clear_spacing"] = min(
+                calculation.rows
+            )
+        if key.endswith(".section_flexure"):
+            expected[key.removesuffix(".section_flexure") + ".cover"] = min(
+                calculation.rows
+            )
+        if key.endswith(".torsion_bar_diameter"):
+            expected[key.removesuffix(".torsion_bar_diameter") + ".clear_spacing"] = (
+                min(calculation.rows)
+            )
     assert calculation.governing_ids == expected
     assert set(calculation.governing_rows) == set(expected)
     for check_id, row_id in expected.items():
@@ -117,6 +129,22 @@ def _assert_row(
             row.checks[resistance].status
             == expected["checks"][f"{region}.area"]["status"]
         )
+    for key, frozen_check in expected["checks"].items():
+        if key.endswith(".spacing"):
+            name = key.removesuffix(".spacing")
+            diameter = expected["checks"][name + ".diameter"]["demand"]
+            gap = row.checks[name + ".clear_spacing"]
+            assert gap.status == "PASS" and gap.demand == diameter
+            assert gap.limit == pytest.approx(frozen_check["demand"] - diameter)
+            placed_checks.add(name + ".clear_spacing")
+        if key.endswith(".section_flexure"):
+            name = key.removesuffix(".section_flexure")
+            assert row.checks[name + ".cover"].status == "PASS"
+            placed_checks.add(name + ".cover")
+    for key in added_corner_checks:
+        gap_name = key.removesuffix(".torsion_bar_diameter") + ".clear_spacing"
+        assert row.checks[gap_name].status == "PASS"
+        placed_checks.add(gap_name)
     assert set(row.checks) == (
         set(expected["checks"])
         | added_corner_checks
@@ -528,3 +556,23 @@ def test_changed_load_invalidates_equivalent_coefficients_and_changed_result_is_
     other = replace(obj, calculation=replace(obj.calculation, rows={}))
     assert not other.is_ok
     assert summarize(other).status == "STALE"
+
+
+@pytest.mark.parametrize("delta", [-0.001, 0, 0.001])
+def test_sl01_edge_and_corner_fit_survives_missing_coverage(delta):
+    payload = request_payload(FIXTURE, "B04", "builtin", "missing_B")
+    for name in ("torsion", "edge_strip"):
+        payload["reinforcement"][name + "_bar_diameter_mm"] = 8
+        payload["reinforcement"][name + "_bar_spacing_mm"] = 16 + delta
+    out = slab.check_action_set(slab.load_action_set(payload))
+    assert out.calculation.coverage == "HOLD"
+    checks = out.calculation.rows["A"].checks
+    for name in ("edge_strips", "x_min_y_min"):
+        gap = checks[name + ".clear_spacing"]
+        assert gap.demand == 8 and gap.limit == pytest.approx(8 + delta)
+        assert gap.status == ("PASS" if delta >= 0 else "FAIL")
+    assert checks["x_min_y_min.torsion_physical_coverage"].status == "HOLD"
+    assert "x_max_y_max.clear_spacing" not in checks
+    if delta < 0:
+        assert out.engineering_status == "FAIL"
+        assert "A.x_min_y_min.clear_spacing" in summarize(out).failed_checks

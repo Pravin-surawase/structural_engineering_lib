@@ -88,7 +88,7 @@ def _reviewed_service(
 
 _PLACED_SCOPE = (
     "Two touching straight rows per declared face. No opposite steel credit. "
-    "Check cover, clearances, anchorage and local edge and corner steel separately."
+    "Check anchorage and local edge and corner steel separately."
 )
 
 
@@ -164,7 +164,8 @@ def _continuous_section(
         build = partial(
             _PlacedContinuousInput,
             d_negative_mm=support,
-            d_distribution_mm=min(dist_bottom, dist_top),
+            d_distribution_mm=dist_bottom,
+            d_top_distribution_mm=dist_top,
         )
     data = build(
         geometry=SolidRectangularSlabGeometry(

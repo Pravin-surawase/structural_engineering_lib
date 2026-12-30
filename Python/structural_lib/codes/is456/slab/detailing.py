@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 from structural_lib.codes.is456.common.supplied_flexure import (
     OppositeLayer,
@@ -60,6 +60,64 @@ class ProvidedSlabBars:
     @property
     def area_mm2_per_m(self) -> float:
         return math.pi * self.diameter_mm**2 / 4.0 * 1000.0 / self.spacing_mm
+
+
+_FIT_SCOPE = (
+    "Checks unbundled rows using diameter-based spacing and cover bounds where "
+    "centroids are known. Verify aggregate, exposure, fire, edge offsets, "
+    "local congestion and placement tolerances separately."
+)
+
+
+@dataclass(frozen=True)
+class _SlabClearance:
+    check: str
+    available_mm: float
+    required_mm: float
+    source: str
+    passed: bool = field(init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "passed", self.available_mm >= self.required_mm)
+
+
+def _row_clearances(
+    bars: ProvidedSlabBars,
+    thickness_mm: float,
+    *depths_mm: float,
+) -> tuple[_SlabClearance, ...]:
+    """Necessary limits for separate bars. A pitch limit is not a clear gap.
+
+    Use the same unbundled-row screen for secondary steel. A spacing
+    calculation's reference depth alone does not locate a distribution bar.
+    """
+    phi = bars.diameter_mm
+    gap = _SlabClearance(
+        "clear_spacing",
+        bars.spacing_mm - phi,
+        phi,
+        "IS 456:2000 Cl. 26.3.2(a), separate-bar screen",
+    )
+    if not depths_mm:
+        return (gap,)
+    cover = min(min(d, thickness_mm - d) for d in depths_mm) - phi / 2
+    return gap, _SlabClearance("cover", cover, phi, "IS 456:2000 Cl. 26.4.1")
+
+
+def _parallel_gap(
+    thickness_mm: float,
+    first_mm: float,
+    second_mm: float,
+    d_first_mm: float,
+    d_second_mm: float,
+) -> _SlabClearance:
+    """Parallel rows measured from opposite faces. Crossings may touch."""
+    return _SlabClearance(
+        "parallel_gap",
+        d_first_mm + d_second_mm - thickness_mm - (first_mm + second_mm) / 2,
+        max(15.0, first_mm, second_mm),
+        "IS 456:2000 Cl. 26.3.2(c), projected parallel rows",
+    )
 
 
 @dataclass(frozen=True)
@@ -346,6 +404,7 @@ class SlabReinforcementRegionResult:
     diameter_passed: bool
     spacing_passed: bool
     supplied_flexure: SlabStripCheck | None = None
+    clearances: tuple[_SlabClearance, ...] = ()
 
     @property
     def is_adequate(self) -> bool:
@@ -353,6 +412,7 @@ class SlabReinforcementRegionResult:
             self.area_passed
             and self.diameter_passed
             and self.spacing_passed
+            and all(check.passed for check in self.clearances)
             and (self.supplied_flexure is None or self.supplied_flexure.is_adequate)
         )
 
@@ -431,6 +491,11 @@ def check_slab_reinforcement_region(
         area_passed=required is not None and provided >= required,
         diameter_passed=bars.diameter_mm <= maximum_diameter,
         spacing_passed=bars.spacing_mm <= maximum_spacing,
+        clearances=(
+            _row_clearances(bars, overall_depth_mm)
+            if distribution_only
+            else _row_clearances(bars, overall_depth_mm, effective_depth_mm)
+        ),
     )
 
 
@@ -466,9 +531,10 @@ def _check_supplied_strips(
     thickness_mm: float,
     fck: float,
     fy: float,
+    opposite_pairs: tuple[tuple[int, int], ...] = (),
 ) -> tuple[tuple[_CheckedStrip, ...], SlabShearResult]:
     """Check every strip, including those beyond the singly reinforced limit."""
-    checked = tuple(
+    checked = [
         _CheckedStrip(
             cut,
             bars,
@@ -484,7 +550,24 @@ def _check_supplied_strips(
             ),
         )
         for cut, bars in rows
-    )
+    ]
+    # Only a placed pair establishes two actual centroids. Preserve these
+    # checks even when sizing has already failed at a different cut.
+    for i, j in opposite_pairs:
+        first, second = checked[i], checked[j]
+        gap = _parallel_gap(
+            thickness_mm,
+            first.bars.diameter_mm,
+            second.bars.diameter_mm,
+            first.sizing.effective_depth_mm,
+            second.sizing.effective_depth_mm,
+        )
+        for index in (i, j):
+            row = checked[index]
+            steel = row.reinforcement
+            checked[index] = replace(
+                row, reinforcement=replace(steel, clearances=(*steel.clearances, gap))
+            )
     # A conservative screen over active tension rows. These independent
     # minima need not describe one physical bar. Zero-action rows do not govern.
     active = [row for row in checked if row.sizing.signed_moment_knm_per_m]
@@ -500,4 +583,4 @@ def _check_supplied_strips(
             beam_or_wall_supported=True,
         )
     )
-    return checked, shear
+    return tuple(checked), shear

@@ -245,3 +245,28 @@ def test_flat_slab_positions_retain_failure_and_missing_evidence(
     assert (actual["resistance_knm_per_m"] is not None) == (status == "PASS")
     assert (r["opposite_net_force_n_per_m"] is not None) == reviewed
     assert data["complete_engineering_design_approved"] is False
+
+
+def test_flat_slab_cover_shortfall_survives_missing_bottom_evidence():
+    q = _payload()
+    q["bar_layout"] = {
+        "top_clear_cover_mm": 9,
+        "bottom_clear_cover_mm": 20,
+        "top_outer_direction": "x",
+        "bottom_outer_direction": "y",
+    }
+    response = TestClient(_app()).post(
+        "/api/v1/design/flat-slab/regular-interior", json=q
+    )
+    assert response.status_code == 200
+    data = response.json()["data"]
+    zone = data["reinforcement"]["x"]["column_strip_negative"]
+    check = next(
+        c for c in zone["provided_check"]["clearances"] if c["check"] == "cover"
+    )
+    assert not check["passed"] and check["available_mm"] == 9
+    assert zone["opposite_basis"] == "bottom_evidence_held"
+    assert any("unbundled" in s for s in data["held_cases"])
+    assert any("bottom development" in s for s in data["held_cases"])
+    assert zone["status"] == data["status"] == "FAIL"
+    assert data["complete_engineering_design_approved"] is False

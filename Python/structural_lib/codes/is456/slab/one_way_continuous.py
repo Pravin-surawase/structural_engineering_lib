@@ -129,6 +129,7 @@ class _PlacedContinuousInput(ContinuousOneWaySlabInput):
 
     d_negative_mm: float
     d_distribution_mm: float
+    d_top_distribution_mm: float
 
     @property
     def support_depth_mm(self) -> float:

@@ -9,7 +9,9 @@
 
 ## Start here
 
-**F11 continues with SL01 slab placement.** The [strap review](#f11-strap-footing-results)
+**Finish F11 with member entry points and reports.** Reconcile the
+22 queued files against the [exit criteria](#f11-one-meaning-for-each-member-decision).
+[SL01](#f11-slab-placement-results) and the [strap review](#f11-strap-footing-results)
 applied the [shared decision rules](#f11-shared-decision-results) to ST1
 and ST2. Keep declared dimensions, actual geometry and verified resistance
 distinct through the public result. Finish this programme at F14.
@@ -98,7 +100,7 @@ apply these questions to the next family.
    Rebuild affected depths, strength, serviceability and detailing after a
    change. Preserve unaffected decisions. A sizing area alone cannot
    establish fitness of a supplied arrangement.
-4. **Test the architecture against other families.** Continue SL01
+4. **Test the architecture against other families.** Preserve SL01
    from the [slab benchmarks](../verification/is456-slab-evidence.md#accepted-benchmark-ledger).
    Preserve the reference actions. Trace actual bar centres, cover,
    clear gaps and layer order into depths, effective width, strain,
@@ -206,9 +208,10 @@ F14 ends this review. It does not authorise publication or restart D13D.
 
 The [register](../verification/python-file-review.csv) now records 267
 full reads and 198 first reads pending out of 465 tracked library files.
-The strap review read 25 files at `963fdfd1`, including six first reads.
-At that base, 242 of the 267 files matched their recorded Git content.
-After five library edits 237 match and 30 differ, including the corrections
+SL01 revisited 13 files at `156b8738`, including the flat slab and summary
+callers. At that base 238 of the 267 files matched their recorded Git
+content after the rereads. After 11 library edits 227 match and 40 differ,
+including the corrections
 themselves. Reconcile each changed file with its linked evidence and read it
 fully when its decision is in scope. An unchanged file can still have
 different callers or invalid assumptions.
@@ -564,7 +567,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. [Isolated footings](#f11-isolated-footing-results) checked in source. [Combined footings](#f11-combined-footing-results) checked in source. [Shared decisions](#f11-shared-decision-results) checked for signed beams and slab cuts. [Strap footings](#f11-strap-footing-results) checked for ST1 and ST2. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. Revisit SL01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. [Isolated footings](#f11-isolated-footing-results) checked in source. [Combined footings](#f11-combined-footing-results) checked in source. [Shared decisions](#f11-shared-decision-results) checked for signed beams and slab cuts. [Strap footings](#f11-strap-footing-results) checked for ST1 and ST2. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. [SL01 fit](#f11-slab-placement-results) checked. Finish the public member entry points. |
 | [F12 · Connections](#f12-one-consistent-model-across-members) | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | [F13 · Sizing and selection](#f13-verification-before-selection) | Candidate generation, actual verification, quantities and price | Reproduce the exhaustive results and prove any pruning or reuse. |
 | [F14 · Outputs and regression](#f14-one-answer-across-supported-interfaces) | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity on clean installations. |
@@ -3016,9 +3019,59 @@ outside the strap result.
 Reproduce the grid and decisive boundaries from the checkout with
 `./scripts/python_runtime.sh -m pytest Python/tests/codes/is456/strap_footing Python/tests/integration/test_strap_regions.py Python/tests/integration/test_strap_footing_publication.py Python/tests/integration/test_family_engineering_reference.py fastapi_app/tests/test_strap_footing.py`.
 
-**Next.** Review SL01 placement against the B01 and B03 baselines and
-the S1 and FS1 controls before closing F11. D13D stays paused and the
-synthetic G+1 building stays on HOLD.
+## F11 slab placement results
+
+**SL01.** On both 0.35.0 and `156b8738`, checking maximum pitch and
+rejecting overlap still allowed 90 of 180 synthetic layouts to pass with
+insufficient clearance. A separate P8 implementation and flat, continuous
+and panel consumers needed the same decision. The detailing owner now
+compares clear spacing, available cover and the projected gap between
+opposite parallel rows. Consumers retain dimensions and failures alongside
+held corner coverage, development or service evidence. Keep the local
+flexural response separate. It cannot certify a layout.
+
+**Reproduce.** Freeze the [B01 and B03 ledger](../verification/is456-slab-evidence.md#accepted-benchmark-ledger)
+and original SL01 inputs first. Use M20, Fe415 and a 1 m strip. At
+10 kN/m² the simply supported 3 m strip gives 11.25 kN·m/m and
+15 kN/m. Solving the concrete resultant and lever arm by decimal
+bisection gives 260.726630425 mm²/m for sizing at d = 125 mm.
+The actual Ø10 at 250 mm gives 314.159265359 mm²/m and 13.421563690
+kN·m/m using fy/1.15. B03 uses the separately reviewed 0.08 and 0.06
+coefficients on the 4 m short span, giving 12.8 and 9.6 kN·m/m.
+Compare moments within 1e-12 kN·m/m and sizing within 1e-7 mm²/m.
+Classify before display rounding.
+
+For the 150 mm B01 slab use d of 125, 130, 135, 136, 140 or 144 mm.
+Cross Ø8, Ø10 or Ø12 distribution bars with pitches of 6, 8, 10, 15,
+20, 25, 35, 150, 250 or 300 mm. Reject the 36 overlaps. Of 144 valid
+inputs, 96 fail and 48 pass the bounded checks. The previous six area
+failures remain. Main cover is 150 − d − 5 mm. Compare pitch less diameter
+against diameter for separate rows. Use both face centroids for a placed
+pair. Two 20 mm covers and four Ø8 layers in 80 mm leave only 8 mm
+between parallel inner rows against 15 mm. Orthogonal crossings can touch.
+The top reversal control changes the parallel gap from 91 to 79 mm
+without moving the bottom steel. Test either side of each boundary.
+
+**Scope.** Use the ordinary separate-bar assumptions of
+[IS 456:2000, 26.3.2 and 26.4.1](https://www.cracindia.in/admin/uploads/IS-456.pdf#page=58).
+Applying the diameter floor also to secondary bars is a conservative
+library screen. No relaxation for groups or special compaction. The
+periodic models do not supply aggregate size, edge offsets, exposure,
+fire or installation tolerance evidence. Check these separately. A
+declared reference depth does not locate an orthogonal row. No full
+cage, slab or project approval follows.
+
+**Controls.** Run
+`./scripts/python_runtime.sh -m pytest Python/tests/integration/test_slab_supplied_flexure.py Python/tests/integration/test_slab_supplied_actions.py Python/tests/integration/test_flat_slab_supplied.py fastapi_app/tests/test_flat_slab.py`.
+Replay S1 (216 plus four local strips and 36 signed cuts), FS1
+(63 × five arrangements, 2,520 regions including the 15 flags in
+each arrangement), 432 ordinary and 126 mixed flat variants, 288
+action comparisons, 920 F05 comparisons and the 136 prior F11 controls.
+These overlap. Compare the original inputs, saved requests and HTTP
+output. Recalculate on upgrade. Current source has changed since 0.35.0.
+
+**Next.** Reconcile the remaining F11 files and verify the member
+decisions through reporting. D13D stays paused and G+1 stays on HOLD.
 
 ## First session
 

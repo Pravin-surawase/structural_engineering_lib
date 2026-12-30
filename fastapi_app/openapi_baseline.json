@@ -19766,6 +19766,39 @@
         "title": "FlatSlabBarLayoutRequest",
         "type": "object"
       },
+      "FlatSlabClearanceResponse": {
+        "properties": {
+          "available_mm": {
+            "title": "Available Mm",
+            "type": "number"
+          },
+          "check": {
+            "title": "Check",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "required_mm": {
+            "title": "Required Mm",
+            "type": "number"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "check",
+          "available_mm",
+          "required_mm",
+          "source",
+          "passed"
+        ],
+        "title": "FlatSlabClearanceResponse",
+        "type": "object"
+      },
       "FlatSlabDirectionDetailingRequest": {
         "additionalProperties": false,
         "properties": {
@@ -20229,6 +20262,13 @@
             "title": "Area Passed",
             "type": "boolean"
           },
+          "clearances": {
+            "items": {
+              "$ref": "#/components/schemas/FlatSlabClearanceResponse"
+            },
+            "title": "Clearances",
+            "type": "array"
+          },
           "diameter_passed": {
             "title": "Diameter Passed",
             "type": "boolean"
@@ -20288,6 +20328,7 @@
           }
         },
         "required": [
+          "clearances",
           "supplied_flexure",
           "region_id",
           "required_for_moment_mm2_per_m",

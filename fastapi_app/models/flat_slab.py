@@ -151,7 +151,16 @@ class FlatSlabSuppliedFlexureResponse(BaseModel):
     source: str
 
 
+class FlatSlabClearanceResponse(BaseModel):
+    check: str
+    available_mm: float
+    required_mm: float
+    source: str
+    passed: bool
+
+
 class FlatSlabProvidedCheckResponse(BaseModel):
+    clearances: list[FlatSlabClearanceResponse]
     supplied_flexure: FlatSlabSuppliedFlexureResponse
     region_id: str
     required_for_moment_mm2_per_m: float | None

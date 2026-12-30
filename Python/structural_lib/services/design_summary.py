@@ -8,6 +8,7 @@ from typing import Any
 from structural_lib.codes.is456.slab.detailing import (
     SlabStripCheck,
     _CheckedSlabFailure,
+    _SlabClearance,
 )
 from structural_lib.codes.is456.slab.models import SlabCapacityFailureResult
 from structural_lib.codes.is456.slab.shear import SlabShearResult
@@ -147,6 +148,23 @@ def _strip(
     ]
 
 
+def _clearance_failures(
+    region: str, clearances: tuple[_SlabClearance, ...]
+) -> list[CheckSummary]:
+    return [
+        CheckSummary(
+            f"{region}.{item.check}",
+            "FAIL",
+            item.available_mm,
+            "mm",
+            item.required_mm,
+            reason=item.source,
+        )
+        for item in clearances
+        if not item.passed
+    ]
+
+
 def _slab_checks(
     c: (
         CompleteOneWaySlabDesignResult
@@ -176,6 +194,9 @@ def _slab_checks(
         if not isinstance(c, _CheckedSlabFailure):
             return checks
         for row in c.strips:
+            checks.extend(
+                _clearance_failures(row.sizing.region_id, row.reinforcement.clearances)
+            )
             strip = row.reinforcement.supplied_flexure
             if strip:
                 name = row.sizing.region_id
@@ -217,6 +238,7 @@ def _slab_checks(
             c.negative_reinforcement,
             c.distribution_reinforcement,
         ):
+            checks.extend(_clearance_failures(region.region_id, region.clearances))
             if region.supplied_flexure:
                 checks.extend(
                     _strip(
@@ -239,6 +261,7 @@ def _slab_checks(
         ):
             for zone in zones:
                 steel = zone.reinforcement
+                checks.extend(_clearance_failures(zone.region_id, steel.clearances))
                 if steel.supplied_flexure:
                     checks.extend(
                         _strip(
@@ -249,6 +272,10 @@ def _slab_checks(
                     checks.append(
                         CheckSummary(zone.region_id + ".reinforcement", "FAIL")
                     )
+        edge = panel.edge_strip_reinforcement
+        checks.extend(_clearance_failures(edge.region_id, edge.clearances))
+        for corner in panel.corner_torsion:
+            checks.extend(_clearance_failures(corner.corner.value, corner.clearances))
         if not panel.nominal_reinforcement_is_adequate:
             checks.append(CheckSummary("panel.reinforcement", "FAIL"))
         if any(
@@ -335,6 +362,17 @@ def _action_checks(
                             reason=item.reason,
                         )
                     )
+                elif name.endswith((".cover", ".parallel_gap", ".clear_spacing")):
+                    checks.append(
+                        CheckSummary(
+                            f"{row_id}.{name}",
+                            item.status,
+                            item.limit,
+                            "mm",
+                            item.demand,
+                            row_id=row_id,
+                        )
+                    )
                 else:
                     checks.append(
                         CheckSummary(
@@ -383,6 +421,9 @@ def _flat_slab_checks(c: RegularInteriorFlatSlabDesignResult) -> list[CheckSumma
             )
         )
         for zone in group.regions:
+            checks.extend(
+                _clearance_failures(zone.region_id, zone.provided_check.clearances)
+            )
             strip = zone.provided_check.supplied_flexure
             # The region owns the decision when opposite steel is unverified.
             held = zone.opposite_basis in (

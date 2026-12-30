@@ -17,8 +17,10 @@ from structural_lib.codes.is456.slab.coefficients import (
     TwoWayPanelCoefficientSet,
 )
 from structural_lib.codes.is456.slab.detailing import (
+    _FIT_SCOPE,
     SlabReinforcementRegionResult,
     _CheckedSlabFailure,
+    _SlabClearance,
 )
 from structural_lib.codes.is456.slab.models import (
     SlabCapacityFailureResult,
@@ -187,6 +189,17 @@ def _ratio(demand: float, limit: float, passed: bool) -> SlabActionCheckV1:
     )
 
 
+def _clearance_checks(
+    checks: dict[str, SlabActionCheckV1],
+    region: str,
+    clearances: tuple[_SlabClearance, ...],
+) -> None:
+    for item in clearances:
+        checks[f"{region}.{item.check}"] = _ratio(
+            item.required_mm, item.available_mm, item.passed
+        )
+
+
 def _bar_checks(
     checks: dict[str, SlabActionCheckV1],
     region: str,
@@ -213,6 +226,7 @@ def _bar_checks(
         spacing, value.maximum_spacing_mm, value.spacing_passed
     )
 
+    _clearance_checks(checks, region, value.clearances)
     supplied = value.supplied_flexure
     if supplied is not None:
         checks[f"{region}.supplied_strain"] = _ratio(
@@ -468,6 +482,7 @@ def _two_way_row(
                 corner.maximum_diameter_mm,
                 corner.diameter_passed is True,
             )
+        _clearance_checks(checks, corner.corner.value, corner.clearances)
         if corner.physical_coverage_status == "HOLD":
             checks[f"{corner.corner.value}.torsion_physical_coverage"] = (
                 SlabActionCheckV1(
@@ -600,6 +615,7 @@ def check_action_set(
         engineering_status=_status((uls, service, "HOLD" if missing else "PASS")),
         limitations=(
             "Checks the declared factored UDL rows on one supplied geometry and reinforcement revision.",
+            _FIT_SCOPE,
             *((_PLACED_SCOPE,) if request.geometry.bar_layout else ()),
             "Reviewed span/depth is the admitted serviceability check. Direct deflection and crack width require separate evidence.",
         ),

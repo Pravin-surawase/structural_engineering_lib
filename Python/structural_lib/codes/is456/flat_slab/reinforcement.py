@@ -28,10 +28,13 @@ from structural_lib.codes.is456.slab._flexure import (
     calculate_ast_from_rectangular_stress_block,
 )
 from structural_lib.codes.is456.slab.detailing import (
+    _FIT_SCOPE,
     ProvidedSlabBars,
     SlabReinforcementRegionResult,
     _check_strip_layers,
+    _parallel_gap,
     _placed_depth_mm,
+    _SlabClearance,
     check_slab_reinforcement_region,
 )
 from structural_lib.codes.is456.slab.models import SlabContractError
@@ -325,6 +328,7 @@ def _design_region(
     fy_n_per_mm2: float,
     opposite_basis: str,
     bottom: OppositeLayer | None,
+    gap: _SlabClearance | None,
 ) -> FlatSlabRegionReinforcementResult:
     factored_moment_knm = abs(signed_moment_knm)
     limiting_neutral_axis_depth_mm = (
@@ -377,6 +381,10 @@ def _design_region(
     flat_slab_maximum_spacing_mm = 2.0 * overall_depth_mm
     spacing_passed = bars.spacing_mm <= flat_slab_maximum_spacing_mm
     held = opposite_basis in ("bottom_evidence_held", "top_extent_held")
+    if gap is not None:
+        provided_check = replace(
+            provided_check, clearances=(*provided_check.clearances, gap)
+        )
     failed = not provided_check.is_adequate or not spacing_passed
     if held:
         # A wholly yielded compression row with zero concrete displacement
@@ -448,6 +456,7 @@ def _design_direction(
         top_d = bottom_d = panel.geometry.conservative_effective_depth_mm
         support_basis = span_basis = "declared_single_layer"
         other = None
+        gap = None
         if layout is not None:
             top_d = _placed_depth_mm(
                 thickness,
@@ -468,6 +477,9 @@ def _design_direction(
                     if layout.bottom_outer_direction == axis
                     else _largest_bar_mm(crossing, "positive")
                 ),
+            )
+            gap = _parallel_gap(
+                thickness, top.diameter_mm, bottom.diameter_mm, top_d, bottom_d
             )
             # Only the continuous bottom row of this same strip crosses the support.
             other = OppositeLayer(bottom.area_mm2_per_m, thickness - bottom_d)
@@ -496,6 +508,7 @@ def _design_direction(
                 effective_depth_mm=top_d,
                 opposite_basis=support_basis,
                 bottom=other,
+                gap=gap,
                 **common,
             ),
             _design_region(
@@ -505,6 +518,7 @@ def _design_direction(
                 effective_depth_mm=bottom_d,
                 opposite_basis=span_basis,
                 bottom=None,
+                gap=gap,
                 **common,
             ),
         )
@@ -642,6 +656,7 @@ def design_regular_interior_flat_slab_reinforcement(
             design_input.serviceability_acceptance_reference,
         ),
         limitations=(
+            _FIT_SCOPE,
             (
                 "Periodic areas at the declared depth exclude opposite steel and physical placement."
                 if layout is None
