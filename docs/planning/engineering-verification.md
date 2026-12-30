@@ -9,11 +9,12 @@
 
 ## Start here
 
-**Continue F11 with isolated footings.** Read the [deep beam results](#f11-deep-beam-results)
-and start at `codes/is456/footing/bearing.py`. Reconstruct the F1–F2 cases.
-Trace service sizing, factored soil pressure, both flexural and shear
-directions, punching, supporting area, load transfer, physical dowels
-and the saved decision. Preserve the F06 cage and movement controls.
+**Continue F11 with combined footings.** Read the [isolated footing results](#f11-isolated-footing-results).
+Start at `design/is456/combined_footing.py` and follow the service and
+section owners. Reconstruct all 168 CF1 cases including the 24 flagged.
+Check pressure equilibrium, both columns, signed moments, actual bar
+layers, strain, F08 cuts, punching and the saved decision. Preserve F1–F2
+and the F06 cage and movement controls.
 Continue one member family at a time through the [review sequence](#review-sequence).
 Use the [file register](../verification/python-file-review.csv) and
 [professional review questions](#professional-practice-during-the-review).
@@ -290,7 +291,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. Next verify isolated footings and F1–F2. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. Revisit SL01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. [Isolated footings](#f11-isolated-footing-results) checked in source. Next verify combined footings and CF1. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. Revisit SL01 for actual fit. |
 | F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
 | F14 · Outputs and regression | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity through consumers. Repeat original, corrected, stale and incomplete examples on a clean install before making a release claim. |
@@ -2395,8 +2396,90 @@ Allow 1e−6 for printed arithmetic only.
 The external check of statics does not turn this member calculation into
 a support, bearing, strut or nodal capacity design. Review the load path,
 project exposure, tolerances, construction sequence and any non-straight
-anchorage separately. No project approval or release follows. Continue
-F11 with isolated footings and F1–F2. Keep G+1 on HOLD and D13D paused.
+anchorage separately. No project approval or release follows. The next
+review covers [isolated footings and F1–F2](#f11-isolated-footing-results).
+
+## F11 isolated footing results
+
+**30 December 2026 · Source correction after 0.35.0.** The published
+[0.35.0 wheel](https://pypi.org/project/structural-lib-is456/0.35.0/#files)
+(SHA-256 `3e513b150a1e1e81b611c19f24c452ddd4393dbb41fa808eb923df8eb8013a6a`)
+was installed separately with the installation and tools checked against
+[the release inventory](../verification/library-0350-dependencies.json).
+At `60e58617` the only Python changes after the tag were in two example
+files. Since `e2378554`, F06–F08 had already changed cage fit, bond and
+physical shear. Read all 30 contributing library files in the
+[register](../verification/python-file-review.csv) and both footing HTTP
+files in full at that starting revision. Reviewed the changes in
+`8f12cdb4` against it. Total coverage is 254 of 465 library files.
+31 of 106 F11 entries still await a first read.
+
+### What the independent checks established
+
+- Preserve the [F1 and F2 fixtures](../verification/india-1c-isolated-footing-workflow-evidence.md).
+  Recreated the frozen results for five declarations × twelve path conditions,
+  eight pressures × seventeen depths × two bar sets and eight depth searches.
+  F1 gave 45 FAIL, six HOLD and nine PASS. The five original declarations
+  still give three FAIL and two HOLD. For all 272 F2 rows a missing dowel
+  route holds the design. With the corresponding synthetic reviewed route
+  and zero nominal movement they pass. All eight searches first qualify at
+  585 mm. At 165 kPa the mat uses 38 Ø12 each way and the governing
+  utilisation is 0.999641. The placement assumption only applies to those tests.
+- Per build, 620 inputs through Python, saved JSON recalculation and the
+  HTTP adapter gave 25,805 matching comparisons. The installed lane used
+  the released library with the repository HTTP consumer. All 330
+  [F06 controls](#f06-results) agreed, including the 34 failed bends,
+  34 failed hooks and 34 held straights with no placement allowance.
+  The three hand benchmarks matched 30, 30 and 20 quantities at their
+  recorded precision.
+- New targets generated independently with 48-digit decimal arithmetic
+  (SHA-256 `02d86fe2a1daedba05478eb6713af78d938260a7d789fc3f94124022259996fc`)
+  included 20 strip and perimeter cases. Integrate uniform net reaction
+  outside each column face for moment and beyond each physical cut for
+  shear. Sum the strips outside the punching perimeter independently.
+  Rotate the rectangle, test a 900 × 300 mm loaded area with shape factor
+  5/6 and probe flexure and punching at ±0.001 kN from the limits.
+  Both builds matched. Numerical comparisons use 10⁻⁹ relative or absolute
+  tolerance. Status, counts and decisions at limits must agree exactly.
+  Use the [NPTEL footing examples](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m11l28.pdf)
+  for section conventions. Keep rounded hand values separate from software limits.
+
+### Where the public decision changed
+
+The original cases missed six incorrect passes in 27 new end-to-end
+controls. Three become FAIL and three HOLD. Another five controls exposed
+a false failure, two selection changes and two incorrect strength labels.
+All 27 now match. Nine additional input and receipt controls agree.
+Saved requests and HTTP calculations reproduced the extra cases, including
+six further probes around the physical punching boundary.
+
+| Decision | Independent control and correction |
+|---|---|
+| Service plan | Use the supplied gross service load including weight and cover soil. Compare areas on the 50 mm grid in decimal input units. 492 kN on 4 m² equals 123 kPa and passes. At 128 kPa, 414.72 kN needs 1,800 mm and another 0.000001 kN needs 1,850. Preserve a square after column fit. The separate sizing function honours both signs of a 0.0005 kN·m moment. |
+| Flexure and shear | Keep the face moments and strain checks on placed bars. For the 2 m pad at 1,200 kN each face moment is 192 kN·m. For the 1,362 kN control the 444 and 432 mm cuts give 0.941426 and 1.000192. Neither row continues another d. The common-depth screen passed. Retain the failed pair, fail calculation and show the governing direction even when the overall design already failed. At 1,361 kN both pass. |
+| Punching | Keep the conservative common depth for demand when bounded by the actual layers. Confirm the full interior perimeter still fits at the shallower physical depth. With width 2,000 mm and column width 1,100 mm, d = 900 mm reaches the edge. At overall thickness 964.999 mm the perimeter fits. At 965 mm or above, HOLD for a different perimeter method. |
+| Supporting area | For the submitted concentric 1V:2H spread, limit the increase of each side to the least of 4D and the two plan differences. Check every thickness. A 450 mm square on a 3 m pad at D = 585 mm can contain 7,784,100 mm². One more mm² fails. The 8,000,000 mm² case first fits at D = 595 mm on the 5 mm grid. Never increase or replace an approved input. |
+| Contact laps | Check the receiving column bars as well as the dowels. With four Ø25 dowels paired one-to-one to four Ø22 Fe415 bars, the receiving bound is 548.988 kN. At 1,300 kN the 250 mm square column leaves 596.875 kN excess, so FAIL. At 1,240 kN it passes. For Ø12 at 361.05 N/mm² and compression bond 2.8 N/mm² the development length is 386.839286 mm rounded for display. Check both sides at the unrounded value and ±0.001 mm. |
+| Scope and reporting | Above 1,000 mm thickness the bottom mat cannot establish the 360 mm²/m minimum in each direction at both faces. HOLD for top steel and preserve any known failure. Restrict direct mat checks to supported grades through M40. Revalidate copied actions and paths. Reject mismatched transfer grades for detailing. Report soil pressure, area, both cuts, punching and lap checks. Only a current PASS can qualify for a cost comparison. |
+
+See [IS 456:2000 §§34.4–34.5.2](https://www.cracindia.in/admin/uploads/IS-456.pdf#page=79)
+for the transfer and face requirements. The containment test is a geometric
+upper bound on the declared basis. Approval of the support geometry, restraint,
+same-grade lap distribution, soil, settlement and construction conditions
+remain external. A scalar transfer alone cannot establish anchorage.
+Recalculate saved requests with the corrected code before reusing any
+schedule, quantity or cost. The published 0.35.0 files remain unchanged.
+
+Run from the repository root, including the [boundary tests](../../Python/tests/test_footing_layout_search.py).
+
+```bash
+./scripts/python_runtime.sh -m pytest Python/tests/test_footing*.py Python/tests/regression/test_golden_vectors_footing.py Python/tests/integration/test_supplied_footing_workflow.py Python/tests/integration/test_footing_composed_publication.py Python/tests/integration/test_design_summary.py
+./scripts/python_runtime.sh -m pytest fastapi_app/tests/test_footing.py fastapi_app/tests/test_library_core.py
+```
+
+Next check combined footings against all 168 CF1 cases and F08.
+Keep G+1 on HOLD and D13D paused. This review covers concentric isolated
+pads. The signed B2 connection and torsional reactions remain separate.
 
 ## First session
 

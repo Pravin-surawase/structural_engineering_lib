@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-28
+last_updated: 2026-12-30
 doc_type: reference
 task: INDIA-1C
 ---
@@ -14,6 +14,18 @@ the source workflow. [F06](../planning/engineering-verification.md#f06-results)
 adds assembled mat checks. The benchmarks below specify zero transverse
 movement for nominal geometry. Omission holds placement. Use a reviewed
 movement allowance for the actual layout. Recompute saved inputs before using any earlier PASS.
+
+## Source changes after 0.35.0
+
+The [F11 review](../planning/engineering-verification.md#f11-isolated-footing-results)
+reproduced the original declarations and alternatives. Keep the same saved
+request format. Recompute each requested thickness before selecting a mat.
+The declared supporting area must fit that thickness and plan. The column
+bars paired with the dowels must also carry the excess. Missing evidence
+for the other face above 1 m or an interior punching perimeter that reaches
+an edge prevents acceptance. The [strength and selection controls](../../Python/tests/test_footing_layout_search.py)
+also retain the governing physical cut when the preliminary screen passed.
+Only a current overall PASS is eligible for a cost comparison.
 
 ## Supported outcome
 
