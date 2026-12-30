@@ -5,8 +5,8 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.35.0 is published and verified](../getting-started/releases.md#v0350-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.35.0/public-install-verification.json) |
-| **Source** | [F11 · SL01](engineering-verification.md#f11-slab-placement-results), ST1 and ST2, shared decisions, combined and isolated footings corrected after 0.35.0. Recompute saved inputs. |
-| **Next** | [F11 · member entry points and reports](engineering-verification.md#start-here). D13D stays paused. The synthetic building remains on HOLD. |
+| **Source** | [F11 member decisions](engineering-verification.md#f11-member-decision-results), [SL01](engineering-verification.md#f11-slab-placement-results), ST1/2, combined and isolated footing updates follow 0.35.0. Recompute saved requests. |
+| **Next** | [F12 · connected design](engineering-verification.md#f12-one-consistent-model-across-members). D13D stays paused. The synthetic building remains on HOLD. |
 | **Dependency follow-up** | The [Pillow decision](../verification/library-0350-pillow-risk.json) covers the exact lock and four profiles for 0.35.0 only and expires on 5 January 2027 at 00:00 UTC. When a fix appears or the evidence changes, prepare 0.35.1 for a compatible fix or a new release for broader changes. Repeat affected installations, both audits and release checks. No daily automation. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
@@ -16,18 +16,21 @@
 
 ## Next work
 
-**Continue [F11 · Member decisions](engineering-verification.md#f11-one-meaning-for-each-member-decision).**
+**Start [F12 · Connected design](engineering-verification.md#f12-one-consistent-model-across-members).**
 Read the [responsibility boundaries](../architecture/unified-architecture-v1.md#where-engineering-decisions-belong)
 and use [one review per engineering decision](engineering-verification.md#one-review-per-engineering-decision).
 The [remaining programme](engineering-verification.md#remaining-work-through-f14)
 ends at F14. Keep one package and the current release baseline.
 
-1. **Finish F11.** Read the remaining 22 F11 files in full. Trace beam
-   requests through calculation, detailing, reporting and replay. Preserve
-   the [SL01 controls](engineering-verification.md#f11-slab-placement-results).
-   Demonstrate the exit with direct, supplied, composed and saved examples
-   across families, including independent failure under partial coverage.
-   Record the remaining limits and prepare the F12 handoff.
+1. **Trace one load and one bar.** Start with `services/beam_line.py`
+   and its slab source. Freeze independent signed targets before edits.
+   Track one contribution from a floor panel into the two-span L1-X-2
+   line. Keep concurrent rows, end sides, axes, units, origin and model
+   revision. Reconcile all six components at L1-B2 across four beams
+   and two columns. Track one identified bar into its restraint, clearance
+   and anchorage checks. Exercise missing support, double counting,
+   reversed end, changed revision and insufficient development. Keep
+   BM01, JT01, RP01 and the B2 hook conflict visible.
 2. **Apply the [shared decision results](engineering-verification.md#f11-shared-decision-results).**
    Preserve diagnostic equilibrium when resistance is inadmissible,
    retain valid overload ratios and protect failures alongside incomplete
@@ -36,15 +39,15 @@ ends at F14. Keep one package and the current release baseline.
    Recover original analysis where older saved actions may have inserted a
    zero. Select [family controls](engineering-verification.md#review-sequence)
    by affected rule. Keep the signed ST1/2 and end-anchorage controls.
-3. **Carry the decision forward.** F12 reconciles load ownership, concurrent
-   actions and physical continuity. F13 verifies the actual candidate before
-   ranking it. F14 verifies consumers, saved inputs, upgrades and installation.
-   Do not reopen unaffected phases or begin a general rewrite.
+3. **Carry the decision forward.** Preserve the [F11 exit controls](engineering-verification.md#f11-member-decision-results)
+   for failed links, changed service limits, saved calculations and
+   rejected schedules. Verify a changed revision before reuse. F13 owns
+   candidate verification and ranking. F14 covers consumers and installs.
 
-The [register](../verification/python-file-review.csv) has 198 first reads
-pending after the review at `156b8738`, 22 initially assigned to F11. Check changed files
-against their recorded revision and evidence. Update touched rows, the
-decision record and the next dependency at closeout. D13D remains paused.
+The [register](../verification/python-file-review.csv) has 175 first reads
+pending after the review at `868adde9`, 31 assigned to F12. All 106 F11
+files have first reads. Compare changed files with their evidence and
+update the touched rows, roadmap and handoff. D13D remains paused.
 G+1 stays on HOLD.
 
 The saved shortlist was checked on [0.34.0](pre-release-checklist.md#0340-prepared-candidate).

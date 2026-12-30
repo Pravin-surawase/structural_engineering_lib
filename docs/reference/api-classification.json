@@ -15525,7 +15525,7 @@
       "module": "structural_lib.design.is456.beam",
       "export_classification": "preview",
       "declared_export_count": 95,
-      "classified_symbol_count": 108,
+      "classified_symbol_count": 107,
       "symbols": [
         {
           "name": "BEAM_FIELD_CONTRACTS",
@@ -17536,23 +17536,6 @@
           }
         },
         {
-          "name": "model_validate_or_error",
-          "qualified_name": "structural_lib.design.is456.beam.model_validate_or_error",
-          "kind": "function",
-          "classification": "internal",
-          "declared_export": false,
-          "defined_in": "structural_lib.services.contracts.common",
-          "claim_disposition": "internal",
-          "documentation": {
-            "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
-            "obligations": [],
-            "signature": "(model: 'type[_ModelT]', value: 'Any', *, path_prefix: 'str | None' = None) -> '_ModelT'",
-            "docstring_sections": [],
-            "missing_docstring_sections": [],
-            "example_ids": []
-          }
-        },
-        {
           "name": "recheck_continuous_bar_edit",
           "qualified_name": "structural_lib.design.is456.beam.recheck_continuous_bar_edit",
           "kind": "function",
@@ -18229,7 +18212,7 @@
           "documentation": {
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
-            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = False) -> 'CanonicalFamilyResultV1[_CalculationT]'",
+            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = True) -> 'CanonicalFamilyResultV1[_CalculationT]'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -19136,7 +19119,7 @@
           "documentation": {
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
-            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = False) -> 'CanonicalFamilyResultV1[_CalculationT]'",
+            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = True) -> 'CanonicalFamilyResultV1[_CalculationT]'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -21271,7 +21254,7 @@
           "documentation": {
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
-            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = False) -> 'CanonicalFamilyResultV1[_CalculationT]'",
+            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = True) -> 'CanonicalFamilyResultV1[_CalculationT]'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -22185,7 +22168,7 @@
           "documentation": {
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
-            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = False) -> 'CanonicalFamilyResultV1[_CalculationT]'",
+            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = True) -> 'CanonicalFamilyResultV1[_CalculationT]'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -22688,7 +22671,7 @@
           "documentation": {
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
-            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = False) -> 'CanonicalFamilyResultV1[_CalculationT]'",
+            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = True) -> 'CanonicalFamilyResultV1[_CalculationT]'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -23193,7 +23176,7 @@
           "documentation": {
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
-            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = False) -> 'CanonicalFamilyResultV1[_CalculationT]'",
+            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = True) -> 'CanonicalFamilyResultV1[_CalculationT]'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -23736,7 +23719,7 @@
           "documentation": {
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
-            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = False) -> 'CanonicalFamilyResultV1[_CalculationT]'",
+            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = True) -> 'CanonicalFamilyResultV1[_CalculationT]'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -24296,7 +24279,7 @@
           "documentation": {
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
-            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = False) -> 'CanonicalFamilyResultV1[_CalculationT]'",
+            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = True) -> 'CanonicalFamilyResultV1[_CalculationT]'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -24878,7 +24861,7 @@
           "documentation": {
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
-            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = False) -> 'CanonicalFamilyResultV1[_CalculationT]'",
+            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = True) -> 'CanonicalFamilyResultV1[_CalculationT]'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []
@@ -25410,7 +25393,7 @@
           "documentation": {
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
-            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = False) -> 'CanonicalFamilyResultV1[_CalculationT]'",
+            "signature": "(request: 'StrictPublicModel', calculation: '_CalculationT', *, workflow_id: 'str', engineering_status: 'EngineeringStatus', limitations: 'tuple[str, ...]' = (), assumptions: 'tuple[str, ...]' = (), provenance: 'tuple[str, ...]' = (), bind_artifact: 'bool' = True) -> 'CanonicalFamilyResultV1[_CalculationT]'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []

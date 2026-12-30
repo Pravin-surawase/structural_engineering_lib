@@ -93,7 +93,6 @@ from structural_lib.services.contracts.beam_supplied_check import (
 from structural_lib.services.contracts.common import (
     _validate_copied_input,
     model_validate_json_or_error,
-    model_validate_or_error,
 )
 from structural_lib.services.supplied_beam_check import (
     BEAM_SUPPLIED_CHECK_RESULT_SCHEMA_VERSION,
@@ -478,7 +477,7 @@ def input(  # noqa: A001 - frozen public facade spelling
         canonical CLI and REST V2 journey.
     """
 
-    return model_validate_or_error(
+    return _validate_copied_input(
         BeamDesignInputV1,
         {
             "identity": {
@@ -567,7 +566,7 @@ def load(value: Mapping[str, object] | BeamDesignInputV1) -> BeamDesignInputV1:
     ``model_validate_or_error`` boundary.
     """
 
-    return model_validate_or_error(BeamDesignInputV1, value)
+    return _validate_copied_input(BeamDesignInputV1, value)
 
 
 def load_json(value: str | bytes) -> BeamDesignInputV1:
@@ -1457,11 +1456,9 @@ def load_finite_service_history(
     ----------
     Uses strict physical beam and finite-age history contracts.
     """
-    if isinstance(value, BeamServiceHistoryInputV1):
-        return value
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(BeamServiceHistoryInputV1, value)
-    return model_validate_or_error(BeamServiceHistoryInputV1, value)
+    return _validate_copied_input(BeamServiceHistoryInputV1, value)
 
 
 def load_section_catalogue(
@@ -1497,8 +1494,6 @@ def load_section_catalogue(
     ----------
     Uses the existing signed section contract and declared bar coordinates.
     """
-    if isinstance(value, BeamSectionCatalogueInputV1):
-        return value
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(BeamSectionCatalogueInputV1, value)
-    return model_validate_or_error(BeamSectionCatalogueInputV1, value)
+    return _validate_copied_input(BeamSectionCatalogueInputV1, value)

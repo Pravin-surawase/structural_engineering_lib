@@ -21,6 +21,7 @@ from structural_lib.codes.is456.column.section_properties import (
 from structural_lib.core.result_contract import EngineeringStatus, StructuralIssueV1
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
+    _require_bound_family_artifact,
     canonical_family_result,
     require_request_type,
 )
@@ -192,6 +193,7 @@ def render_interaction_slice_html(
         or result.workflow_id != WORKFLOW
     ):
         raise TypeError("result must be a column interaction slice")
+    _require_bound_family_artifact(result)
     data = result.calculation
     rows = []
     for ray in data["rays"]:

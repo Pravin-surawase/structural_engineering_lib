@@ -544,6 +544,135 @@ def _row_evaluation_result(**values: object) -> BeamAuditRowEvaluationResultV1:
     return provisional.model_copy(update={"evaluation_sha256": _sha(_json(payload))})
 
 
+def _checked_row(
+    row: BeamAuditRowInputV1, scenario_id: str, refs: tuple[str, ...]
+) -> BeamAuditRowResultV1:
+    """Use one calculation and evidence projection for both audit entry points."""
+    result = canonical_beam.check(row.canonical_request)
+    payload = result.to_dict()
+    serialized = _json(payload)
+    calculation = result.calculation
+    unavailable = payload["calculation"].get("unavailable_utilizations", {})
+
+    def ratio(
+        keys: tuple[str, ...], sources: tuple[str, ...]
+    ) -> EvidenceValueV1[float]:
+        # Only a reason from the checked transport can explain a missing
+        # ratio. Unexpected non-finite values already raised in to_dict().
+        for key in keys:
+            reason = unavailable.get(f"utilizations.{key}")
+            if reason is not None:
+                return EvidenceValueV1[float].model_validate(
+                    _not_evaluated(
+                        EvidenceStateV1.UNAVAILABLE,
+                        reason["code"],
+                        reason["reason"],
+                        sources,
+                    )
+                )
+        return EvidenceValueV1[float](
+            state=EvidenceStateV1.PRESENT,
+            value=max(calculation.utilizations[key] for key in keys),
+            source_references=sources,
+        )
+
+    checks: list[BeamAuditCheckV1] = []
+    for name in ("flexure", "shear", "torsion"):
+        item = getattr(calculation, name)
+        if item is None:
+            missing = _not_evaluated(
+                EvidenceStateV1.NOT_APPLICABLE,
+                "ZERO_TORSION_DEMAND",
+                "The retained row has exactly zero torsion.",
+                refs,
+            )
+            outcome = EvidenceValueV1[Literal["PASS", "FAIL"]].model_validate(missing)
+            utilization = EvidenceValueV1[float].model_validate(missing)
+        else:
+            outcome = EvidenceValueV1[Literal["PASS", "FAIL"]](
+                state=EvidenceStateV1.PRESENT,
+                value="PASS" if item.is_safe else "FAIL",
+                source_references=refs,
+            )
+            utilization = ratio((name,), refs)
+        checks.append(
+            BeamAuditCheckV1(
+                check=name,
+                scenario_id=scenario_id,
+                action_row_id=row.action.row_id,
+                outcome=outcome,
+                utilization=utilization,
+                clause_references=(
+                    calculation.clause_refs.get(
+                        name, "IS 456 Cl 41; zero torsion scope"
+                    ),
+                ),
+            )
+        )
+    service = row.serviceability_basis
+    service_checks = row.canonical_request.serviceability
+    service_scenario = scenario_id
+    if isinstance(service_checks, BeamServiceabilityChecksV1):
+        assert (
+            calculation.deflection is not None and calculation.crack_width is not None
+        )
+        service_scenario = service_checks.basis.service_case_id
+        service_refs = (
+            refs
+            + service.source_references
+            + (
+                f"service-source:{service_checks.basis.source_sha256}",
+                service_checks.basis.source_reference,
+                service_checks.basis.service_load_reference,
+                service_checks.basis.reinforcement_reference,
+            )
+        )
+        outcome = EvidenceValueV1[Literal["PASS", "FAIL"]](
+            state=EvidenceStateV1.PRESENT,
+            value=(
+                "PASS"
+                if calculation.deflection.is_ok and calculation.crack_width.is_ok
+                else "FAIL"
+            ),
+            source_references=service_refs,
+        )
+        utilization = ratio(("deflection", "crack_width"), service_refs)
+    else:
+        state = (
+            service.state
+            if service.state is not EvidenceStateV1.PRESENT
+            else EvidenceStateV1.UNAVAILABLE
+        )
+        missing = _not_evaluated(
+            state,
+            service.reason_code or "CANONICAL_SERVICEABILITY_SCOPE_HOLD",
+            service.message
+            or "Complete typed service checks are absent; supplied text retained without a pass claim.",
+            refs + service.source_references,
+        )
+        outcome = EvidenceValueV1[Literal["PASS", "FAIL"]].model_validate(missing)
+        utilization = EvidenceValueV1[float].model_validate(missing)
+    checks.append(
+        BeamAuditCheckV1(
+            check="serviceability",
+            scenario_id=service_scenario,
+            action_row_id=row.action.row_id,
+            outcome=outcome,
+            utilization=utilization,
+            clause_references=(
+                calculation.clause_refs["deflection"],
+                calculation.clause_refs["crack_width"],
+            ),
+        )
+    )
+    return BeamAuditRowResultV1(
+        input=row,
+        checks=tuple(checks),
+        canonical_result_json=serialized,
+        canonical_result_sha256=_sha(serialized),
+    )
+
+
 def evaluate_beam_audit_row_v1(
     request: BeamAuditRowEvaluationRequestV1, /
 ) -> BeamAuditRowEvaluationResultV1:
@@ -561,10 +690,8 @@ def evaluate_beam_audit_row_v1(
                 "signed action row digest does not match its canonical fields",
             )
         )
-    expected_face: Literal["TOP", "BOTTOM", "ZERO_MOMENT"] = row.tension_face
-    if action.m3_knm == 0:
-        expected_face = "ZERO_MOMENT"
-    expected_primary = expected_face if expected_face != "ZERO_MOMENT" else None
+    zero_moment = action.m3_knm == 0
+    expected_primary = None if zero_moment else row.tension_face
     expected_actions = (
         abs(action.m3_knm),
         abs(action.v2_kn),
@@ -577,12 +704,37 @@ def evaluate_beam_audit_row_v1(
         canonical.actions.tu_knm,
         canonical.actions.primary_tension_face,
     )
-    if expected_actions != actual_actions:
+    if (
+        row.tension_face == "ZERO_MOMENT"
+    ) != zero_moment or expected_actions != actual_actions:
         issues.append(
             _issue(
                 "BEAM_AUDIT_SAME_ROW_OR_FACE_MISMATCH",
                 action.row_id,
                 "canonical actions must be same-row magnitudes with the explicit physical face",
+            )
+        )
+    service = row.serviceability_basis
+    checks_supplied = (
+        service.value if isinstance(service.value, BeamServiceabilityChecksV1) else None
+    )
+    if (
+        service.state is EvidenceStateV1.BLOCKED
+        or checks_supplied != canonical.serviceability
+        or (
+            checks_supplied is not None
+            and (
+                service.state is not EvidenceStateV1.PRESENT
+                or checks_supplied.basis.station_mm != action.object_station_mm
+                or checks_supplied.basis.tension_face != row.tension_face
+            )
+        )
+    ):
+        issues.append(
+            _issue(
+                "BEAM_AUDIT_SERVICE_BASIS_MISMATCH",
+                action.row_id,
+                "The declared service evidence must match the checks, station and tension face of this row.",
             )
         )
     if (
@@ -612,8 +764,7 @@ def evaluate_beam_audit_row_v1(
         f"context:{request.context_sha256}",
     )
     try:
-        result = canonical_beam.check(canonical)
-        serialized = _json(result.to_dict())
+        row_result = _checked_row(row, request.scenario_id, refs)
     except (StructuralLibError, ValueError, ArithmeticError) as exc:
         return _row_evaluation_result(
             status=W3BuildStatusV1.BLOCKED,
@@ -628,103 +779,7 @@ def evaluate_beam_audit_row_v1(
             context_sha256=request.context_sha256,
             row=None,
         )
-    calculation = result.calculation
-    checks: list[BeamAuditCheckV1] = []
-    for name in ("flexure", "shear", "torsion"):
-        item = getattr(calculation, name)
-        if item is None:
-            missing = _not_evaluated(
-                EvidenceStateV1.NOT_APPLICABLE,
-                "ZERO_TORSION_DEMAND",
-                "The retained row has exactly zero torsion.",
-                refs,
-            )
-            outcome = EvidenceValueV1[Literal["PASS", "FAIL"]].model_validate(missing)
-            utilization = EvidenceValueV1[float].model_validate(missing)
-        else:
-            outcome = EvidenceValueV1[Literal["PASS", "FAIL"]](
-                state=EvidenceStateV1.PRESENT,
-                value="PASS" if item.is_safe else "FAIL",
-                source_references=refs,
-            )
-            utilization = EvidenceValueV1[float](
-                state=EvidenceStateV1.PRESENT,
-                value=calculation.utilizations[name],
-                source_references=refs,
-            )
-        checks.append(
-            BeamAuditCheckV1(
-                check=name,
-                scenario_id=request.scenario_id,
-                action_row_id=action.row_id,
-                outcome=outcome,
-                utilization=utilization,
-                clause_references=(
-                    calculation.clause_refs.get(
-                        name, "IS 456 Cl 41; zero torsion scope"
-                    ),
-                ),
-            )
-        )
-    service = row.serviceability_basis
-    service_checks = canonical.serviceability
-    service_scenario = request.scenario_id
-    if isinstance(service_checks, BeamServiceabilityChecksV1):
-        assert (
-            calculation.deflection is not None and calculation.crack_width is not None
-        )
-        service_scenario = service_checks.basis.service_case_id
-        service_refs = refs + service.source_references
-        outcome = EvidenceValueV1[Literal["PASS", "FAIL"]](
-            state=EvidenceStateV1.PRESENT,
-            value=(
-                "PASS"
-                if calculation.deflection.is_ok and calculation.crack_width.is_ok
-                else "FAIL"
-            ),
-            source_references=service_refs,
-        )
-        utilization = EvidenceValueV1[float](
-            state=EvidenceStateV1.PRESENT,
-            value=max(
-                calculation.utilizations["deflection"],
-                calculation.utilizations["crack_width"],
-            ),
-            source_references=service_refs,
-        )
-    else:
-        state = (
-            service.state
-            if service.state is not EvidenceStateV1.PRESENT
-            else EvidenceStateV1.UNAVAILABLE
-        )
-        missing = _not_evaluated(
-            state,
-            service.reason_code or "CANONICAL_SERVICEABILITY_SCOPE_HOLD",
-            service.message or "Complete typed service checks are absent.",
-            refs + service.source_references,
-        )
-        outcome = EvidenceValueV1[Literal["PASS", "FAIL"]].model_validate(missing)
-        utilization = EvidenceValueV1[float].model_validate(missing)
-    checks.append(
-        BeamAuditCheckV1(
-            check="serviceability",
-            scenario_id=service_scenario,
-            action_row_id=action.row_id,
-            outcome=outcome,
-            utilization=utilization,
-            clause_references=(
-                calculation.clause_refs["deflection"],
-                calculation.clause_refs["crack_width"],
-            ),
-        )
-    )
-    row_result = BeamAuditRowResultV1(
-        input=row,
-        checks=tuple(checks),
-        canonical_result_json=serialized,
-        canonical_result_sha256=_sha(serialized),
-    )
+    checks = row_result.checks
     failed = any(check.outcome.value == "FAIL" for check in checks)
     service_hold = request.require_serviceability and any(
         check.outcome.state
@@ -780,8 +835,7 @@ def evaluate_beam_audit_v1(
             f"inputs:{inputs.inputs_sha256}",
         )
         try:
-            result = canonical_beam.check(row.canonical_request)
-            serialized = _json(result.to_dict())
+            rows.append(_checked_row(row, scenario_id, refs))
         except (StructuralLibError, ValueError, ArithmeticError) as exc:
             issues.append(
                 _issue(
@@ -791,118 +845,6 @@ def evaluate_beam_audit_v1(
                 )
             )
             continue
-        calculation = result.calculation
-        checks: list[BeamAuditCheckV1] = []
-        for name in ("flexure", "shear", "torsion"):
-            item = getattr(calculation, name)
-            if item is None:
-                missing = _not_evaluated(
-                    EvidenceStateV1.NOT_APPLICABLE,
-                    "ZERO_TORSION_DEMAND",
-                    "The retained row has exactly zero torsion.",
-                    refs,
-                )
-                outcome = EvidenceValueV1[Literal["PASS", "FAIL"]].model_validate(
-                    missing
-                )
-                utilization = EvidenceValueV1[float].model_validate(missing)
-            else:
-                outcome = EvidenceValueV1[Literal["PASS", "FAIL"]](
-                    state=EvidenceStateV1.PRESENT,
-                    value="PASS" if item.is_safe else "FAIL",
-                    source_references=refs,
-                )
-                utilization = EvidenceValueV1[float](
-                    state=EvidenceStateV1.PRESENT,
-                    value=calculation.utilizations[name],
-                    source_references=refs,
-                )
-            checks.append(
-                BeamAuditCheckV1(
-                    check=name,
-                    scenario_id=scenario_id,
-                    action_row_id=row.action.row_id,
-                    outcome=outcome,
-                    utilization=utilization,
-                    clause_references=(
-                        calculation.clause_refs.get(
-                            name, "IS 456 Cl 41; zero torsion scope"
-                        ),
-                    ),
-                )
-            )
-        service = row.serviceability_basis
-        service_checks = row.canonical_request.serviceability
-        service_scenario = scenario_id
-        if isinstance(service_checks, BeamServiceabilityChecksV1):
-            assert (
-                calculation.deflection is not None
-                and calculation.crack_width is not None
-            )
-            service_scenario = service_checks.basis.service_case_id
-            service_refs = (
-                refs
-                + service.source_references
-                + (
-                    f"service-source:{service_checks.basis.source_sha256}",
-                    service_checks.basis.source_reference,
-                    service_checks.basis.service_load_reference,
-                    service_checks.basis.reinforcement_reference,
-                )
-            )
-            outcome = EvidenceValueV1[Literal["PASS", "FAIL"]](
-                state=EvidenceStateV1.PRESENT,
-                value=(
-                    "PASS"
-                    if calculation.deflection.is_ok and calculation.crack_width.is_ok
-                    else "FAIL"
-                ),
-                source_references=service_refs,
-            )
-            utilization = EvidenceValueV1[float](
-                state=EvidenceStateV1.PRESENT,
-                value=max(
-                    calculation.utilizations["deflection"],
-                    calculation.utilizations["crack_width"],
-                ),
-                source_references=service_refs,
-            )
-        else:
-            state = (
-                service.state
-                if service.state is not EvidenceStateV1.PRESENT
-                else EvidenceStateV1.UNAVAILABLE
-            )
-            missing = _not_evaluated(
-                state,
-                service.reason_code or "CANONICAL_SERVICEABILITY_SCOPE_HOLD",
-                service.message
-                or "Complete typed service checks are absent; supplied text retained without a pass claim.",
-                refs + service.source_references,
-            )
-            outcome = EvidenceValueV1[Literal["PASS", "FAIL"]].model_validate(missing)
-            utilization = EvidenceValueV1[float].model_validate(missing)
-        checks.append(
-            BeamAuditCheckV1(
-                check="serviceability",
-                scenario_id=service_scenario,
-                action_row_id=row.action.row_id,
-                outcome=outcome,
-                utilization=utilization,
-                clause_references=(
-                    calculation.clause_refs["deflection"],
-                    calculation.clause_refs["crack_width"],
-                ),
-            )
-        )
-        rows.append(
-            BeamAuditRowResultV1(
-                input=row,
-                checks=tuple(checks),
-                canonical_result_json=serialized,
-                canonical_result_sha256=_sha(serialized),
-            )
-        )
     if issues:
         return _evaluation_result(
             status=W3BuildStatusV1.BLOCKED,
@@ -920,13 +862,14 @@ def evaluate_beam_audit_v1(
                 for row in rows
                 if row.input.action.member_id == member_id
                 for check in row.checks
-                if check.check == name and check.utilization.value is not None
+                if check.check == name and check.outcome.value is not None
             ]
             if candidates:
                 _, governor = min(
                     candidates,
                     key=lambda pair: (
                         pair[1].outcome.value != "FAIL",
+                        pair[1].utilization.value is None,
                         -float(pair[1].utilization.value or 0),
                         pair[0].input.action.source_row_index,
                         pair[0].input.action.row_id,

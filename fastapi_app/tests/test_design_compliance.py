@@ -536,3 +536,26 @@ def test_standalone_crack_domain_is_explicit(client):
         assert invalid.status_code == 422
         if "fs_service_nmm2" in changes:
             assert "410 MPa" in invalid.text and "400 MPa" in invalid.text
+
+
+def test_report_identifies_failed_link_selection_before_passing_sizing_case(client):
+    response = client.post(
+        "/api/v1/design/beam/compliance",
+        json={
+            "b_mm": 300,
+            "D_mm": 500,
+            "d_mm": 450,
+            "fck_nmm2": 25,
+            "fy_nmm2": 500,
+            "asv_mm2": 56.548667764616276,
+            "pt_percent": 0.5,
+            "cases": [
+                {"case_id": "sizing", "mu_knm": 190, "vu_kn": 20},
+                {"case_id": "links", "mu_knm": 40, "vu_kn": 200},
+            ],
+        },
+    )
+    assert response.status_code == 200
+    data = unwrap(response)
+    assert not data["is_ok"] and data["governing_case_id"] == "links"
+    assert data["governing_utilization"] == pytest.approx(1.0926407614032216)

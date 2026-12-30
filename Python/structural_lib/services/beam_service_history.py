@@ -48,6 +48,7 @@ from structural_lib.services.beam_unequal_service_outputs import (
 )
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
+    _require_bound_family_artifact,
     canonical_family_result,
     require_request_type,
 )
@@ -586,6 +587,7 @@ def render_finite_service_history_html(
         or result.workflow_id != WORKFLOW
     ):
         raise TypeError("result must be a finite beam service history result")
+    _require_bound_family_artifact(result)
     if (
         isinstance(result.request, BeamServiceHistoryInputV1)
         and result.request.unequal_span_basis is not None
