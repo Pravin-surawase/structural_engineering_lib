@@ -2423,8 +2423,17 @@ files in full at that starting revision. Reviewed the changes in
   still give three FAIL and two HOLD. For all 272 F2 rows a missing dowel
   route holds the design. With the corresponding synthetic reviewed route
   and zero nominal movement they pass. All eight searches first qualify at
-  585 mm. At 165 kPa the mat uses 38 Ø12 each way and the governing
-  utilisation is 0.999641. The placement assumption only applies to those tests.
+  585 mm. At 165 kPa the mat uses 38 Ø12 each way. The required-steel
+  screen gives 1.096946. The supplied bars give 0.999641 for sizing at
+  the common depth. The 529 and 517 mm physical cuts give 0.941230 and
+  0.970019, so the B cut governs the final one-way shear check.
+  The placement assumption only applies to those tests.
+- Across the 544 F2 takeoffs per build, 272 reviewed synthetic paths
+  qualified for comparison and 272 missing paths remained unpriced.
+  Independently checked concrete volume and scheduled bottom steel at
+  4,000 INR/m³ and 80 INR/kg. At 165 kPa and 585 mm, 5.265 m³ and
+  195.674 kg give 36,713.94 INR. The 10.760 kg of dowels are reported
+  separately. These are test rates and partial material costs.
 - Per build, 620 inputs through Python, saved JSON recalculation and the
   HTTP adapter gave 25,805 matching comparisons. The installed lane used
   the released library with the repository HTTP consumer. All 330
