@@ -10,6 +10,35 @@ from typing import Literal
 Patch = tuple[float, float, float]
 
 
+BEAM_COMPONENTS = ("station_mm", "p_kn", "v2_kn", "v3_kn", "t_knm", "m2_knm", "m3_knm")
+
+
+def beam_cut(
+    pair: list[float], axis: Literal["X", "Y"], patches: list[Patch], x_m: float
+) -> list[float]:
+    """Resolve the joint-on-member i actions and applied load up to one cut."""
+    x = x_m
+    if axis not in ("X", "Y"):
+        raise ValueError("Beam direction must be +X or +Y.")
+    fx, fy, fz, mx, my, mz = pair[:6]
+    p, v3, t, m3 = (fx, -fy, mx, -my) if axis == "X" else (fy, fx, my, mx)
+    lengths = [max(0.0, min(x, b) - a) for a, b, _ in patches]
+    weights = [length * w for length, (_, _, w) in zip(lengths, patches, strict=True)]
+    moment = fsum(
+        weight * (x - a - length / 2)
+        for weight, length, (a, _, _) in zip(weights, lengths, patches, strict=True)
+    )
+    return [
+        x * 1000,
+        p,
+        fz - fsum(weights),
+        v3,
+        t,
+        mz + x * v3,
+        m3 - fz * x + moment,
+    ]
+
+
 def beam_stations(
     pair: list[float],
     axis: Literal["X", "Y"],
@@ -24,28 +53,10 @@ def beam_stations(
     Positive axial force is compression. Integrate only as far as the cut.
     The net positive background load makes vertical shear strictly decreasing.
     """
-    fx, fy, fz, mx, my, mz = pair[:6]
-    p, v3, t, m3 = (fx, -fy, mx, -my) if axis == "X" else (fy, fx, my, mx)
     near, far = (x / 1000 for x in faces_mm)
 
     def cut(x: float) -> list[float]:
-        lengths = [max(0.0, min(x, b) - a) for a, b, _ in patches]
-        weights = [
-            length * w for length, (_, _, w) in zip(lengths, patches, strict=True)
-        ]
-        moment = fsum(
-            weight * (x - a - length / 2)
-            for weight, length, (a, _, _) in zip(weights, lengths, patches, strict=True)
-        )
-        return [
-            x * 1000,
-            p,
-            fz - fsum(weights),
-            v3,
-            t,
-            mz + x * v3,
-            m3 - fz * x + moment,
-        ]
+        return beam_cut(pair, axis, patches, x)
 
     result = {"i_face": cut(near), "j_face": cut(far)}
     breaks = sorted(

@@ -270,6 +270,17 @@ def build_gravity_load_ledger_v1(
 ) -> GravityLoadLedgerV1:
     """Build the exact V1 vertical load path with complete source accounting."""
 
+    # Frozen Pydantic objects can still be copied with unchecked nested updates.
+    building = BuildingModelV1.model_validate(
+        building.model_dump(exclude={"accepted_model_hash"})
+    )
+    loads = LoadModelV1.model_validate(loads.model_dump(exclude={"load_model_hash"}))
+    return _ledger_from_validated(building, loads)
+
+
+def _ledger_from_validated(
+    building: BuildingModelV1, loads: LoadModelV1
+) -> GravityLoadLedgerV1:
     if loads.model_hash != building.accepted_model_hash:
         raise GravityLoadLedgerError(
             "LoadModelV1.model_hash does not match BuildingModelV1.accepted_model_hash"

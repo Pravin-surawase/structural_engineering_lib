@@ -244,3 +244,122 @@ def test_se9_column_gravity_and_both_beam_planes(report):
     pair[8] += 27
     pair[:] = pair[6:] + pair[:6]
     assert evaluate()["cases"] == {}
+
+
+def _reissued(scope, capture):
+    schedule, data = map(DEMO["encode"], (scope, capture))
+    return reconcile_building_loads_v1(
+        data,
+        scope=schedule,
+        scope_sha256=sha256(schedule).hexdigest(),
+        expected_sha256=sha256(data).hexdigest(),
+    )
+
+
+@pytest.mark.parametrize(
+    "fault,code",
+    [
+        ("split_panel", "DUPLICATE_LOAD"),
+        ("wrong_level", "GEOMETRY"),
+        ("roof_twice", "LOAD_PATH"),
+        ("lost_support", "CAPTURE"),
+    ],
+)
+def test_balanced_totals_do_not_establish_physical_ownership(fault, code):
+    s, d = map(json.loads, DEMO["packets"]("R2"))
+    panel = s["panels"]["L1-P-A1"]
+    if fault == "split_panel":
+        # No change to the load on any beam or any support reaction.
+        panel["pressure_kpa"] /= 2
+        s["panels"]["alias"] = panel
+        for row in list(d["lines"]):
+            if row["source"] == "L1-P-A1":
+                row["kn_m"] /= 2
+                d["lines"].append(
+                    dict(row, source="alias", row_id="copy" + row["row_id"])
+                )
+    elif fault == "wrong_level":
+        panel["level"] = "RF"
+    elif fault == "roof_twice":
+        s["roof_nodes"].append(s["roof_nodes"][0])
+    else:
+        del s["bases"]["F-B2"]
+    result = _reissued(s, d)
+    assert result["trace"] == "HOLD" and not result["cases"]
+    assert result["issue"]["code"] == code
+
+
+def test_one_panel_increment_through_both_spans_and_both_column_segments(report):
+    reference = ROOT / "docs/verification/g1-d13/panel-increment.json"
+    assert (
+        sha256(reference.read_bytes()).hexdigest()
+        == "2ba988c35e382c52599743f01597d42b6b47a8584b7ee72437b4b2aa1423ebd9"
+    )
+    delta = json.loads(reference.read_bytes())
+    s, d = map(json.loads, DEMO["packets"]("R2"))
+    s["panels"]["L1-P-A1"]["pressure_kpa"] += 1
+    for row in d["lines"]:
+        if row["source"] == "L1-P-A1":
+            row["kn_m"] += 2
+    # New load assignment against old results must fail even with new pins.
+    assert _reissued(s, d)["trace"] == "HOLD"
+    for name, case in d["cases"].items():
+        g = case["factors"][s["gravity_factor"]]
+        for member, change in delta.items():
+            target = d["reactions" if member in s["bases"] else "rows"][name][member]
+            for i, dv in enumerate(change):
+                target[i] += g * dv
+    old = s["basis"]
+    s["basis"] = dict(
+        old,
+        model_revision=3,
+        analysis_id="P1+1",
+        load_revision="P1+1",
+        source_sha256=sha256(DEMO["encode"]([d["rows"], d["reactions"]])).hexdigest(),
+        basis_sha256=sha256(DEMO["encode"](d["lines"])).hexdigest(),
+    )
+    assert _reissued(s, d)["trace"] == "HOLD"
+    d["basis"] = s["basis"]
+    revised = _reissued(s, d)
+    assert revised["trace"] == "RECONCILED" and revised["building_status"] == "HOLD"
+    assert len(revised["cases"]) == 6
+    for name, case in revised["cases"].items():
+        g = case["selector"]["factors"][s["gravity_factor"]]
+        original = report["models"]["R2"]["cases"][name]
+        assert case["total_gravity_kn"] - original["total_gravity_kn"] == pytest.approx(
+            20 * g
+        )
+        assert case["weights_kn"]["RF"] == original["weights_kn"]["RF"]
+        for m, w in (("L1-X-2-AB", 2), ("L1-X-2-BC", 0)):
+            # Reconstruct the change from the opposite end at the B2 face.
+            label, x = ("j_face", 4.775) if w else ("i_face", 0.225)
+            arm = 5 - x
+            fx, fy, fz, mx, my, mz = delta[m][6:]
+            expected = [
+                -fx,
+                w * arm - fz,
+                fy,
+                -mx,
+                -mz - fy * arm,
+                my - fz * arm + w * arm**2 / 2,
+            ]
+            before = original["beams"][m][label][1:]
+            now = case["beams"][m][label][1:]
+            assert [
+                (a - b) / g for a, b in zip(now, before, strict=True)
+            ] == pytest.approx(expected, rel=1e-9, abs=1e-7)
+        for m in ("C-B2-B0-L1", "C-B2-L1-RF"):
+            for j, sign in enumerate((1, -1)):
+                before = original["columns"][m][j]
+                now = case["columns"][m][j]
+                assert [
+                    (a - b) / g for a, b in zip(now, before, strict=True)
+                ] == pytest.approx(
+                    [sign * v for v in delta[m][6 * j : 6 * j + 6]], abs=1e-7, rel=1e-9
+                )
+        support = case["supports"]["F-B2"]
+        assert support == case["columns"]["C-B2-B0-L1"][0]
+        assert support[2] - original["supports"]["F-B2"][2] == pytest.approx(
+            g * 5.11066713607, abs=1e-7
+        )
+        assert max(map(abs, case["residuals"]["L1-B2"])) < 1e-7

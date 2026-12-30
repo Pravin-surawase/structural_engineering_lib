@@ -5,7 +5,7 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.35.0 is published and verified](../getting-started/releases.md#v0350-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.35.0/public-install-verification.json) |
-| **Source** | [F11 member decisions](engineering-verification.md#f11-member-decision-results), [SL01](engineering-verification.md#f11-slab-placement-results), ST1/2, combined and isolated footing updates follow 0.35.0. Recompute saved requests. |
+| **Source** | [F12 load transfer](engineering-verification.md#f12-load-transfer-results), [F11 member decisions](engineering-verification.md#f11-member-decision-results), [SL01](engineering-verification.md#f11-slab-placement-results), ST1/2, combined and isolated footing updates follow 0.35.0. Recompute saved requests. |
 | **Next** | [F12 · connected design](engineering-verification.md#f12-one-consistent-model-across-members). D13D stays paused. The synthetic building remains on HOLD. |
 | **Dependency follow-up** | The [Pillow decision](../verification/library-0350-pillow-risk.json) covers the exact lock and four profiles for 0.35.0 only and expires on 5 January 2027 at 00:00 UTC. When a fix appears or the evidence changes, prepare 0.35.1 for a compatible fix or a new release for broader changes. Repeat affected installations, both audits and release checks. No daily automation. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
@@ -16,17 +16,16 @@
 
 ## Next work
 
-**Start [F12 · Connected design](engineering-verification.md#f12-one-consistent-model-across-members).**
+**Continue [F12 · Connected design](engineering-verification.md#f12-one-consistent-model-across-members).**
 Read the [responsibility boundaries](../architecture/unified-architecture-v1.md#where-engineering-decisions-belong)
 and use [one review per engineering decision](engineering-verification.md#one-review-per-engineering-decision).
 The [remaining programme](engineering-verification.md#remaining-work-through-f14)
 ends at F14. Keep one package and the current release baseline.
 
-1. **Trace one load and one bar.** Start with `services/beam_line.py`
-   and its slab source. Freeze independent signed targets before edits.
-   Track one contribution from a floor panel into the two-span L1-X-2
-   line. Keep concurrent rows, end sides, axes, units, origin and model
-   revision. Reconcile all six components at L1-B2 across four beams
+1. **Trace one bar and its forces.** Keep the [panel increment](engineering-verification.md#f12-load-transfer-results)
+   as a revision control. Read `services/connected_joints.py` with the
+   joint, end-action and reinforcement owners. Freeze expectations.
+   Reconcile all six components at L1-B2 across four beams
    and two columns. Track one identified bar into its restraint, clearance
    and anchorage checks. Exercise missing support, double counting,
    reversed end, changed revision and insufficient development. Keep
@@ -44,8 +43,8 @@ ends at F14. Keep one package and the current release baseline.
    rejected schedules. Verify a changed revision before reuse. F13 owns
    candidate verification and ranking. F14 covers consumers and installs.
 
-The [register](../verification/python-file-review.csv) has 175 first reads
-pending after the review at `868adde9`, 31 assigned to F12. All 106 F11
+The [register](../verification/python-file-review.csv) has 160 first reads
+pending after the review at `adb87233`, 16 assigned to F12. All 106 F11
 files have first reads. Compare changed files with their evidence and
 update the touched rows, roadmap and handoff. D13D remains paused.
 G+1 stays on HOLD.

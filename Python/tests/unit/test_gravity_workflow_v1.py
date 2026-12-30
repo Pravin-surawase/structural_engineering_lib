@@ -1294,3 +1294,83 @@ def test_gravity_uses_placed_layers_and_limits_shear_credit():
             beam["reinforcement_evaluation"]["checks"]["effective_depth"]["design_mm"]
             == 459
         )
+
+
+def test_load_transfer_is_replayed_even_when_saved_balance_and_hashes_are_current():
+    q = structural_lib.get_gravity_workflow_example_request_v1()
+    ledger = build_gravity_load_ledger_v1(q.building, q.loads)
+    actions = {r.action_id: r for r in build_gravity_member_actions_v1(q, ledger)}
+    # 4 m strip x 8.25 kPa / 2 plus 5.25 kN/m gross beam weight.
+    beam = actions["action:SERVICE_DL_LL:B1"]
+    assert (beam.line_load_kn_m, beam.moment_knm, beam.shear_kn) == (
+        21.75,
+        271.875,
+        108.75,
+    )
+    assert actions["action:SERVICE_DL_LL:C1"].axial_kn == 115.5
+    assert actions["action:ULS_1_5_DL_LL:F1"].axial_kn == 173.25
+    broken = ledger.model_copy(
+        update={
+            "entries": tuple(
+                row
+                for row in ledger.entries
+                if not (
+                    row.destination_id == "B1"
+                    and row.stage == "BEAM_LINE"
+                    and row.case_id == "DL"
+                )
+            )
+        }
+    )
+    assert broken.all_balanced
+    with pytest.raises(ValueError, match="current load transfer"):
+        build_gravity_member_actions_v1(q, broken)
+    live = q.loads.combinations[0].factors[1]
+    wrong = q.loads.combinations[0].model_copy(update={"factors": (live, live)})
+    loads = q.loads.model_copy(
+        update={"combinations": (wrong, q.loads.combinations[1])}
+    )
+    with pytest.raises(ValueError, match="one DL"):
+        build_gravity_load_ledger_v1(q.building, loads)
+    copied = q.model_copy(
+        update={"loads": loads, "load_model_hash": loads.load_model_hash}
+    )
+    with pytest.raises(ValueError, match="one DL"):
+        run_gravity_workflow_v1(copied)
+
+
+@pytest.mark.parametrize(
+    "defect", ["changed", "missing", "duplicate", "crossed", "aggregate"]
+)
+def test_gravity_book_cannot_reuse_a_different_member_transfer(defect):
+    q = structural_lib.get_gravity_workflow_example_request_v1()
+    result = run_gravity_workflow_v1(q)
+    actions = list(result.actions)
+    components = list(result.components)
+    row = next(a for a in actions if a.action_id == "action:ULS_1_5_DL_LL:C1")
+    component = next(c for c in components if c.component_id == "C1")
+    if defect == "changed":
+        actions[actions.index(row)] = row.model_copy(update={"axial_kn": 0.0})
+    elif defect == "missing":
+        actions.remove(row)
+    elif defect == "duplicate":
+        actions.append(row)
+    elif defect == "crossed":
+        components[components.index(component)] = component.model_copy(
+            update={"action_ids": ("action:ULS_1_5_DL_LL:C2",)}
+        )
+    else:
+        result.result_envelope["overall_status"] = "PASS"
+    damaged = result.model_copy(
+        update={"actions": tuple(actions), "components": tuple(components)}
+    )
+    with pytest.raises(ValueError, match="gravity|Gravity"):
+        build_gravity_calculation_book_v1(q, damaged)
+    if defect != "duplicate":
+        summary = structural_lib.summarize_gravity_workflow_v1(q, damaged)
+        assert summary["overall_status"] != "PASS" and not summary["coverage_complete"]
+        if defect != "aggregate":
+            assert row.action_id in summary["outstanding_check_ids"]
+            assert "C1" not in summary["passed_ids"]
+        if defect == "changed":
+            assert summary["overall_status"] == "STALE"

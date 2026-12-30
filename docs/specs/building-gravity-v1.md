@@ -46,6 +46,13 @@ serialization order and the raw-source hash. The raw source records remain
 available as provenance. Harmless reordering cannot change the accepted model
 hash, while a physical change must change it.
 
+When reusing a ledger, rebuild it from the current validated inputs.
+`build_gravity_member_actions_v1` rejects any difference in the transfer,
+including missing entries under unchanged source hashes. Calculation
+books require the current action set and the correct action IDs for
+each component. Rerun from the input if a saved record differs. A
+summary can still expose gaps and unaffected members.
+
 The load-model hash binds the accepted model hash, supplied load values,
 caller-assigned practical actions, source references, inclusion/exclusion
 rules, combinations, and balance tolerance. Raw-source serialization is

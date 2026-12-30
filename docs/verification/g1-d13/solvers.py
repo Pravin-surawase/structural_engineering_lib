@@ -195,7 +195,7 @@ def open_frame(ref, am, g, h):
     return rows
 
 
-def second_model(selectors):
+def second_model(selectors, *, panel_increment=False):
     """PyNite Y up. Unsplit members with independent tabulated partial loads."""
     m = FEModel3D()
     m.add_material("C", 25e6, 25e6 / 2.4, 0.2, 0)
@@ -251,8 +251,14 @@ def second_model(selectors):
     )
     for k in ("RF-X-2-BC", "RF-X-3-BC"):
         m.add_member_dist_load(k, "FY", 12, 12, 2, 3, case="G")
+    if panel_increment:
+        for edge in ("L1-X-1-AB", "L1-X-2-AB"):
+            m.add_member_dist_load(edge, "FY", -2, -2, case="P1")
     for k, (g, h) in selectors.items():
-        m.add_load_combo(k, {"G": g, "H": h})
+        factors = {"G": g, "H": h}
+        if panel_increment and k == "changed":
+            factors["P1"] = 1
+        m.add_load_combo(k, factors)
     m.analyze_linear()
     out = {}
     for name in selectors:
@@ -308,7 +314,39 @@ def solve():
     }
 
 
+def check_panel_increment():
+    """F12. Compare one isolated service pressure increment to two full solves."""
+    ref = read(REF, read(HERE / "inputs.json", FROZEN)["parent_model_sha256"])
+    strips = assignments(ref["grid"], True)["lines"]
+    selected = [r for r in strips if r[1] == "L1-P-A1"]
+    # A 1 kPa increment is 1/8 of this panel's original service pressure.
+    direct = open_frame(ref, {"lines": selected, "nodal": []}, 1 / 8, 0)
+    other = second_model({"original": (1, 0), "changed": (1, 0)}, panel_increment=True)
+    target = json.loads((HERE / "panel-increment.json").read_bytes())
+    if target.keys() != direct.keys() or direct.keys() != other["changed"].keys():
+        raise ValueError("Panel increment inventory mismatch")
+    errors = []
+    for member, expected in target.items():
+        for a, b, c, x in zip(
+            direct[member],
+            other["changed"][member],
+            other["original"][member],
+            expected,
+            strict=True,
+        ):
+            errors.append(max(abs(a - x), abs(b - c - x), abs(a - b + c)))
+    if len(errors) != 558 or not all(value <= 1e-7 for value in errors):
+        raise ValueError("Changed panel increment")
+    print(
+        {
+            "increment_components": len(errors),
+            "max_error_including_rounding": max(errors),
+        }
+    )
+
+
 if __name__ == "__main__":
+    check_panel_increment()
     for name, computed in zip(("assignments", "actions"), solve(), strict=True):
         saved = json.loads((HERE / (name + ".json")).read_bytes())
         if computed != saved:
