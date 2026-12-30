@@ -33,7 +33,11 @@ from structural_lib.core.result_contract import (
     StructuralIssueV1,
     StructuralResultEnvelopeV2,
 )
-from structural_lib.services.contracts.common import StrictPublicModel, _input_hash
+from structural_lib.services.contracts.common import (
+    StrictPublicModel,
+    _input_hash,
+    _validate_copied_input,
+)
 from structural_lib.services.serialization import _column_transport_projection
 
 __all__ = [
@@ -133,8 +137,31 @@ class CanonicalFamilyResultV1(Generic[_CalculationT]):
     def issues(self) -> tuple[StructuralIssueV1, ...]:
         return self.envelope.issues
 
-    def _matches_source(self) -> bool:
+    def _matches_source(self, current_request: object | None = None) -> bool:
         identity = self.envelope.result_identity
+        # A trusted model_copy update can carry actions that model_dump
+        # silently omits. Check the original and comparison inputs before
+        # accepting an artifact or projecting its status.
+        if current_request is not None and not isinstance(
+            current_request, type(self.request)
+        ):
+            return False
+        try:
+            if self._artifact_basis is not None:
+                _validate_copied_input(type(self.request), self.request)
+            if (
+                isinstance(current_request, StrictPublicModel)
+                and current_request is not self.request
+            ):
+                if self._artifact_basis is not None:
+                    _validate_copied_input(type(self.request), current_request)
+                if (
+                    identity is None
+                    or _input_hash(current_request) != identity.input_hash
+                ):
+                    return False
+        except InputContractError:
+            return False
         return (
             identity is not None
             and identity.is_current_build

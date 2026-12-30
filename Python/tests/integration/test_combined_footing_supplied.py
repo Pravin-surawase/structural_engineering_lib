@@ -4,6 +4,7 @@ import itertools
 import json
 import math
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -63,6 +64,54 @@ def _request(p=675, fc=30, dia=20, pitch=60, *, outer=None):
     return q
 
 
+def _check_cf1_cuts(s, p, fc, dia, dy, outer):
+    # CF1 free bodies. Net pressure excludes the uniform carrier.
+    # 3 m from each end to the line of symmetry. Shear on the left
+    # inner plane is negative. Transverse demand is for a 1 m strip.
+    dt = 492 if outer else 450
+    dx = dt - dia if outer == "Y" else dt
+    exterior = p * (850 - dx) / 3000
+    interior = p * (1650 - dt) / 3000
+    cuts = s.actions
+    assert [
+        cuts.left_outer_one_way_shear.shear_kn,
+        cuts.left_inner_one_way_shear.shear_kn,
+        cuts.right_inner_one_way_shear.shear_kn,
+        cuts.right_outer_one_way_shear.shear_kn,
+    ] == pytest.approx([exterior, -interior, interior, -exterior], abs=1e-9)
+    for section, d, force in zip(
+        (*s.longitudinal_one_way_shear, s.transverse_one_way_shear),
+        (dx, dt, dt, dx, dy),
+        (exterior, interior, interior, exterior, p * (1050 - dy) / 7800),
+        strict=True,
+    ):
+        width = 1000 if section is s.transverse_one_way_shear else 2600
+        assert section.design_width_mm == width
+        assert section.effective_depth_mm == d
+        assert section.nominal_shear_stress_nmm2 == pytest.approx(
+            force * 1000 / (width * d)
+        )
+        assert section.is_safe_without_shear_reinforcement
+    # The exterior 800 mm run is shorter than 2d. Use the first
+    # Table 19 row even when the full bar percentage would give more.
+    for cut in s.longitudinal_one_way_shear[::3]:
+        assert cut.credited_tension_reinforcement_percent == 0
+        assert cut.concrete_design_shear_strength_nmm2 == 0.29
+    dp = min(dx, dy)
+    side = 500 + dp
+    # Upward pressure outside the enclosed square on a half footing.
+    net_force = p * (7_800_000 - side**2) / 7_800_000
+    assert [c.column for c in s.punching] == ["left", "right"]
+    for perimeter in s.punching:
+        assert perimeter.effective_depth_mm == dp
+        assert perimeter.critical_perimeter_mm == 4 * side
+        assert perimeter.factored_punching_shear_kn == pytest.approx(net_force)
+        assert perimeter.utilization == pytest.approx(
+            net_force * 1000 / (side * dp * math.sqrt(fc))
+        )
+        assert perimeter.is_safe_without_punching_reinforcement
+
+
 @pytest.mark.parametrize("outer", [None, "counted", "X", "Y"])
 def test_168_source_cases_and_independent_optimistic_bound(outer):
     failures = flagged = 0
@@ -105,7 +154,7 @@ def test_168_source_cases_and_independent_optimistic_bound(outer):
         assert out.is_ok is eligible
         assert s.actions.gross_service_bearing_within_allowable
         assert all(item.is_safe for item in s.load_transfer)
-        assert all(item.is_safe_without_punching_reinforcement for item in s.punching)
+        _check_cf1_cuts(s, p, fc, dia, depth, outer)
         failures += not eligible
         x = layer.neutral_axis_mm
         force = 360 * fc * x
@@ -341,3 +390,177 @@ def test_continuation_at_all_five_combined_cuts(load, order, outer_ok, transvers
             load - q_net * (500 + min(dx, dy)) ** 2 / 1000
         )
     assert out.is_ok is (outer_ok and transverse_ok)
+
+
+def _placed_pad():
+    q = _request(600, 25, 12, 50)
+    q["materials_reinforcement"]["bottom_outer_layer"] = "longitudinal"
+    return q
+
+
+_RATES = cf.FootingRates(
+    reference="F11 synthetic", currency="INR", concrete_per_m3=4000, steel_per_kg=80
+)
+
+
+@pytest.mark.parametrize("offset", [-0.001, 0, 0.001])
+def test_same_limit_on_both_sides_and_in_the_summary(offset):
+    # P=1566 kN on a 2.7 x 2.4 m half pad gives 0.29 N/mm²
+    # on a 600 mm exterior strip at d=500. No continuation credit.
+    q = _placed_pad()
+    q["geometry_topology"].update(
+        overall_depth_mm=558,
+        footing_length_mm=5400,
+        footing_width_mm=2400,
+        left_column_center_x_mm=1350,
+        right_column_center_x_mm=4050,
+    )
+    p = 1566 + offset
+    q["actions"].update(
+        service_axial_load_each_kn=p / 1.5,
+        factored_axial_load_each_kn=p,
+        allowable_gross_bearing_pressure_kn_per_m2=250,
+    )
+    quote = cf.measure(cf.load(q), rates=_RATES)
+    view = summarize(quote.result)
+    assert view.eligible == quote.eligible == (quote.cost is not None) == (offset <= 0)
+    checks = {c.check: c for c in view.checks if c.shear_utilization is not None}
+    assert len(checks) == 7
+    for side in ("left", "right"):
+        cut = checks["one_way_shear." + side + "_outer"]
+        assert cut.value == pytest.approx(p / 5400, abs=1e-14)
+        assert cut.effective_depth_mm == 500 and cut.limit == 0.29
+        assert cut.status == ("PASS" if offset <= 0 else "FAIL")
+    assert checks["one_way_shear.transverse_per_metre"].width_mm == 1000
+
+
+@pytest.mark.parametrize("offset", [-0.001, 0, 0.001])
+def test_carrier_cancels_before_structural_cuts_and_preserves_service_limit(offset):
+    q = _placed_pad()
+    service = 421.2 + offset  # 2S / 15.6 + 25 = 79 kPa at equality
+    q["actions"].update(
+        service_axial_load_each_kn=service,
+        factored_axial_load_each_kn=service * 1.5,
+        allowable_gross_bearing_pressure_kn_per_m2=79,
+    )
+    result = cf.design(cf.load(q))
+    assert result.is_ok == (offset <= 0)
+    a = result.calculation.strength.actions
+    if offset == 0:
+        assert a.gross_service_bearing_utilization == 1
+    q["actions"].update(
+        service_uniform_carrier_kn_per_m2=10, factored_uniform_carrier_kn_per_m2=15
+    )
+    other = cf.design(cf.load(q)).calculation.strength.actions
+    assert (
+        other.net_factored_structural_pressure_kn_per_m2
+        == a.net_factored_structural_pressure_kn_per_m2
+    )
+    assert other.transverse == a.transverse
+
+
+@pytest.mark.parametrize("offset", [-0.001, 0, 0.001])
+def test_both_punching_limits_are_independent_of_other_failures(offset):
+    # d = c = 500 mm, A_inside = 1 m² out of 6 m² per column.
+    # M25 concrete carries 1.25 N/mm² x 4,000 x 500 = 2,500 kN.
+    p = 3000 + offset
+    q = _request(p, 25, 12, 50)
+    q["geometry_topology"].update(
+        overall_depth_mm=600,
+        effective_depth_mm=500,
+        footing_length_mm=5000,
+        footing_width_mm=2400,
+        left_column_center_x_mm=1250,
+        right_column_center_x_mm=3750,
+    )
+    q["actions"]["allowable_gross_bearing_pressure_kn_per_m2"] = 500
+    result = cf.design(cf.load(q))
+    assert not result.is_ok
+    checks = {c.check: c for c in summarize(result).checks}
+    for column in ("left", "right"):
+        punch = checks["punching." + column]
+        assert punch.shear_kn == pytest.approx(5 * p / 6)
+        assert punch.effective_depth_mm == 500
+        assert punch.value == pytest.approx(p / 2400, abs=1e-12)
+        assert punch.limit == 1.25
+        assert punch.status == ("PASS" if offset <= 0 else "FAIL")
+
+
+@pytest.mark.parametrize(
+    "x,width,side", [(1100, 2600, 2200), (1100, 2000, 2000), (1500, 3000, 2700)]
+)
+def test_approved_bearing_area_stays_inside_each_column_projection(x, width, side):
+    q = _placed_pad()
+    q["geometry_topology"].update(
+        left_column_center_x_mm=x,
+        right_column_center_x_mm=6000 - x,
+        footing_width_mm=width,
+    )
+    for extra in (0, 1):
+        q["materials_reinforcement"]["effective_supporting_area_each_mm2"] = (
+            side**2 + extra
+        )
+        quote = cf.measure(cf.load(q), rates=_RATES)
+        assert quote.eligible == (quote.cost is not None) == (extra == 0)
+        assert all(
+            c.is_safe == (extra == 0)
+            for c in quote.result.calculation.strength.load_transfer
+        )
+        areas = [
+            c
+            for c in summarize(quote.result).checks
+            if c.check.endswith(".supporting_area")
+        ]
+        assert len(areas) == 2
+        assert all(
+            c.limit == side**2 and (c.status == "PASS") == (extra == 0) for c in areas
+        )
+
+
+@pytest.mark.parametrize(
+    "depth,n,status", [(1000, 16, "PASS"), (1001, 16, "HOLD"), (1001, 2, "FAIL")]
+)
+def test_three_rows_cannot_prove_both_faces_of_deep_pad(depth, n, status):
+    q = _placed_pad()
+    q["geometry_topology"]["overall_depth_mm"] = depth
+    q["materials_reinforcement"].update(
+        top_longitudinal_spacing_mm=125,
+        bottom_longitudinal_spacing_mm=125,
+        dowel_count_each=n,
+    )
+    quote = cf.measure(cf.load(q), rates=_RATES)
+    report = summarize(quote.result)
+    assert report.status == quote.result.engineering_status.value == status
+    assert ("top_transverse" in report.open_checks) == (depth > 1000)
+    assert ("left.dowel.area" in report.failed_checks) == (n < 4)
+    assert (quote.cost is not None) == (status == "PASS")
+
+
+@pytest.mark.parametrize(
+    "group,field",
+    [
+        ("actions", "moment_knm"),
+        ("geometry_topology", "column_offset_mm"),
+        ("materials_reinforcement", "top_transverse_diameter_mm"),
+    ],
+)
+def test_copied_unknown_inputs_cannot_disappear_from_design_or_artifact(group, field):
+    request = cf.load(_placed_pad())
+    checked = cf.measure(request, rates=_RATES)
+    assert checked.eligible
+    nested = getattr(request, group).model_copy(update={field: 42.0})
+    bad = request.model_copy(update={group: nested})
+    values = dict(request)
+    values.pop("schema_version")
+    values[group] = nested
+    with pytest.raises(cf.InputContractError):
+        cf.input(**values)
+    for operation in (cf.load, cf.design, cf.measure):
+        with pytest.raises(cf.InputContractError):
+            operation(bad)
+    assert summarize(checked.result, current_request=bad).status == "STALE"
+    altered = replace(checked.result, request=bad)
+    assert not altered.is_ok
+    assert altered.to_dict()["envelope"]["freshness_status"] == "STALE"
+    with pytest.raises(cf.InputContractError):
+        replace(checked, result=altered)

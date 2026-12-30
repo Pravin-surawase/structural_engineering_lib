@@ -306,3 +306,46 @@ def test_combined_footing_preserves_placement_strain_and_missing_evidence() -> N
     assert f["supplied_flexure"]["resistance_kn_m"] == pytest.approx(870.746077)
     bars["transverse_bar_count"] = True
     assert client.post(endpoint, json=payload).status_code == 422
+
+
+def test_combined_footing_deep_mat_and_transfer_are_separate_outcomes() -> None:
+    client = TestClient(_app())
+    endpoint = "/api/v1/design/combined-footing/symmetric"
+    payload = _payload()
+    footing = payload["footing"]
+    assert isinstance(footing, dict)
+    footing["analysis"]["geometry"].update(
+        footing_width_mm=2600,
+        left_column_center_x_mm=1100,
+        right_column_center_x_mm=4900,
+        overall_depth_mm=1001,
+        effective_depth_mm=450,
+    )
+    footing["analysis"]["actions"].update(
+        service_axial_load_each_kn=400, factored_axial_load_each_kn=600
+    )
+    footing["reinforcement"].update(
+        top_longitudinal_spacing_mm=125,
+        bottom_longitudinal_spacing_mm=125,
+        transverse_diameter_mm=12,
+        transverse_spacing_mm=50,
+        available_transverse_anchorage_each_edge_mm=1000,
+        bottom_outer_layer="longitudinal",
+    )
+    footing["transfer"].update(
+        available_dowel_development_into_footing_mm=490,
+        dowel_diameter_mm=10,
+        dowel_count_each=16,
+    )
+    for area, status in [(2200**2, "HOLD"), (2200**2 + 1, "FAIL")]:
+        footing["transfer"]["effective_supporting_area_each_mm2"] = area
+        response = client.post(endpoint, json=payload)
+        assert response.status_code == 200
+        data = response.json()["data"]
+        strength = data["strength"]
+        assert data["status"] == strength["disposition"] == status
+        assert any("34.5.2" in reason for reason in strength["reasons"])
+        assert all(
+            row["is_safe"] == (status == "HOLD") for row in strength["load_transfer"]
+        )
+        assert len(strength["punching"]) == 2

@@ -55,7 +55,7 @@ _CLAUSE_REFS = (
     "IS 456:2000 Cl. 26.4.2.2, 26.5.2.1 and 26.5.2.2",
     "IS 456:2000 Cl. 31.6.1, 31.6.2.1 and 31.6.3.1",
     "IS 456:2000 Cl. 34.1, 34.2.3.1, 34.2.4.1 and 34.2.4.3",
-    "IS 456:2000 Cl. 34.3, 34.4, 34.4.1-34.4.3 and 34.5.1",
+    "IS 456:2000 Cl. 34.3, 34.4, 34.4.1-34.4.3, 34.5.1 and 34.5.2",
     "IS 456:2000 Cl. 38.1 and Annex G-1.1; Cl. 40.1 and 40.2; Table 19",
 )
 _LIMITATIONS = (
@@ -235,10 +235,33 @@ class CombinedFootingStrengthResult:
     complete_engineering_approval: bool = False
 
     @property
+    def pending_checks(self) -> dict[str, str]:
+        """Keep incomplete checks distinguishable even alongside known failures."""
+        return _pending_checks(
+            self.placement, self.input.analysis.geometry.overall_depth_mm
+        )
+
+    @property
     def is_safe_within_supported_scope(self) -> bool:
         """Return whether every represented comparison passes."""
 
         return self.disposition is CombinedFootingDesignDisposition.PASS
+
+
+def _pending_checks(
+    placement: CombinedFootingPlacement, depth_mm: float
+) -> dict[str, str]:
+    pending = {}
+    if placement.order_required:
+        pending["crossing_order"] = (
+            "Only one crossing order can provide the declared depth. Choose the outer layer or supply all three counts and depths."
+        )
+    if depth_mm > 1000:
+        pending["top_transverse"] = (
+            "Cl. 34.5.2 requires 360 mm²/m each way on each face above 1 m. "
+            "The three supplied rows leave top transverse reinforcement unverified."
+        )
+    return pending
 
 
 def _bar_area_mm2(diameter_mm: float) -> float:
@@ -479,6 +502,7 @@ def _check_load_transfer(
     column: str,
     design_input: CombinedFootingDesignInput,
     loaded_area_mm2: float,
+    supporting_limit_mm2: float,
 ) -> CombinedFootingLoadTransferResult:
     transfer = design_input.transfer
     material = design_input.material
@@ -489,7 +513,10 @@ def _check_load_transfer(
             "effective_supporting_area_each_mm2 must be at least the loaded column area"
         )
 
-    enhancement = min(math.sqrt(supporting_area / loaded_area_mm2), 2.0)
+    # Keep the declared area for diagnostics. Never take bearing credit
+    # outside the pad, even when the enhancement cap would hide the error.
+    contained = min(supporting_area, supporting_limit_mm2)
+    enhancement = min(math.sqrt(contained / loaded_area_mm2), 2.0)
     column_capacity_kn = (
         0.45 * material.column_concrete_grade_nmm2 * loaded_area_mm2 / 1000.0
     )
@@ -556,6 +583,7 @@ def _check_load_transfer(
     )
     is_safe = all(
         (
+            supporting_area <= supporting_limit_mm2,
             area_is_safe,
             count_is_safe,
             diameter_is_safe,
@@ -823,16 +851,19 @@ def check_symmetric_combined_footing_strength(
         ),
     )
     loaded_area_mm2 = geometry.column_side_mm**2
+    supporting_limit = actions.geometry.maximum_supporting_area_each_mm2
     load_transfer = (
         _check_load_transfer(
             column="left",
             design_input=footing_input,
             loaded_area_mm2=loaded_area_mm2,
+            supporting_limit_mm2=supporting_limit,
         ),
         _check_load_transfer(
             column="right",
             design_input=footing_input,
             loaded_area_mm2=loaded_area_mm2,
+            supporting_limit_mm2=supporting_limit,
         ),
     )
 
@@ -872,6 +903,10 @@ def check_symmetric_combined_footing_strength(
                 "Concrete-only punching shear is inadequate at the "
                 f"{punching_result.column} column."
             )
+    if footing_input.transfer.effective_supporting_area_each_mm2 > supporting_limit:
+        reasons.append(
+            f"Declared supporting area at each column exceeds the contained 1V:2H limit of {supporting_limit:g} mm²."
+        )
     for transfer_result in load_transfer:
         if not transfer_result.is_safe:
             reasons.append(
@@ -880,13 +915,11 @@ def check_symmetric_combined_footing_strength(
             )
 
     failed = bool(reasons)
-    if placement.order_required:
-        reasons.append(
-            "Only one crossing order can provide the declared depth. Choose the outer layer or supply all three counts and depths."
-        )
+    pending = _pending_checks(placement, overall_depth_mm)
+    reasons.extend(pending.values())
     if failed:
         disposition = CombinedFootingDesignDisposition.FAIL
-    elif placement.order_required:
+    elif pending:
         disposition = CombinedFootingDesignDisposition.HOLD
     else:
         disposition = CombinedFootingDesignDisposition.PASS

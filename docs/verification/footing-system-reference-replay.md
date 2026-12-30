@@ -83,6 +83,17 @@ respectively and pass. These are distinct drawings. Keep the original
 failures. A transverse resistance per metre still has one physical count
 over all 6 m. Use 7850 kg/m³ with actual centreline lengths.
 
+### Checks added in source after 0.35.0
+
+See the [F11 controls](../planning/engineering-verification.md#f11-combined-footing-results).
+Read the service pressure, four longitudinal cuts, transverse cut for
+a one-metre strip and both punching perimeters from `summarize(result).checks`.
+For the transverse row measure the full count only once. A supporting
+area that cannot fit the pad fails transfer at both columns. Thickness
+above 1,000 mm needs evidence for the missing top transverse row.
+Retain that HOLD even if another check fails. Neither outcome can be priced.
+Rerun from the original input whenever the build or drawing changes.
+
 ### Which layout is being checked?
 
 - With the original approved pitch and common effective depth, the result

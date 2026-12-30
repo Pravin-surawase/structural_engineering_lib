@@ -23,6 +23,7 @@ from structural_lib.codes.is456.common.bond import (
     COMPRESSION_BOND_FACTOR,
     bond_length_mm,
 )
+from structural_lib.codes.is456.footing._common import _maximum_supporting_area_mm2
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.errors import ValidationError
 from structural_lib.core.footing import FootingDowelPath
@@ -126,8 +127,9 @@ def _bind_transfer_to_pad(
     This checks a necessary geometric condition. It never increases the
     approved area or silently substitutes another area on a shallower pad.
     """
-    growth = min(length_mm - column_length_mm, width_mm - column_width_mm, 4 * depth_mm)
-    limit = (column_length_mm + growth) * (column_width_mm + growth)
+    limit = _maximum_supporting_area_mm2(
+        length_mm, width_mm, column_length_mm, column_width_mm, depth_mm
+    )
     fits = receipt.effective_supporting_area_A1_mm2 <= limit
     if receipt.limits.get("maximum_contained_A1_mm2") == limit and (
         fits or (not receipt.is_safe and "A1_OUTSIDE_FOOTING" in receipt.reasons)
