@@ -5,7 +5,7 @@
 **Status:** Active
 **Importance:** Critical
 **Created:** 2026-04-06
-**Last Updated:** 2026-12-24
+**Last Updated:** 2026-12-30
 
 ## Current Python architecture
 
@@ -39,6 +39,119 @@ failure behaviour before extracting that rule. Use the
 [compatibility ledger](../reference/api-compatibility-ledger.json) before
 retiring an import. Preserve the [API classifications](../reference/api-stability.md).
 
+### Where engineering decisions belong
+
+**Target for F11–F14.** A developer should be able to call one calculation,
+verify a supplied design, or run the same checks across a project. The
+meaning of the answer must survive all three uses. Keep one distribution
+and the four dependency layers above. The following responsibilities fit
+within those layers.
+
+| Responsibility | Owns | Outside this responsibility |
+|---|---|---|
+| Calculation library (A) | Physical quantities, section response, named design methods and a decision for each supported criterion. Expose simple operations directly in Python. | Which project, rows, revisions, required checks or options to process. |
+| Workflow services (B) | Map evidence to the right member, verify coverage, call A, invalidate dependent results and decide whether a candidate qualifies for the requested use. | Source application access, rendering and professional approval. |
+| Applications and adapters (C) | Record source values and units, translate a declared convention once and present the checked decision and its limits. | Engineering equations, default design assumptions and decisions about missing checks. |
+
+An engineer supplies the design intent, analysis basis and justified
+exclusions. Retain existing analysis utilities for their supported users.
+Keep general structural analysis, a new project database and a separate
+distribution outside this plan.
+
+#### Four questions for calculation owners
+
+1. **What is known?** Separate physical facts from assumptions and derived
+   quantities. A shape has an outline. Effective depth belongs to a face,
+   cut and reinforcement arrangement. A nominal bar area is enough for
+   a quantity calculation. Crediting steel in resistance, development
+   or continuity can require different evidence about the same bar.
+2. **What does mechanics predict?** Keep geometry, material response,
+   compatibility, equilibrium and the numerical solve independently
+   testable. Record axes, sign, origin, active reinforcement and numerical
+   domain where they affect the response. Separate evaluating a state
+   from finding an equilibrium state.
+3. **Which rule applies?** The named method owns material assumptions,
+   edition, applicability, reductions, limits and permitted approximations.
+   Share a rule only where these agree. Do not infer support for a grade,
+   interaction or member type from a lower-level solver accepting a number.
+4. **What can the result be used for?** A calculated quantity, admissible
+   design value, criterion decision, member coverage and approval answer
+   different questions. Preserve the reason and scope as the answer moves
+   outward. A consumer must never recreate eligibility from a ratio.
+
+Prefer small immutable values and pure functions. Add structured inputs
+when they protect a real dependency. Leave scalar questions simple. A
+project identifier, design profile or complete cage should be required
+only by a calculation or claim that uses it. Preserve source presence,
+explicit zero, defaults, assumptions, disputed values and authorised
+exclusions through validation and saved input replay. A legacy default
+does not prove what an analysis reported.
+
+#### How evidence supports a stronger answer
+
+Keep the original facts alongside derived values. Avoid separate competing
+models for every level of detail. A richer description may supply a simpler
+one through a documented reduction. Never reconstruct positions, development
+or continuity from an area alone.
+
+| Engineering question | Evidence to preserve | Limit on the answer |
+|---|---|---|
+| Quantity or sizing | Dimensions, material, demand and assumptions used by that operation | A proposed amount does not establish placement or member adequacy. |
+| Response of supplied steel | Areas or count and diameter, face, layer positions, active steel and the applicable method | Report the idealisation. A layer result cannot establish actual fit. |
+| Physical detailing | Actual coordinates, paths, tolerances, supports, anchorage, laps and restraints as needed | Credit only the bars justified for the particular check. |
+| Connected design | Concurrent actions, transformations, required states, connected details and consistent revisions | Limit the conclusion to verified interfaces and coverage. |
+
+If entered and derived values disagree, retain both origins. Resolve the
+conflict by a declared rule or identify the affected decision as open.
+Return what is still known and the smallest missing fact that could change
+the answer. Track the dependencies that justify recalculation. A change
+to a price should not invalidate equilibrium. A change to the active bars
+can invalidate every strength, service and schedule result that uses them.
+
+#### How to change an existing path
+
+Start with one caller and follow the decision into a second family.
+Compare the [operation result](https://github.com/Pravin-surawase/structural_engineering_lib/blob/b9a7d63b212eb287add672eca7bf4b613a1df83b/Python/structural_lib/beam/semantics.py)
+and [shared result envelope](https://github.com/Pravin-surawase/structural_engineering_lib/blob/b9a7d63b212eb287add672eca7bf4b613a1df83b/Python/structural_lib/core/result_contract.py)
+before inventing another result type. Align meanings first. Retain useful
+differences between sizing, supplied layers and positioned bars. Share
+arithmetic only after a comparison proves equivalent inputs, physics,
+units, valid domains, precision and failure behaviour.
+
+When a service mixes a design rule with iteration or presentation, locate
+the smallest decision that can be independently checked. Move its rule to
+the appropriate calculation owner when doing so removes conflicting
+implementations, makes the rule testable or corrects a decision. Leave
+request binding and coverage in services. Keep existing imports and wire
+formats through a tested adapter or document a deliberate migration.
+Track the supported caller through the change. No repository-wide file
+move, new universal input model or cache is a prerequisite.
+
+The [review roadmap](../planning/engineering-verification.md#remaining-work-through-f14)
+sets the order and acceptance criteria. Reconsider package boundaries
+only after real callers demonstrate a need for independent delivery.
+
+#### Shared decisions to trace first
+
+Use this starting set of 24 modules under `Python/structural_lib/services/`
+at `b9a7d63b`. They link engineering methods to workflows. The table
+identifies questions to settle during normal reads. It makes no finding
+against an entire module.
+
+| Decision | Service modules to trace with their calculation owners | Boundary to establish |
+|---|---|---|
+| Member resistance and governing case | `beam_continuous`, `beam_reinforcement`, `beam_line` | Which response is admissible at a cut, then which case governs the member? |
+| Geometry, placed steel and section response | `beam_haunch_geometry`, `beam_haunch_strength`, `beam_physical_flange_geometry`, `beam_physical_flange_strip`, `beam_physical_flange_strength`, `beam_layered_edit_placement`, `beam_layered_edit_checks` | Which facts determine the active section, and which checks become stale after an edit? |
+| Sustained and staged service response | `beam_instantaneous_service`, `beam_service_history`, `beam_unequal_service_history`, `slab_direct_service`, `_slab_sections` | Which mechanics can be evaluated independently, and which depend on loading history, support or sequence? |
+| Development and detailing | `beam_member_detailing`, `beam_support_lap`, `beam_link_zones` | Which anchorage, spacing and restraint rules apply locally, and how is coverage assembled along a member? |
+| Column behaviour and continuity | `column_slender_member`, `column_member_detailing`, `column_circular_detailing`, `column_circular_lap`, `column_contact_splice`, `column_mixed_contact_splice` | Which decisions depend on member restraint, which on local geometry, and which need a connected member? |
+
+For each affected decision identify its authoritative function, wrappers,
+genuinely different methods and competing implementations. Follow the
+callers beyond this list. A useful change removes a competing decision,
+a manual conversion or a source of stale evidence and demonstrates the
+effect at a maintained caller. Keep orchestration where it is useful.
+
 ### What the architecture checks establish
 
 A read-only check at [`df137c1d`](https://github.com/Pravin-surawase/structural_engineering_lib/tree/df137c1ddfbd48d28790983ff86039567c3affe8/Python/structural_lib)
@@ -56,6 +169,22 @@ To reproduce the scope, compare tracked Python paths under
 `beam/flexure.py` and `codes/is13920/joint_paths.py`. Two more were excluded,
 `codes/is456/traceability.py` and `services/job_cli.py`. These counts describe
 the scan boundary. They do not identify 142 defects.
+
+**Current scope at [b9a7d63b](https://github.com/Pravin-surawase/structural_engineering_lib/tree/b9a7d63b212eb287add672eca7bf4b613a1df83b/Python/structural_lib).**
+The same inventory comparison now includes 34 core, 115 IS 456 and
+174 service files. That is 323 of 465 library files. Of the remaining
+142, 140 fall outside the configured roots and two match exclusions.
+Of those 142 files, 89 still await a first full read. Review the existing
+dependency direction for each affected path even when the check is green.
+For example, public facades and the per-bar operations need different
+rules. Classify by responsibility before extending the scanner.
+
+Fresh Python 3.11 processes on 0.35.0 and this source loaded 21 StructLib
+modules for package import and 70 when calling
+`structural_lib.beam.reinforcement.bar_area(12)`, including 23 IS 456
+and two IS 13920 modules. These are module counts. Measure actual cost
+before optimising. Check whether simple questions can avoid unrelated
+design or reporting dependencies without breaking the existing interface.
 
 For a touched path inspect relative imports, aliases, module attributes,
 legacy exceptions and callers outside the scan. The boundary checker reads
