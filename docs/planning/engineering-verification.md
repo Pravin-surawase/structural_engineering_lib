@@ -9,11 +9,11 @@
 
 ## Start here
 
-**Continue F12 at L1-B2.** The [load path](#f12-load-transfer-results)
-is reconciled through the column and support reactions. Check the joint
-at one origin and follow the actual bars, restraints and anchorage on
-the same revision. Use the [F12 exit](#f12-one-consistent-model-across-members)
-and keep the [member controls](#f11-member-decision-results).
+**Start [F13 · Verification before selection](#f13-verification-before-selection).**
+Keep the [F11 member decisions](#f11-member-decision-results),
+[F12 load path](#f12-load-transfer-results) and
+[L1-B2 checks](#f12-joint-continuity-results) together. Verify the
+actual candidate and all applicable connections before ranking.
 Finish this programme at F14.
 
 - [Remaining work and exit criteria](#remaining-work-through-f14)
@@ -206,20 +206,21 @@ F14 ends this review. It does not authorise publication or restart D13D.
 
 ### Scope of the remaining reads
 
-The [register](../verification/python-file-review.csv) records 305 full
-reads and 160 pending out of 465 files. All 106 routed to F11 have full
-reads. Of the 305, 251 matched the recorded Git content at `adb87233`
-after rereading. After six library edits, 245 match and 60 differ.
+The [register](../verification/python-file-review.csv) records 322 full
+reads and 143 pending out of 465 files. All 106 routed to F11 and all
+48 routed to F12 have full reads. Of the 322, 264 matched the recorded
+Git content at `7c41a733` after rereading. After seven library edits,
+257 match and 65 differ.
 Reconcile each changed file with its evidence and reread it fully when
 its decision is in scope. Unchanged files can have different callers.
 
 | Initial routing | First reads pending | Where to finish them |
 |---|---:|---|
-| F01 | 24 | Follow foundational contracts, validation and source identity into F12. Close remaining import and compatibility paths in F14. |
+| F01 | 24 | Follow foundational contracts, validation and source identity into F13. Close remaining import and compatibility paths in F14. |
 | F02–F10 | 0 | Reopen a calculation when its callers, inputs, evidence or assumptions change. Preserve the independent studies. |
 | F11 | 0 | [Member decisions](#f11-member-decision-results) checked. Preserve affected controls. |
-| F12 | 16 | [Load transfer](#f12-load-transfer-results) checked. Finish joint actions and reinforcement continuity. |
-| F13 | 29 | Search, composition, candidate checks and cost. |
+| F12 | 0 | [Load transfer](#f12-load-transfer-results) and [joint continuity](#f12-joint-continuity-results) checked. Preserve the failed cage. |
+| F13 | 28 | Search, composition, candidate checks and cost. |
 | F14 | 91 | Public exports, adapters, optional integrations, saved inputs, schedules and reporting. Pull forward affected consumers with each fix. |
 
 Prioritise shared rules and high-consequence consumers before wrappers.
@@ -230,7 +231,7 @@ A service path alone does not prove a misplaced equation.
 Reconcile tracked paths, `first_review`, `reading` and the Git blobs at
 `read_at` and the candidate at each handoff. Address a decision-changing
 gap in the current workflow. Otherwise route the remaining read to its
-owner within F12–F14. At F14 report any unread, changed or unverified
+owner within F13–F14. At F14 report any unread, changed or unverified
 scope explicitly. Avoid repeating unrelated numerical studies to increase
 the count.
 
@@ -3213,6 +3214,108 @@ Run `./scripts/python_runtime.sh -m pytest Python/tests/integration/test_buildin
 These are software and statics checks on supplied synthetic cases.
 External load completeness, strength, restraints and whole-building
 acceptance remain open. G+1 stays on HOLD. D13D remains paused.
+
+## F12 joint continuity results
+
+**Source exit.** All 48 files initially routed to F12 have full reads.
+This second batch covered 31 files at `7c41a733`, including the last
+16 F12 first reads and one F13 consumer. The
+[load transfer](#f12-load-transfer-results) and both joint reviews
+now share the same signed frame cuts. The joint calculation may retain
+a balanced demand and a failed trial together. G+1 stays on HOLD.
+D13D remains paused. This work makes no foundation design decision.
+
+### From a section cut to the node
+
+Use [D03 R1](../verification/g1-d03/actions.json) and
+[D13 R2](../verification/g1-d13/actions.json) separately. The original
+export is joint on member, global XYZ at the node. Reverse all six
+components for the free body of the joint. Apply gravity and any
+lateral action at that node exactly once. For a beam face, first undo
+the local axes and section side. Translate forces and moments to the
+node, including the signed first moment of just the load between face
+and node. See the [moment transfer rule](https://engineeringstatics.org/statically-equivalent-systems.html).
+At a column end use the upper-piece convention. A missing or inconsistent
+cut blocks the result. The original frame residual has the opposite
+sense to the new joint residual.
+
+- For S0, S±, U0 and U±, start independently at the incident node.
+  Apply the short piece's load and resolve at the face. At L1-B2,
+  [5000, 4000, 3200] mm, the two revisions give 72 incident ends
+  or 432 components. The largest absolute cut or recovered end
+  difference was below 3.1e-10 kN or kNm. At the node and after
+  translation to the building origin, all 144 balance components
+  differed from zero by less than 1.1e-9. Use an absolute 1e-7
+  comparison on these rounded source rows. Keep concurrent rows
+  separate from the envelope and the zero-axial sensitivity.
+- R2 U0 at the AB j end has Fz = 137.402399 kN and My =
+  118.818905 kNm on the element. The 225 mm piece carries 11.8125 kN.
+  V2 at the face is −125.589899 kN and M3 is +89.232271 kNm.
+  The applied column weight is 27 kN downward. The torque release
+  [sensitivity](../verification/check_g1_d13c_torsion.py) redistributes
+  actions in all six cases. It does not justify discarding small torque.
+- The stair patch on L1-X-1-AB starts at 1,900 and ends at 3,100 mm.
+  Standalone and connected beam reviews now check both discontinuities
+  like the frame review. That two-span trial gains 12 rows across the
+  six cases. U0 V2 is +61.072877 and −69.982464 kN respectively.
+  L1-X-2 still has 36 beam rows per revision.
+
+### One reinforcement arrangement
+
+Published 0.35.0 and the starting source accepted a reissued joint with
+36 kN instead of 18 kN unfactored weight or a Y face moved 100 mm.
+They checked identities without reconciling every declared interface.
+Now both joint consumers use the frame's physical offsets. The six-end
+trial also binds the load, selected stack, sides and schedule to that frame.
+Damaging any face component or station blocks the trace even when the
+original nodal equations balance.
+
+- Trace 12 X, eight Y and eight vertical paths. X1-2 maps by position
+  and diameter to top-2 in both spans. Its centre is 34 mm left of
+  the centreline and 50 mm below the top. Its nominal length is
+  11,975.947 mm including each bend once. L1 maps to left-1 and
+  measures 10,370 mm. Follow each mark to the same section stress
+  index, both support checks and the B2 clearance evidence.
+- In the conservative full-stress trial, the 16 mm bar needs
+  776.785714 mm at each exterior end. Straight portions give
+  92 + 700 − 10 = 782 mm without arc credit. A 694 mm tail fails
+  and 695 mm passes that check. The 8 mm side bar has 400 mm against
+  388.392857 mm. The 494.759444 kN reaction per main row uses the
+  synthetic 500 kN restraint. Missing restraint stays unresolved.
+- The Y tie restrains C7 and C2. At 64 and 430 mm the 24 mm offset
+  puts the hooks at 88 and 454 mm. Each diagonal tail reaches
+  |X| = 34 mm at |Y| = 178.627 mm, within the actual Y bars at
+  depths 90 and 460 mm. Subtracting the 12 mm combined radii gives
+  −10 and −6 mm for either hand. A 2 mm straight-leg gap cannot
+  clear these bends. All 12 connected alternatives fail, including
+  both reopened trials. No alternative qualifies.
+- A single-diameter assumption, literal tie names and unconditional
+  cutting calculations previously erased unrelated results. Mixed
+  crossing diameters and renamed ties now follow the actual geometry.
+  A missing schedule leaves continuity open. A confirmed termination
+  disproves it even with the opposite schedule absent. A short C2
+  return remains a failure in either case. A missing exterior fixture
+  or link detail leaves its own check open and preserves the B2
+  collision. No combined cut length is supplied for a missing end,
+  broken path or impossible bend.
+
+### Reproduction and limits
+
+Run `./scripts/python_runtime.sh -m pytest Python/tests/integration/test_{building_loads,concurrent_beams,interior_joint,connected_beams,connected_joints,seismic_beam_decisions}.py`.
+The D13C comparator still checks 2,526 numerical values. Replay of the
+archived BM01, JT01 and RP01 sweeps against independent decimal area
+and pitch targets retained 50 of 180 beam schedule estimates, 89 of
+270 joint passes and 36 of 36 report warnings. Retain the 96/97 mm
+boundary, Ø6 rejection and 560 × 900 mm face failure. The
+[repository controls](#earlier-work-and-outstanding-evidence)
+cover representative cases. The complete sweeps remain external.
+
+These are independent calculations on synthetic assumptions. A
+verified collision rejects this arrangement. Absence of a collision
+in a subset of paths cannot establish constructibility. Seismic
+applicability, complete action coverage, combined resistance, physical
+restraint, closure, placement and assembly remain open. Carry failed
+and missing evidence into [F13](#f13-verification-before-selection).
 
 ## First session
 

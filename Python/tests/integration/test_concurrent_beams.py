@@ -275,3 +275,26 @@ def test_reference_detects_small_torque_loss_and_case_mixing(report):
         cut[index] = 0 if index else rows["U-/L1-X-2-AB/j_face"]["actions"][0]
         with pytest.raises(ValueError, match="actions"):
             CHECK["verify"](edited)
+
+
+def test_two_span_review_includes_stair_patch_boundaries():
+    member = "L1-X-1-AB"
+    item = review_concurrent_beams_v1(
+        **revised({"members": [member, "L1-X-1-BC"], "beam_revision": "stair"})
+    )
+    assert item["trace"] == "RECONCILED" and len(item["rows"]) == 48
+    archive = ROOT / "docs/verification/g1-d13/actions.json"
+    # Equilibrate the piece to the right of the cut using the archived j end.
+    row = json.loads(archive.read_bytes())["rows"]["U0"][member]
+    for label, x in enumerate((1.9, 3.1), 1):
+        cut = item["rows"][f"U0/{member}/load_break_{label}"]
+        assert cut["station_mm"] == pytest.approx(1000 * x)
+        length, loaded = 5 - x, 3.1 - x
+        uniform, stair = 1.5 * 19, 1.5 * 53.808522738205156
+        shear = -row[8] + uniform * length + stair * loaded
+        moment = (
+            row[10] - row[8] * length + (uniform * length**2 + stair * loaded**2) / 2
+        )
+        assert cut["actions"][1] == pytest.approx(shear, abs=1e-7)
+        assert cut["actions"][5] == pytest.approx(moment, abs=1e-7)
+    assert not item["eligible"]

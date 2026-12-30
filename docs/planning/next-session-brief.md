@@ -5,8 +5,8 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.35.0 is published and verified](../getting-started/releases.md#v0350-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.35.0/public-install-verification.json) |
-| **Source** | [F12 load transfer](engineering-verification.md#f12-load-transfer-results), [F11 member decisions](engineering-verification.md#f11-member-decision-results), [SL01](engineering-verification.md#f11-slab-placement-results), ST1/2, combined and isolated footing updates follow 0.35.0. Recompute saved requests. |
-| **Next** | [F12 · connected design](engineering-verification.md#f12-one-consistent-model-across-members). D13D stays paused. The synthetic building remains on HOLD. |
+| **Source** | [F12 joint continuity](engineering-verification.md#f12-joint-continuity-results), [load transfer](engineering-verification.md#f12-load-transfer-results), [F11 member decisions](engineering-verification.md#f11-member-decision-results), [SL01](engineering-verification.md#f11-slab-placement-results), ST1/2, combined and isolated footing updates follow 0.35.0. Recompute saved requests. |
+| **Next** | [F13 · verification before selection](engineering-verification.md#f13-verification-before-selection). D13D stays paused. The synthetic building remains on HOLD. |
 | **Dependency follow-up** | The [Pillow decision](../verification/library-0350-pillow-risk.json) covers the exact lock and four profiles for 0.35.0 only and expires on 5 January 2027 at 00:00 UTC. When a fix appears or the evidence changes, prepare 0.35.1 for a compatible fix or a new release for broader changes. Repeat affected installations, both audits and release checks. No daily automation. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
@@ -16,38 +16,35 @@
 
 ## Next work
 
-**Continue [F12 · Connected design](engineering-verification.md#f12-one-consistent-model-across-members).**
-Read the [responsibility boundaries](../architecture/unified-architecture-v1.md#where-engineering-decisions-belong)
-and use [one review per engineering decision](engineering-verification.md#one-review-per-engineering-decision).
+**Start [F13 · Verification before selection](engineering-verification.md#f13-verification-before-selection).**
+Use the [responsibility boundaries](../architecture/unified-architecture-v1.md#where-engineering-decisions-belong)
+and [review method](engineering-verification.md#one-review-per-engineering-decision).
 The [remaining programme](engineering-verification.md#remaining-work-through-f14)
-ends at F14. Keep one package and the current release baseline.
+ends at F14. Keep one package and recompute from saved requests.
 
-1. **Trace one bar and its forces.** Keep the [panel increment](engineering-verification.md#f12-load-transfer-results)
-   as a revision control. Read `services/connected_joints.py` with the
-   joint, end-action and reinforcement owners. Freeze expectations.
-   Reconcile all six components at L1-B2 across four beams
-   and two columns. Track one identified bar into its restraint, clearance
-   and anchorage checks. Exercise missing support, double counting,
-   reversed end, changed revision and insufficient development. Keep
-   BM01, JT01, RP01 and the B2 hook conflict visible.
-2. **Apply the [shared decision results](engineering-verification.md#f11-shared-decision-results).**
-   Preserve diagnostic equilibrium when resistance is inadmissible,
-   retain valid overload ratios and protect failures alongside incomplete
-   checks. Verify assumptions, explicit zeros and revisions through replay.
-   Keep the 48 paired beam and slab decisions and the catalogue controls.
-   Recover original analysis where older saved actions may have inserted a
-   zero. Select [family controls](engineering-verification.md#review-sequence)
-   by affected rule. Keep the signed ST1/2 and end-anchorage controls.
-3. **Carry the decision forward.** Preserve the [F11 exit controls](engineering-verification.md#f11-member-decision-results)
-   for failed links, changed service limits, saved calculations and
-   rejected schedules. Verify a changed revision before reuse. F13 owns
-   candidate verification and ranking. F14 covers consumers and installs.
+1. **Start with the actual candidate.** Read `services/beam_candidate_sources.py`
+   and `services/beam_candidate_search.py` with the proposal, member,
+   connection and schedule owners. Freeze expected decisions before edits.
+   Preserve the [F11 failure controls](engineering-verification.md#f11-member-decision-results),
+   [F12 load path](engineering-verification.md#f12-load-transfer-results) and
+   [joint evidence](engineering-verification.md#f12-joint-continuity-results).
+   Keep the failed hooks at B2, the short C2 return, the missing opposite
+   schedule and the revised stair loads. Recheck actual placement, strength,
+   serviceability and connections before accepting a schedule or cost.
+2. **Prove the search.** Compare the three 100-option studies and all
+   22 saved requests with exhaustive checks. Revisit the 270 historically
+   lost pairs. Preserve ties, exclusions, no eligible answer and price
+   sensitivity. Recheck a changed layout and analysis revision. Keep
+   exploratory quantities separate from approval.
+3. **Measure before reuse.** Compare repeated and distinct inputs, time,
+   peak memory and solver calls. Reuse requires exact mathematical,
+   material, method and history identity. Preserve the decision on every
+   row. F14 owns cross-interface and installed-package verification.
 
-The [register](../verification/python-file-review.csv) has 160 first reads
-pending after the review at `adb87233`, 16 assigned to F12. All 106 F11
-files have first reads. Compare changed files with their evidence and
-update the touched rows, roadmap and handoff. D13D remains paused.
-G+1 stays on HOLD.
+The [register](../verification/python-file-review.csv) has 143 pending
+first reads after the review at `7c41a733`, including 28 assigned to F13.
+All 106 F11 and 48 F12 files have first reads. Reread changed owners and
+update the register and handoff. D13D remains paused. G+1 stays on HOLD.
 
 The saved shortlist was checked on [0.34.0](pre-release-checklist.md#0340-prepared-candidate).
 The [seismic correction](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234)
@@ -346,7 +343,7 @@ staging and production decisions, and verify public delivery again.
 - [F11 stairs](engineering-verification.md#f11-staircase-results) matched 3,334 cases per route. Preserve the SC1 upper landing failure, 864 SC02 passes and 2,016 failures, end anchorage controls and the long-span hold.
 
 - [F11 deep beams](engineering-verification.md#f11-deep-beam-results) matched 4,576 cases per route. Preserve all 61 flags, 1,652 failures and 548 holds in DB01. Only 236 separate synthetic drawings passed. Bearing and nodal checks stay external.
-- The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both connected options and the building remain on HOLD.
+- The B2 planar hook trial fails. Preserve the D13C straight-leg result only within its scope. Both reopened options fail. The building remains on HOLD.
 <!-- HANDOFF:END -->
 
 ## Merged development work — qualified serializer integration

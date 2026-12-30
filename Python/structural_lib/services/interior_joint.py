@@ -15,6 +15,7 @@ from structural_lib.codes.is13920.ductile_frame_actions import _balance
 from structural_lib.codes.is13920.exterior_joint_cage import _seg_sq
 from structural_lib.core.errors import InputContractError
 
+from .building_loads import _joint_actions
 from .column_end_actions import _Capture as _Columns
 from .column_stack import review_column_stack_trial_v1
 from .contracts.beam_continuous import Identifier
@@ -276,25 +277,28 @@ def _continuity(
             for m, v in legs.items()
             if v["axis"] == axis and v["end"] == end
         ]
-        left, right = (trial.schedules.get(m) for m in names)
         revision = trial.column_revision if axis == "Z" else trial.beam_revision
         pair: _Record = {"members": names, "revision": revision, "status": "HOLD"}
         pairs[axis] = pair
-        if (
-            not left
-            or not right
-            or left.end != "j"
-            or right.end != "i"
-            or left.revision != revision
-            or right.revision != revision
-        ):
+        # Either current end can disprove continuity. An absent opposite
+        # schedule cannot erase it, and a stale termination cannot prove it.
+        bound = [
+            row
+            for name in names
+            if (row := trial.schedules.get(name)) is not None
+            and row.end == legs[name]["end"]
+            and row.revision == revision
+        ]
+        if len(bound) != 2:
             issues.append(f"{axis} missing or mismatched schedules, ends or revisions.")
-            continue
-        if "terminated" in (left.continuation, right.continuation):
+        if any(row.continuation == "terminated" for row in bound):
             pair["status"] = "FAIL"
             failed = True
             issues.append(f"{axis} declared termination breaks the straight trial.")
             continue
+        if len(bound) != 2:
+            continue
+        left, right = bound
         if (
             "unknown" in (left.continuation, right.continuation)
             or not left.bars_mm
@@ -380,6 +384,8 @@ def frame_trial_geometry(
         or stack["basis"] != frame["basis"]
         or plan.column_sha256 != stack["capture_sha256"]
         or plan.incident_ends != ends
+        or frame["column_weight_application"] != "upper_node"
+        or plan.unfactored_downward_kn != scope["column_top_kn"]
         or set(plan.cases) != set(frame["cases"])
         or any(
             c.model_dump() != frame["cases"][name]["selector"]
@@ -387,20 +393,18 @@ def frame_trial_geometry(
         )
     ):
         raise ValueError("Inconsistent frame, stack or joint identity.")
-    legs = {}
-    for member, end in ends.items():
-        row = scope["members"][member]
-        axes = [
-            a for a, i, j in zip(_AXES, row["i_mm"], row["j_mm"], strict=True) if j > i
-        ]
-        if len(axes) != 1 or row[end + "_node"] != plan.node_id:
-            raise ValueError("Inconsistent incident member.")
-        legs[member] = {"axis": axes[0], "end": end}
+    actions = _joint_actions(
+        frame, plan.node_id, width_mm=plan.column_x_mm, depth_mm=plan.column_y_mm
+    )
+    legs = next(iter(actions.values()))["ends"]
+    if {m for m, v in legs.items() if v["axis"] == "Z"} != stack["members"].keys():
+        raise ValueError("Both column segments must belong to the scheduled joint.")
     if sorted((leg["axis"], leg["end"]) for leg in legs.values()) != [
         (axis, end) for axis in _AXES for end in ("i", "j")
     ]:
         raise ValueError("Expected opposing ends in X, Y and Z.")
-    return _continuity(plan, legs, plan.trials[trial_id], base_revision, stack)
+    geometry = _continuity(plan, legs, plan.trials[trial_id], base_revision, stack)
+    return {**geometry, "node_id": plan.node_id, "actions": actions}
 
 
 def review_interior_joint_v1(

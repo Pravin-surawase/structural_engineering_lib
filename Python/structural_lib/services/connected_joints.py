@@ -19,7 +19,7 @@ from structural_lib.codes.is13920.joint_screen import (
 from structural_lib.core.errors import InputContractError
 
 from . import column_stack, concurrent_beams
-from .building_loads import _Capture, reconcile_building_loads_v1
+from .building_loads import _Capture, _joint_actions, reconcile_building_loads_v1
 from .column_end_actions import _pair
 from .contracts.beam_continuous import Identifier
 from .contracts.common import StrictPublicModel, model_validate_json_or_error
@@ -179,14 +179,17 @@ def _node(
     lower = next(m for m in columns if ends[m] == "j")
     if (scope["members"][lower]["i_node"] in scope["bases"].values()) == roof:
         raise ValueError(f"{name} does not match the declared two-level frame")
+    actions = _joint_actions(
+        frame, name, width_mm=legs[lower].width_mm, depth_mm=legs[lower].depth_mm
+    )
     uls = {
-        k: r
-        for k, r in frame["cases"].items()
-        if r["selector"]["design_use"] == "ultimate"
+        k: row["ends"]
+        for k, row in actions.items()
+        if row["selector"]["design_use"] == "ultimate"
     }
     axial = {
-        k: {m: r["columns"][m][int(ends[m] == "j")][2] for m in columns}
-        for k, r in uls.items()
+        k: {m: legs_at_node[m]["cut"][2] for m in columns}
+        for k, legs_at_node in uls.items()
     }
     decisions = {}
     for plane in PrincipalPlane:
@@ -195,22 +198,6 @@ def _node(
             if m not in lines or _plane(scope["members"][m]) != plane:
                 continue
             line = lines[m]
-            member = scope["members"][m]
-            axis = 0 if plane == PrincipalPlane.X else 1
-            face = scope["faces_mm"][m][int(end == "j")]
-            offset = (
-                face
-                if end == "i"
-                else member["j_mm"][axis] - member["i_mm"][axis] - face
-            )
-            if (
-                abs(
-                    2 * offset
-                    - (legs[lower].width_mm if axis == 0 else legs[lower].depth_mm)
-                )
-                > 1e-6
-            ):
-                raise ValueError(f"{name}/{m} face does not coincide with the column")
             beams[m] = BeamEnd(
                 line.cage(),
                 end == "i",
@@ -218,8 +205,8 @@ def _node(
                 line.extra_depth_from_top_mm,
             )
         forces = {
-            k: {**axial[k], **{m: r["beams"][m][ends[m] + "_face"][1] for m in beams}}
-            for k, r in uls.items()
+            k: {**axial[k], **{m: legs_at_node[m]["cut"][0] for m in beams}}
+            for k, legs_at_node in uls.items()
         }
         decisions.update(
             screen_joint_plane(
@@ -237,6 +224,7 @@ def _node(
     return {
         "roof": roof,
         "ends": ends,
+        "actions": actions,
         "column_legs": list(columns),
         "applicability": basis.applicability(
             is_roof_joint=roof, is_flat_slab_system=False
@@ -293,6 +281,8 @@ def review_connected_joints_v1(
     -------
     dict
         Signed directions, conditional comparisons and member diagnostics.
+        Node actions retain all six global components in kN and kNm,
+        the applied load and each contributing end and section cut.
         A blocked trace contains no usable partial ratios.
     Raises
     ------
@@ -373,6 +363,7 @@ def review_connected_joints_v1(
         "member_checks": "SCREENED" if review_members else "NOT_EVALUATED",
         "beam_components": frame["beam_components"][1:],
         "column_components": frame["column_components"],
+        "joint_components": frame["support_components"],
         "limitations": [
             "Project seismic basis, frame participation and factored action coverage unresolved.",
             "No coupled torsion acceptance, joint shear mechanism, confinement or anchorage approval.",

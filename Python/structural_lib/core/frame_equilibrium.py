@@ -39,6 +39,50 @@ def beam_cut(
     ]
 
 
+def beam_face_to_end(
+    cut: list[float],
+    axis: Literal["X", "Y"],
+    end: Literal["i", "j"],
+    span_mm: float,
+    patches: list[Patch],
+) -> tuple[list[float], float, float]:
+    """Return the global joint action, stub weight and its signed first moment.
+
+    The cut acts on the positive-axis piece. Isolate the short piece between
+    that face and the joint. Translate its wrench to the node, removing only
+    the downward load over that piece. Distances for moments are in metres.
+    """
+    station, p, v2, v3, t, m2, m3 = cut
+    if axis not in ("X", "Y") or end not in ("i", "j") or not 0 < station < span_mm:
+        raise ValueError("Expected an interior face on a +X or +Y member.")
+    origin = 0.0 if end == "i" else span_mm / 1000
+    x = station / 1000
+    lo, hi = sorted((x, origin))
+    weights = []
+    moments = []
+    for start, stop, w in patches:
+        a, b = max(start, lo), min(stop, hi)
+        if a < b:
+            load = (b - a) * w
+            weights.append(load)
+            moments.append(load * ((a + b) / 2 - origin))
+    weight, first = fsum(weights), fsum(moments)
+    sense = 1 if end == "i" else -1
+    # Local 2 is up. Local 3 is -Y for an X beam and +X for a Y beam.
+    axial, lateral, vertical = sense * p, sense * v3, sense * v2
+    torque = sense * t
+    arm = x - origin
+    about_2 = sense * m2 - arm * lateral
+    about_3 = sense * m3 + arm * vertical + first
+    if axis == "X":
+        return (
+            [axial, -lateral, vertical + weight, torque, -about_3, about_2],
+            weight,
+            first,
+        )
+    return [lateral, axial, vertical + weight, about_3, torque, about_2], weight, first
+
+
 def beam_stations(
     pair: list[float],
     axis: Literal["X", "Y"],

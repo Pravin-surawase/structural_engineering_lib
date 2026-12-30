@@ -363,3 +363,38 @@ def test_one_panel_increment_through_both_spans_and_both_column_segments(report)
             g * 5.11066713607, abs=1e-7
         )
         assert max(map(abs, case["residuals"]["L1-B2"])) < 1e-7
+
+
+@pytest.mark.parametrize("component", range(7))
+def test_balanced_raw_capture_cannot_hide_a_damaged_design_cut(monkeypatch, component):
+    from structural_lib.services import building_loads
+
+    original = building_loads.beam_stations
+
+    def changed(*args, **kwargs):
+        stations = original(*args, **kwargs)
+        if args[1] == "Y":
+            stations["j_face"][component] += 0.05
+        return stations
+
+    monkeypatch.setattr(building_loads, "beam_stations", changed)
+    result = _reissued(*map(json.loads, DEMO["packets"]("R2")))
+    assert result["issue"]["code"] == "CUT_TRANSFER"
+    assert result["trace"] == "HOLD" and not result["cases"]
+
+
+def test_partial_load_between_node_and_face_has_its_own_moment_arm():
+    from structural_lib.core.frame_equilibrium import beam_face_to_end
+
+    # +Y beam. Last 0.4 m carries 0.2 m at 10 kN/m and 0.1 m at 20.
+    # Gravity first moment about end j is -0.6 - 0.1 kNm.
+    end, weight, first = beam_face_to_end(
+        [3600, 1, 2, 3, 4, 5, 6],
+        "Y",
+        "j",
+        4000,
+        [(3.2, 3.8, 10), (3.9, 4, 20), (0, 0.5, 100)],
+    )
+    assert weight == pytest.approx(4)
+    assert first == pytest.approx(-0.7)
+    assert end == pytest.approx([-3, -1, 2, -5.9, -4, -6.2])

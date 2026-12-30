@@ -109,6 +109,11 @@ def transverse_hook(
     )
 
 
+def tie_axis(tie: dict[str, Any]) -> str:
+    """Identify a transverse tie by its restrained centres, never by the bar mark."""
+    return "X" if tie["start_mm"][1] == tie["end_mm"][1] else "Y"
+
+
 def tie_hook_witnesses(
     *,
     members: list[dict[str, Any]],
@@ -123,7 +128,7 @@ def tie_hook_witnesses(
         if tie["hook_angle_deg"] != 135:
             raise ValueError("Unsupported cross-tie hook")
         u, v = tie["start_mm"], tie["end_mm"]
-        axis = "X" if u[1] == v[1] else "Y"
+        axis = tie_axis(tie)
         i = int(axis == "Y")
         if (
             (u[0] + v[0], u[1] + v[1]) != (width, depth)
@@ -143,6 +148,8 @@ def tie_hook_witnesses(
         diameter = tie["diameter_mm"]
         by_level = []
         for h in levels:
+            if not bars:
+                break
             z = h + tie["station_offset_mm"]
             if (
                 z < min(b.bounds[2][0] - b.diameter / 2 for b in bars) - diameter / 2
@@ -162,7 +169,12 @@ def tie_hook_witnesses(
                     diameter,
                 )
                 hands.append(
-                    clearance(((hook, b) for b in bars), target_mm=0, allocation_mm=0)
+                    {
+                        "hand": hand,
+                        **clearance(
+                            ((hook, b) for b in bars), target_mm=0, allocation_mm=0
+                        ),
+                    }
                 )
             if all(row["status"] == "COLLISION" for row in hands):
                 by_level.append({"level_mm": h, "hook_depth_mm": z, "hands": hands})
