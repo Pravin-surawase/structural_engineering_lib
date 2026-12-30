@@ -9,15 +9,16 @@
 
 ## Start here
 
-**Continue F11 with strap footings.** Read the [combined footing results](#f11-combined-footing-results).
-Start at `design/is456/strap_footing.py` and `services/strap_footing_api.py`.
-Rebuild ST1 and ST2 from loads and pad reactions. Trace signed strap
-moments, actual steel on both faces, effective depths, anchorage, shear,
-punching and reports. Preserve CF1, the F08 cuts, F1–F2 and the F06 cage
-and movement controls. Keep SL01 fit next, then F12 and F13.
-Continue one member family at a time through the [review sequence](#review-sequence).
-Use the [file register](../verification/python-file-review.csv) and
-[professional review questions](#professional-practice-during-the-review).
+**F11 now focuses on how the library reaches an engineering decision.**
+The next deliverable is a reliable path from supplied inputs to a usable
+answer, shared by direct Python calls and automated work.
+Start with signed member results, then prove the approach outside beams.
+Retain strap footings and SL01 in F11. Finish this programme at F14.
+
+- [Remaining work and exit criteria](#remaining-work-through-f14)
+- [What to check in each full read](#one-review-per-engineering-decision)
+- [Responsibility boundaries](../architecture/unified-architecture-v1.md#where-engineering-decisions-belong)
+  and [file register](../verification/python-file-review.csv)
 
 Use [0.35.0](../getting-started/releases.md#v0350-published-and-verified)
 as the published baseline for the next review. It includes the seismic
@@ -32,6 +33,204 @@ Use this page for the engineering sequence and review decisions, the
 evidence. The implementation unit is a calculation and its affected callers.
 The inventory tracks reading coverage. A file count cannot establish
 engineering correctness.
+
+## Remaining work through F14
+
+**The product goal is a library an engineer can use at three scales.**
+Calculate one property with minimal input, verify a supplied member,
+or automate a connected design using the same rules. Adding information
+should unlock stronger conclusions without forcing the engineer to
+re-enter the structure. A revision should reveal exactly which conclusions
+have to be checked again.
+
+**The unit of progress is an engineering decision that survives its entire
+workflow.** Start where one mistake can change many designs. For each
+decision find the owner, independent implementations, public entry points
+and consumers. Keep one authority for equivalent rules. Resolve conflicting
+assumptions before sharing code. The file register measures reading
+coverage separately.
+
+Keep the qualified calculations, specialist methods, failure cases and
+supported entry points. Improve how those parts work together. Use
+[one calculation library, working services and thin adapters](../architecture/unified-architecture-v1.md#where-engineering-decisions-belong).
+Prove each change with a live consumer while the relevant files are open.
+A wholesale rewrite, global cache, general analysis engine or mandatory
+project model would introduce more dependencies before we know which
+ones can be removed.
+
+| Phase | Main risk | What must be demonstrated |
+|---|---|---|
+| [F11 · Member decisions](#f11-one-meaning-for-each-member-decision) | A correct calculation can support an incorrect claim. | One decision survives from input to the direct call, workflow and consumer. Demonstrate it across different member families. |
+| [F12 · Connected design](#f12-one-consistent-model-across-members) | Locally valid checks may refer to different physical states. | Trace a load and a bar across interfaces on one revision. A mismatch, omission or duplicate cannot silently qualify. |
+| [F13 · Design and selection](#f13-verification-before-selection) | A search may reward an infeasible or stale design. | Verify each proposed layout before ranking. Reproduce exhaustive decisions and measure repeated work. |
+| [F14 · Delivery](#f14-one-answer-across-supported-interfaces) | A correct decision may be lost during upgrade, export or installation. | Establish parity and intentional differences across supported interfaces, saved requests and the installed artifact. |
+
+### F11. One meaning for each member decision
+
+Start with the [information required for each answer](../architecture/unified-architecture-v1.md#how-evidence-supports-a-stronger-answer).
+Compare what the direct calculation, automated workflow and final user
+actually receive. Correct the first point at which their meanings diverge.
+
+1. **Separate the response from permission to use it.** Trace the physical
+   input, method, equilibrium, criterion, governing selection and output.
+   Start at `beam/flexure.py`, `services/beam_continuous.py`,
+   `services/design_summary.py` and the corresponding contracts, facades
+   and consumers. Establish what can be used as resistance, a design
+   ratio, a diagnostic or an estimate. Preserve the specific cause, limit
+   and failed location alongside open checks. Fix the producing decision
+   and the affected projections together. A failed criterion cannot
+   disappear because another valid ratio is larger.
+2. **Make evidence requirements depend on the question.** Work from
+   simple properties through sizing, supplied section and complete
+   member checks. For each operation state the minimum inputs, valid
+   derivations, declared assumptions and missing information that would
+   change the answer. Preserve omission, explicit zero, excluded actions
+   and adjusted demands before defaults or serialization erase them.
+   Decide compatibility for existing saved inputs before tightening intake.
+   A partial answer can remain useful within its own scope.
+3. **Bind the calculation to the actual structure.** Carry the physical
+   identity, geometry and reinforcement revision through every dependent
+   check. Distinguish nominal area, ideal layers, positioned bars and
+   developed paths. Determine which bars can be credited for each purpose.
+   Rebuild affected depths, strength, serviceability and detailing after a
+   change. Preserve unaffected decisions. A sizing area alone cannot
+   establish fitness of a supplied arrangement.
+4. **Test the architecture against other families.** Continue strap
+   footings at `design/is456/strap_footing.py` and
+   `services/strap_footing_api.py`. Rebuild ST1 and ST2 from loads and pad
+   reactions. Trace equilibrium, signed moments, both faces, placed depths,
+   anchorage, shear, punching and reports. Retain the CF1 flagged cases,
+   shear boundaries, both punching perimeters, F1–F2 and F06 cage controls.
+   Revisit SL01 for physical fit. Use the existing column interaction, slab support,
+   [isolated](#f11-isolated-footing-results) and
+   [combined footing](#f11-combined-footing-results) controls to challenge
+   shared assumptions. Select by dependency instead of rerunning every
+   family after each edit.
+
+**Exit.** A scalar operation is usable on its own. A supplied member
+returns the same scoped decisions through direct and composed routes.
+Invalid input, numerical failure, unsupported method, missing evidence,
+criterion failure, stale data and professional approval remain distinct.
+Prove that an independent failure survives incomplete coverage. Show
+which rules were shared, which stayed specialised and why. Defer broad
+API replacement until more than one family demonstrates the benefit.
+
+### F12. One consistent model across members
+
+1. **Own every action once.** Connect source analysis to the design cut.
+   Reconcile units, sign, local axes, moment origin, member, station side,
+   combination, step, limit state and revision. Retain raw and adjusted
+   values and the transformation between them. Account for self-weight,
+   transferred loads and reactions exactly once. Separate demand coverage
+   from concurrency. A collection of component maxima cannot stand in for
+   a simultaneous vector.
+2. **Prove the physical interface.** Follow one load path through slab,
+   beam, joint, column and an in-scope support. Balance the six signed
+   components at a common origin. Check continuity, termination, restraint,
+   anchorage and clashes against the same reinforcement. Retain BM01,
+   JT01 and RP01. Exercise a missing support, duplicate contribution,
+   reversed end, incompatible revision and insufficient development.
+   Do not execute D13D or infer a foundation connection from a reaction.
+3. **Handle incomplete models explicitly.** State what a supplied demand
+   establishes. For an upper-limit criterion a verified violating state
+   establishes failure. A justified upper bound covering all required states
+   may establish compliance. A loose bound exceeding the limit leaves the
+   question open. Identify the missing row or fact that would resolve it.
+   Keep new bounding methods in research until independently qualified.
+
+**Exit.** Reconcile the physical model and load ownership for the selected
+scope. Rerun after an analysis or detailing revision. The same unaffected
+checks remain reproducible, affected results lose eligibility, and a
+missing interface keeps the connected claim open.
+
+### F13. Verification before selection
+
+1. **Close the design loop.** Size, propose a constructible arrangement,
+   recompute using actual reinforcement, check all required actions,
+   detailing, serviceability and connections, then assess eligibility.
+   Drive schedules, quantities and applicable costs from the verified
+   candidate. Preserve reasons for rejection, unresolved requirements
+   and the difference between exploratory quantities and an issuable design.
+2. **Prove search decisions.** Compare three 100-option studies and 22 saved
+   requests against bounded exhaustive evaluation. Retain ties, rejected
+   alternatives, no eligible answer, price changes, altered layouts and
+   stale inputs. Revisit the historical 270 valid pairs lost when a sizing
+   answer was imposed as a unique solution. Require evidence for pruning.
+3. **Remove repeated work safely.** First measure a representative batch.
+   Reuse a response within a run only when its mathematical inputs, active
+   steel, assumptions, method and numerical policy match exactly. Keep
+   each row, revision, demand comparison, failure and evidence identity.
+   Test repeated and unique inputs plus edits that must invalidate reuse.
+   Load history, axial force or demand-dependent stiffness can change the
+   response. Compare elapsed time, peak memory and solver calls separately.
+
+**Exit.** Direct, grouped and exhaustive runs agree on eligibility,
+governing cases, ties, schedule basis and price for the same evidence.
+Explain every intentional correction. Faster execution cannot compensate
+for a lost case or an unsupported acceptance.
+
+### F14. One answer across supported interfaces
+
+1. **Trace the public promise.** Use the [compatibility review](../migration/python-compatibility-review.md)
+   and existing caller ledger. Cover supported direct and batch Python,
+   saved input, HTTP, report, drawing, schedule and integration routes
+   appropriate to each claim. Verify scope, governing reason, units,
+   evidence identity, missing information, exceptions and recovery.
+   Consumers must neither reconstruct an engineering decision nor
+   turn unavailable values into zero.
+2. **Demonstrate upgrade and recovery.** Compare a clean published
+   installation and candidate artifact on identical requests. Revisit
+   the 13 families and 338 saved controls. Test old-to-new and supported
+   return paths, including explicit nulls, defaults and rejected requests.
+   Recompute from inputs. Check base installation and affected optional
+   profiles independently. Keep external application checks open where
+   the actual application or matched revision is unavailable.
+3. **Decide what can be retired.** Account for every tracked library file,
+   including wrappers, optional boundaries, generated surfaces and paths
+   missed by the architecture scan. Before removal, prove caller and
+   saved-format coverage, document the migration and retain a recovery
+   path. Review evidence for the direct API, rule ownership and the cost
+   of compatibility. Retain a working wrapper when its users still need it.
+
+**Exit.** Publish the reviewed scope, independently supported decisions,
+known limitations, deliberate behaviour changes and unresolved risks in
+the existing evidence records. Keep source verification, installed
+verification, release authorisation and engineering sign-off separate.
+F14 ends this review. It does not authorise publication or restart D13D.
+
+### Scope of the remaining reads
+
+At `b9a7d63b`, the [register](../verification/python-file-review.csv) has
+257 full reads and 208 first reads pending out of 465 tracked library files.
+Of the 257, 243 still match the recorded Git file content and 14 changed
+after the recorded read. A changed file may contain the verified fix
+itself. Reconcile it with its linked evidence and read the current file
+fully when its decision is in scope. An unchanged file can still have
+different callers or invalid assumptions.
+
+| Initial routing | First reads pending | Where to finish them |
+|---|---:|---|
+| F01 | 24 | Follow foundational contracts, validation and source identity into F11 and F12. Close remaining import and compatibility paths in F14. |
+| F02–F10 | 0 | Reopen a calculation when its callers, inputs, evidence or assumptions change. Preserve the independent studies. |
+| F11 | 29 | Member methods, service ownership and public entry points. |
+| F12 | 32 | Connected actions, interfaces, load transfer and continuity. |
+| F13 | 29 | Search, composition, candidate checks and cost. |
+| F14 | 94 | Public exports, adapters, optional integrations, saved inputs, schedules and reporting. Pull forward affected consumers with each fix. |
+
+Prioritise shared rules and high-consequence consumers before wrappers.
+At this snapshot 21 of the [24 service modules](../architecture/unified-architecture-v1.md#shared-decisions-to-trace-first)
+selected for ownership review already have full reads. The three first
+reads in that set are
+`services/beam_layered_edit_checks.py`, `services/beam_physical_flange_strip.py`
+and `services/beam_line.py`. Classify by the work a function performs.
+A service path alone does not prove a misplaced equation.
+
+Reconcile tracked paths, `first_review`, `reading` and the Git blobs at
+`read_at` and the candidate at each handoff. Address a decision-changing
+gap in the current workflow. Otherwise route the remaining read to its
+owner within F11–F14. At F14 report any unread, changed or unverified
+scope explicitly. Avoid repeating unrelated numerical studies to increase
+the count.
 
 ## Earlier work and outstanding evidence
 
@@ -242,35 +441,108 @@ inside F01–F14 and add no preliminary phase.
 | F13 | Is a faster or simpler search equivalent where equivalence is promised? | Compare with bounded exhaustive results. Retain option identities, reasons, ties, price basis and an empty outcome. Measure time and memory on the same workload. |
 | F14 and every affected public change | Can an existing user upgrade, reproduce and recover? | Check supported saved inputs, errors, exports and runnable examples. Identify which historical outputs to regenerate. Reserve installed and release claims for the matching artifacts. |
 
+### One review per engineering decision
+
+Choose a consequential decision, trace one direct caller and one real
+consumer, and read the contributing files fully, line by line. Include
+imports, defaults, branches, unsupported cases, exceptions, fallbacks and
+serialization. Group functions that answer the same question. Keep a
+single record for that decision in the existing PR or linked review.
+Use the [architecture boundaries](../architecture/unified-architecture-v1.md#where-engineering-decisions-belong)
+to decide where a correction belongs.
+
+| During that read | Question to settle | What to do if it changes the outcome |
+|---|---|---|
+| Scope and inputs | What can a developer establish with the least information? Which facts were supplied, inferred, assumed, revised or lost? | Remove irrelevant requirements from the small operation. Preserve provenance and ask for the smallest missing input at the point that needs it. |
+| Mechanics and method | What physical behaviour, equilibrium, compatibility and material model support the rule? Where does it stop applying? | Resolve units, axes, signs, editions, domains and numerical limits at the owner. Rebuild independent expectations before editing. |
+| Physical state | Do all dependent checks see the same eligible reinforcement, load state and revision? | Trace a changed fact into every affected decision and an unaffected control. Fix stale reuse or invalid credit where it originates. |
+| Decisions and downstream use | What can each number establish? Can a failure, assumption or unverified case get lost in selection, measurement, saving or reporting? | Preserve the precise cause, applicable limit, evidence and permitted use. Exercise the public outcome with a deliberately wrong or incomplete case. |
+| Architecture and cost | Where are rules duplicated, facts re-entered, structures needlessly converted, dependencies loaded or calculations repeated? | Compare a narrower operation or shared calculation with the live workflow. Keep specialised behaviour. Measure the improvement and retain compatibility. |
+
+**Challenge the result independently.** Freeze inputs, expected decisions,
+tolerances, applicability and a failure that a plausible mistake would
+miss. Use an independent derivation or matched external evidence under
+the [reference hierarchy](#reference-hierarchy). Check printed precision
+separately from numerical residuals and the exact acceptance boundary.
+For high-consequence changes, verify that a controlled wrong sign, bar
+set, depth, revision or other relevant fault actually breaks the public
+decision in a disposable comparison. Reserve unseen cases for blind
+comparison. Reused examples are regressions. Record shared assumptions
+and seek separate engineering judgement for contested interpretations.
+Compare like with like. Classify a mismatch in source geometry, conventions
+or method separately from a failed calculation. Use controlled synthetic
+cases to isolate causes. Report how many independent cases were comparable,
+inconclusive or outside scope before claiming broader coverage.
+
+**Act on the cause in the same review.** Classify each material finding
+as protected behaviour, a confirmed defect, an unresolved assumption or
+outside scope. Correct the responsible rule and affected callers together.
+Keep, simplify, share, split or retire code only when the comparison
+supports it. Record the affected use and the evidence needed to resume
+an unresolved decision. Keep unrelated cleanup outside the change.
+
+**Measure progress by supported decisions.** In the same evidence record
+give the requested scope, owner and revision, independent target, original
+and corrected behaviour, next consumer and remaining uncertainty. Count
+unsupported acceptances, lost failures or holds, stale reuse and unexplained
+changes against the number of decisions checked. Where simplification
+is proposed, compare required inputs, manual transformations, independent
+rule owners, dependency load and actual runtime as applicable. Track
+file coverage separately. Avoid a second ledger or one form per function.
+
+**Decide when to expand.** A known false acceptance, lost failure or
+unexplained change blocks the affected use. Preserve the remaining useful
+results and name the missing evidence. Expand a shared design only when
+two families can use it without losing their distinct rules. Repeat a
+full read when its decision changes, reuse the recorded evidence when
+the code and assumptions still match, and group callers of the same
+rule in one change.
+
+### Why revisit the decision path now
+
+The [supplied beam study](#f11-supplied-beam-results) remains valid for
+its stated checks. A new software replay on the published wheel and
+`b9a7d63b` found two different ways a consumer can lose engineering meaning.
+
+- In the [public workflow](https://github.com/Pravin-surawase/structural_engineering_lib/blob/b9a7d63b212eb287add672eca7bf4b613a1df83b/Python/examples/supplied_beam_workflow.py)
+  keep the 8 mm links and 16 mm radius, change the four bottom bars from
+  12 to 28 mm and recheck both rows. The larger row fails strain but its
+  equilibrium moment still appears as resistance in HTML and its ratio
+  is available to callers. Overall FAIL is correct. Preserve a usable
+  resistance and ratio on an ordinary demand overload. Withhold both
+  when the resistance itself is inadmissible, including on an inactive
+  face. Keep the numerical response available for diagnosis.
+- On the original section, omit `tu_knm` in the first row before
+  `load_section`, then compare explicit zero and nonzero torque.
+  Omission and zero yield identical ordinary JSON and input hashes
+  even though intake can tell them apart. Preserve documented legacy
+  behaviour while designing an explicit evidence boundary. A missing
+  component cannot establish measured zero.
+
+These replays establish software behaviour. The next F11 work should
+trace the shared decisions and all maintained consumers before proposing
+a contract change. Check for lost consequences beyond reporting without
+assuming every downstream caller is defective.
+
 ### How to prioritise the next improvement
 
-1. **First protect decisions.** Investigate a credible incorrect acceptance,
-   lost governing failure or stale result before optimising the affected
-   workflow. Trace shared callers before estimating the impact.
-2. **Then improve the design.** Simplify a complete function when the
-   review reveals repeated logic, a confusing contract or needless work.
-   Keep a clear implementation when no improvement is demonstrated.
-   Defer a broad reorganisation, a new abstraction or an extra dependency
-   until a user need justifies the cost.
-3. **Check maintainability.** A second reader should be able to reproduce
-   the result and identify what to rerun from the record alone. When a
-   finding remains open, record the affected use, owner, consequence,
-   next evidence and trigger to resume. Keep the existing priority queue.
+1. Correct unsupported acceptance, hidden failure, duplicate loading or
+   stale reuse at the responsible owner before expanding that workflow.
+2. Remove accidental coupling and duplicated rules when the change has
+   a demonstrated benefit. Keep a clear specialised implementation
+   when assumptions differ. Defer speculative cleanup and acceleration.
+3. Compare the original and revised decision on the same evidence.
+   Preserve deliberate corrections made after the published baseline.
+   State what could invalidate the result and when to revisit it.
 
 The [architecture check](../architecture/unified-architecture-v1.md#what-the-architecture-checks-establish)
-does not scan the per-bar module. Follow that import path manually with
-the sizing and supplied-layer owners. The first question is whether any
-supported caller treats a sizing result as verification of installed bars.
-Record a protected route if it already preserves that distinction. A
-change to the checker itself can be assessed separately without delaying
-the calculation review.
-
-Use the [library design and quality guide](../contributing/repo-professionalism.md)
-for the applicable comparisons, the [software exercises](../contributing/learning-paths.md#software-skills-through-the-engineering-sequence)
-for skills to practise, and the [maintainer guide](../contributing/solo-maintainer-operating-system.md)
-for ownership, support and recovery. Reuse the [earlier API renewal work](lib-pro-015-professional-api-and-documentation-renewal-plan.md)
-when changing an actual caller. Keep earlier estimates and proposed
-interfaces subordinate to the current [API classification](../reference/api-stability.md).
+omits some calculation and public paths. Inspect real callers throughout
+the review. Use the [professional guide](../contributing/repo-professionalism.md)
+and [software exercises](../contributing/learning-paths.md#software-skills-through-the-engineering-sequence)
+for design and practice. Use the [maintainer guide](../contributing/solo-maintainer-operating-system.md)
+for ownership, support and recovery. Reuse the [API renewal work](lib-pro-015-professional-api-and-documentation-renewal-plan.md)
+when changing a caller. Check the current [API classification](../reference/api-stability.md)
+before using earlier proposals.
 
 ## Review sequence
 
@@ -291,10 +563,10 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. [Isolated footings](#f11-isolated-footing-results) checked in source. [Combined footings](#f11-combined-footing-results) checked in source. Next verify strap footings and ST1–ST2. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. Revisit SL01 for actual fit. |
-| F12 · Connections | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
-| F13 · Sizing and selection | Candidate generation, actual verification, quantities and price | Replay the three 100-option studies and 22 saved requests. Keep ties, no eligible option and changed-layout controls. An earlier filter rejected 270 valid pairs when one sizing answer was treated as mandatory. Bound any pruning method independently. |
-| F14 · Outputs and regression | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity through consumers. Repeat original, corrected, stale and incomplete examples on a clean install before making a release claim. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. [Isolated footings](#f11-isolated-footing-results) checked in source. [Combined footings](#f11-combined-footing-results) checked in source. Next review [member decisions](#f11-one-meaning-for-each-member-decision), then strap footings and ST1–ST2. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. Revisit SL01 for actual fit. |
+| [F12 · Connections](#f12-one-consistent-model-across-members) | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
+| [F13 · Sizing and selection](#f13-verification-before-selection) | Candidate generation, actual verification, quantities and price | Reproduce the exhaustive results and prove any pruning or reuse. |
+| [F14 · Outputs and regression](#f14-one-answer-across-supported-interfaces) | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity on clean installations. |
 
 ### Footing controls
 
@@ -2587,12 +2859,14 @@ from the repository root.
 ./scripts/python_runtime.sh -m pytest fastapi_app/tests/test_combined_footing.py fastapi_app/tests/test_library_core.py
 ```
 
-Next check strap footings against ST1 and ST2. Retain both faces and
-recheck every dependent result after changing the layout.
+Keep both faces and recheck dependent results when reviewing ST1 and ST2.
+Follow the [current sequence](#remaining-work-through-f14).
 
 ## First session
 
-**Use this procedure to reproduce F01 or start the next calculation review.**
+**Use this procedure to reproduce F01.** For current work follow the
+[full-file review](#one-review-per-engineering-decision) and adapt the
+independent checks below to the selected calculation.
 F01 establishes the calculation basis and the smallest justified change.
 It does not require rewriting everything in a phase.
 

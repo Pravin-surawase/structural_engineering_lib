@@ -6,7 +6,7 @@
 |---|---|
 | **Current** | [StructLib 0.35.0 is published and verified](../getting-started/releases.md#v0350-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.35.0/public-install-verification.json) |
 | **Source** | [F11 · Combined footings](engineering-verification.md#f11-combined-footing-results) and isolated footings corrected after 0.35.0. Recompute inputs before comparing costs. |
-| **Next** | [F11 · Check strap footings and ST1–ST2](engineering-verification.md#start-here) against published 0.35.0. D13D stays paused. The synthetic building remains on HOLD. |
+| **Next** | [F11 · Member decisions](engineering-verification.md#start-here) across calculations, workflows and consumers. D13D stays paused. The synthetic building remains on HOLD. |
 | **Dependency follow-up** | The [Pillow decision](../verification/library-0350-pillow-risk.json) covers the exact lock and four profiles for 0.35.0 only and expires on 5 January 2027 at 00:00 UTC. When a fix appears or the evidence changes, prepare 0.35.1 for a compatible fix or a new release for broader changes. Repeat affected installations, both audits and release checks. No daily automation. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
@@ -16,35 +16,43 @@
 
 ## Next work
 
-Read the [combined footing results](engineering-verification.md#f11-combined-footing-results).
-The [register](../verification/python-file-review.csv) has 29 of 106 F11
-entries awaiting a first full read. Read each contributing file in full
-and freeze independent cases before editing.
+**Continue [F11 · Member decisions](engineering-verification.md#f11-one-meaning-for-each-member-decision).**
+Read the [responsibility boundaries](../architecture/unified-architecture-v1.md#where-engineering-decisions-belong)
+and use [one review per engineering decision](engineering-verification.md#one-review-per-engineering-decision).
+The [remaining programme](engineering-verification.md#remaining-work-through-f14)
+ends at F14. Keep one package and the current release baseline.
 
-1. Start at `design/is456/strap_footing.py` and
-   `services/strap_footing_api.py`. Replay ST1 and ST2. Trace equilibrium,
-   pad reactions, signed moments, both faces, placed depths, anchorage,
-   shear, punching and reports. Retain 168 CF1 cases including 24 flagged,
-   the equal shear limits, both perimeters, F1–F2 and F06.
-   Keep the receiving bar, edge perimeter, top face and physical shear controls.
-   Keep the original 2,200 DB01 inputs separate from the new drawings.
-   Preserve SC1, SC02, explicit stair supports and WA01 restraints.
-   Preserve all S1 and FS1 decisions, B02 and B04 support selections,
-   the declared-depth shear failure and 11 m flat service failure.
-2. Preserve the 40 circular cases and the held two-plane interaction,
-   the 6 m D1 cut failure and D2 proposal, signed stations, upper splice
-   equilibrium, the 1,474 kN reversal and 92 unsafe C2 substitutions.
-3. Keep the [supplied beam controls](../../Python/tests/integration/test_supplied_beam_workflow.py).
-   Then revisit SL01 for actual fit. Leave connections and searches
-   to F12 and F13.
+1. **Next session.** Start with the [evidence needed for each answer](../architecture/unified-architecture-v1.md#how-evidence-supports-a-stronger-answer).
+   Map the [shared decision](../architecture/unified-architecture-v1.md#shared-decisions-to-trace-first)
+   to its authoritative function, competing implementations and consumers.
+   Follow one signed member decision from intake to
+   equilibrium, engineering eligibility, governing selection and delivery.
+   Start with `beam/flexure.py`, the `beam_continuous` contract and service,
+   `design/is456/beam.py`, `services/design_summary.py` and actual callers.
+   Read the contributing files fully. Freeze independent expected outcomes
+   before edits. [Two reproduced gaps](engineering-verification.md#why-revisit-the-decision-path-now)
+   concern diagnostic resistance and lost action presence. Resolve the
+   common meaning and compatibility before changing a field. Keep valid
+   overloads, incomplete checks and concurrent failures distinguishable.
+   Compare the direct result, composed workflow, saved request and HTML.
+2. **Finish F11 across families.** Apply the same reasoning to the actual
+   reinforcement and revisions. Preserve [supplied beam controls](https://github.com/Pravin-surawase/structural_engineering_lib/blob/b9a7d63b212eb287add672eca7bf4b613a1df83b/Python/tests/integration/test_supplied_beam_workflow.py).
+   Continue strap footings (ST1 and ST2), revisit SL01 for fit and challenge
+   shared rules with columns, slabs and footings. Pull forward affected
+   output checks. Use the [family studies](engineering-verification.md#review-sequence)
+   for regression. Recheck affected controls, including adverse results and
+   held cases. Keep original requests separate from revised layouts and
+   [F09 histories](engineering-verification.md#what-changes-the-decision).
+3. **Carry the decision forward.** F12 reconciles load ownership, concurrent
+   actions and physical continuity. F13 verifies the actual candidate before
+   ranking it. F14 verifies consumers, saved inputs, upgrades and installation.
+   Do not reopen unaffected phases or begin a general rewrite.
 
-Keep the [F09 histories](engineering-verification.md#what-changes-the-decision)
-and seven-panel alternative separate from the approved calculation inputs.
-Preserve F08 cuts and F07 restraints. D13D stays paused and G+1 stays on HOLD.
-
-Use the [professional review questions](engineering-verification.md#professional-practice-during-the-review)
-and [software exercises](../contributing/learning-paths.md#software-skills-through-the-engineering-sequence).
-The architecture scan omits the per-bar path. Inspect its callers directly.
+The [register](../verification/python-file-review.csv) has 208 first reads
+pending at `b9a7d63b`, 29 initially assigned to F11. Check changed files
+against their recorded revision and evidence. Update touched rows, the
+decision record and the next dependency at closeout. D13D remains paused.
+G+1 stays on HOLD.
 
 The saved shortlist was checked on [0.34.0](pre-release-checklist.md#0340-prepared-candidate).
 The [seismic correction](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234)
