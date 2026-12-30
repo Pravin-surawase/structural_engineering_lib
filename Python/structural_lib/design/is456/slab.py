@@ -9,6 +9,7 @@ from structural_lib.codes.is456.slab.built_in_coefficients import (
     resolve_builtin_one_way_continuous_coefficients as _resolve_continuous_coefficients,
 )
 from structural_lib.codes.is456.slab.detailing import (
+    _FIT_SCOPE,
     ProvidedSlabBars,
     SlabStripCheck,
     check_strip,
@@ -753,6 +754,7 @@ def _result(
             "One caller-selected factored load boundary; load combinations and envelopes are not generated.",
             "This route uses reviewed span/depth evidence. The separate direct-service route serves the supported one-way strip.",
             "Automatic slab shear reinforcement remains held.",
+            _FIT_SCOPE,
             (
                 _PLACED_SCOPE
                 if request.geometry.bar_layout

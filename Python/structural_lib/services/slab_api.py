@@ -16,11 +16,14 @@ from structural_lib.codes.is456.slab.coefficients import (
     TwoWayPanelCoefficientSet,
 )
 from structural_lib.codes.is456.slab.detailing import (
+    _FIT_SCOPE,
     DISTRIBUTION_SPACING_SOURCE_REF,
     ProvidedSlabBars,
     SlabReinforcementRegionResult,
     _check_supplied_strips,
     _CheckedSlabFailure,
+    _parallel_gap,
+    _row_clearances,
     check_slab_reinforcement_region,
 )
 from structural_lib.codes.is456.slab.external_coefficients import (
@@ -102,6 +105,7 @@ _COMPLETE_ONE_WAY_FLEXURE_LIMITATIONS = (
     "patterns are not inferred.",
 )
 _COMPLETE_ONE_WAY_DETAILING_LIMITATIONS = (
+    _FIT_SCOPE,
     "COMPOSED WORKFLOW: supplied main-layer flexure, bar detailing, reviewed span/depth serviceability, "
     "and ordinary one-way shear are evaluated in this result.",
     "HOLD: direct deflection and crack-width calculations are not implemented.",
@@ -467,6 +471,7 @@ def _continuous_design(
         thickness_mm=thickness_mm,
         fck=fck_n_per_mm2,
         fy=fy_n_per_mm2,
+        opposite_pairs=((0, 1),) if isinstance(request, _PlacedContinuousInput) else (),
     )
     try:
         flexure = _continuous_flexure(request, span, support, demand)
@@ -494,12 +499,27 @@ def _continuous_design(
         distribution_only=True,
         overall_depth_mm=thickness_mm,
         effective_depth_mm=(
-            min(d_mm, request.support_depth_mm, request.d_distribution_mm)
+            min(
+                d_mm,
+                request.support_depth_mm,
+                request.d_distribution_mm,
+                request.d_top_distribution_mm,
+            )
             if isinstance(request, _PlacedContinuousInput)
             else d_mm
         ),
         fy_n_per_mm2=fy_n_per_mm2,
     )
+    if isinstance(request, _PlacedContinuousInput):
+        depths = (request.d_distribution_mm, request.d_top_distribution_mm)
+        phi = distribution_bars.diameter_mm
+        distribution = replace(
+            distribution,
+            clearances=(
+                *_row_clearances(distribution_bars, thickness_mm, *depths),
+                _parallel_gap(thickness_mm, phi, phi, *depths),
+            ),
+        )
     source_refs: tuple[str, ...]
     if request.coefficients.verified_by_library:
         source_refs = (

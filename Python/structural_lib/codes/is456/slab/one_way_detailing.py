@@ -15,9 +15,11 @@ from enum import StrEnum
 from numbers import Real
 
 from structural_lib.codes.is456.slab.detailing import (
+    _FIT_SCOPE,
     DISTRIBUTION_SPACING_SOURCE_REF,
     ProvidedSlabBars,
     SlabStripCheck,
+    _row_clearances,
     check_strip,
 )
 from structural_lib.codes.is456.slab.models import (
@@ -55,6 +57,7 @@ _DEFAULT_STRIP_WIDTH_MM = 1000.0
 _P8_SOURCE_REFS: tuple[str, ...] = (
     DISTRIBUTION_SPACING_SOURCE_REF,
     "IS 456:2000 Cl. 38.1(f), Figs 22-23, Annex G",
+    "IS 456:2000 Cl. 26.3.2 and 26.4.1",
     "P8-MIN-REINF-01",
     "P8-BAR-DIA-01",
     "P8-MAIN-SPACING-01",
@@ -63,6 +66,7 @@ _P8_SOURCE_REFS: tuple[str, ...] = (
     "IS 456:2000 Cl. 23.2.1(a,b)",
 )
 _P8_LIMITATIONS: tuple[str, ...] = (
+    _FIT_SCOPE,
     "P8 HOLD: deflection modification factors are not implemented.",
     "P8 HOLD: direct deflection calculation is not implemented.",
     "P8 HOLD: cracking, shear, load combinations, continuity, cantilevers, and load patterns are not checked.",
@@ -305,10 +309,11 @@ def check_simply_supported_one_way_slab_detailing(
     minimum_reinforcement_mm2 = minimum_ratio * strip_width_mm * geometry.thickness_mm
     main_required_mm2 = max(flexure.ast_required_mm2, minimum_reinforcement_mm2)
     distribution_required_mm2 = minimum_reinforcement_mm2
+    main = ProvidedSlabBars(
+        detailing_input.main_bar_diameter_mm, detailing_input.main_bar_spacing_mm
+    )
     supplied = check_strip(
-        bars=ProvidedSlabBars(
-            detailing_input.main_bar_diameter_mm, detailing_input.main_bar_spacing_mm
-        ),
+        bars=main,
         moment_knm_per_m=flexure.factored_moment_knm * 1000.0 / strip_width_mm,
         thickness_mm=geometry.thickness_mm,
         effective_depth_mm=flexure.input.d_mm,
@@ -392,6 +397,26 @@ def check_simply_supported_one_way_slab_detailing(
             supplied.strain_passed,
         ),
     )
+    distribution_depths = (
+        (detailing_input.d_distribution_mm,)
+        if isinstance(detailing_input, _PlacedOneWayDetailingInput)
+        else ()
+    )
+    for role, row, depths in (
+        ("MAIN", main, (flexure.input.d_mm,)),
+        ("DIST", distribution, distribution_depths),
+    ):
+        checks += tuple(
+            OneWaySlabDetailingCheck(
+                f"P8-{role}-{item.check.upper().replace('_', '-')}-01",
+                item.available_mm,
+                item.required_mm,
+                "mm",
+                ">=",
+                item.passed,
+            )
+            for item in _row_clearances(row, geometry.thickness_mm, *depths)
+        )
     if supplied.resistance_knm_per_m is not None:
         checks += (
             OneWaySlabDetailingCheck(

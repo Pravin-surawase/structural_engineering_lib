@@ -349,7 +349,15 @@ def test_continuous_top_only_reversal_propagates_to_strength_and_rows():
     )
     c = result.calculation
     assert c == action.calculation.rows["U"].owner_result
-    assert c.positive_reinforcement == first.calculation.positive_reinforcement
+    # The local bottom row is unchanged. Its gap to the upper parallel
+    # layer reduces by exactly one distribution diameter when the top flips.
+    before = first.calculation.positive_reinforcement
+    after = c.positive_reinforcement
+    assert before.clearances[-1].available_mm == 91
+    assert after.clearances[-1].available_mm == 79
+    assert after == replace(
+        before, clearances=(*before.clearances[:-1], after.clearances[-1])
+    )
     assert (
         c.flexure.negative_support.ast_required_mm2_per_m
         > first.calculation.flexure.negative_support.ast_required_mm2_per_m
@@ -466,7 +474,9 @@ def test_distribution_pitch_preserves_both_placed_depths(kind, outer, main_depth
     g.update(short_effective_span_mm=950, long_effective_span_mm=2600, thickness_mm=80)
     g["bar_layout"].update(bottom_outer_direction=outer)
     if kind == "continuous_one_way":
-        g["bar_layout"].update(top_clear_cover_mm=20, top_outer_direction=outer)
+        # Use 13 mm on the other face to isolate the 5d limit. The original
+        # 20/20 arrangement has an independent 8 mm parallel gap failure.
+        g["bar_layout"].update(top_clear_cover_mm=13, top_outer_direction=outer)
     for row in (["main"] if kind == "one_way" else ["positive", "negative"]):
         r[row + "_bar_diameter_mm"] = 8
         r[row + "_bar_spacing_mm"] = 140
@@ -543,3 +553,132 @@ def test_overload_preserves_physical_width_and_per_metre_cuts(kind, width):
     cuts = [check for check in checks if check.check.endswith(".supplied")]
     assert [check.value for check in cuts] == pytest.approx(moments)
     assert all(c.width_mm == width and c.unit == "kN·m/m" for c in cuts)
+
+
+def test_sl01_original_180_layouts_replay_after_saving():
+    # B01. The bending and service checks all pass. Separate-bar spacing
+    # and the main centroid limit are independent of the steel area.
+    q = deepcopy(INPUTS["is456.slab.one-way/v1"])
+    q["geometry"].update(
+        short_effective_span_mm=3000,
+        long_effective_span_mm=7500,
+        thickness_mm=150,
+        strip_width_mm=1000,
+    )
+    q["materials"].update(fck_nmm2=20, fy_nmm2=415)
+    q["actions"]["factored_area_load_kn_per_m2"] = 10
+    q["serviceability_evidence"].update(
+        reviewed_base_span_depth_limit=20,
+        reviewed_aggregate_modification_factor=1.2,
+    )
+    counts = {"PASS": 0, "FAIL": 0, "INVALID": 0}
+    for d, phi, pitch in itertools.product(
+        (125, 130, 135, 136, 140, 144),
+        (8, 10, 12),
+        (6, 8, 10, 15, 20, 25, 35, 150, 250, 300),
+    ):
+        q["geometry"]["effective_depth_mm"] = d
+        q["reinforcement"].update(
+            main_bar_diameter_mm=10,
+            main_bar_spacing_mm=250,
+            distribution_bar_diameter_mm=phi,
+            distribution_bar_spacing_mm=pitch,
+        )
+        req = slab.load_one_way_json(json.dumps(q))
+        if pitch < phi:
+            with pytest.raises(slab.InputContractError, match="overlap"):
+                slab.design_one_way(req)
+            counts["INVALID"] += 1
+            continue
+        out = slab.design_one_way(req)
+        c = out.calculation
+        detail = c.reinforcement.detailing
+        assert detail.supplied_flexure.is_adequate
+        assert (
+            c.serviceability.is_satisfied
+            and c.shear.is_safe_without_shear_reinforcement
+        )
+        if d == 125:
+            assert c.reinforcement.flexure.ast_required_mm2 == pytest.approx(
+                260.7266304, abs=1e-7
+            )
+            assert detail.supplied_flexure.resistance_knm_per_m == pytest.approx(
+                13.42156369, abs=1e-8
+            )
+        expected = set()
+        if d > 135:
+            expected.add("P8-MAIN-COVER-01")
+        if pitch < 2 * phi:
+            expected.add("P8-DIST-CLEAR-SPACING-01")
+        if phi == 8 and pitch == 300:
+            expected.add("P8-DIST-STEEL-01")
+        view = summarize(out)
+        assert set(view.failed_checks) == expected
+        assert view.status == ("FAIL" if expected else "PASS")
+        counts[view.status] += 1
+    assert counts == {"PASS": 48, "FAIL": 96, "INVALID": 36}
+
+
+@pytest.mark.parametrize("delta", [-0.001, 0, 0.001])
+@pytest.mark.parametrize("role,phi", [("main", 10), ("distribution", 8)])
+def test_sl01_crossing_contact_distinct_from_parallel_rows_and_cover(delta, role, phi):
+    q = _placed("one_way")
+    q["geometry"]["bar_layout"].update(
+        bottom_outer_direction=role, bottom_clear_cover_mm=phi + delta
+    )
+    q["reinforcement"].update(main_bar_diameter_mm=10, distribution_bar_diameter_mm=8)
+    q["reinforcement"][role + "_bar_spacing_mm"] = 2 * phi + delta
+    out = slab.design_one_way(slab.load_one_way(q))
+    detail = out.calculation.reinforcement.detailing
+    checks = {c.check_id: c for c in detail.governing_checks}
+    for key in ("COVER", "CLEAR-SPACING"):
+        check = checks[f"P8-{role[:4].upper()}-{key}-01"]
+        assert check.actual == pytest.approx(phi + delta)
+        assert check.limit == phi and check.passed == (delta >= 0)
+    assert abs(
+        detail.input.d_distribution_mm - detail.supplied_flexure.effective_depth_mm
+    ) == pytest.approx(9)
+
+
+@pytest.mark.parametrize("top_cover", [20, 13.001, 13, 12.999])
+@pytest.mark.parametrize(
+    "outer,inner", [("main", "distribution"), ("distribution", "positive_midspan")]
+)
+def test_parallel_gap_is_measured_between_same_direction_surfaces(
+    top_cover, outer, inner
+):
+    q = _placed("continuous_one_way")
+    g, r = q["geometry"], q["reinforcement"]
+    g.update(short_effective_span_mm=950, long_effective_span_mm=2600, thickness_mm=80)
+    g["bar_layout"].update(
+        top_clear_cover_mm=top_cover,
+        top_outer_direction=outer,
+        bottom_outer_direction=outer,
+    )
+    q["materials"]["fy_nmm2"] = 415
+    for name in ("positive", "negative", "distribution"):
+        r[name + "_bar_diameter_mm"] = 8
+        r[name + "_bar_spacing_mm"] = 140
+    expected = "PASS" if top_cover <= 13 else "FAIL"
+    single = slab.design_continuous_one_way(slab.load_continuous_one_way(q))
+    out = slab.check_action_set(_actions(q))
+    assert single.engineering_status == out.engineering_status == expected
+    view = summarize(out)
+    c = next(check for check in view.checks if check.check == f"U.{inner}.parallel_gap")
+    assert c.status == expected and c.unit == "mm" and c.limit == 15
+    assert c.value == pytest.approx(80 - 20 - 4 * 8 - top_cover)
+
+
+def test_continuous_distribution_cover_checks_both_faces_even_when_depth_cap_governs_elsewhere():
+    q = _placed("continuous_one_way")
+    q["geometry"]["bar_layout"].update(
+        top_outer_direction="distribution", top_clear_cover_mm=11
+    )
+    out = slab.design_continuous_one_way(slab.load_continuous_one_way(q))
+    assert "continuous_distribution.cover" in summarize(out).failed_checks
+    check = (
+        slab.check_action_set(_actions(q))
+        .calculation.rows["U"]
+        .checks["distribution.cover"]
+    )
+    assert (check.status, check.demand, check.limit) == ("FAIL", 12, 11)

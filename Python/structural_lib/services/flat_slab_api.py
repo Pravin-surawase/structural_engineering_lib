@@ -63,7 +63,9 @@ _CLAUSE_REFS = (
     "31.5.5.3",
     "31.5.5.4",
     "23.2.1",
+    "26.3.2",
     "26.3.3",
+    "26.4.1",
     "26.5.2.1",
     "31.7.1",
     "31.7.2",
@@ -357,6 +359,6 @@ def design_regular_interior_flat_slab_is456(
         reinforcement=reinforcement,
         punching=punching,
         supported_case=_SUPPORTED_CASE,
-        held_cases=_HELD_CASES + (reinforcement.limitations[0],),
+        held_cases=_HELD_CASES + reinforcement.limitations,
         provenance=provenance,
     )

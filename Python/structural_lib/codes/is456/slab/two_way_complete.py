@@ -23,6 +23,8 @@ from structural_lib.codes.is456.slab.detailing import (
     _CheckedSlabFailure,
     _CheckedStrip,
     _maximum_slab_bar_diameter_mm,
+    _row_clearances,
+    _SlabClearance,
     check_slab_reinforcement_region,
 )
 from structural_lib.codes.is456.slab.models import (
@@ -188,6 +190,7 @@ class TwoWayCornerTorsionResult:
     maximum_diameter_mm: float | None = None
     diameter_source_ref: str | None = None
     physical_coverage_status: str = "NOT_APPLICABLE"
+    clearances: tuple[_SlabClearance, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -307,6 +310,9 @@ def design_two_way_slab_panel(
         thickness_mm=thickness,
         fck=fck,
         fy=fy,
+        opposite_pairs=(
+            ((0, 1), (2, 3)) if isinstance(design_input, _PlacedPanelInput) else ()
+        ),
     )
     overloaded = [
         row.sizing for row in strips if row.sizing.ast_required_mm2_per_m is None
@@ -360,6 +366,7 @@ def design_two_way_slab_panel(
         diameter_passed = (
             bars.diameter_mm <= maximum_torsion_diameter if factor else None
         )
+        clearances = _row_clearances(bars, thickness) if factor else ()
         corner_results.append(
             TwoWayCornerTorsionResult(
                 corner=corner,
@@ -367,7 +374,10 @@ def design_two_way_slab_panel(
                 zone_extent_from_each_edge_mm=torsion_zone,
                 required_each_of_four_layers_mm2_per_m=required,
                 provided_each_layer_mm2_per_m=bars.area_mm2_per_m,
-                is_adequate=area_passed is not False and diameter_passed is not False,
+                is_adequate=area_passed is not False
+                and diameter_passed is not False
+                and all(c.passed for c in clearances),
+                clearances=clearances,
                 area_passed=area_passed,
                 diameter_passed=diameter_passed,
                 bar_diameter_mm=bars.diameter_mm if factor else None,
