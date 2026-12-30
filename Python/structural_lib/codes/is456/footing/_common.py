@@ -22,6 +22,18 @@ from structural_lib.core.errors import (
 )
 
 
+def _maximum_supporting_area_mm2(
+    length_mm: float,
+    width_mm: float,
+    column_length_mm: float,
+    column_width_mm: float,
+    depth_mm: float,
+) -> float:
+    """Cl. 34.4 upper bound for a 1V:2H spread inside a centred rectangle."""
+    growth = min(length_mm - column_length_mm, width_mm - column_width_mm, 4 * depth_mm)
+    return (column_length_mm + growth) * (column_width_mm + growth)
+
+
 def require_finite_real(
     name: str,
     value: object,

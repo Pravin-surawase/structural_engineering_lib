@@ -251,6 +251,7 @@ def design_symmetric_combined_footing_is456(
                 if strength.placement.basis == "approved_common_depth_periodic"
                 else "Finite uniform rows at supplied centroids. End bars at nominal edge cover. Bar paths and connections require separate review."
             ),
-        ),
+        )
+        + tuple(strength.pending_checks.values()),
         provenance=provenance,
     )

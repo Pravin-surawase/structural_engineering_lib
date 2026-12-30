@@ -480,7 +480,69 @@ def _combined_checks(c: SymmetricCombinedFootingDesignResult) -> list[CheckSumma
                 limit=section.required_tension_development_length_mm,
             )
         )
+    actions = strength.actions
+    checks.append(
+        CheckSummary(
+            "service_bearing",
+            _outcome(actions.gross_service_bearing_within_allowable),
+            actions.gross_service_pressure_kn_per_m2,
+            "kN/m²",
+            actions.input.actions.allowable_gross_bearing_pressure_kn_per_m2,
+        )
+    )
+    for cut in (
+        *strength.longitudinal_one_way_shear,
+        strength.transverse_one_way_shear,
+    ):
+        transverse = cut is strength.transverse_one_way_shear
+        checks.append(
+            CheckSummary(
+                "one_way_shear." + cut.section,
+                _outcome(cut.is_safe_without_shear_reinforcement),
+                cut.nominal_shear_stress_nmm2,
+                "N/mm²",
+                cut.concrete_design_shear_strength_nmm2,
+                direction="transverse" if transverse else "longitudinal",
+                effective_depth_mm=cut.effective_depth_mm,
+                width_mm=cut.design_width_mm,
+                shear_kn=cut.factored_shear_demand_kn,
+                shear_utilization=cut.utilization,
+                reason="Shear on a one-metre strip." if transverse else None,
+            )
+        )
+    for perimeter in strength.punching:
+        checks.append(
+            CheckSummary(
+                "punching." + perimeter.column,
+                _outcome(perimeter.is_safe_without_punching_reinforcement),
+                perimeter.nominal_punching_stress_nmm2,
+                "N/mm²",
+                perimeter.concrete_capacity_nmm2,
+                effective_depth_mm=perimeter.effective_depth_mm,
+                shear_kn=perimeter.factored_punching_shear_kn,
+                shear_utilization=perimeter.utilization,
+            )
+        )
+    bound = actions.geometry.maximum_supporting_area_each_mm2
     for transfer in strength.load_transfer:
+        checks.append(
+            CheckSummary(
+                transfer.column + ".supporting_area",
+                _outcome(transfer.effective_supporting_area_mm2 <= bound),
+                transfer.effective_supporting_area_mm2,
+                "mm²",
+                bound,
+            )
+        )
+        checks.append(
+            CheckSummary(
+                transfer.column + ".dowel.area",
+                _outcome(transfer.reinforcement_area_is_safe),
+                transfer.provided_transfer_steel_area_mm2,
+                "mm²",
+                transfer.required_transfer_steel_area_mm2,
+            )
+        )
         checks.append(
             CheckSummary(
                 transfer.column + ".dowel.footing",
@@ -499,21 +561,16 @@ def _combined_checks(c: SymmetricCombinedFootingDesignResult) -> list[CheckSumma
                 transfer.required_development_into_column_mm,
             )
         )
-    if strength.placement.order_required:
-        checks.append(
-            CheckSummary(
-                "crossing_order",
-                "HOLD",
-                reason="Choose a uniform bottom outer layer or supply all three counts and depths.",
-            )
-        )
+    pending = strength.pending_checks
+    checks.extend(
+        CheckSummary(name, "HOLD", reason=reason) for name, reason in pending.items()
+    )
     if c.status == "FAIL":
-        reasons = (
-            strength.reasons[:-1]
-            if strength.placement.order_required
-            else strength.reasons
+        checks.extend(
+            CheckSummary(reason, "FAIL")
+            for reason in strength.reasons
+            if reason not in pending.values()
         )
-        checks.extend(CheckSummary(reason, "FAIL") for reason in reasons)
     return checks
 
 
@@ -1241,12 +1298,7 @@ def summarize(
         envelope = result.envelope
         limits = getattr(result, "limitations", ())
         if isinstance(result, CanonicalFamilyResultV1):
-            matched = result._matches_source()
-            # Pydantic equality alone cannot distinguish an omitted field from an explicit null.
-            if isinstance(current_request, type(request)):
-                matched = matched and _input_hash(current_request) == _input_hash(
-                    request
-                )
+            matched = result._matches_source(current_request)
             checks = (
                 _instantaneous_checks(result.calculation)
                 if matched and result.workflow_id == _INSTANTANEOUS

@@ -7,12 +7,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import StrEnum
+from fractions import Fraction
 
 from structural_lib.codes.is456.combined_footing.models import (
     CombinedFootingContractError,
     CombinedFootingGeometryInput,
     CombinedFootingInput,
 )
+from structural_lib.codes.is456.footing._common import _maximum_supporting_area_mm2
 from structural_lib.codes.is456.traceability import clause
 
 __all__ = [
@@ -77,6 +79,21 @@ class CombinedFootingGeometryResult:
     punching_perimeter_each_mm: float
     rigid_uniform_pressure_eligible: bool
     source_refs: tuple[str, ...]
+
+    @property
+    def maximum_supporting_area_each_mm2(self) -> float:
+        """Largest possible centred spread bounded by both end projections."""
+        g = self.input
+        end = min(
+            g.left_column_center_x_mm, g.footing_length_mm - g.right_column_center_x_mm
+        )
+        return _maximum_supporting_area_mm2(
+            2 * end,
+            g.footing_width_mm,
+            g.column_side_mm,
+            g.column_side_mm,
+            g.overall_depth_mm,
+        )
 
 
 @dataclass(frozen=True)
@@ -167,20 +184,23 @@ def _section_action(
     *,
     kind: CombinedFootingSectionKind,
     x_mm: float,
-    upward_line_load_kn_per_m: float,
-    factored_column_load_each_kn: float,
+    upward_line_load_kn_per_m: Fraction,
+    factored_column_load_each_kn: Fraction,
     left_column_x_mm: float,
     right_column_x_mm: float,
 ) -> CombinedFootingSectionAction:
-    x_m = x_mm / 1000.0
-    left_column_x_m = left_column_x_mm / 1000.0
-    right_column_x_m = right_column_x_mm / 1000.0
-    shear_kn = upward_line_load_kn_per_m * x_m
-    moment_kn_m = upward_line_load_kn_per_m * x_m**2 / 2.0
-    for column_x_m in (left_column_x_m, right_column_x_m):
-        if x_m >= column_x_m:
-            shear_kn -= factored_column_load_each_kn
-            moment_kn_m -= factored_column_load_each_kn * (x_m - column_x_m)
+    # Keep signed equilibrium exact until the final cut. In particular,
+    # subtracting both loads on the right must preserve a limiting left cut.
+    x_m = Fraction(str(x_mm)) / 1000
+    shear = upward_line_load_kn_per_m * x_m
+    moment = shear * x_m / 2
+    for column_mm in (left_column_x_mm, right_column_x_mm):
+        if x_mm >= column_mm:
+            shear -= factored_column_load_each_kn
+            moment -= factored_column_load_each_kn * (
+                x_m - Fraction(str(column_mm)) / 1000
+            )
+    shear_kn, moment_kn_m = float(shear), float(moment)
     if math.isclose(shear_kn, 0.0, rel_tol=0.0, abs_tol=_ZERO_TOLERANCE):
         shear_kn = 0.0
     if math.isclose(moment_kn_m, 0.0, rel_tol=0.0, abs_tol=_ZERO_TOLERANCE):
@@ -304,7 +324,14 @@ def _analyze_at_depths(
         service_column_resultant * service_column_resultant_x
         + service_carrier_kn * centroid_x_mm
     ) / service_total
-    gross_service_pressure = service_total / area_m2
+    # Use the decimal inputs directly at pressure and shear decision limits.
+    # The matched uniform carrier cancels before calculating structural cuts.
+    length_m = Fraction(str(geometry_input.footing_length_mm)) / 1000
+    plan_m2 = length_m * Fraction(str(geometry_input.footing_width_mm)) / 1000
+    gross_service_pressure = float(
+        2 * Fraction(str(actions.service_axial_load_each_kn)) / plan_m2
+        + Fraction(str(actions.service_uniform_carrier_kn_per_m2))
+    )
 
     factored_column_resultant = 2.0 * actions.factored_axial_load_each_kn
     factored_column_resultant_x = (
@@ -313,13 +340,13 @@ def _analyze_at_depths(
     ) / factored_column_resultant
     factored_carrier_kn = actions.factored_uniform_carrier_kn_per_m2 * area_m2
     factored_total = factored_column_resultant + factored_carrier_kn
-    gross_factored_pressure = factored_total / area_m2
-    net_factored_pressure = (
-        gross_factored_pressure - actions.factored_uniform_carrier_kn_per_m2
+    column_kn = Fraction(str(actions.factored_axial_load_each_kn))
+    net_factored_pressure = 2 * column_kn / plan_m2
+    gross_factored_pressure = float(
+        net_factored_pressure
+        + Fraction(str(actions.factored_uniform_carrier_kn_per_m2))
     )
-    upward_line_load = net_factored_pressure * (
-        geometry_input.footing_width_mm / 1000.0
-    )
+    upward_line_load = 2 * column_kn / length_m
 
     half_column = geometry_input.column_side_mm / 2.0
     left_outer_face_x = geometry_input.left_column_center_x_mm - half_column
@@ -337,7 +364,7 @@ def _analyze_at_depths(
             kind=kind,
             x_mm=x_mm,
             upward_line_load_kn_per_m=upward_line_load,
-            factored_column_load_each_kn=actions.factored_axial_load_each_kn,
+            factored_column_load_each_kn=column_kn,
             left_column_x_mm=geometry_input.left_column_center_x_mm,
             right_column_x_mm=geometry_input.right_column_center_x_mm,
         )
@@ -400,18 +427,19 @@ def _analyze_at_depths(
         geometry_input.footing_length_mm,
     )
 
-    transverse_cantilever_m = geometry.transverse_column_face_cantilever_mm / 1000.0
+    transverse_cantilever_m = (
+        Fraction(str(geometry.transverse_column_face_cantilever_mm)) / 1000
+    )
     transverse_shear_length_m = max(
-        transverse_cantilever_m - transverse_depth_mm / 1000.0,
-        0.0,
+        transverse_cantilever_m - Fraction(str(transverse_depth_mm)) / 1000, Fraction(0)
     )
     transverse = CombinedFootingTransverseAction(
         column_face_cantilever_mm=geometry.transverse_column_face_cantilever_mm,
-        moment_kn_m_per_m=(net_factored_pressure * transverse_cantilever_m**2 / 2.0),
+        moment_kn_m_per_m=float(net_factored_pressure * transverse_cantilever_m**2 / 2),
         one_way_shear_section_from_column_face_mm=min(
             transverse_depth_mm, geometry.transverse_column_face_cantilever_mm
         ),
-        one_way_shear_demand_kn_per_m=(
+        one_way_shear_demand_kn_per_m=float(
             net_factored_pressure * transverse_shear_length_m
         ),
     )
@@ -434,8 +462,8 @@ def _analyze_at_depths(
         factored_column_resultant_x_mm=factored_column_resultant_x,
         factored_total_vertical_load_kn=factored_total,
         gross_factored_pressure_kn_per_m2=gross_factored_pressure,
-        net_factored_structural_pressure_kn_per_m2=net_factored_pressure,
-        upward_line_load_kn_per_m=upward_line_load,
+        net_factored_structural_pressure_kn_per_m2=float(net_factored_pressure),
+        upward_line_load_kn_per_m=float(upward_line_load),
         service_resultant_alignment_residual_mm=(service_total_x - centroid_x_mm),
         factored_resultant_alignment_residual_mm=(
             factored_column_resultant_x - centroid_x_mm

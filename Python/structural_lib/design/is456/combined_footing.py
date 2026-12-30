@@ -20,8 +20,8 @@ from structural_lib.services.combined_footing_api import (
     design_symmetric_combined_footing_is456,
 )
 from structural_lib.services.contracts.common import (
+    _validate_copied_input,
     model_validate_json_or_error,
-    model_validate_or_error,
 )
 from structural_lib.services.contracts.family_f3 import (
     CombinedActionsV1,
@@ -106,7 +106,7 @@ def input(  # noqa: A001
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(CombinedFootingInputV1, locals())
+    return _validate_copied_input(CombinedFootingInputV1, locals())
 
 
 def load(
@@ -148,7 +148,7 @@ def load(
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(CombinedFootingInputV1, value)
+    return _validate_copied_input(CombinedFootingInputV1, value)
 
 
 def load_json(value: str | bytes) -> CombinedFootingInputV1:
@@ -231,6 +231,7 @@ def design(
     """
 
     require_request_type(request, CombinedFootingInputV1)
+    request = load(request)
     i, g, a, m, e = (
         request.identity_source,
         request.geometry_topology,
