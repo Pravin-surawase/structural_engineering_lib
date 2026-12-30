@@ -216,11 +216,20 @@ def check_strap(check, footing, strength):
         depth - math.sqrt(depth**2 - 1.68 * moment * 1e6 / (0.36 * fck * width))
     ) / 0.84
     provided = steel["top_bar_count"] * math.pi * steel["top_bar_diameter_mm"] ** 2 / 4
+    # The 0.35.0 hand convention is retained in its tagged checker.
+    # Here the yielded row must reach the Fig. 23 plateau on the strain plane.
+    force = provided * fy / 1.15
+    neutral_axis = force / (0.36 * fck * width)
+    strain = 0.0035 * (depth / neutral_axis - 1)
+    if strain < 0.002 + fy / 230000:
+        raise AssertionError("Fixture no longer reaches the design tension plateau")
     check.match(
         strength["flexure"],
         governing_tension_face="top",
         exact_neutral_axis_depth_mm=x,
-        exact_flexural_steel_required_mm2=0.36 * fck * width * x / (0.87 * fy),
+        exact_flexural_steel_required_mm2=0.36 * fck * width * x * 1.15 / fy,
+        top_moment_signed_kn_m=signed,
+        top_moment_capacity_kn_m=force * (depth - 0.42 * neutral_axis) / 1e6,
         top_steel_provided_mm2=provided,
     )
     ratio = 100 * provided / (width * depth)

@@ -5,13 +5,23 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
-from structural_lib.codes.is456 import materials
 from structural_lib.codes.is456.beam.detailing import get_bond_stress
+from structural_lib.codes.is456.common.bond import bond_length_mm
+from structural_lib.codes.is456.common.reinforcement import (
+    max_steel_area,
+    min_steel_area,
+)
 from structural_lib.codes.is456.common.stress_blocks import (
     calculate_ast_from_rectangular_stress_block,
+    concrete_compressive_force,
+    concrete_moment_capacity,
+)
+from structural_lib.codes.is456.common.supplied_flexure import (
+    SuppliedLayerResistance,
+    check_supplied_layer,
 )
 from structural_lib.codes.is456.strap_footing.analysis import (
     StrapFootingAnalysisResult,
@@ -29,6 +39,7 @@ from structural_lib.codes.is456.strap_footing.placement import (
 )
 from structural_lib.codes.is456.tables import get_tc_max_value, get_tc_value
 from structural_lib.codes.is456.traceability import clause
+from structural_lib.core.constants import GAMMA_S
 
 __all__ = [
     "StrapFootingDesignDisposition",
@@ -49,7 +60,7 @@ _SOURCE_REFS = (
 _CLAUSE_REFS = (
     "IS 456:2000 Cl. 23.0, 26.2.1, 26.2.1.1, 26.3.2 and 26.4",
     "IS 456:2000 Cl. 26.5.1.1, 26.5.1.3, 26.5.1.5 and 26.5.1.6",
-    "IS 456:2000 Cl. 38.1 and Annex G-1.1",
+    "IS 456:2000 Cl. 26.4.2.2, 38.1(f), Fig. 23 and Annex G-1.1",
     "IS 456:2000 Cl. 40.1, 40.2 and 40.4; Tables 19 and 20",
 )
 _LIMITATIONS = (
@@ -60,7 +71,8 @@ _LIMITATIONS = (
     "Supplied row centres govern each face. Without them only the approved common depth and necessary fit bounds are checked.",
     "The cross-section screen excludes link bends, closures and erection tolerances. Never use capacities for an invalid depth or arrangement.",
     "Check shear on each side of a moment reversal with the local tension row. Service deflection and cracking are outside this check.",
-    "Vertical closed stirrups and straight anchorage into both footings only.",
+    "Vertical closed stirrups and straight anchorage into both footings only. Runs must fit before the far cover.",
+    "Pad punching, obstruction-free embedment and load transfer require separate evidence.",
     "Qualified engineering review is required; software output is not professional approval.",
 )
 _SIDE_FACE_RATIO_TOTAL = 0.001
@@ -77,9 +89,28 @@ class StrapFootingDesignDisposition(StrEnum):
 
 @dataclass(frozen=True)
 class StrapFootingFlexureResult:
-    """Exact stress-block, minimum steel, spacing, cover and anchorage checks."""
+    """Independent section and end checks for each primary row.
+
+    The legacy governing tension face identifies the absolute peak demand.
+    The controlling face ranks failed rows first, then moment utilization.
+    A missing capacity leaves equilibrium available for diagnosis only.
+    """
 
     governing_tension_face: StrapFootingTensionFace
+    controlling_face: StrapFootingTensionFace
+    top_moment_signed_kn_m: float
+    bottom_moment_signed_kn_m: float
+    top_supplied_flexure: SuppliedLayerResistance
+    bottom_supplied_flexure: SuppliedLayerResistance
+    top_moment_utilization: float | None
+    bottom_moment_utilization: float | None
+    maximum_steel_each_face_mm2: float
+    exterior_anchorage_maximum_mm: float
+    interior_anchorage_maximum_mm: float
+    top_anchorage_exterior_is_safe: bool
+    top_anchorage_interior_is_safe: bool
+    bottom_anchorage_exterior_is_safe: bool
+    bottom_anchorage_interior_is_safe: bool
     factored_moment_demand_kn_m: float
     top_moment_demand_kn_m: float
     top_moment_x_mm: float | None
@@ -105,8 +136,8 @@ class StrapFootingFlexureResult:
     bottom_steel_provided_mm2: float
     top_neutral_axis_depth_mm: float
     bottom_neutral_axis_depth_mm: float
-    top_moment_capacity_kn_m: float
-    bottom_moment_capacity_kn_m: float
+    top_moment_capacity_kn_m: float | None
+    bottom_moment_capacity_kn_m: float | None
     top_clear_spacing_mm: float
     bottom_clear_spacing_mm: float
     minimum_top_clear_spacing_mm: float
@@ -215,44 +246,37 @@ def _bar_area_mm2(diameter_mm: float) -> float:
     return math.pi * diameter_mm**2 / 4.0
 
 
-def _section_capacity(
-    *,
-    steel_area_mm2: float,
-    width_mm: float,
-    effective_depth_mm: float,
-    fck_nmm2: float,
-    fy_nmm2: float,
-) -> tuple[float, float]:
-    neutral_axis = 0.87 * fy_nmm2 * steel_area_mm2 / (0.36 * fck_nmm2 * width_mm)
-    capacity = (
-        0.36
-        * fck_nmm2
-        * width_mm
-        * neutral_axis
-        * (effective_depth_mm - 0.42 * neutral_axis)
-        / 1_000_000.0
-    )
-    return neutral_axis, capacity
+@dataclass(frozen=True)
+class _FaceCheck:
+    face: StrapFootingTensionFace
+    moment: float
+    layer: SuppliedLayerResistance
+    limit: float
+    axis: float | None
+    exact: float | None
+    minimum: float
+    required: float | None
+    provided: float
+    area_ok: bool
+    clear: float
+    min_clear: float
+    development: float
+    exterior_ok: bool
+    interior_ok: bool
 
+    @property
+    def safe(self) -> bool:
+        return (
+            self.area_ok
+            and self.layer.moment_passed is True
+            and self.exterior_ok
+            and self.interior_ok
+        )
 
-def _clear_spacing(
-    *,
-    width_mm: float,
-    count: int,
-    diameter_mm: float,
-    cover_mm: float,
-    stirrup_diameter_mm: float,
-) -> float:
-    return (width_mm - 2.0 * (cover_mm + stirrup_diameter_mm) - count * diameter_mm) / (
-        count - 1
-    )
-
-
-def _development_length(
-    *, diameter_mm: float, fck_nmm2: float, fy_nmm2: float
-) -> tuple[float, float]:
-    bond_stress = get_bond_stress(fck_nmm2, "deformed")
-    return bond_stress, diameter_mm * 0.87 * fy_nmm2 / (4.0 * bond_stress)
+    @property
+    def ratio(self) -> float | None:
+        resistance = self.layer.resistance_kn_m
+        return None if resistance is None else abs(self.moment) / resistance
 
 
 def _check_flexure(
@@ -262,225 +286,206 @@ def _check_flexure(
 ) -> StrapFootingFlexureResult:
     geometry = footing_input.analysis.geometry
     material = footing_input.material
-    reinforcement = footing_input.reinforcement
+    steel = footing_input.reinforcement
     width = geometry.strap_width_mm
-    top_depth = placement.top_effective_depth_mm
-    bottom_depth = placement.bottom_effective_depth_mm
     fck = material.strap_concrete_grade_nmm2
     fy = material.steel_grade_nmm2
     span = actions.factored_clear_strap
-    tension_face = span.governing_tension_face
-    xu_ratio = materials.get_xu_max_d(fy)
+    maximum = max_steel_area(width, geometry.strap_overall_depth_mm)
+    bond = get_bond_stress(fck, "deformed")
+    # Straight bars start at the pad face. Even with unobstructed pads a
+    # claimed run cannot extend through the far concrete cover (26.4.2.2).
+    end_cover = max(50.0, steel.nominal_cover_mm)
+    exterior_max = geometry.exterior_footing_length_mm - end_cover
+    interior_max = geometry.interior_footing_length_mm - end_cover
+    inset = steel.nominal_cover_mm + steel.stirrup_diameter_mm
 
-    def limit(depth: float) -> float:
-        xu_max = xu_ratio * depth
-        return 0.36 * fck * width * xu_max * (depth - 0.42 * xu_max) / 1_000_000.0
-
-    top_limit, bottom_limit = limit(top_depth), limit(bottom_depth)
-    top_minimum = 0.85 * width * top_depth / fy
-    bottom_minimum = 0.85 * width * bottom_depth / fy
-    top_demand = max(0.0, -span.minimum_moment_kn_m)
-    bottom_demand = max(0.0, span.maximum_moment_kn_m)
-
-    def required(
-        demand: float, depth: float, limiting_moment: float, minimum_area: float
-    ) -> tuple[float | None, float | None, float | None]:
-        # An infeasible face does not erase the opposite calculation.
-        if demand > limiting_moment:
-            return None, None, None
-        if demand == 0:
-            return minimum_area, None, None
-        area, xu = calculate_ast_from_rectangular_stress_block(
-            b_mm=width,
+    def check(
+        face: StrapFootingTensionFace,
+        moment: float,
+        depth: float,
+        depth_ok: bool,
+        count: int,
+        diameter: float,
+        exterior: float,
+        interior: float,
+    ) -> _FaceCheck:
+        provided = count * _bar_area_mm2(diameter)
+        clear = (width - 2 * inset - count * diameter) / (count - 1)
+        min_clear = max(diameter, steel.maximum_aggregate_size_mm + 5.0, 25.0)
+        layer = check_supplied_layer(
+            width_mm=width,
             d_mm=depth,
-            factored_moment_knm=demand,
+            area_mm2=provided,
+            moment_kn_m=moment,
             fck_n_per_mm2=fck,
             fy_n_per_mm2=fy,
         )
-        return max(area, minimum_area), area, xu
+        if not (
+            depth_ok
+            and placement.fits_inside_links
+            and placement.clear_gaps_are_adequate
+            and clear >= min_clear
+        ):
+            # The equilibrium is diagnostic. Do not expose a usable capacity
+            # or a demand comparison for steel that cannot occupy this row.
+            layer = replace(layer, resistance_kn_m=None, moment_passed=None)
 
-    top_required_result, top_exact, top_axis = required(
-        top_demand, top_depth, top_limit, top_minimum
-    )
-    bottom_required_result, bottom_exact, bottom_axis = required(
-        bottom_demand, bottom_depth, bottom_limit, bottom_minimum
-    )
-    capacity_is_sufficient = (
-        top_required_result is not None and bottom_required_result is not None
-    )
-    # The singular legacy fields describe the absolute peak only.
-    required_flexural, required_xu, limiting_moment, minimum_area = (
-        (top_exact, top_axis, top_limit, top_minimum)
-        if tension_face is StrapFootingTensionFace.TOP
-        else (bottom_exact, bottom_axis, bottom_limit, bottom_minimum)
-    )
-    top_depth_ok = placement.top_depth_is_possible
-    bottom_depth_ok = placement.bottom_depth_is_possible
+        minimum = min_steel_area(width, depth, fy)
+        limit = (
+            concrete_moment_capacity(fck, width, layer.limiting_neutral_axis_mm, depth)
+            / 1e6
+        )
+        axis = exact = None
+        required: float | None = minimum
+        demand = abs(moment)
+        if demand > limit and not math.isclose(demand, limit, rel_tol=1e-12):
+            required = None
+        elif demand:
+            # Invert the same concrete block. Size on the Fig. 23 plateau
+            # reached at the limiting tension strain, as in the supplied check.
+            _, axis = calculate_ast_from_rectangular_stress_block(
+                b_mm=width,
+                d_mm=depth,
+                factored_moment_knm=demand,
+                fck_n_per_mm2=fck,
+                fy_n_per_mm2=fy,
+            )
+            exact = concrete_compressive_force(fck, width, axis) / (fy / GAMMA_S)
+            required = max(minimum, exact)
+        area_ok = (
+            required is not None
+            and provided <= maximum
+            and (
+                provided >= required or math.isclose(provided, required, rel_tol=1e-12)
+            )
+        )
+        development = bond_length_mm(diameter, 0.87 * fy, bond)
+        return _FaceCheck(
+            face=face,
+            moment=moment,
+            layer=layer,
+            limit=limit,
+            axis=axis,
+            exact=exact,
+            minimum=minimum,
+            required=required,
+            provided=provided,
+            area_ok=area_ok,
+            clear=clear,
+            min_clear=min_clear,
+            development=development,
+            exterior_ok=development <= exterior <= exterior_max,
+            interior_ok=development <= interior <= interior_max,
+        )
 
-    top_area = reinforcement.top_bar_count * _bar_area_mm2(
-        reinforcement.top_bar_diameter_mm
+    top = check(
+        StrapFootingTensionFace.TOP,
+        min(0.0, span.minimum_moment_kn_m),
+        placement.top_effective_depth_mm,
+        placement.top_depth_is_possible,
+        steel.top_bar_count,
+        steel.top_bar_diameter_mm,
+        steel.available_top_anchorage_exterior_mm,
+        steel.available_top_anchorage_interior_mm,
     )
-    bottom_area = reinforcement.bottom_bar_count * _bar_area_mm2(
-        reinforcement.bottom_bar_diameter_mm
+    bottom = check(
+        StrapFootingTensionFace.BOTTOM,
+        max(0.0, span.maximum_moment_kn_m),
+        placement.bottom_effective_depth_mm,
+        placement.bottom_depth_is_possible,
+        steel.bottom_bar_count,
+        steel.bottom_bar_diameter_mm,
+        steel.available_bottom_anchorage_exterior_mm,
+        steel.available_bottom_anchorage_interior_mm,
     )
-    top_xu, top_capacity = _section_capacity(
-        steel_area_mm2=top_area,
-        width_mm=width,
-        effective_depth_mm=top_depth,
-        fck_nmm2=fck,
-        fy_nmm2=fy,
+    # Preserve legacy absolute-peak fields. A smaller demand may govern the
+    # supplied section. Surface failures before ranking comparable ratios.
+    peak = top if span.governing_tension_face is StrapFootingTensionFace.TOP else bottom
+    control = max(
+        (top, bottom),
+        key=lambda row: (
+            not row.safe,
+            row.ratio is None,
+            row.ratio or 0.0,
+            abs(row.moment),
+        ),
     )
-    bottom_xu, bottom_capacity = _section_capacity(
-        steel_area_mm2=bottom_area,
-        width_mm=width,
-        effective_depth_mm=bottom_depth,
-        fck_nmm2=fck,
-        fy_nmm2=fy,
-    )
-    top_clear = _clear_spacing(
-        width_mm=width,
-        count=reinforcement.top_bar_count,
-        diameter_mm=reinforcement.top_bar_diameter_mm,
-        cover_mm=reinforcement.nominal_cover_mm,
-        stirrup_diameter_mm=reinforcement.stirrup_diameter_mm,
-    )
-    bottom_clear = _clear_spacing(
-        width_mm=width,
-        count=reinforcement.bottom_bar_count,
-        diameter_mm=reinforcement.bottom_bar_diameter_mm,
-        cover_mm=reinforcement.nominal_cover_mm,
-        stirrup_diameter_mm=reinforcement.stirrup_diameter_mm,
-    )
-    top_min_clear = max(
-        reinforcement.top_bar_diameter_mm,
-        reinforcement.maximum_aggregate_size_mm + 5.0,
-        25.0,
-    )
-    bottom_min_clear = max(
-        reinforcement.bottom_bar_diameter_mm,
-        reinforcement.maximum_aggregate_size_mm + 5.0,
-        25.0,
-    )
-    bond_stress, top_ld = _development_length(
-        diameter_mm=reinforcement.top_bar_diameter_mm,
-        fck_nmm2=fck,
-        fy_nmm2=fy,
-    )
-    _, bottom_ld = _development_length(
-        diameter_mm=reinforcement.bottom_bar_diameter_mm,
-        fck_nmm2=fck,
-        fy_nmm2=fy,
-    )
-    top_area_safe = top_required_result is not None and top_area >= top_required_result
-    bottom_area_safe = (
-        bottom_required_result is not None and bottom_area >= bottom_required_result
-    )
-    top_under_reinforced = top_xu <= xu_ratio * top_depth
-    bottom_under_reinforced = bottom_xu <= xu_ratio * bottom_depth
-    top_capacity_safe = (
-        top_depth_ok and top_under_reinforced and top_capacity >= top_demand
-    )
-    bottom_capacity_safe = (
-        bottom_depth_ok and bottom_under_reinforced and bottom_capacity >= bottom_demand
-    )
-    top_anchor_safe = (
-        min(
-            reinforcement.available_top_anchorage_exterior_mm,
-            reinforcement.available_top_anchorage_interior_mm,
-        )
-        >= top_ld
-    )
-    bottom_anchor_safe = (
-        min(
-            reinforcement.available_bottom_anchorage_exterior_mm,
-            reinforcement.available_bottom_anchorage_interior_mm,
-        )
-        >= bottom_ld
-    )
-    cover_safe = reinforcement.nominal_cover_mm >= max(
-        reinforcement.required_nominal_cover_mm, reinforcement.stirrup_diameter_mm
-    ) and reinforcement.nominal_cover_mm + reinforcement.stirrup_diameter_mm >= max(
-        reinforcement.top_bar_diameter_mm,
-        reinforcement.bottom_bar_diameter_mm,
-        reinforcement.side_face_bar_diameter_mm,
-    )
-    top_spacing_safe = top_clear >= top_min_clear
-    bottom_spacing_safe = bottom_clear >= bottom_min_clear
-    is_safe = all(
-        (
-            capacity_is_sufficient,
-            top_area_safe,
-            bottom_area_safe,
-            top_capacity_safe,
-            bottom_capacity_safe,
-            top_spacing_safe,
-            bottom_spacing_safe,
-            cover_safe,
-            top_anchor_safe,
-            bottom_anchor_safe,
-        )
+    cover_safe = steel.nominal_cover_mm >= max(
+        steel.required_nominal_cover_mm, steel.stirrup_diameter_mm
+    ) and inset >= max(
+        steel.top_bar_diameter_mm,
+        steel.bottom_bar_diameter_mm,
+        steel.side_face_bar_diameter_mm,
     )
     return StrapFootingFlexureResult(
-        governing_tension_face=tension_face,
+        governing_tension_face=span.governing_tension_face,
+        controlling_face=control.face,
         factored_moment_demand_kn_m=span.governing_moment_demand_kn_m,
-        top_moment_demand_kn_m=top_demand,
-        top_moment_x_mm=span.minimum_moment_x_mm if top_demand else None,
-        bottom_moment_demand_kn_m=bottom_demand,
-        bottom_moment_x_mm=span.maximum_moment_x_mm if bottom_demand else None,
+        top_moment_signed_kn_m=top.moment,
+        bottom_moment_signed_kn_m=bottom.moment,
+        top_moment_demand_kn_m=abs(top.moment),
+        top_moment_x_mm=span.minimum_moment_x_mm if top.moment else None,
+        bottom_moment_demand_kn_m=bottom.moment,
+        bottom_moment_x_mm=span.maximum_moment_x_mm if bottom.moment else None,
         top_maximum_effective_depth_mm=placement.top_maximum_effective_depth_mm,
         bottom_maximum_effective_depth_mm=placement.bottom_maximum_effective_depth_mm,
-        top_effective_depth_is_possible=top_depth_ok,
-        bottom_effective_depth_is_possible=bottom_depth_ok,
-        top_moment_capacity_is_safe=top_capacity_safe,
-        bottom_moment_capacity_is_safe=bottom_capacity_safe,
-        limiting_singly_reinforced_moment_kn_m=limiting_moment,
-        top_limiting_moment_kn_m=top_limit,
-        bottom_limiting_moment_kn_m=bottom_limit,
-        top_minimum_steel_mm2=top_minimum,
-        bottom_minimum_steel_mm2=bottom_minimum,
-        exact_flexural_steel_required_mm2=required_flexural,
-        exact_neutral_axis_depth_mm=required_xu,
-        beam_minimum_steel_required_mm2=minimum_area,
-        top_steel_required_mm2=top_required_result,
-        bottom_steel_required_mm2=bottom_required_result,
-        top_steel_provided_mm2=top_area,
-        bottom_steel_provided_mm2=bottom_area,
-        top_neutral_axis_depth_mm=top_xu,
-        bottom_neutral_axis_depth_mm=bottom_xu,
-        top_moment_capacity_kn_m=top_capacity,
-        bottom_moment_capacity_kn_m=bottom_capacity,
-        top_clear_spacing_mm=top_clear,
-        bottom_clear_spacing_mm=bottom_clear,
-        minimum_top_clear_spacing_mm=top_min_clear,
-        minimum_bottom_clear_spacing_mm=bottom_min_clear,
-        nominal_cover_mm=reinforcement.nominal_cover_mm,
-        required_nominal_cover_mm=reinforcement.required_nominal_cover_mm,
-        tension_design_bond_stress_nmm2=bond_stress,
-        top_development_length_required_mm=top_ld,
-        bottom_development_length_required_mm=bottom_ld,
-        top_anchorage_exterior_available_mm=(
-            reinforcement.available_top_anchorage_exterior_mm
-        ),
-        top_anchorage_interior_available_mm=(
-            reinforcement.available_top_anchorage_interior_mm
-        ),
-        bottom_anchorage_exterior_available_mm=(
-            reinforcement.available_bottom_anchorage_exterior_mm
-        ),
-        bottom_anchorage_interior_available_mm=(
-            reinforcement.available_bottom_anchorage_interior_mm
-        ),
-        singly_reinforced_capacity_is_sufficient=capacity_is_sufficient,
-        top_area_is_safe=top_area_safe,
-        bottom_area_is_safe=bottom_area_safe,
-        top_section_is_under_reinforced=top_under_reinforced,
-        bottom_section_is_under_reinforced=bottom_under_reinforced,
-        top_clear_spacing_is_safe=top_spacing_safe,
-        bottom_clear_spacing_is_safe=bottom_spacing_safe,
+        top_effective_depth_is_possible=placement.top_depth_is_possible,
+        bottom_effective_depth_is_possible=placement.bottom_depth_is_possible,
+        top_moment_capacity_is_safe=top.layer.moment_passed is True,
+        bottom_moment_capacity_is_safe=bottom.layer.moment_passed is True,
+        limiting_singly_reinforced_moment_kn_m=peak.limit,
+        top_limiting_moment_kn_m=top.limit,
+        bottom_limiting_moment_kn_m=bottom.limit,
+        top_minimum_steel_mm2=top.minimum,
+        bottom_minimum_steel_mm2=bottom.minimum,
+        maximum_steel_each_face_mm2=maximum,
+        exact_flexural_steel_required_mm2=peak.exact,
+        exact_neutral_axis_depth_mm=peak.axis,
+        beam_minimum_steel_required_mm2=peak.minimum,
+        top_steel_required_mm2=top.required,
+        bottom_steel_required_mm2=bottom.required,
+        top_steel_provided_mm2=top.provided,
+        bottom_steel_provided_mm2=bottom.provided,
+        top_supplied_flexure=top.layer,
+        bottom_supplied_flexure=bottom.layer,
+        top_neutral_axis_depth_mm=top.layer.neutral_axis_mm,
+        bottom_neutral_axis_depth_mm=bottom.layer.neutral_axis_mm,
+        top_moment_capacity_kn_m=top.layer.resistance_kn_m,
+        bottom_moment_capacity_kn_m=bottom.layer.resistance_kn_m,
+        top_moment_utilization=top.ratio,
+        bottom_moment_utilization=bottom.ratio,
+        top_clear_spacing_mm=top.clear,
+        bottom_clear_spacing_mm=bottom.clear,
+        minimum_top_clear_spacing_mm=top.min_clear,
+        minimum_bottom_clear_spacing_mm=bottom.min_clear,
+        nominal_cover_mm=steel.nominal_cover_mm,
+        required_nominal_cover_mm=steel.required_nominal_cover_mm,
+        tension_design_bond_stress_nmm2=bond,
+        top_development_length_required_mm=top.development,
+        bottom_development_length_required_mm=bottom.development,
+        top_anchorage_exterior_available_mm=steel.available_top_anchorage_exterior_mm,
+        top_anchorage_interior_available_mm=steel.available_top_anchorage_interior_mm,
+        bottom_anchorage_exterior_available_mm=steel.available_bottom_anchorage_exterior_mm,
+        bottom_anchorage_interior_available_mm=steel.available_bottom_anchorage_interior_mm,
+        exterior_anchorage_maximum_mm=exterior_max,
+        interior_anchorage_maximum_mm=interior_max,
+        top_anchorage_exterior_is_safe=top.exterior_ok,
+        top_anchorage_interior_is_safe=top.interior_ok,
+        bottom_anchorage_exterior_is_safe=bottom.exterior_ok,
+        bottom_anchorage_interior_is_safe=bottom.interior_ok,
+        singly_reinforced_capacity_is_sufficient=top.required is not None
+        and bottom.required is not None,
+        top_area_is_safe=top.area_ok,
+        bottom_area_is_safe=bottom.area_ok,
+        top_section_is_under_reinforced=top.layer.strain_passed,
+        bottom_section_is_under_reinforced=bottom.layer.strain_passed,
+        top_clear_spacing_is_safe=top.clear >= top.min_clear,
+        bottom_clear_spacing_is_safe=bottom.clear >= bottom.min_clear,
         nominal_cover_is_safe=cover_safe,
-        top_anchorage_is_safe=top_anchor_safe,
-        bottom_anchorage_is_safe=bottom_anchor_safe,
-        is_safe=is_safe,
+        top_anchorage_is_safe=top.exterior_ok and top.interior_ok,
+        bottom_anchorage_is_safe=bottom.exterior_ok and bottom.interior_ok,
+        is_safe=top.safe and bottom.safe and cover_safe,
     )
 
 
@@ -509,7 +514,15 @@ def _check_side_face(
         placement.largest_positioned_pitch_mm
         or reinforcement.side_face_vertical_spacing_mm
     )
-    spacing_safe = not required or greatest_pitch <= maximum_pitch
+    # The two minimum approved depths bound the main-row separation from
+    # below, even when no drawing is available. Both end intervals must fit.
+    separation = 2 * placement.declared_depth_mm - geometry.strap_overall_depth_mm
+    spread = (
+        reinforcement.side_face_bar_count_each_face - 1
+    ) * reinforcement.side_face_vertical_spacing_mm
+    spacing_safe = not required or (
+        greatest_pitch <= maximum_pitch and separation <= spread + 2 * maximum_pitch
+    )
     row_fit = placement.fits_inside_links and placement.clear_gaps_are_adequate
     return StrapFootingSideFaceResult(
         row_fit_is_possible=row_fit,
@@ -552,6 +565,12 @@ def _check_shear(
             placement.top_depth_is_possible and placement.bottom_depth_is_possible
         )
         tension_area = 0.0
+    # Keep the arithmetic for diagnosis, but a missing physical row cannot pass.
+    fit = placement.fits_inside_links and placement.clear_gaps_are_adequate
+    if region.tension_face is StrapFootingTensionFace.TOP:
+        fit = fit and flexure.top_clear_spacing_is_safe
+    elif region.tension_face is StrapFootingTensionFace.BOTTOM:
+        fit = fit and flexure.bottom_clear_spacing_is_safe
     # Cl. 40.4 and 26.5.1.6 cap vertical-stirrup design strength at 415.
     # Longitudinal steel retains its supplied grade in the flexure check.
     fy = min(material.steel_grade_nmm2, 415.0)
@@ -605,7 +624,7 @@ def _check_shear(
         stirrup_strength_is_safe=strength_safe,
         stirrup_spacing_is_safe=spacing_safe,
         is_safe=all(
-            (depth_ok, maximum_safe, minimum_safe, strength_safe, spacing_safe)
+            (depth_ok, fit, maximum_safe, minimum_safe, strength_safe, spacing_safe)
         ),
     )
 
@@ -616,6 +635,7 @@ def _check_shear(
     "26.2.1.1",
     "26.3.2",
     "26.4",
+    "26.4.2.2",
     "26.5.1.1",
     "26.5.1.3",
     "26.5.1.5",
@@ -659,19 +679,21 @@ def check_property_line_strap_footing_strength(
         reasons.append("Clear gaps between the main or side rows are inadequate.")
     if not flexure.is_safe:
         reasons.append("Supplied longitudinal flexure/detailing is inadequate.")
-        for face, possible, area, capacity, anchor in (
+        for face, possible, area, layer, clear, anchor in (
             (
                 "Top",
                 flexure.top_effective_depth_is_possible,
                 flexure.top_area_is_safe,
-                flexure.top_moment_capacity_is_safe,
+                flexure.top_supplied_flexure,
+                flexure.top_clear_spacing_is_safe,
                 flexure.top_anchorage_is_safe,
             ),
             (
                 "Bottom",
                 flexure.bottom_effective_depth_is_possible,
                 flexure.bottom_area_is_safe,
-                flexure.bottom_moment_capacity_is_safe,
+                flexure.bottom_supplied_flexure,
+                flexure.bottom_clear_spacing_is_safe,
                 flexure.bottom_anchorage_is_safe,
             ),
         ):
@@ -679,13 +701,17 @@ def check_property_line_strap_footing_strength(
                 reasons.append(
                     f"{face} row depth conflicts with the approved depth or the link envelope."
                 )
-            if not area or not capacity:
+            if not clear:
+                reasons.append(f"{face} row lacks horizontal clearance.")
+            if not layer.strain_passed:
+                reasons.append(f"{face} row tension strain is below the minimum.")
+            if not area or layer.moment_passed is False:
                 reasons.append(
                     f"{face} row fails the required steel or usable moment capacity check."
                 )
             if not anchor:
                 reasons.append(
-                    f"{face} row lacks straight anchorage at one or both ends."
+                    f"{face} row lacks valid straight anchorage at one or both ends. Check development and covered pad length."
                 )
     if not side_face.area_is_safe or not side_face.spacing_is_safe:
         reasons.append("Supplied side-face area or vertical spacing is inadequate.")

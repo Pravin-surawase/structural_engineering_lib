@@ -5,8 +5,8 @@
 | State | Evidence and scope |
 |---|---|
 | **Current** | [StructLib 0.35.0 is published and verified](../getting-started/releases.md#v0350-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.35.0/public-install-verification.json) |
-| **Source** | [F11 · Shared decisions](engineering-verification.md#f11-shared-decision-results), combined and isolated footings corrected after 0.35.0. Recompute saved inputs. |
-| **Next** | [F11 · Strap footings](engineering-verification.md#start-here) (ST1 and ST2), then SL01 fit. D13D stays paused. The synthetic building remains on HOLD. |
+| **Source** | [F11 · ST1 and ST2](engineering-verification.md#f11-strap-footing-results), shared decisions, combined and isolated footings corrected after 0.35.0. Recompute saved inputs. |
+| **Next** | [F11 · SL01 slab placement](engineering-verification.md#start-here). D13D stays paused. The synthetic building remains on HOLD. |
 | **Dependency follow-up** | The [Pillow decision](../verification/library-0350-pillow-risk.json) covers the exact lock and four profiles for 0.35.0 only and expires on 5 January 2027 at 00:00 UTC. When a fix appears or the evidence changes, prepare 0.35.1 for a compatible fix or a new release for broader changes. Repeat affected installations, both audits and release checks. No daily automation. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
@@ -22,15 +22,15 @@ and use [one review per engineering decision](engineering-verification.md#one-re
 The [remaining programme](engineering-verification.md#remaining-work-through-f14)
 ends at F14. Keep one package and the current release baseline.
 
-1. **Next session.** Read `design/is456/strap_footing.py`,
-   `services/strap_footing_api.py` and the contributing calculations,
-   contracts and consumers line by line. Freeze independent ST1 and ST2
-   expectations before editing. Start from the original loads, pad
-   reactions, face locations and signs. Balance forces and moments, check
-   each face with its own placed steel and depth, then recheck anchorage,
-   shear, punching, governing selection and reports. Keep the original
-   failure separate from any revised layout. Compare the direct call,
-   workflow, saved request and consumer.
+1. **Next session.** Revisit SL01 physical fit. Read contributing slab
+   calculations, placement, contracts and consumers line by line.
+   Freeze the [B01 and B03 baselines](../verification/is456-slab-evidence.md#accepted-benchmark-ledger)
+   before editing. Rebuild bars from dimensions, cover, diameters,
+   spacing and layer order. Check both directions, faces, intersections
+   and edge clearances. Recheck signed actions, usable depths, strain,
+   shear, serviceability and reports against S1 and FS1. Keep original
+   failures separate from alternatives. Compare direct, public, saved
+   and HTTP results.
 2. **Apply the [shared decision results](engineering-verification.md#f11-shared-decision-results).**
    Preserve diagnostic equilibrium when resistance is inadmissible,
    retain valid overload ratios and protect failures alongside incomplete
@@ -38,14 +38,14 @@ ends at F14. Keep one package and the current release baseline.
    Keep the 48 paired beam and slab decisions and the catalogue controls.
    Recover original analysis where older saved actions may have inserted a
    zero. Select [family controls](engineering-verification.md#review-sequence)
-   by affected rule. Revisit SL01 for actual fit before closing F11.
+   by affected rule. Keep the signed ST1/2 and end-anchorage controls.
 3. **Carry the decision forward.** F12 reconciles load ownership, concurrent
    actions and physical continuity. F13 verifies the actual candidate before
    ranking it. F14 verifies consumers, saved inputs, upgrades and installation.
    Do not reopen unaffected phases or begin a general rewrite.
 
-The [register](../verification/python-file-review.csv) has 204 first reads
-pending after the review at `44eaac36`, 27 initially assigned to F11. Check changed files
+The [register](../verification/python-file-review.csv) has 198 first reads
+pending after the review at `963fdfd1`, 22 initially assigned to F11. Check changed files
 against their recorded revision and evidence. Update touched rows, the
 decision record and the next dependency at closeout. D13D remains paused.
 G+1 stays on HOLD.

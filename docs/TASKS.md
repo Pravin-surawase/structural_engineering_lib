@@ -15,7 +15,8 @@ F11 now covers [four-corner columns](planning/engineering-verification.md#f11-fo
 [Isolated footings](planning/engineering-verification.md#f11-isolated-footing-results) corrected in source after 0.35.0.
 [Combined footings](planning/engineering-verification.md#f11-combined-footing-results) checked across all 168 CF1 inputs.
 [Shared decisions](planning/engineering-verification.md#f11-shared-decision-results) checked across signed beams and slab cuts.
-Continue F11 with ST1 and ST2 strap footings, then SL01 placement.
+[ST1 and ST2 strap footings](planning/engineering-verification.md#f11-strap-footing-results) checked together across 613 evaluations.
+Continue F11 with SL01 slab placement.
 Use the [remaining roadmap through F14](planning/engineering-verification.md#remaining-work-through-f14).
 D13D remains paused. The building stays on HOLD. [Session 5](cookbook/python/column-four-corner-member-check.md#reading-simultaneous-strength-and-restraint-results)
 preserves column strength failures alongside tie issues.
@@ -97,7 +98,7 @@ trials reproduced on 0.34.0. None of three connected layouts qualified.
 corrected BM01, JT01 and RP01 after publication. The
 [engineering review](planning/engineering-verification.md#one-review-per-engineering-decision)
 now follows one decision from evidence to downstream use during each full read.
-Keep strap footings and SL01 in F11.
+Keep ST1 and ST2 as controls during SL01.
 D13D stays paused.
 The synthetic building remains on HOLD. See the [next work](planning/next-session-brief.md#next-work).
 Start with the [CLI walkthrough](https://github.com/Pravin-surawase/structural_engineering_lib#run-a-cli-pipeline)
@@ -678,7 +679,7 @@ write-back/nightly work remain outside E1.
 
 | ID | Task | Agent | Est | Priority | Status |
 |----|------|-------|-----|----------|--------|
-| F11 | [Member decisions](planning/engineering-verification.md#f11-one-meaning-for-each-member-decision) | Python library | Direct and composed decisions | P0 | Active. Signed flexure and action evidence checked. Next verify strap footings (ST1 and ST2), then SL01 fit. |
+| F11 | [Member decisions](planning/engineering-verification.md#f11-one-meaning-for-each-member-decision) | Python library | Direct and composed decisions | P0 | Active. Signed flexure and action evidence checked. ST1 and ST2 checked. Next verify SL01 fit. |
 | F12 | [Connected design](planning/engineering-verification.md#f12-one-consistent-model-across-members) | Python library | Consistent physical model | P0 | After F11. Trace loads and reinforcement across interfaces on one revision. Keep D13D paused. |
 | F13 | [Design and selection](planning/engineering-verification.md#f13-verification-before-selection) | Python library | Eligible candidates | P0 | After F12. Verify the actual layout before ranking and prove equivalence of any reuse. |
 | F14 | [Delivery and regression](planning/engineering-verification.md#f14-one-answer-across-supported-interfaces) | Python library | Compatibility and use | P0 | Last phase. Reconcile interfaces, saved requests, installed results, remaining files and open evidence. Release needs separate authorisation. |

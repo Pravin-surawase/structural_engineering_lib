@@ -456,7 +456,7 @@ def generate():
     add = case(
         12,
         ["34.1", "38.1", "40.4", "26.5.1.6", "Table19"],
-        "Two-reaction free body, signed clear-strap moment, independent stress block and actual-pt M30 interpolation; stirrup fy capped415.",
+        "Two-reaction free body, signed moment, Decimal sizing and strain with fy/1.15, M30 interpolation and stirrups capped at 415.",
     )
     # Solve reactions from sum forces and moments about the exterior reaction.
     total = 1538.34375 + 2612.15625 + 18 * 2.75
@@ -467,21 +467,32 @@ def generate():
     shear = re - 1538.34375
     moment = abs(re * 1.2 - 1538.34375 * (2.4 - 0.4))
     steel = area(25, 6)
-    xu = 0.87 * 500 * steel / (0.36 * 30 * 500)
+    xu = (500 / 1.15) * steel / (0.36 * 30 * 500)
     pt = 100 * steel / (500 * 850)
     tc = 0.5 + (0.59 - 0.5) * (pt - 0.5) / 0.25
     for path, value, unit in [
         ("strength.actions.factored.exterior_reaction_kn", re, "kN"),
         ("strength.actions.factored.interior_reaction_kn", ri, "kN"),
         ("strength.flexure.factored_moment_demand_kn_m", moment, "kNm"),
+        ("strength.flexure.top_moment_signed_kn_m", -moment, "kNm"),
+        (
+            "strength.flexure.top_supplied_flexure.tension_strain",
+            0.0035 * (850 - xu) / xu,
+            "strain",
+        ),
+        (
+            "strength.flexure.top_limiting_moment_kn_m",
+            rect(moment, 500, 850, 30, 500, beam=True)[2],
+            "kNm",
+        ),
         (
             "strength.flexure.exact_flexural_steel_required_mm2",
-            rect(moment, 500, 850, 30, 500)[0],
+            rect(moment, 500, 850, 30, 500, beam=True)[0],
             "mm2",
         ),
         (
             "strength.flexure.top_moment_capacity_kn_m",
-            0.87 * 500 * steel * (850 - 0.42 * xu) / 1e6,
+            (500 / 1.15) * steel * (850 - 0.42 * xu) / 1e6,
             "kNm",
         ),
         ("strength.shear.concrete_design_shear_strength_nmm2", tc, "N/mm2"),

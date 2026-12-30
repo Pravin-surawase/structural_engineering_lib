@@ -15,8 +15,8 @@ from structural_lib.services.canonical_family import (
     translate_owner_input_error,
 )
 from structural_lib.services.contracts.common import (
+    _validate_copied_input,
     model_validate_json_or_error,
-    model_validate_or_error,
 )
 from structural_lib.services.contracts.family_f3 import (
     StrapActionsV1,
@@ -103,7 +103,7 @@ def input(  # noqa: A001
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(StrapFootingInputV1, locals())
+    return _validate_copied_input(StrapFootingInputV1, locals())
 
 
 def load(value: Mapping[str, object] | StrapFootingInputV1) -> StrapFootingInputV1:
@@ -143,7 +143,7 @@ def load(value: Mapping[str, object] | StrapFootingInputV1) -> StrapFootingInput
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(StrapFootingInputV1, value)
+    return _validate_copied_input(StrapFootingInputV1, value)
 
 
 def load_json(value: str | bytes) -> StrapFootingInputV1:
@@ -226,6 +226,7 @@ def design(
     """
 
     require_request_type(request, StrapFootingInputV1)
+    request = load(request)
     i, g, a, m, e = (
         request.identity_source,
         request.geometry_topology,
@@ -303,7 +304,8 @@ def design(
             if calculation.status is PropertyLineStrapFootingDesignStatus.PASS
             else EngineeringStatus.FAIL
         ),
-        limitations=calculation.held_cases,
+        bind_artifact=True,
+        limitations=calculation.held_cases + calculation.strength.limitations,
         assumptions=(calculation.supported_case,),
         provenance=calculation.provenance.source_refs,
     )

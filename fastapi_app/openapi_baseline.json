@@ -33355,9 +33355,17 @@
             "title": "Bottom Anchorage Exterior Available Mm",
             "type": "number"
           },
+          "bottom_anchorage_exterior_is_safe": {
+            "title": "Bottom Anchorage Exterior Is Safe",
+            "type": "boolean"
+          },
           "bottom_anchorage_interior_available_mm": {
             "title": "Bottom Anchorage Interior Available Mm",
             "type": "number"
+          },
+          "bottom_anchorage_interior_is_safe": {
+            "title": "Bottom Anchorage Interior Is Safe",
+            "type": "boolean"
           },
           "bottom_anchorage_is_safe": {
             "title": "Bottom Anchorage Is Safe",
@@ -33400,12 +33408,34 @@
             "type": "boolean"
           },
           "bottom_moment_capacity_kn_m": {
-            "title": "Bottom Moment Capacity Kn M",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom Moment Capacity Kn M"
           },
           "bottom_moment_demand_kn_m": {
             "title": "Bottom Moment Demand Kn M",
             "type": "number"
+          },
+          "bottom_moment_signed_kn_m": {
+            "title": "Bottom Moment Signed Kn M",
+            "type": "number"
+          },
+          "bottom_moment_utilization": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom Moment Utilization"
           },
           "bottom_moment_x_mm": {
             "anyOf": [
@@ -33441,6 +33471,17 @@
             ],
             "title": "Bottom Steel Required Mm2"
           },
+          "bottom_supplied_flexure": {
+            "$ref": "#/components/schemas/SuppliedLayerResistance"
+          },
+          "controlling_face": {
+            "enum": [
+              "bottom",
+              "top"
+            ],
+            "title": "Controlling Face",
+            "type": "string"
+          },
           "exact_flexural_steel_required_mm2": {
             "anyOf": [
               {
@@ -33463,6 +33504,10 @@
             ],
             "title": "Exact Neutral Axis Depth Mm"
           },
+          "exterior_anchorage_maximum_mm": {
+            "title": "Exterior Anchorage Maximum Mm",
+            "type": "number"
+          },
           "factored_moment_demand_kn_m": {
             "title": "Factored Moment Demand Kn M",
             "type": "number"
@@ -33476,12 +33521,20 @@
             "title": "Governing Tension Face",
             "type": "string"
           },
+          "interior_anchorage_maximum_mm": {
+            "title": "Interior Anchorage Maximum Mm",
+            "type": "number"
+          },
           "is_safe": {
             "title": "Is Safe",
             "type": "boolean"
           },
           "limiting_singly_reinforced_moment_kn_m": {
             "title": "Limiting Singly Reinforced Moment Kn M",
+            "type": "number"
+          },
+          "maximum_steel_each_face_mm2": {
+            "title": "Maximum Steel Each Face Mm2",
             "type": "number"
           },
           "minimum_bottom_clear_spacing_mm": {
@@ -33516,9 +33569,17 @@
             "title": "Top Anchorage Exterior Available Mm",
             "type": "number"
           },
+          "top_anchorage_exterior_is_safe": {
+            "title": "Top Anchorage Exterior Is Safe",
+            "type": "boolean"
+          },
           "top_anchorage_interior_available_mm": {
             "title": "Top Anchorage Interior Available Mm",
             "type": "number"
+          },
+          "top_anchorage_interior_is_safe": {
+            "title": "Top Anchorage Interior Is Safe",
+            "type": "boolean"
           },
           "top_anchorage_is_safe": {
             "title": "Top Anchorage Is Safe",
@@ -33561,12 +33622,34 @@
             "type": "boolean"
           },
           "top_moment_capacity_kn_m": {
-            "title": "Top Moment Capacity Kn M",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Moment Capacity Kn M"
           },
           "top_moment_demand_kn_m": {
             "title": "Top Moment Demand Kn M",
             "type": "number"
+          },
+          "top_moment_signed_kn_m": {
+            "title": "Top Moment Signed Kn M",
+            "type": "number"
+          },
+          "top_moment_utilization": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Moment Utilization"
           },
           "top_moment_x_mm": {
             "anyOf": [
@@ -33601,10 +33684,27 @@
               }
             ],
             "title": "Top Steel Required Mm2"
+          },
+          "top_supplied_flexure": {
+            "$ref": "#/components/schemas/SuppliedLayerResistance"
           }
         },
         "required": [
           "governing_tension_face",
+          "controlling_face",
+          "top_moment_signed_kn_m",
+          "bottom_moment_signed_kn_m",
+          "top_supplied_flexure",
+          "bottom_supplied_flexure",
+          "top_moment_utilization",
+          "bottom_moment_utilization",
+          "maximum_steel_each_face_mm2",
+          "exterior_anchorage_maximum_mm",
+          "interior_anchorage_maximum_mm",
+          "top_anchorage_exterior_is_safe",
+          "top_anchorage_interior_is_safe",
+          "bottom_anchorage_exterior_is_safe",
+          "bottom_anchorage_interior_is_safe",
           "factored_moment_demand_kn_m",
           "top_moment_demand_kn_m",
           "top_moment_x_mm",

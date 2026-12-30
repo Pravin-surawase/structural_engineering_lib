@@ -761,31 +761,128 @@ def _pad_checks(c: footing_api.ConcentricIsolatedFootingResult) -> list[CheckSum
 def _strap_checks(
     c: PropertyLineStrapFootingDesignResult, governing: dict[str, str]
 ) -> list[CheckSummary]:
-    checks: list[CheckSummary] = []
-    f = c.strength.flexure
-    governing["flexure"] = f.governing_tension_face
-    checks.extend(
-        [
-            CheckSummary(
-                "top.moment",
-                _outcome(f.top_moment_capacity_is_safe),
-                f.top_moment_demand_kn_m,
-                "kN·m",
-                f.top_moment_capacity_kn_m,
-                "top",
-            ),
-            CheckSummary(
-                "bottom.moment",
-                _outcome(f.bottom_moment_capacity_is_safe),
-                f.bottom_moment_demand_kn_m,
-                "kN·m",
-                f.bottom_moment_capacity_kn_m,
-                "bottom",
-            ),
-        ]
+    s = c.strength
+    f, p = s.flexure, s.placement
+    governing.update(
+        flexure=f.controlling_face.value,
+        peak_moment=f.governing_tension_face.value,
+        shear=s.shear.tension_face.value,
     )
-    if c.status != "PASS":
-        checks.extend(CheckSummary(reason, c.status) for reason in c.strength.reasons)
+    checks = [
+        CheckSummary(
+            "bearing",
+            _outcome(s.actions.gross_service_bearing_within_allowable),
+            max(
+                s.actions.service.exterior_gross_pressure_kn_per_m2,
+                s.actions.service.interior_gross_pressure_kn_per_m2,
+            ),
+            "kN/m²",
+            s.actions.allowable_gross_bearing_pressure_kn_per_m2,
+        ),
+        CheckSummary(
+            "placement",
+            _outcome(s.side_face.row_fit_is_possible),
+            reason=(
+                "Supplied row centres"
+                if p.rows_supplied
+                else "Declared common depth only. Actual placement remains unverified."
+            ),
+        ),
+        CheckSummary(
+            "cover",
+            _outcome(f.nominal_cover_is_safe),
+            f.nominal_cover_mm,
+            "mm",
+            f.required_nominal_cover_mm,
+        ),
+        CheckSummary(
+            "side_face.area",
+            _outcome(s.side_face.area_is_safe),
+            s.side_face.provided_area_each_face_mm2,
+            "mm²",
+            s.side_face.required_area_each_face_mm2,
+        ),
+        CheckSummary("side_face.spacing", _outcome(s.side_face.spacing_is_safe)),
+    ]
+    for face in ("top", "bottom"):
+        layer = getattr(f, face + "_supplied_flexure")
+        depth = getattr(p, face + "_effective_depth_mm")
+        base = CheckSummary(
+            face + ".depth",
+            _outcome(getattr(f, face + "_effective_depth_is_possible")),
+            depth,
+            "mm",
+            getattr(f, face + "_maximum_effective_depth_mm"),
+            face,
+            effective_depth_mm=depth,
+            width_mm=s.input.analysis.geometry.strap_width_mm,
+        )
+        checks.extend(
+            [
+                base,
+                replace(
+                    base,
+                    check=face + ".moment",
+                    status=(
+                        "HOLD"
+                        if layer.moment_passed is None
+                        else _outcome(layer.moment_passed)
+                    ),
+                    value=getattr(f, face + "_moment_signed_kn_m"),
+                    unit="kN·m",
+                    limit=layer.resistance_kn_m,
+                    flexure_utilization=getattr(f, face + "_moment_utilization"),
+                ),
+                replace(
+                    base,
+                    check=face + ".strain",
+                    status=_outcome(layer.strain_passed),
+                    value=layer.tension_strain,
+                    unit="strain",
+                    limit=layer.minimum_tension_strain,
+                ),
+                replace(
+                    base,
+                    check=face + ".area",
+                    status=_outcome(getattr(f, face + "_area_is_safe")),
+                    value=getattr(f, face + "_steel_provided_mm2"),
+                    unit="mm²",
+                    limit=getattr(f, face + "_steel_required_mm2"),
+                ),
+                replace(
+                    base,
+                    check=face + ".spacing",
+                    status=_outcome(getattr(f, face + "_clear_spacing_is_safe")),
+                    value=getattr(f, face + "_clear_spacing_mm"),
+                    limit=getattr(f, "minimum_" + face + "_clear_spacing_mm"),
+                ),
+            ]
+        )
+        for pad in ("exterior", "interior"):
+            key = face + "_anchorage_" + pad
+            checks.append(
+                replace(
+                    base,
+                    check=f"{face}.anchorage.{pad}",
+                    status=_outcome(getattr(f, key + "_is_safe")),
+                    value=getattr(f, key + "_available_mm"),
+                    limit=getattr(f, face + "_development_length_required_mm"),
+                    reason=f"Maximum straight run {getattr(f,pad+'_anchorage_maximum_mm'):g} mm",
+                )
+            )
+    for region in s.shear_checks:
+        checks.append(
+            CheckSummary(
+                region.tension_face.value + ".shear",
+                _outcome(region.is_safe),
+                region.shear_signed_kn,
+                "kN",
+                face=region.tension_face.value,
+                effective_depth_mm=region.effective_depth_mm,
+                shear_kn=region.shear_signed_kn,
+                row_id=f"x={region.shear_x_mm:g} mm",
+            )
+        )
     return checks
 
 
