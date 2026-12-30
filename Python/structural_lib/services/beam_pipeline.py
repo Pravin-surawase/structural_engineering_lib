@@ -23,6 +23,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from enum import Enum
+from inspect import signature
 from typing import Any
 
 from structural_lib.codes.is456.beam import detailing
@@ -41,7 +42,12 @@ from structural_lib.core.result_contract import (
     StructuralIssueV1,
 )
 from structural_lib.core.validation import UnitsValidationError as UnitsValidationError
-from structural_lib.core.validation import require_positive_real, validate_units
+from structural_lib.core.validation import (
+    require_finite_real,
+    require_positive_real,
+    require_strict_bool,
+    validate_units,
+)
 from structural_lib.services.beam_detailing_binding import (
     _replay_accepted_beam,
     _verify_generated_detailing,
@@ -803,6 +809,8 @@ def design_single_beam(
     """
     # Validate units at boundary
     validated_units = validate_units(units)
+    require_strict_bool(include_serviceability, "include_serviceability")
+    require_strict_bool(include_detailing, "include_detailing")
     depth_resolution = resolve_effective_depth_v1(
         D_mm=D_mm,
         d_mm=d_mm,
@@ -1118,6 +1126,8 @@ def design_multiple_beams(
     results = []
     pass_count = 0
     fail_count = 0
+    held_count = 0
+    supported = signature(design_single_beam).parameters.keys()
 
     for beam_params in beams:
         required = beam_params.get("required_checks", [])
@@ -1132,64 +1142,37 @@ def design_multiple_beams(
                 and "deflection_params" not in beam_params
             ):
                 raise ValueError(f"Missing required {name}_params.")
+        # Forward the whole row without coercing booleans or dropping
+        # additional actions and link properties during projection.
+        values: dict[str, Any] = {
+            "beam_id": "BEAM",
+            "story": "STORY",
+            "d_mm": None,
+            "span_mm": 4000.0,
+            "cover_mm": 40.0,
+            **beam_params,
+        }
+        values.pop("required_checks", None)
+        if require_finite_real(values.pop("tu_knm", 0.0), "tu_knm") != 0:
+            raise ValueError(
+                "Nonzero tu_knm requires a single design with explicit torsion inputs."
+            )
+        if "units" in values and validate_units(values.pop("units")) != validated_units:
+            raise ValueError("Beam units disagree with the batch.")
+        if values.pop("include_detailing", include_detailing) is not include_detailing:
+            raise ValueError("include_detailing must agree with the batch.")
+        extra = values.keys() - supported
+        if extra:
+            raise ValueError(f"Unsupported batch beam fields {sorted(extra)}.")
         result = design_single_beam(
-            units=validated_units,
-            beam_id=beam_params.get("beam_id", "BEAM"),
-            story=beam_params.get("story", "STORY"),
-            b_mm=float(beam_params["b_mm"]),
-            D_mm=float(beam_params["D_mm"]),
-            d_mm=(
-                float(beam_params["d_mm"])
-                if beam_params.get("d_mm") is not None
-                else None
-            ),
-            span_mm=float(beam_params.get("span_mm", 4000)),
-            cover_mm=float(beam_params.get("cover_mm", 40)),
-            fck_nmm2=float(beam_params["fck_nmm2"]),
-            fy_nmm2=float(beam_params["fy_nmm2"]),
-            mu_knm=float(beam_params["mu_knm"]),
-            vu_kn=float(beam_params["vu_kn"]),
-            case_id=beam_params.get("case_id", "CASE-1"),
-            d_dash_mm=(
-                float(beam_params["d_dash_mm"])
-                if beam_params.get("d_dash_mm") is not None
-                else None
-            ),
-            asv_mm2=(
-                float(beam_params["asv_mm2"])
-                if beam_params.get("asv_mm2") is not None
-                else None
-            ),
-            pt_percent=(
-                float(beam_params["pt_percent"])
-                if beam_params.get("pt_percent") is not None
-                else None
-            ),
-            include_detailing=include_detailing,
-            stirrup_dia_mm=(
-                float(beam_params["stirrup_dia_mm"])
-                if beam_params.get("stirrup_dia_mm") is not None
-                else None
-            ),
-            stirrup_spacing_start_mm=float(
-                beam_params.get("stirrup_spacing_start_mm", 150)
-            ),
-            stirrup_spacing_mid_mm=float(
-                beam_params.get("stirrup_spacing_mid_mm", 200)
-            ),
-            stirrup_spacing_end_mm=float(
-                beam_params.get("stirrup_spacing_end_mm", 150)
-            ),
-            deflection_params=beam_params.get("deflection_params"),
-            crack_width_params=beam_params.get("crack_width_params"),
-            include_serviceability=beam_params.get("include_serviceability", False),
-            support_condition=beam_params.get("support_condition", "SIMPLY_SUPPORTED"),
-            effective_depth_basis=beam_params.get("effective_depth_basis"),
+            units=validated_units, include_detailing=include_detailing, **values
         )
         results.append(result)
 
         if result.is_ok:
             pass_count += 1
+        elif (result.result_envelope or {}).get("overall_status") == OverallStatus.HOLD:
+            held_count += 1
         else:
             fail_count += 1
 
@@ -1202,6 +1185,7 @@ def design_multiple_beams(
             "total_beams": len(results),
             "passed": pass_count,
             "failed": fail_count,
+            **({"held": held_count} if held_count else {}),
             "pass_rate": pass_count / len(results) if results else 0.0,
         },
     )

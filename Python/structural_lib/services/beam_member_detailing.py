@@ -150,7 +150,9 @@ from structural_lib.services.beam_support_lap import check_support_lap_continuit
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
     FamilyIdentityV1,
+    _artifact_basis,
     _input_hash,
+    _require_bound_family_artifact,
     canonical_family_result,
     require_request_type,
 )
@@ -2889,13 +2891,7 @@ def _matches_input(
     result: CanonicalFamilyResultV1[dict[str, Any]],
     current: BeamContinuousDetailingInputV1 | None,
 ) -> bool:
-    if not result._matches_source():
-        return False
-    if current is None:
-        return True
-    require_request_type(current, BeamContinuousDetailingInputV1)
-    identity = result.envelope.result_identity
-    return identity is not None and identity.input_hash == _input_hash(current)
+    return result._matches_source(current)
 
 
 def _matches_current(
@@ -3041,20 +3037,24 @@ def recheck_continuous_bar_edit(
         )
     else:
         result = check_continuous_detailing(request)
+    calculation = {
+        **result.calculation,
+        "bar_edit": {
+            "bar_id": edit.bar_id,
+            "previous_diameter_mm": bar.diameter_mm,
+            "edited_diameter_mm": edited_bar.diameter_mm,
+            "base_input_hash": source.input_hash if source else None,
+            "current_input_hash": current_hash,
+            "reinforcement_revision": revision,
+            "analysis_basis": analysis_basis,
+        },
+    }
     return replace(
         result,
-        calculation={
-            **result.calculation,
-            "bar_edit": {
-                "bar_id": edit.bar_id,
-                "previous_diameter_mm": bar.diameter_mm,
-                "edited_diameter_mm": edited_bar.diameter_mm,
-                "base_input_hash": source.input_hash if source else None,
-                "current_input_hash": current_hash,
-                "reinforcement_revision": revision,
-                "analysis_basis": analysis_basis,
-            },
-        },
+        calculation=calculation,
+        _artifact_basis=_artifact_basis(
+            _input_hash(request), WORKFLOW, calculation, result.engineering_status
+        ),
     )
 
 
@@ -3098,7 +3098,11 @@ def render_continuous_detailing_svg(
     """
     _required_result(result)
     data = result.calculation
-    if data["bbs"] is None or not _matches_current(result, current):
+    if (
+        not result.is_ok
+        or data["bbs"] is None
+        or (current is not None and not _matches_input(result, current))
+    ):
         return None
     if "physical_flange" in data:
         return render_physical_flange_svg(result)
@@ -3487,8 +3491,12 @@ def render_continuous_detailing_bbs_csv(
     The checked WP07 schedule supplies every count, length and mass.
     """
     _required_result(result)
+    if not result.is_ok or (
+        current is not None and not _matches_input(result, current)
+    ):
+        return None
     bbs = result.calculation["bbs"]
-    if bbs is None or not _matches_current(result, current):
+    if bbs is None:
         return None
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
@@ -3566,6 +3574,7 @@ def render_continuous_detailing_html(
     Shows the same action, path and BBS identities as the JSON output.
     """
     _required_result(result)
+    _require_bound_family_artifact(result)
     identity = result.envelope.result_identity
     svg = render_continuous_detailing_svg(result, current=current) or ""
     bbs = render_continuous_detailing_bbs_csv(result, current=current)
@@ -3694,7 +3703,7 @@ def render_continuous_detailing_html(
     return f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Continuous beam detailing</title>
 <h1>Continuous beam detailing · {html.escape(result.identity.member_id or "")}</h1>
-<p>{status} · Qualified review required</p>
+<p>{status} · {result.envelope.review_status.value} · Qualified review required</p>
 <p>Input identity <code>{identity.input_hash if identity else ""}</code></p>
 <p>Supplied strength {strength["ultimate_status"]} · Serviceability {strength["serviceability_status"]}</p>
 <h2>{governing_title}</h2><ul>{governance}</ul>

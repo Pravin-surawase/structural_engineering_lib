@@ -9,12 +9,12 @@
 
 ## Start here
 
-**Finish F11 with member entry points and reports.** Reconcile the
-22 queued files against the [exit criteria](#f11-one-meaning-for-each-member-decision).
-[SL01](#f11-slab-placement-results) and the [strap review](#f11-strap-footing-results)
-applied the [shared decision rules](#f11-shared-decision-results) to ST1
-and ST2. Keep declared dimensions, actual geometry and verified resistance
-distinct through the public result. Finish this programme at F14.
+**Start F12 with one load and one bar.** Use the [member decisions](#f11-member-decision-results)
+and [SL01](#f11-slab-placement-results) as controls. Begin at
+`services/beam_line.py` and trace one slab contribution into the two-span
+beam and its support at L1-B2. Reconcile the incident ends at one origin
+on one revision before extending the claim. See the [F12 exit](#f12-one-consistent-model-across-members).
+Finish this programme at F14.
 
 - [Remaining work and exit criteria](#remaining-work-through-f14)
 - [What to check in each full read](#one-review-per-engineering-decision)
@@ -73,8 +73,8 @@ Compare what the direct calculation, automated workflow and final user
 actually receive. Correct the first point at which their meanings diverge.
 
 The [first comparison](#f11-shared-decision-results) covers steps 1–3 for
-the signed flexure path and paired slab cuts. Continue at step 4 and
-apply these questions to the next family.
+the signed flexure path and paired slab cuts. The [member review](#f11-member-decision-results)
+applied step 4. Preserve these controls when connecting members in F12.
 
 1. **Separate the response from permission to use it.** Trace the physical
    input, method, equilibrium, criterion, governing selection and output.
@@ -206,24 +206,22 @@ F14 ends this review. It does not authorise publication or restart D13D.
 
 ### Scope of the remaining reads
 
-The [register](../verification/python-file-review.csv) now records 267
-full reads and 198 first reads pending out of 465 tracked library files.
-SL01 revisited 13 files at `156b8738`, including the flat slab and summary
-callers. At that base 238 of the 267 files matched their recorded Git
-content after the rereads. After 11 library edits 227 match and 40 differ,
-including the corrections
-themselves. Reconcile each changed file with its linked evidence and read it
-fully when its decision is in scope. An unchanged file can still have
-different callers or invalid assumptions.
+The [register](../verification/python-file-review.csv) records 290 full
+reads and 175 pending out of 465 files. All 106 routed to F11 have full
+reads. The review also brought forward the F14 job runner. Of the 290,
+253 matched the recorded Git content at `868adde9` after rereading.
+After 17 library edits, 236 match and 54 differ, including the fixes.
+Reconcile each changed file with its evidence and reread it fully when
+its decision is in scope. Unchanged files can have different callers.
 
 | Initial routing | First reads pending | Where to finish them |
 |---|---:|---|
-| F01 | 24 | Follow foundational contracts, validation and source identity into F11 and F12. Close remaining import and compatibility paths in F14. |
+| F01 | 24 | Follow foundational contracts, validation and source identity into F12. Close remaining import and compatibility paths in F14. |
 | F02–F10 | 0 | Reopen a calculation when its callers, inputs, evidence or assumptions change. Preserve the independent studies. |
-| F11 | 22 | Member methods, service ownership and public entry points. |
+| F11 | 0 | [Member decisions](#f11-member-decision-results) checked. Preserve affected controls. |
 | F12 | 31 | Connected actions, interfaces, load transfer and continuity. |
 | F13 | 29 | Search, composition, candidate checks and cost. |
-| F14 | 92 | Public exports, adapters, optional integrations, saved inputs, schedules and reporting. Pull forward affected consumers with each fix. |
+| F14 | 91 | Public exports, adapters, optional integrations, saved inputs, schedules and reporting. Pull forward affected consumers with each fix. |
 
 Prioritise shared rules and high-consequence consumers before wrappers.
 At this snapshot 23 of the [24 service modules](../architecture/unified-architecture-v1.md#shared-decisions-to-trace-first)
@@ -234,7 +232,7 @@ A service path alone does not prove a misplaced equation.
 Reconcile tracked paths, `first_review`, `reading` and the Git blobs at
 `read_at` and the candidate at each handoff. Address a decision-changing
 gap in the current workflow. Otherwise route the remaining read to its
-owner within F11–F14. At F14 report any unread, changed or unverified
+owner within F12–F14. At F14 report any unread, changed or unverified
 scope explicitly. Avoid repeating unrelated numerical studies to increase
 the count.
 
@@ -567,7 +565,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. [Isolated footings](#f11-isolated-footing-results) checked in source. [Combined footings](#f11-combined-footing-results) checked in source. [Shared decisions](#f11-shared-decision-results) checked for signed beams and slab cuts. [Strap footings](#f11-strap-footing-results) checked for ST1 and ST2. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. [SL01 fit](#f11-slab-placement-results) checked. Finish the public member entry points. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. [Isolated footings](#f11-isolated-footing-results) checked in source. [Combined footings](#f11-combined-footing-results) checked in source. [Shared decisions](#f11-shared-decision-results) checked for signed beams and slab cuts. [Strap footings](#f11-strap-footing-results) checked for ST1 and ST2. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. [SL01 fit](#f11-slab-placement-results) checked. [Member decisions](#f11-member-decision-results) verified through the affected entry points and consumers. |
 | [F12 · Connections](#f12-one-consistent-model-across-members) | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | [F13 · Sizing and selection](#f13-verification-before-selection) | Candidate generation, actual verification, quantities and price | Reproduce the exhaustive results and prove any pruning or reuse. |
 | [F14 · Outputs and regression](#f14-one-answer-across-supported-interfaces) | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity on clean installations. |
@@ -3070,8 +3068,98 @@ action comparisons, 920 F05 comparisons and the 136 prior F11 controls.
 These overlap. Compare the original inputs, saved requests and HTTP
 output. Recalculate on upgrade. Current source has changed since 0.35.0.
 
-**Next.** Reconcile the remaining F11 files and verify the member
-decisions through reporting. D13D stays paused and G+1 stays on HOLD.
+**Follow-up.** The member review below retains these controls.
+
+## F11 member decision results
+
+**Scope.** The two closing batches start at `156b8738` for SL01 and
+`868adde9` for member entry points. The second review covered the last
+22 F11 files, the job runner from F14 and nine rereads, 25,015 lines at
+that base. The [register](../verification/python-file-review.csv) records
+the inspected revisions. Keep one code owner for the calculation and
+one checked result through selection, summaries and affected consumers.
+
+### Where the answer changed
+
+1. **Which case governs?** The original report failed overall yet named
+   a passing 190 kN·m, 20 kN sizing case at 0.942464. It compared web
+   stress alone with the web limit, hiding the failed link selection in
+   the 40 kN·m, 200 kN row. Rank actual failures first. When there is no
+   feasible pitch, include the required steel rate and geometric limit at
+   the closest supported pitch. This is a lower bound on the shortfall.
+   The scalar sizing report does not establish installed capacity.
+2. **What was actually checked?** A multi-case row could lose an override
+   for link area or steel percentage. A batch could drop 90 kN·m torsion
+   or a lower transverse grade. Keep a common section in the report and
+   reject unused row properties, invalid magnitudes and unsupported batch
+   actions. Use a separate supported design with the actual properties.
+   Preserve zero, required checks, service defaults and named cases.
+3. **Whose evidence is it?** A single signed audit row could use a zero
+   face for nonzero moment, or calculate a different service limit. Bind
+   the row to the station, face and typed service evidence and share the
+   full audit's result projection. At 0.168449 mm calculated crack width
+   the fixture passes its 0.2 mm limit and fails 0.1 mm. Conflicting
+   evidence blocks evaluation. A 2,000 kN·m overload without a valid
+   derived shear ratio retains the flexure failure and an unavailable
+   ratio. An unrelated numerical error still stops calculation.
+4. **Is it the original decision?** An unchanged request could carry a
+   different calculation, edited physical checks or a schedule altered to
+   971 bars. Validate copied inputs before projection. Bind the checked
+   calculation and decision to request, workflow and build. Rebind only
+   after a verified producer operation, including station and bar edits.
+   A stale result loses eligibility. Restore and drafting from saved
+   beams also replay loads, calculation identity, checks and review status.
+   An explicit review rejection stops reuse while preserving the recorded
+   engineering finding. An integrity comparison is not proof of authorship
+   or qualified approval.
+
+### Independent limits and regression evidence
+
+Freeze a 300 × 500 mm rectangle with d = 450 mm, M25, Fe500, 0.5%
+tension steel. From [IS 456:2000 Tables 19 and 20 and Cl 40.4](https://www.cracindia.in/admin/uploads/IS-456.pdf#page=86)
+use 0.49 and 3.1 N/mm² for this case. Concrete supplies 66.15 kN
+and the web limit is 418.5 kN. For two vertical legs use area πφ²/2
+and add 0.87 min(fy, 415) Asv d / (1000 s) kN up to that web limit.
+The catalogue starts at 75 mm. Ø6 links at that pitch give 188.651379 kN
+total. For 200 kN the required pitch is at most 68.641042 mm. The link
+rate ratio is 1.0926407614 against a web ratio of 0.4778972521.
+Use unrounded decimal targets, then compare both sides and equality
+at ±0.00001 kN for three diameters (6, 8, 10 mm) and three grades
+(250, 415, 500 N/mm²). All 27 decisions agree. Reverse the rows and
+check Python, persisted JSON, CSV and the HTTP governor.
+
+| Route | Evidence at the F11 exit | Remaining limit |
+|---|---|---|
+| Scalar and supplied | [48 paired signed slab and beam checks](#f11-shared-decision-results), [SL01](#f11-slab-placement-results) and the placement studies above | Local resistance, strain, cover, fit and service coverage are distinct. Further interfaces require the same actual bars. |
+| Supplied and composed beams | [24 trials](#f11-supplied-beam-results), 1,320 comparisons, 48 reports and 19 controls. Seven pass strength and immediate service, 13 pass strength alone and four fail both. The unchanged generated case gives nine schedule items, 46 bars and 146.29 kg. | No inference of full service history or connection adequacy. Fixed-action edits require a new checked schedule. Stiffness-dependent edits require new actions. |
+| Column consumers | Six signed interaction slices and eight service sections retain their reference decisions, including one elastic range HOLD. All 14 altered calculations lost eligibility and report access. | Section equilibrium cannot establish whole-member or detailing acceptance. |
+| Selection | 43 of 81 layouts retained. Three 100-option studies retain 23, 30 and 75. Withhold invalid resistance for 24 layout faces and 16 search options. | Count only the declared alternatives. F13 still owns connected eligibility, prices and optimisation. |
+| Saved inputs | Replayed 13 family examples and 338 controls both ways against 0.35.0. The old reader matched 351. The source reader matched 305 directly and retained 46 older explicit zero torsions. Both include five expected refusals. | Recalculate on the receiving build. Recover the analysis where a historic export may have inserted a zero. Never infer a missing action from one. |
+
+**Reproduce from the repository root.** Use the [saved input protocol](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
+and the linked studies for their full matrices. For the decision controls run
+
+```sh
+./scripts/python_runtime.sh -m pytest -q \
+  Python/tests/integration/test_f11_member_decisions.py \
+  Python/tests/integration/test_f11_shared_decisions.py \
+  Python/tests/integration/test_canonical_beam_facade.py \
+  Python/tests/integration/test_beam_continuous_detailing.py \
+  Python/tests/integration/test_beam_serviceability.py \
+  Python/tests/integration/test_column_interaction_slice.py \
+  Python/tests/integration/test_column_service_section.py \
+  Python/tests/integration/test_family_engineering_reference.py \
+  Python/tests/integration/test_design_summary.py \
+  fastapi_app/tests/test_design_compliance.py
+```
+
+**Exit to F12.** Keep existing public entry points. Share input integrity,
+failure precedence and reuse checks. Keep continuous station physics,
+column equilibrium, slab strip rules and footing regions specialised.
+The signed compatibility row relies on the caller's axis convention and
+context. Full demand coverage requires the complete audit. Start
+[F12](#f12-one-consistent-model-across-members) with one load and one bar
+on a common revision. D13D stays paused and G+1 stays on HOLD.
 
 ## First session
 

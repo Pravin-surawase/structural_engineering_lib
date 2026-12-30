@@ -147,14 +147,14 @@ class CanonicalFamilyResultV1(Generic[_CalculationT]):
         ):
             return False
         try:
-            if self._artifact_basis is not None:
-                _validate_copied_input(type(self.request), self.request)
+            if self._artifact_basis is None:
+                return False
+            _validate_copied_input(type(self.request), self.request)
             if (
                 isinstance(current_request, StrictPublicModel)
                 and current_request is not self.request
             ):
-                if self._artifact_basis is not None:
-                    _validate_copied_input(type(self.request), current_request)
+                _validate_copied_input(type(self.request), current_request)
                 if (
                     identity is None
                     or _input_hash(current_request) != identity.input_hash
@@ -169,15 +169,12 @@ class CanonicalFamilyResultV1(Generic[_CalculationT]):
             == str(getattr(self.request, "schema_version", "family-input/v1"))
             and identity.calculation_identity == self.workflow_id
             and identity.input_hash == _input_hash(self.request)
-            and (
-                self._artifact_basis is None
-                or self._artifact_basis
-                == _artifact_basis(
-                    identity.input_hash,
-                    self.workflow_id,
-                    self.calculation,
-                    self.engineering_status,
-                )
+            and self._artifact_basis
+            == _artifact_basis(
+                identity.input_hash,
+                self.workflow_id,
+                self.calculation,
+                self.engineering_status,
             )
         )
 
@@ -224,7 +221,7 @@ def canonical_family_result(
     limitations: tuple[str, ...] = (),
     assumptions: tuple[str, ...] = (),
     provenance: tuple[str, ...] = (),
-    bind_artifact: bool = False,
+    bind_artifact: bool = True,
 ) -> CanonicalFamilyResultV1[_CalculationT]:
     """Bind one completed owner calculation to the common result envelope."""
 
@@ -302,7 +299,12 @@ def _artifact_status_label(result: CanonicalFamilyResultV1[Any]) -> str:
 def require_request_type(request: object, expected: type[StrictPublicModel]) -> None:
     """Fail closed before any owner calculation is invoked."""
 
-    if not isinstance(request, expected):
+    # Trusted Pydantic copies can contain unvalidated nested data or extra
+    # actions. None may disappear between the owner calculation and its hash.
+    if (
+        not isinstance(request, expected)
+        or _validate_copied_input(expected, request) != request
+    ):
         raise InputContractError(
             (
                 InputIssueV1(

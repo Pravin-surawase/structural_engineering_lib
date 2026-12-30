@@ -1539,6 +1539,50 @@ def check_compliance_report(
         ComplianceReport with per-case results and governing case.
     """
 
+    if isinstance(cases, (str, bytes)) or not isinstance(cases, Sequence):
+        raise ValueError("cases must be a non-empty sequence of mappings.")
+    if not cases:
+        raise ValueError("cases must contain at least one compliance case.")
+
+    for name, value in (
+        ("b_mm", b_mm),
+        ("D_mm", D_mm),
+        ("d_mm", d_mm),
+        ("fck_nmm2", fck_nmm2),
+        ("fy_nmm2", fy_nmm2),
+        ("d_dash_mm", d_dash_mm),
+        ("asv_mm2", asv_mm2),
+    ):
+        _require_finite_real(name, value)
+
+    # Unit plausibility guards (catch common mistakes)
+    _validate_plausibility(
+        fck_nmm2=fck_nmm2,
+        fy_nmm2=fy_nmm2,
+        b_mm=b_mm,
+        d_mm=d_mm,
+        D_mm=D_mm,
+        d_dash_mm=d_dash_mm,
+        asv_mm2=asv_mm2,
+        pt_percent=pt_percent,
+    )
+    _require_table_19_concrete_domain(fck_nmm2)
+
+    for case in cases:
+        if not isinstance(case, dict):
+            raise ValueError("each case must be a mapping.")
+        _require_finite_real("mu_knm", case.get("mu_knm"))
+        _require_finite_real("vu_kn", case.get("vu_kn"))
+        fy_transverse_nmm2 = case.get("fy_transverse_nmm2")
+        if fy_transverse_nmm2 is not None:
+            _require_finite_real("fy_transverse_nmm2", fy_transverse_nmm2)
+            if not 250 <= fy_transverse_nmm2 <= 500:
+                raise ValueError("fy_transverse_nmm2 must be between 250 and 500 N/mm2")
+        _validate_plausibility(
+            mu_knm=case.get("mu_knm"),
+            vu_kn=case.get("vu_kn"),
+            ast_mm2_for_shear=case.get("ast_mm2_for_shear"),
+        )
     return compliance.check_compliance_report(
         cases=cases,
         b_mm=b_mm,
@@ -2286,52 +2330,11 @@ def check_beam_is456(
         raise ValueError("cases must be a non-empty sequence of mappings.")
     if not cases:
         raise ValueError("cases must contain at least one load case.")
-
-    for name, value in (
-        ("b_mm", b_mm),
-        ("D_mm", D_mm),
-        ("d_mm", d_mm),
-        ("fck_nmm2", fck_nmm2),
-        ("fy_nmm2", fy_nmm2),
-        ("d_dash_mm", d_dash_mm),
-        ("asv_mm2", asv_mm2),
-    ):
-        _require_finite_real(name, value)
-
-    # Unit plausibility guards (catch common mistakes)
-    _validate_plausibility(
-        fck_nmm2=fck_nmm2,
-        fy_nmm2=fy_nmm2,
-        b_mm=b_mm,
-        d_mm=d_mm,
-        D_mm=D_mm,
-        d_dash_mm=d_dash_mm,
-        asv_mm2=asv_mm2,
-        pt_percent=pt_percent,
-    )
-    _require_table_19_concrete_domain(fck_nmm2)
-
-    case_ids: list[str] = []
     for case in cases:
         if not isinstance(case, dict):
             raise ValueError("each case must be a mapping.")
-        case_ids.append(require_nonblank_string(case.get("case_id"), "case_id"))
-        _require_finite_real("mu_knm", case.get("mu_knm"))
-        _require_finite_real("vu_kn", case.get("vu_kn"))
-        fy_transverse_nmm2 = case.get("fy_transverse_nmm2")
-        if fy_transverse_nmm2 is not None:
-            _require_finite_real("fy_transverse_nmm2", fy_transverse_nmm2)
-            if not 250 <= fy_transverse_nmm2 <= 500:
-                raise ValueError("fy_transverse_nmm2 must be between 250 and 500 N/mm2")
-        _validate_plausibility(
-            mu_knm=case.get("mu_knm"),
-            vu_kn=case.get("vu_kn"),
-            ast_mm2_for_shear=case.get("ast_mm2_for_shear"),
-        )
-    if len(set(case_ids)) != len(case_ids):
-        raise ValueError("cases must have unique case_id values.")
-
-    return compliance.check_compliance_report(
+        require_nonblank_string(case.get("case_id"), "case_id")
+    return check_compliance_report(
         cases=cases,
         b_mm=b_mm,
         D_mm=D_mm,

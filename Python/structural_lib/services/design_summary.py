@@ -27,6 +27,7 @@ from structural_lib.services.canonical_beam import (
     BeamDesignAndDetailResultV1,
     BeamDesignResultV1,
     BeamDetailingResultV1,
+    _matches_request,
 )
 from structural_lib.services.canonical_family import CanonicalFamilyResultV1
 from structural_lib.services.combined_footing_api import (
@@ -1452,11 +1453,8 @@ def summarize(
                 if isinstance(result, BeamDesignAndDetailResultV1)
                 else result
             )
-            envelope = detail._current_envelope(envelope)
-            matched = (
-                envelope.result_identity is not None
-                and envelope.result_identity.input_hash == _input_hash(request)
-            )
+            envelope = result._current_envelope()
+            matched = envelope.freshness_status is FreshnessStatus.CURRENT
             checks = (
                 _beam_design(result.design, governing)
                 if isinstance(result, BeamDesignAndDetailResultV1)
@@ -1465,11 +1463,18 @@ def summarize(
             checks.append(
                 CheckSummary(
                     "detailing",
-                    detail._current_envelope(detail.envelope).overall_status.value,
+                    detail._current_envelope().overall_status.value,
                 )
             )
-            if envelope.overall_status == "PASS" and not result.is_ok:
-                matched = False
+        if (
+            not isinstance(result, CanonicalFamilyResultV1)
+            and current_request is not None
+        ):
+            matched = (
+                matched
+                and isinstance(current_request, type(result.request))
+                and _matches_request(current_request, envelope.result_identity)
+            )
     elif isinstance(result, beam_continuous._BeamStationCheckResult):
         request = result.request
         envelope = result.result_envelope

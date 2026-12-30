@@ -128,7 +128,7 @@ def _bind_stirrup_stations(
             result.detailing,
             detailing=stationed,
             layout_sha256=stationed.verified_layout_sha256,
-        ),
+        )._bind_verified_layout(),
     )
 
 

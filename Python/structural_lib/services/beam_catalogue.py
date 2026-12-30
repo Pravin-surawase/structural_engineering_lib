@@ -21,6 +21,7 @@ from structural_lib.services.beam_continuous import _governing_row, check_sectio
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
     FamilyIdentityV1,
+    _require_bound_family_artifact,
     canonical_family_result,
     require_request_type,
 )
@@ -350,6 +351,7 @@ def render_section_catalogue_html(
         or result.workflow_id != WORKFLOW
     ):
         raise TypeError("result must be a beam section catalogue result")
+    _require_bound_family_artifact(result)
     data = result.calculation
     identity = result.envelope.result_identity
     rows = "".join(

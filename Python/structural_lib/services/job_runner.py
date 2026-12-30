@@ -28,7 +28,7 @@ from typing import Any
 
 from structural_lib.beam.semantics import semantic_hash
 from structural_lib.codes.is456 import compliance
-from structural_lib.core.data_types import JobSpec
+from structural_lib.core.data_types import BeamGeometry, JobSpec
 
 from . import beam_pipeline
 
@@ -292,6 +292,17 @@ def _calculate_job_report(
     """Use the identical calculation for fresh jobs and retained result verification."""
     beam = job["beam"]
     cases = job["cases"]
+    # Legacy job files may carry a cover for display. No other section or
+    # link assumption can be discarded when projecting to the report.
+    extra = (
+        beam.keys()
+        - BeamGeometry.__annotations__.keys()
+        - {"cover_mm", "beam_id", "story"}
+    )
+    if extra:
+        raise ValueError(
+            f"Unsupported job beam fields {sorted(extra)}. Supply the maintained common section and case inputs."
+        )
     for row in cases:
         if not isinstance(row, dict):
             raise ValueError("Each case must be a mapping.")
@@ -318,14 +329,14 @@ def _calculate_job_report(
     return check_beam_is456(
         units=units,
         cases=cases,
-        b_mm=float(beam["b_mm"]),
-        D_mm=float(beam["D_mm"]),
-        d_mm=float(beam["d_mm"]),
-        fck_nmm2=float(beam["fck_nmm2"]),
-        fy_nmm2=float(beam["fy_nmm2"]),
-        d_dash_mm=float(beam.get("d_dash_mm", 50.0)),
-        asv_mm2=float(beam.get("asv_mm2", 100.0)),
-        pt_percent=(float(pt) if (pt := beam.get("pt_percent")) is not None else None),
+        b_mm=beam["b_mm"],
+        D_mm=beam["D_mm"],
+        d_mm=beam["d_mm"],
+        fck_nmm2=beam["fck_nmm2"],
+        fy_nmm2=beam["fy_nmm2"],
+        d_dash_mm=beam.get("d_dash_mm", 50.0),
+        asv_mm2=beam.get("asv_mm2", 100.0),
+        pt_percent=beam.get("pt_percent"),
         deflection_defaults=beam.get("deflection_defaults"),
         crack_width_defaults=beam.get("crack_width_defaults"),
     )

@@ -38,7 +38,12 @@ from structural_lib.core.data_types import (
     TorsionResult,
 )
 from structural_lib.core.errors import E_SHEAR_006, Severity
-from structural_lib.core.validation import require_finite_real, validate_finite_reals
+from structural_lib.core.validation import (
+    require_finite_real,
+    require_nonblank_string,
+    require_nonnegative_real,
+    validate_finite_reals,
+)
 
 from .beam import flexure, serviceability, shear, torsion
 
@@ -93,10 +98,22 @@ def _compute_flexure_utilization(mu_knm: float, flex: FlexureResult) -> float:
 
 
 def _compute_shear_utilization(sh: ShearResult) -> float:
-    """Compute shear utilization as tv / tc_max."""
-    if (not sh.is_safe) and sh.tau_c_max <= 0:
+    """Keep the web ratio and expose a failed link selection at its best pitch."""
+    if not sh.is_safe and sh.tau_c_max <= 0:
         return float("inf")
-    return _utilization_safe(sh.tau_v, sh.tau_c_max)
+    web = _utilization_safe(sh.tau_v, sh.tau_c_max)
+    links = sh.stirrups
+    if sh.is_safe or links is None or links.spacing_mm > 0:
+        return web
+    # No link was selected. Compare the governing steel rate and geometric
+    # ceiling with the closest pitch in the same catalogue used for selection.
+    # This is a lower bound on the shortfall, never installed capacity.
+    closest = min(shear.STANDARD_STIRRUP_SPACINGS)
+    return max(
+        web,
+        _utilization_safe(links.required_rate_mm2_per_mm * closest, links.area_mm2),
+        _utilization_safe(closest, links.geometric_limit_mm),
+    )
 
 
 def _compute_deflection_utilization(defl: DeflectionResult) -> float:
@@ -631,8 +648,9 @@ def check_compliance_report(
     Governing-case rule:
     - For each case compute per-check utilization ratios (demand/limit).
     - Case governing utilization is max(utilizations).
-    - Report governing case as the case with the highest governing utilization.
-      Ties are broken by case order.
+    - Rank failed cases first, then descending check ratios and input order.
+      A failed link selection includes the deficit at the closest supported
+      pitch. A passing web stress alone cannot clear an infeasible layout.
 
     Each case dict must include:
     - case_id: str
@@ -664,10 +682,28 @@ def check_compliance_report(
         if not isinstance(c, dict):
             raise ValueError("Each case must be a dict.")
 
-        case_id = str(c.get("case_id", "") or f"CASE_{i + 1}")
-        if case_id.strip() in seen:
+        case_id = require_nonblank_string(c.get("case_id", f"CASE_{i + 1}"), "case_id")
+        # The shared section and links apply to every row. Never silently
+        # substitute them for a different section, action or supplied area.
+        extra = c.keys() - {
+            "case_id",
+            "mu_knm",
+            "vu_kn",
+            "tu_knm",
+            "fy_transverse_nmm2",
+            "ast_mm2_for_shear",
+            "deflection_params",
+            "crack_width_params",
+            "required_checks",
+        }
+        if extra:
+            raise ValueError(
+                f"Case {case_id!r} has unsupported fields {sorted(extra)}. "
+                "Supply common section and link properties at report level or use the single-case route."
+            )
+        if case_id in seen:
             raise ValueError("cases must have unique case_id values.")
-        seen.add(case_id.strip())
+        seen.add(case_id)
         if "tu_knm" in c:
             torsion_knm = require_finite_real(c["tu_knm"], f"case {case_id!r} tu_knm")
             if torsion_knm != 0:
@@ -683,8 +719,8 @@ def check_compliance_report(
                 "Each case must include 'mu_knm' and 'vu_kn' (already-factored actions)."
             )
 
-        mu_knm = float(mu_raw)
-        vu_kn = float(vu_raw)
+        mu_knm = require_nonnegative_real(mu_raw, "mu_knm")
+        vu_kn = require_nonnegative_real(vu_raw, "vu_kn")
 
         defl_params = _case_service_params(c, "deflection", deflection_defaults)
         crack_params = _case_service_params(c, "crack_width", crack_width_defaults)
@@ -701,43 +737,27 @@ def check_compliance_report(
                 d_mm=d_mm,
                 fck_nmm2=fck_nmm2,
                 fy_nmm2=fy_nmm2,
-                fy_transverse_nmm2=(
-                    float(fy_transverse) if fy_transverse is not None else None
-                ),
+                fy_transverse_nmm2=fy_transverse,
                 d_dash_mm=d_dash_mm,
                 asv_mm2=asv_mm2,
                 pt_percent=pt_percent,
-                ast_mm2_for_shear=(
-                    float(ast_for_shear) if ast_for_shear is not None else None
-                ),
+                ast_mm2_for_shear=ast_for_shear,
                 deflection_params=defl_params,
                 crack_width_params=crack_params,
             )
         )
 
-    def _governing_key(
-        index_and_result: tuple[int, ComplianceCaseResult],
-    ) -> tuple[float, float, float, float, int]:
-        """Sort key for finding governing case by max utilization."""
-        idx, r = index_and_result
-        utils = list(r.utilizations.values())
-        # Sort descending so secondary checks break ties deterministically.
-        # Pad to a fixed length (max expected checks in MVP is 4).
-        sorted_utils = sorted(utils, reverse=True)
-        while len(sorted_utils) < 4:
-            sorted_utils.append(float("-inf"))
-        # Final deterministic tie-break: earlier case order wins.
-        return (
-            sorted_utils[0],
-            sorted_utils[1],
-            sorted_utils[2],
-            sorted_utils[3],
-            -idx,
-        )
-
-    governing = max(enumerate(results), key=_governing_key)[1] if results else None
-    governing_case_id = governing.case_id if governing else ""
-    governing_util = governing.governing_utilization if governing else 0.0
+    # max keeps the earlier row for identical keys. A high ratio on a
+    # passing case must not displace a demonstrated failure.
+    governing = max(
+        results,
+        key=lambda row: (
+            not row.is_ok,
+            sorted(row.utilizations.values(), reverse=True),
+        ),
+    )
+    governing_case_id = governing.case_id
+    governing_util = governing.governing_utilization
 
     is_ok = all(r.is_ok for r in results)
 
@@ -750,13 +770,10 @@ def check_compliance_report(
             else:
                 max_utils_by_check[k] = max(max_utils_by_check[k], v)
 
-    worst_check = ""
-    worst_util = 0.0
-    if governing and governing.utilizations:
-        # Deterministic: sort by utilization desc, then key asc.
-        worst_check, worst_util = sorted(
-            governing.utilizations.items(), key=lambda kv: (-kv[1], kv[0])
-        )[0]
+    worst_check = min(
+        governing.utilizations, key=lambda name: (-governing.utilizations[name], name)
+    )
+    worst_util = governing.utilizations[worst_check]
 
     summary: dict[str, Any] = {
         "is_ok": is_ok,

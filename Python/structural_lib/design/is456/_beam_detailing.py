@@ -6,8 +6,8 @@ from collections.abc import Mapping
 
 from structural_lib.services.beam_member_detailing import BeamContinuousDetailingInputV1
 from structural_lib.services.contracts.common import (
+    _validate_copied_input,
     model_validate_json_or_error,
-    model_validate_or_error,
 )
 
 
@@ -52,11 +52,9 @@ def load_continuous_detailing(
     ----------
     Uses the signed continuous beam contract and actual bar path input.
     """
-    if isinstance(value, BeamContinuousDetailingInputV1):
-        return value
     if isinstance(value, (str, bytes)):
         return model_validate_json_or_error(BeamContinuousDetailingInputV1, value)
-    return model_validate_or_error(BeamContinuousDetailingInputV1, value)
+    return _validate_copied_input(BeamContinuousDetailingInputV1, value)
 
 
 # Preserve the established callable address for introspection and pickling.

@@ -20,6 +20,7 @@ from structural_lib.core.result_contract import (
     FreshnessStatus,
     IntakeStatus,
     OverallStatus,
+    ReviewStatus,
     StructuralIssueV1,
 )
 from structural_lib.core.version import matches_current_build
@@ -30,6 +31,7 @@ from structural_lib.services.beam_reinforcement import (
 from structural_lib.services.evidence import (
     BEAM_RESULT_CONTRACT_VERSION,
     _sha256_json,
+    build_beam_evidence_envelope,
     normalize_beam_design_inputs,
 )
 
@@ -66,6 +68,20 @@ def _require_matching_design_inputs(
         raise InputContractError(issues)
 
 
+def _accepted_envelope(envelope: object) -> bool:
+    """A successful calculation cannot override a stale basis or rejected review."""
+    return (
+        isinstance(envelope, dict)
+        and envelope.get("intake_status") == IntakeStatus.VALID
+        and envelope.get("calculation_status") == CalculationStatus.COMPLETED
+        and envelope.get("freshness_status") == FreshnessStatus.CURRENT
+        and envelope.get("engineering_status") == EngineeringStatus.PASS
+        and envelope.get("overall_status") == OverallStatus.PASS
+        and envelope.get("review_status")
+        in (ReviewStatus.QUALIFIED_REVIEW_REQUIRED, ReviewStatus.REVIEWED_ACCEPTED)
+    )
+
+
 def _replay_accepted_beam(beam: dict[str, Any]) -> ComplianceCaseResult:
     """Recompute decision-bearing outputs, including both saved shear schemas."""
     inputs = beam["design_inputs"]
@@ -85,6 +101,8 @@ def _replay_accepted_beam(beam: dict[str, Any]) -> ComplianceCaseResult:
             )
         )
 
+    if not _accepted_envelope(envelope):
+        reject("result_envelope")
     if not isinstance(identity, dict):
         reject("result_envelope.result_identity")
     if not matches_current_build(
@@ -93,10 +111,19 @@ def _replay_accepted_beam(beam: dict[str, Any]) -> ComplianceCaseResult:
         reject("result_envelope.result_identity.library_content_identity")
     if "member_case_ids" in inputs:
         reject("design_inputs.member_case_ids")
-    if identity.get("contract_version") != BEAM_RESULT_CONTRACT_VERSION or identity.get(
-        "input_hash"
-    ) != _sha256_json(normalized):
-        reject("result_envelope.result_identity")
+    # Only fields emitted by the design owner may be projected for replay.
+    if inputs.keys() - normalized.keys():
+        reject("design_inputs")
+    loads = beam.get("loads")
+    if (
+        not isinstance(loads, dict)
+        or loads.keys() - {"case_id", "mu_knm", "vu_kn", "tu_knm"}
+        or any(
+            loads.get(key) != normalized[key] for key in ("case_id", "mu_knm", "vu_kn")
+        )
+        or loads.get("tu_knm", 0) != normalized["tu_knm"]
+    ):
+        reject("loads")
     if normalized["include_serviceability"] != any(
         inputs.get(name) is not None
         for name in ("deflection_params", "crack_width_params")
@@ -115,6 +142,22 @@ def _replay_accepted_beam(beam: dict[str, Any]) -> ComplianceCaseResult:
     replay = compliance.check_compliance_case(**args)
     if not replay.is_ok or beam.get("failed_checks"):
         reject("is_ok")
+    evidence = build_beam_evidence_envelope(
+        inputs=inputs,
+        is_ok=replay.is_ok,
+        governing_utilization=replay.governing_utilization,
+        utilizations=replay.utilizations,
+    )
+    if (
+        identity.get("contract_version") != BEAM_RESULT_CONTRACT_VERSION
+        or identity.get("input_hash") != evidence["normalized_input_hash"]
+        or identity.get("calculation_identity") != evidence["calculation_identity"]
+    ):
+        reject("result_envelope.result_identity")
+    if "governing_check" in beam and beam["governing_check"] != max(
+        replay.utilizations, key=replay.utilizations.__getitem__
+    ):
+        reject("governing_check")
     flex, sh = replay.flexure, replay.shear
     checks: dict[str, dict[str, Any]] = {
         "flexure": {
@@ -197,12 +240,7 @@ def _serialized_detailing_basis(
     layout = beam.get("detailing") or {}
     if (
         beam.get("is_ok") is not True
-        or not isinstance(envelope, dict)
-        or envelope.get("intake_status") != IntakeStatus.VALID
-        or envelope.get("calculation_status") != CalculationStatus.COMPLETED
-        or envelope.get("freshness_status") != FreshnessStatus.CURRENT
-        or envelope.get("engineering_status") != EngineeringStatus.PASS
-        or envelope.get("overall_status") != OverallStatus.PASS
+        or not _accepted_envelope(envelope)
         or shear.get("is_safe") is not True
         or beam.get("flexure", {}).get("is_safe") is not True
         or not isinstance(layout, dict)
@@ -293,20 +331,6 @@ def _serialized_detailing_basis(
     if issues:
         raise InputContractError(issues)
     assert isinstance(spacing, (int, float))
-    loads = beam.get("loads")
-    if not isinstance(loads, dict) or any(
-        name not in inputs or inputs[name] != loads.get(name)
-        for name in ("case_id", "mu_knm", "vu_kn")
-    ):
-        raise InputContractError(
-            (
-                InputIssueV1(
-                    code="DETAILING_DESIGN_BASIS_MISMATCH",
-                    path="loads",
-                    message="The retained load case and actions must match the source design.",
-                ),
-            )
-        )
     replay = _replay_accepted_beam(beam)
     return inputs, replay.shear.spacing
 

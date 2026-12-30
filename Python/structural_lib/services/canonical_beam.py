@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import asdict, dataclass, is_dataclass, replace
+from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
@@ -36,6 +36,7 @@ from structural_lib.services.beam_detailing_binding import (
     _layout_hash,
     _verify_generated_detailing,
 )
+from structural_lib.services.canonical_family import _artifact_basis
 from structural_lib.services.contracts.beam import (
     BEAM_DESIGN_SCHEMA_VERSION,
     BeamDesignInputV1,
@@ -46,7 +47,7 @@ from structural_lib.services.contracts.beam import (
 from structural_lib.services.contracts.beam_serviceability import (
     BeamServiceabilityChecksV1,
 )
-from structural_lib.services.contracts.common import _input_hash
+from structural_lib.services.contracts.common import _input_hash, _validate_copied_input
 from structural_lib.services.project_beam import (
     EffectiveDepthBasisV1,
     resolve_effective_depth_v1,
@@ -135,6 +136,17 @@ def _beam_identity(request: BeamDesignInputV1) -> ResultIdentityV1:
     )
 
 
+def _matches_request(
+    request: BeamDesignInputV1, identity: ResultIdentityV1 | None
+) -> bool:
+    # model_copy can carry unvalidated fields that disappear in model_dump.
+    try:
+        checked = _validate_copied_input(BeamDesignInputV1, request)
+    except InputContractError:
+        return False
+    return checked == request and identity == _beam_identity(checked)
+
+
 def _envelope(
     request: BeamDesignInputV1,
     *,
@@ -190,6 +202,7 @@ class BeamDesignResultV1:
     assumptions: tuple[str, ...]
     provenance: tuple[str, ...]
     schema_version: str = BEAM_DESIGN_RESULT_SCHEMA_VERSION
+    _artifact_basis: str | None = field(default=None, repr=False, compare=False)
 
     @property
     def identity(self) -> MemberIdentityV1:
@@ -216,7 +229,19 @@ class BeamDesignResultV1:
         return self.envelope.issues
 
     def _matches_source(self) -> bool:
-        return self.envelope.result_identity == _beam_identity(self.request)
+        identity = self.envelope.result_identity
+        return (
+            identity is not None
+            and identity.input_hash is not None
+            and _matches_request(self.request, identity)
+            and self._artifact_basis
+            == _artifact_basis(
+                identity.input_hash,
+                self.schema_version,
+                self.calculation.to_dict(),
+                self.engineering_status,
+            )
+        )
 
     @property
     def is_ok(self) -> bool:
@@ -256,6 +281,19 @@ class BeamDetailingResultV1:
     schema_version: str = BEAM_DETAILING_RESULT_SCHEMA_VERSION
     layout_sha256: str | None = None
     physical_flexure: tuple[dict[str, Any], ...] = ()
+    _artifact_basis: str | None = field(default=None, repr=False, compare=False)
+
+    def _layout_basis(self) -> str:
+        return _artifact_basis(
+            _input_hash(self.request),
+            self.schema_version,
+            (self.detailing, self.layout_sha256, self.physical_flexure),
+            self.engineering_status,
+        )
+
+    def _bind_verified_layout(self) -> BeamDetailingResultV1:
+        """Capture the complete checked layout only at the producing operation."""
+        return replace(self, _artifact_basis=self._layout_basis())
 
     @property
     def identity(self) -> MemberIdentityV1:
@@ -281,16 +319,12 @@ class BeamDetailingResultV1:
     def issues(self) -> tuple[StructuralIssueV1, ...]:
         return self.envelope.issues
 
-    def _current_envelope(
-        self, envelope: StructuralResultEnvelopeV2
-    ) -> StructuralResultEnvelopeV2:
+    def _current_envelope(self) -> StructuralResultEnvelopeV2:
+        envelope = self.envelope
         if (
             not self._matches_standard()
-            or envelope.result_identity != _beam_identity(self.request)
-            or (
-                self.layout_sha256 is not None
-                and self.layout_sha256 != _layout_hash(self.detailing)
-            )
+            or not _matches_request(self.request, envelope.result_identity)
+            or self._artifact_basis != self._layout_basis()
         ):
             return replace(envelope, freshness_status=FreshnessStatus.STALE)
         return envelope
@@ -305,9 +339,8 @@ class BeamDetailingResultV1:
     @property
     def is_ok(self) -> bool:
         return (
-            self.envelope.overall_status is OverallStatus.PASS
-            and self._matches_standard()
-            and self.envelope.result_identity == _beam_identity(self.request)
+            self._current_envelope().overall_status is OverallStatus.PASS
+            and self.envelope.review_status is not ReviewStatus.REVIEWED_REJECTED
             and self.detailing.is_valid
             and self.layout_sha256 is not None
             and self.layout_sha256 == self.detailing.verified_layout_sha256
@@ -321,7 +354,7 @@ class BeamDetailingResultV1:
             {
                 "schema_version": self.schema_version,
                 "identity": self.request.identity,
-                "envelope": self._current_envelope(self.envelope).to_dict(),
+                "envelope": self._current_envelope().to_dict(),
                 "detailing": self.detailing,
                 "physical_flexure": self.physical_flexure,
             }
@@ -388,10 +421,27 @@ class BeamDesignAndDetailResultV1:
     def issues(self) -> tuple[StructuralIssueV1, ...]:
         return self.envelope.issues
 
+    def _current_envelope(self) -> StructuralResultEnvelopeV2:
+        envelope = self.envelope
+        children = (self.design.envelope, self.detailing._current_envelope())
+        if any(
+            child.review_status is ReviewStatus.REVIEWED_REJECTED for child in children
+        ):
+            envelope = replace(envelope, review_status=ReviewStatus.REVIEWED_REJECTED)
+        if (
+            not _matches_request(self.request, envelope.result_identity)
+            or not self.design._matches_source()
+            or any(child.overall_status is OverallStatus.STALE for child in children)
+        ):
+            return replace(envelope, freshness_status=FreshnessStatus.STALE)
+        return envelope
+
     @property
     def is_ok(self) -> bool:
         return (
             self.envelope.overall_status is OverallStatus.PASS
+            and self.envelope.review_status is not ReviewStatus.REVIEWED_REJECTED
+            and _matches_request(self.request, self.envelope.result_identity)
             and self.design.is_ok
             and self.detailing.is_ok
         )
@@ -401,7 +451,7 @@ class BeamDesignAndDetailResultV1:
             {
                 "schema_version": self.schema_version,
                 "identity": self.request.identity,
-                "envelope": self.detailing._current_envelope(self.envelope).to_dict(),
+                "envelope": self._current_envelope().to_dict(),
                 "design": self.design.to_dict(),
                 "detailing": self.detailing.to_dict(),
             }
@@ -504,6 +554,7 @@ def design(request: BeamDesignInputV1) -> BeamDesignResultV1:
         )
     from structural_lib.services.beam_api import _design_beam_is456_calculation
 
+    request = _validate_copied_input(BeamDesignInputV1, request)
     detailing = request.detailing
     service = request.serviceability
     deflection_params: DeflectionParams | None = None
@@ -581,13 +632,18 @@ def design(request: BeamDesignInputV1) -> BeamDesignResultV1:
         ),
         stirrup_legs=detailing.stirrup_legs if detailing is not None else None,
     )
+    envelope = _envelope(
+        request, is_ok=calculation.is_ok, failed_checks=calculation.failed_checks
+    )
     return BeamDesignResultV1(
         request=request,
         calculation=calculation,
-        envelope=_envelope(
-            request,
-            is_ok=calculation.is_ok,
-            failed_checks=calculation.failed_checks,
+        envelope=envelope,
+        _artifact_basis=_artifact_basis(
+            _input_hash(request),
+            BEAM_DESIGN_RESULT_SCHEMA_VERSION,
+            calculation.to_dict(),
+            envelope.engineering_status,
         ),
         limitations=(
             "Rectangular IS 456 beam strength with only explicitly requested bounded serviceability checks.",
@@ -740,7 +796,8 @@ def detail(
     if (
         design_result.envelope.overall_status
         not in (OverallStatus.PASS, OverallStatus.FAIL)
-        or not design_result._matches_source()
+        or design_result.envelope.review_status is ReviewStatus.REVIEWED_REJECTED
+        or not _matches_request(request, design_result.envelope.result_identity)
     ):
         raise InputContractError(
             (
@@ -793,9 +850,8 @@ def detail(
     from structural_lib.services.beam_api import detail_beam_is456
 
     calculation = design_result.calculation
-    # The request identity authenticates inputs only. Nested calculation objects
-    # remain mutable even when the facade result is frozen.
-    if calculation != design(request).calculation:
+    # Verify the exact produced calculation without sizing the beam again.
+    if not design_result._matches_source():
         raise InputContractError(
             (
                 InputIssueV1(
@@ -933,7 +989,7 @@ def detail(
             is_ok=design_result.is_ok and detailing.is_valid,
             failed_checks=design_result.calculation.failed_checks,
         ),
-    )
+    )._bind_verified_layout()
 
 
 def design_and_detail(
@@ -983,7 +1039,7 @@ def design_and_detail(
     design_result = design(request)
     detailing_result = detail(design_result, detailing_standard=detailing_standard)
     return BeamDesignAndDetailResultV1(
-        request=request,
+        request=design_result.request,
         design=design_result,
         detailing=detailing_result,
         envelope=detailing_result.envelope,
