@@ -102,6 +102,14 @@ class BeamContinuousRowResultV1:
     section_status: _Check | None = None
     anchorage: OperationResult | None = None
     positive_support_anchorage: OperationResult | None = None
+    flexure_issues: tuple[StructuralIssueV1, ...] = ()
+    flexure_pass: bool | None = None
+
+    @property
+    def torsion_basis(self) -> str:
+        return (
+            "assumed_zero" if self.action.supplied_torsion_knm is None else "supplied"
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-safe row with component and provenance identities."""
@@ -113,6 +121,8 @@ class BeamContinuousRowResultV1:
             )
         return {
             **fields,
+            "flexure_issues": [issue.to_dict() for issue in self.flexure_issues],
+            "torsion_basis": self.torsion_basis,
             "action": self.action.model_dump(mode="json"),
             "station": self.station.model_dump(mode="json"),
             "anchorage": self.anchorage.to_dict() if self.anchorage else None,
@@ -701,7 +711,7 @@ def _check_row(
         or len(available) != len(faces)
         or v_util is None
     )
-    m_cap = bending.capacity_knm if bending is not None and not held else 0.0
+    m_cap = bending.capacity_knm if bending is not None and not held else None
     anchor = (
         _anchor(
             request,
@@ -713,7 +723,7 @@ def _check_row(
             m_cap,
             bar_extents=bar_extents,
         )
-        if support_face is not None and m_cap > 0
+        if support_face is not None and m_cap is not None and m_cap > 0
         else None
     )
     positive_anchor = None
@@ -745,6 +755,11 @@ def _check_row(
         "FAIL" if failed else "HOLD" if held else "PASS",
         anchor,
         positive_anchor,
+        tuple(
+            StructuralIssueV1(d.code, f"actions.{action.row_id}", d.message)
+            for d in (bending.diagnostics if bending else flexure[face].diagnostics)
+        ),
+        bending.passed if bending else None,
     )
 
 
@@ -754,7 +769,8 @@ def _row_issues(
     *,
     layered: bool = False,
 ) -> tuple[list[StructuralIssueV1], list[StructuralIssueV1]]:
-    failed, held = [], []
+    failed: list[StructuralIssueV1] = []
+    held: list[StructuralIssueV1] = []
     for row in rows:
         path = f"actions.{row.action.row_id}"
         if row.kind != "ULS":
@@ -773,7 +789,11 @@ def _row_issues(
             )
         if row.diagnostic_only:
             continue
+        if row.flexure_pass is None:
+            held.extend(row.flexure_issues)
         if row.section_status == "FAIL":
+            if row.flexure_pass is False:
+                failed.extend(row.flexure_issues)
             failed.append(
                 StructuralIssueV1(
                     "BEAM_SECTION_FAIL",
@@ -815,30 +835,54 @@ def _row_issues(
     return failed, held
 
 
+def _governing_row(
+    rows: tuple[BeamContinuousRowResultV1, ...],
+    *,
+    face: Face | None = None,
+    include_shear: bool = False,
+    include_diagnostics: bool = False,
+) -> str | None:
+    """Select a failed criterion before comparing available ratios."""
+    candidates: list[tuple[int, float, str]] = []
+    for row in rows:
+        if row.kind != "ULS" or (row.diagnostic_only and not include_diagnostics):
+            continue
+        if face is not None and row.tension_face != face:
+            continue
+        # A failed strain criterion has no admissible ratio. Keep the largest
+        # absolute demand on that face, even if shear has a numerical ratio.
+        if row.flexure_pass is False and row.flexure_utilization is None:
+            candidates.append((0, -abs(row.action.mu_knm), row.action.row_id))
+            continue
+        failed = (
+            row.section_status == "FAIL" if include_shear else row.flexure_pass is False
+        )
+        ratios = (
+            (row.flexure_utilization, row.shear_utilization)
+            if include_shear
+            else (row.flexure_utilization,)
+        )
+        score = max((r for r in ratios if r is not None), default=None)
+        if score is not None:
+            candidates.append((1 if failed else 2, -score, row.action.row_id))
+    return min(candidates)[2] if candidates else None
+
+
 def _governing_rows(rows: tuple[BeamContinuousRowResultV1, ...]) -> dict[str, str]:
-    candidates = [row for row in rows if row.kind == "ULS" and not row.diagnostic_only]
-    checks = {
-        "sagging": [
-            (row.flexure_utilization, row.action.row_id)
-            for row in candidates
-            if row.tension_face == Face.BOTTOM and row.flexure_utilization is not None
-        ],
-        "hogging": [
-            (row.flexure_utilization, row.action.row_id)
-            for row in candidates
-            if row.tension_face == Face.TOP and row.flexure_utilization is not None
-        ],
-        "shear": [
-            (row.shear_utilization, row.action.row_id)
-            for row in candidates
-            if row.shear_utilization is not None
-        ],
-    }
-    return {
-        key: min(items, key=lambda item: (-item[0], item[1]))[1]
-        for key, items in checks.items()
-        if items
-    }
+    governing = {}
+    for key, face in (("sagging", Face.BOTTOM), ("hogging", Face.TOP)):
+        if selected := _governing_row(rows, face=face):
+            governing[key] = selected
+    shear = [
+        (-row.shear_utilization, row.action.row_id)
+        for row in rows
+        if row.kind == "ULS"
+        and not row.diagnostic_only
+        and row.shear_utilization is not None
+    ]
+    if shear:
+        governing["shear"] = min(shear)[1]
+    return governing
 
 
 def check_continuous_beam(
@@ -1069,6 +1113,10 @@ def _check_station_beam(
     return BeamSectionCheckResultV1(request, *fields)._bind()
 
 
+def _check_number(value: float | None, digits: int = 3) -> str:
+    return "—" if value is None else f"{value:.{digits}f}"
+
+
 def render_station_beam_html(
     result: (
         BeamContinuousCheckResultV1
@@ -1080,8 +1128,7 @@ def render_station_beam_html(
 
     result._require_bound()
 
-    def number(value: float | None) -> str:
-        return "—" if value is None else f"{value:.3f}"
+    number = _check_number
 
     rows = []
     for item in result.rows:
@@ -1113,7 +1160,11 @@ def render_station_beam_html(
             "Diagnostic" if item.diagnostic_only else "Physical",
             number(action.mu_knm),
             number(action.vu_kn),
-            number(action.tu_knm),
+            (
+                "Assumed zero (omitted)"
+                if action.supplied_torsion_knm is None
+                else number(action.tu_knm)
+            ),
             item.tension_face.value if item.tension_face else "—",
             item.shear_face.value if item.shear_face else "—",
             number(item.flexure_utilization),
@@ -1126,12 +1177,23 @@ def render_station_beam_html(
             + "".join(f"<td>{html.escape(cell)}</td>" for cell in cells)
             + "</tr>"
         )
+
+    def moment_text(section: OperationResult) -> str:
+        resistance = section.outputs["capacity_knm"]
+        if resistance is not None:
+            return f"M resistance = {number(resistance)} kN·m"
+        reasons = " ".join(f"{d.code} · {d.message}" for d in section.diagnostics)
+        return (
+            f"M resistance unavailable ({html.escape(reasons)}). "
+            f"Diagnostic equilibrium moment = {number(section.outputs['equilibrium_moment_knm'])} kN·m"
+        )
+
     sections = "".join(
         f"<li>{face.value.title()} tension: "
         f"d = {number(float(section.outputs['effective_depth_mm']))} mm, "
         f"xᵤ = {number(float(section.outputs['equilibrium_neutral_axis_depth_mm']))} mm, "
         f"provided tension steel = {number(float(section.outputs['tension_steel_area_mm2']))} mm², "
-        f"M resistance = {number(float(section.outputs['capacity_knm']))} kN·m, "
+        f"{moment_text(section)}, "
         f"V resistance = {number(float(result.shear_sections[face].outputs['provided_capacity_kn']))} kN.</li>"
         for face, section in result.flexural_sections.items()
         if face in result.shear_sections

@@ -361,3 +361,49 @@ def test_decisions_cross_unrounded_limits(examples, case, sign):
     sls = case in {"deflection", "crack"}
     assert summarize(service).status == ("FAIL" if sign > 0 and sls else "PASS")
     assert summarize(strength).status == ("FAIL" if sign > 0 and not sls else "PASS")
+
+
+def test_legacy_torsion_assumption_survives_copy_save_and_recheck(examples):
+    demo, _ = examples
+    explicit = demo.section(8, 16)
+    payload = explicit.model_dump(mode="json")
+    del payload["actions"][0]["tu_knm"]
+    omitted = beam.load_section(payload)
+    saved = omitted.model_dump_json()
+    implicit = beam.check_section(omitted)
+    measured = beam.check_section(explicit)
+    assert implicit.ultimate_status == measured.ultimate_status == "PASS"
+    assert (
+        implicit.result_envelope.result_identity.input_hash
+        != measured.result_envelope.result_identity.input_hash
+    )
+    for loaded in (
+        beam.load_section(saved),
+        beam.load_section(omitted.model_copy(deep=True)),
+    ):
+        assert "tu_knm" not in loaded.model_dump()["actions"][0]
+        assert loaded.actions[0].tu_knm == 0
+        assert loaded.actions[0].supplied_torsion_knm is None
+        assert beam.check_section(loaded).to_dict() == implicit.to_dict()
+        assert summarize(measured, current_request=loaded).status == "STALE"
+    assert summarize(implicit, current_request=explicit).status == "STALE"
+    assert summarize(implicit).checks[0].torsion_knm is None
+    assert summarize(measured).checks[0].torsion_knm == 0
+    assert [row["torsion_basis"] for row in implicit.to_dict()["rows"]] == [
+        "assumed_zero",
+        "supplied",
+    ]
+    assert "Assumed zero (omitted)" in beam.render_section_html(implicit)
+    assert "Assumed zero (omitted)" not in beam.render_section_html(measured)
+    assert "tu_knm" not in demo.service(omitted).model_dump()["member"]["actions"][0]
+    service = beam.check_instantaneous_service(demo.service(omitted))
+    assert summarize(service, current_request=demo.service(explicit)).status == "STALE"
+    a, b = omitted.actions
+    restored = omitted.model_copy(
+        update={"actions": (a.model_copy(update={"tu_knm": 0}), b)}
+    )
+    assert beam.check_section(restored).to_dict() == measured.to_dict()
+    for invalid in (None, False, "0"):
+        payload["actions"][0]["tu_knm"] = invalid
+        with pytest.raises(beam.InputContractError):
+            beam.load_section(payload)

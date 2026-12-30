@@ -322,8 +322,8 @@ class CostOptimizationResponse(BaseModel):
 # =============================================================================
 
 
-class ParetoCandidateResponse(BaseModel):
-    """A single Pareto-optimal beam design candidate."""
+class ParetoTrialResponse(BaseModel):
+    """A tested beam layout, including rejected proposals."""
 
     b_mm: int = Field(description="Beam width (mm)")
     D_mm: int = Field(description="Beam total depth (mm)")
@@ -335,9 +335,14 @@ class ParetoCandidateResponse(BaseModel):
     bar_config: str = Field(description="Bar configuration (e.g. '4-16mm')")
     cost: float = Field(description="Total cost (INR)")
     steel_weight_kg: float = Field(description="Steel weight (kg)")
-    utilization: float = Field(description="Governing capacity utilization ratio")
-    flexural_utilization: float = Field(
-        description="Demand over equilibrium moment. No resistance credited after strain failure."
+    utilization: float | None = Field(
+        description="Governing ratio when all resistances are available"
+    )
+    flexural_utilization: float | None = Field(
+        description="Demand over admissible resistance"
+    )
+    equilibrium_moment_knm: float = Field(
+        description="Diagnostic section response in kN·m"
     )
     shear_utilization: float = Field(
         description="Maximum concrete shear-stress utilization"
@@ -374,6 +379,14 @@ class ParetoCandidateResponse(BaseModel):
     limiting_neutral_axis_mm: float
     resistance_knm: float | None
     rejection_reasons: list[str]
+
+
+class ParetoCandidateResponse(ParetoTrialResponse):
+    """A ranked beam layout with admissible flexural resistance."""
+
+    utilization: float = Field(description="Governing capacity utilization ratio")
+    flexural_utilization: float = Field(description="Demand over admissible resistance")
+    resistance_knm: float
 
 
 class ParetoRequest(BaseModel):
@@ -441,7 +454,7 @@ class ParetoResponse(BaseModel):
     pareto_count: int = Field(description="Number of Pareto-optimal designs")
     total_candidates: int = Field(description="Total valid candidates evaluated")
     tested_candidates: int
-    rejected_candidates: list[ParetoCandidateResponse]
+    rejected_candidates: list[ParetoTrialResponse]
     grid_size: int
     untested_sections: int
     side_axis_mm: float

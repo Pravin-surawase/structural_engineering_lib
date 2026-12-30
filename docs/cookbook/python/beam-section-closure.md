@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-08
+last_updated: 2026-12-30
 doc_type: guide
 complexity: beginner
 tags: [beam, shear, flexure, python]
@@ -189,7 +189,7 @@ top compression face. Changing only the flange thickness gives these cases.
 
 Beyond the flange depth the operation uses the Annex G-2.3 cutoff at
 `Df / xu = 0.43`. The full flange block applies at and below that ratio.
-Results in the web use method `is456-flexural-capacity-flanged-web-v1`.
+Results in the web use method `is456-flexural-capacity-flanged-web-v2`.
 When the rounded block change leaves a gap in possible equilibrium
 forces, the result returns `FLEXURE.FLANGE_FORCE_GAP`, applicability
 `not_applicable` and engineering `not_evaluated` with empty outputs.

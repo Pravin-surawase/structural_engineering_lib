@@ -29,22 +29,29 @@ def test_per_bar_section_matches_independent_reference(vector):
     assert result.execution == "completed"
     assert result.engineering == expected["engineering"]
     expected_method = (
-        "is456-flexural-capacity-flanged-web-v1"
+        "is456-flexural-capacity-flanged-web-v2"
         if vector["id"] == "l_beam"
-        else "is456-flexural-capacity-wp01-v3"
+        else "is456-flexural-capacity-wp01-v4"
     )
     assert result.provenance.method_revision_id == expected_method
     assert actual["equilibrium_neutral_axis_depth_mm"] == pytest.approx(
         expected["neutral_axis_depth_mm"], abs=1e-7, rel=0
     )
-    assert actual["capacity_knm"] == pytest.approx(
+    assert actual["equilibrium_moment_knm"] == pytest.approx(
         expected["capacity_knm"], abs=1e-7, rel=0
     )
     assert abs(actual["force_residual_n"]) < 1e-6
-    assert (
-        actual["capacity_neutral_axis_depth_mm"]
-        == actual["equilibrium_neutral_axis_depth_mm"]
-    )
+    if expected["engineering"] == "pass":
+        assert actual["capacity_knm"] == actual["equilibrium_moment_knm"]
+        assert (
+            actual["capacity_neutral_axis_depth_mm"]
+            == actual["equilibrium_neutral_axis_depth_mm"]
+        )
+    else:
+        assert (
+            actual["capacity_knm"] is actual["capacity_neutral_axis_depth_mm"] is None
+        )
+        assert "FLEXURE.OVER_REINFORCED" in {d.code for d in result.diagnostics}
     assert actual["maximum_tension_strain"] == pytest.approx(
         expected["maximum_tension_strain"], abs=1e-12
     )

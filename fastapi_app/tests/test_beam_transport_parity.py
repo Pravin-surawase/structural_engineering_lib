@@ -48,7 +48,20 @@ def test_supplied_physical_flexure_survives_both_transports(
     assert envelope["engineering_status"] == engineering
     checks = response["longitudinal"]["checks"]
     assert checks["tension_area"]["is_adequate"]
-    assert checks["physical_flexure"]["status"] == engineering
+    physical = checks["physical_flexure"]
+    assert physical["status"] == engineering
+    assert physical["equilibrium_moment_knm"] > 150
+    if diameter == 25:
+        assert physical["maximum_tension_strain"] < physical["minimum_tension_strain"]
+        assert (
+            physical["capacity_knm"]
+            is physical["moment_pass"]
+            is physical["utilization"]
+            is None
+        )
+    else:
+        assert physical["capacity_knm"] == physical["equilibrium_moment_knm"]
+        assert physical["moment_pass"] is True
     assert (
         checks["physical_flexure"]["input_hash"]
         == envelope["result_identity"]["input_hash"]

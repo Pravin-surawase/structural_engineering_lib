@@ -660,7 +660,8 @@ def test_gravity_uses_physical_flexure_in_component_and_book(count, status, axis
             checks["tension_area"]["is_adequate"]
             and checks["compression_area"]["is_adequate"]
         )
-        assert physical["moment_pass"] and physical["tension_face"] == "bottom"
+        assert physical["moment_pass"] is (True if status == "PASS" else None)
+        assert physical["tension_face"] == "bottom"
         assert physical["signed_moment_knm"] == action.moment_knm == 136.6875
         assert physical["equilibrium_neutral_axis_depth_mm"] == pytest.approx(
             axis, abs=1e-8
@@ -720,7 +721,14 @@ def test_gravity_distinguishes_declared_and_placed_compression_depth(deep_bars):
     physical = checks["physical_flexure"]
     assert physical["status"] == "FAIL"
     codes = {issue["code"] for issue in beam.result_envelope["issues"]}
-    assert {"FLEXURE.OVER_REINFORCED", "FLEXURE.MOMENT_EXCEEDED"} <= codes
+    assert "FLEXURE.OVER_REINFORCED" in codes
+    assert "FLEXURE.MOMENT_EXCEEDED" not in codes
+    assert (
+        physical["moment_pass"]
+        is physical["capacity_knm"]
+        is physical["utilization"]
+        is None
+    )
     if deep_bars:
         assert checks["flexural_demand_evaluated"] is False
         assert "E_FLEXURE_004" in codes
@@ -728,7 +736,7 @@ def test_gravity_distinguishes_declared_and_placed_compression_depth(deep_bars):
         assert "E_FLEXURE_004" not in codes
         assert "BEAM_SUPPLIED_COMPRESSION_DEPTH_MISMATCH" in codes
         assert physical["compression_steel_depth_mm"] == 39
-        assert physical["capacity_knm"] == pytest.approx(242.856909752)
+        assert physical["equilibrium_moment_knm"] == pytest.approx(242.856909752)
         assert beam.result["flexure"]["Asc_required"] > 0
 
 

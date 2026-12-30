@@ -6,6 +6,7 @@ import html
 from collections import defaultdict
 from typing import Any
 
+from structural_lib.services.beam_continuous import _check_number
 from structural_lib.services.canonical_family import CanonicalFamilyResultV1
 
 _Result = CanonicalFamilyResultV1[dict[str, Any]]
@@ -134,12 +135,12 @@ def _check_rows(strength: dict[str, Any]) -> str:
     for row in strength["rows"]:
         action = row["action"]
         moment_ratio, shear_ratio = row["flexure_utilization"], row["shear_utilization"]
-        if moment_ratio is None or shear_ratio is None:
+        if row["section_status"] is None:
             continue
         rows.append(
             f'<tr><th>{_escape(action["row_id"])}</th><td>{action["mu_knm"]:.3f}</td>'
-            f'<td>{action["vu_kn"]:.3f}</td><td>{moment_ratio:.4f}</td>'
-            f'<td>{shear_ratio:.4f}</td><td>{_escape(row["section_status"])}</td></tr>'
+            f'<td>{action["vu_kn"]:.3f}</td><td>{_check_number(moment_ratio, 4)}</td>'
+            f'<td>{_check_number(shear_ratio, 4)}</td><td>{_escape(row["section_status"])}</td></tr>'
         )
     return (
         "<h2>Signed beam actions and adverse utilization</h2><table><thead><tr><th>Row</th>"
@@ -220,7 +221,7 @@ def render_physical_flange_report(
                 f'<td>{", ".join(_escape(b) for b in groups[mark])}</td></tr>'
             )
     top = (
-        f'<p>Hogging capacity {strength["adverse_capacity_knm"]["top"]:.3f} kN·m under adverse placement. '
+        f'<p>Hogging capacity {_check_number(strength["adverse_capacity_knm"]["top"])} kN·m under adverse placement. '
         f'Web shear capacity {strength["adverse_web_shear_capacity_kn"]["top"]:.3f} kN at hogging. '
         f'Hogging row {_escape(strength["governing_rows"].get("hogging", ""))}. '
         f'Shear row {_escape(strength["governing_rows"].get("shear", ""))}.</p>'

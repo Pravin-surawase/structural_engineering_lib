@@ -45,13 +45,17 @@ def test_signed_section_reference(case):
             ("equilibrium_neutral_axis_depth_mm", "neutral_axis_mm"),
             ("limiting_neutral_axis_depth_mm", "limiting_neutral_axis_mm"),
             ("effective_depth_mm", "effective_depth_mm"),
-            ("capacity_knm", "capacity_knm"),
+            ("equilibrium_moment_knm", "capacity_knm"),
             ("concrete_compression_force_n", "concrete_compression_force_n"),
             ("tension_steel_area_mm2", "tension_area_mm2"),
         ):
             assert values[output] == pytest.approx(expected[key], rel=1e-8)
         for key in ("uses_compression_flange", "over_reinforced"):
             assert values[key] is expected[key]
+        if expected["over_reinforced"]:
+            assert values["capacity_knm"] is None
+        else:
+            assert values["capacity_knm"] == values["equilibrium_moment_knm"]
         assert abs(values["force_residual_n"]) < 1e-6
         shear = result.shear_sections[face]
         assert (

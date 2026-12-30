@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 doc_type: guide
 complexity: intermediate
 tags: []
@@ -399,6 +399,11 @@ if search.best_by_cost is not None:
     print(row.candidate_id, row.bar_config, search.currency, row.cost)
     # 9 3-20mm INR 12571.13
 ```
+
+In source after 0.35.0, trials rejected for strain have no usable
+flexural or combined utilization. Keep their rejection reasons and any
+independent shear result. Take rankings from the accepted candidates.
+A missing ratio must never be converted to zero.
 
 For a material schedule, supply the actual members and reinforcement.
 [Run the 24-beam example](../../Python/examples/g1_reference/beam_takeoff.py)

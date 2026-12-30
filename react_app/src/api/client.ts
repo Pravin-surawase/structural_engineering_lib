@@ -268,6 +268,10 @@ export interface BeamSuppliedCheckResultV2 {
         capacity_result_id: string;
         tension_face: 'top' | 'bottom';
         signed_moment_knm: number;
+        equilibrium_moment_knm?: number | null;
+        maximum_tension_strain?: number | null;
+        minimum_tension_strain?: number | null;
+        moment_pass?: boolean | null;
         capacity_knm: number | null;
         equilibrium_neutral_axis_depth_mm: number | null;
         limiting_neutral_axis_depth_mm: number | null;
@@ -1010,6 +1014,7 @@ export interface ParetoCandidateResponse {
   neutral_axis_mm?: number;
   limiting_neutral_axis_mm?: number;
   resistance_knm?: number | null;
+  equilibrium_moment_knm?: number;
   rejection_reasons?: string[];
   b_mm: number;
   D_mm: number;
@@ -1036,6 +1041,11 @@ export interface ParetoCandidateResponse {
   crowding_distance: number;
 }
 
+export type ParetoTrialResponse = Omit<ParetoCandidateResponse, "utilization" | "flexural_utilization"> & {
+  utilization: number | null;
+  flexural_utilization: number | null;
+};
+
 export interface ParetoRequest {
   side_axis_mm?: number;
   aggregate_mm?: number;
@@ -1050,7 +1060,7 @@ export interface ParetoRequest {
 
 export interface ParetoResponse {
   tested_candidates?: number;
-  rejected_candidates?: ParetoCandidateResponse[];
+  rejected_candidates?: ParetoTrialResponse[];
   grid_size?: number;
   untested_sections?: number;
   side_axis_mm?: number;

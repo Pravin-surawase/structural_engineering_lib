@@ -74,7 +74,7 @@ class ParetoCandidate:
         bar_config: Bar configuration string (e.g., "4-16mm")
         cost: Total cost (INR)
         steel_weight_kg: Steel weight (kg)
-        utilization: Capacity utilization ratio (0.0 to 1.0)
+        utilization: Governing ratio, unavailable if strain disallows resistance
         flexural_utilization: Demand divided by supplied-row resistance
         shear_utilization: Maximum concrete shear-stress utilization
         stirrup_utilization: Required-to-provided stirrup utilization
@@ -94,9 +94,9 @@ class ParetoCandidate:
     bar_config: str
     cost: float
     steel_weight_kg: float
-    utilization: float
+    utilization: float | None
     is_safe: bool
-    flexural_utilization: float = 0.0
+    flexural_utilization: float | None = 0.0
     shear_utilization: float = 0.0
     stirrup_utilization: float = 0.0
     shear_tau_v_nmm2: float = 0.0
@@ -113,6 +113,7 @@ class ParetoCandidate:
     limiting_neutral_axis_mm: float = 0.0
     resistance_knm: float | None = None
     rejection_reasons: tuple[str, ...] = ()
+    equilibrium_moment_knm: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for UI consumption."""
@@ -122,6 +123,7 @@ class ParetoCandidate:
             "neutral_axis_mm": self.neutral_axis_mm,
             "limiting_neutral_axis_mm": self.limiting_neutral_axis_mm,
             "resistance_knm": self.resistance_knm,
+            "equilibrium_moment_knm": self.equilibrium_moment_knm,
             "rejection_reasons": list(self.rejection_reasons),
             "b_mm": self.b_mm,
             "D_mm": self.D_mm,
@@ -133,8 +135,14 @@ class ParetoCandidate:
             "bar_config": self.bar_config,
             "cost": round(self.cost, 2),
             "steel_weight_kg": round(self.steel_weight_kg, 2),
-            "utilization": round(self.utilization, 3),
-            "flexural_utilization": round(self.flexural_utilization, 3),
+            "utilization": (
+                round(self.utilization, 3) if self.utilization is not None else None
+            ),
+            "flexural_utilization": (
+                round(self.flexural_utilization, 3)
+                if self.flexural_utilization is not None
+                else None
+            ),
             "shear_utilization": round(self.shear_utilization, 3),
             "stirrup_utilization": round(self.stirrup_utilization, 3),
             "shear_tau_v_nmm2": round(self.shear_tau_v_nmm2, 4),
@@ -282,6 +290,12 @@ def _dominates(a: list[float], b: list[float]) -> bool:
     return all_less_equal and any_less
 
 
+def _ranked_utilization(candidate: ParetoCandidate) -> float:
+    if candidate.utilization is None:
+        raise ValueError("An admissible resistance is required to rank utilization")
+    return candidate.utilization
+
+
 def _objective_value(candidate: ParetoCandidate, objective: str) -> float:
     """One minimization convention for dominance and crowding."""
     if objective == "cost":
@@ -289,7 +303,7 @@ def _objective_value(candidate: ParetoCandidate, objective: str) -> float:
     if objective == "steel_weight":
         return candidate.steel_weight_kg
     if objective == "utilization":
-        return 1.0 - candidate.utilization
+        return 1.0 - _ranked_utilization(candidate)
     raise ValueError(f"Unsupported Pareto objective: {objective!r}")
 
 
@@ -616,17 +630,18 @@ def optimize_pareto_front(
         if count > 8:
             reasons.append("BAR_COUNT")
 
-        # The equilibrium ratio remains diagnostic when strain disallows resistance.
-        flexural_utilization = mu_knm / row.equilibrium_moment_kn_m
+        flexural_utilization = (
+            mu_knm / row.resistance_kn_m if row.resistance_kn_m is not None else None
+        )
         shear_utilization = (
             shear_design.tau_v / shear_design.tau_c_max
             if shear_design.tau_c_max > 0
             else float("inf")
         )
-        utilization = max(
-            flexural_utilization,
-            shear_utilization,
-            stirrup_utilization,
+        utilization = (
+            max(flexural_utilization, shear_utilization, stirrup_utilization)
+            if flexural_utilization is not None
+            else None
         )
 
         steel_weight_kg = calculate_steel_weight(ast_provided, span_mm)
@@ -658,6 +673,7 @@ def optimize_pareto_front(
             neutral_axis_mm=row.neutral_axis_mm,
             limiting_neutral_axis_mm=row.limiting_neutral_axis_mm,
             resistance_knm=row.resistance_kn_m,
+            equilibrium_moment_knm=row.equilibrium_moment_kn_m,
             rejection_reasons=tuple(reasons),
             cost=cost_breakdown.total_cost,
             steel_weight_kg=steel_weight_kg,
@@ -701,7 +717,7 @@ def optimize_pareto_front(
         min(candidates, key=lambda c: c.steel_weight_kg) if candidates else None
     )
     best_by_utilization = (
-        max(candidates, key=lambda c: c.utilization) if candidates else None
+        max(candidates, key=_ranked_utilization) if candidates else None
     )
 
     computation_time = time.perf_counter() - start_time
@@ -739,7 +755,11 @@ def get_design_explanation(candidate: ParetoCandidate) -> str:
         f"**Bar Configuration:** {candidate.bar_config}",
         f"**Preliminary span cost** {candidate.cost:,.2f}",
         f"**Steel Weight:** {candidate.steel_weight_kg:.2f} kg",
-        f"**Capacity Utilization:** {candidate.utilization:.1%}",
+        (
+            f"**Capacity Utilization:** {candidate.utilization:.1%}"
+            if candidate.utilization is not None
+            else "**Capacity utilization unavailable**"
+        ),
         "",
         "### Why This Design?",
         "",
@@ -752,7 +772,7 @@ def get_design_explanation(candidate: ParetoCandidate) -> str:
             lines.append(f"- {clause}")
         lines.append("")
 
-    if not candidate.is_safe:
+    if not candidate.is_safe or candidate.utilization is None:
         lines.append(
             "Excluded from comparison. " + ", ".join(candidate.rejection_reasons)
         )

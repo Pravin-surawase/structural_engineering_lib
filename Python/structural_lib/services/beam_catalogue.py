@@ -17,7 +17,7 @@ from structural_lib.core.result_contract import (
     FreshnessStatus,
     StructuralIssueV1,
 )
-from structural_lib.services.beam_continuous import check_section_beam
+from structural_lib.services.beam_continuous import _governing_row, check_section_beam
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
     FamilyIdentityV1,
@@ -221,23 +221,16 @@ def select_section_catalogue(
             update={"bars": bars, "reinforcement_revision": revision}
         )
         checked = check_section_beam(candidate)
-        row_scores = [
-            (
-                max(row.flexure_utilization or 0, row.shear_utilization or 0),
-                row.action.row_id,
-            )
-            for row in checked.rows
-            if row.flexure_utilization is not None or row.shear_utilization is not None
-        ]
         evaluated[candidate_id] = {
             "status": checked.ultimate_status,
             "bottom_area_mm2": area,
             "rank": [area, count, candidate_id],
-            "governing_row_id": (
-                min(row_scores, key=lambda row: (-row[0], row[1]))[1]
-                if row_scores
-                else None
-            ),
+            "governing_row_id": _governing_row(checked.rows, include_shear=True),
+            "equilibrium_moments_knm": {
+                face.value: section.outputs["equilibrium_moment_knm"]
+                for face, section in checked.flexural_sections.items()
+                if "equilibrium_moment_knm" in section.outputs
+            },
             "capacities_knm": {
                 face.value: section.outputs["capacity_knm"]
                 for face, section in checked.flexural_sections.items()
@@ -362,7 +355,8 @@ def render_section_catalogue_html(
     rows = "".join(
         f"<tr><th>{html.escape(key)}</th><td>{row['status']}</td>"
         f"<td>{row['bottom_area_mm2']:.2f}</td>"
-        f"<td>{html.escape(row['governing_row_id'] or 'HOLD')}</td></tr>"
+        f"<td>{html.escape(row['governing_row_id'] or 'HOLD')}</td>"
+        f"<td>{html.escape(', '.join(row['issue_codes']))}</td></tr>"
         for key, row in data["evaluated"].items()
     )
     limits = "".join(f"<li>{html.escape(limit)}</li>" for limit in result.limitations)
@@ -379,5 +373,5 @@ Evidence freshness <code>{result.envelope.freshness_status.value}</code>.</p>
 <p>Checked {data["evaluated_count"]} of {data["catalogue_count"]}. Selected
 {html.escape(data["selected_id"] or "none")}.</p>
 <table><thead><tr><th>Candidate</th><th>Status</th><th>Bottom steel (mm²)</th>
-<th>Governing supplied row</th></tr></thead><tbody>{rows}</tbody></table>
+<th>Governing supplied row</th><th>Issues</th></tr></thead><tbody>{rows}</tbody></table>
 <ul>{issues}{limits}</ul></html>"""

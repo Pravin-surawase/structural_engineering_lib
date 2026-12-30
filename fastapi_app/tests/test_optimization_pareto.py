@@ -221,6 +221,9 @@ def test_pareto_retains_the_rejected_proposals_and_empty_shortlist(client):
     first = data["rejected_candidates"][0]
     assert first["candidate_id"] == 1 and first["clear_gap_mm"] == 8
     assert first["resistance_knm"] is None and not first["is_safe"]
+    assert first["equilibrium_moment_knm"] > 0
+    assert first["utilization"] is first["flexural_utilization"] is None
+    assert first["shear_utilization"] > 0
     assert set(first["rejection_reasons"]) == {"STRAIN", "SPACING"}
     data = unwrap(client.post(url, json={**payload, "max_candidates": 100}))
     assert data["total_candidates"] == 23 and data["best_by_cost"]["cost"] == 12571.13

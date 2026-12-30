@@ -1178,7 +1178,8 @@ def _station_checks(
                 row_id=action.row_id,
                 combination_id=action.combination_id,
                 shear_kn=action.vu_kn,
-                torsion_knm=action.tu_knm,
+                torsion_knm=action.supplied_torsion_knm,
+                reason=" ".join(issue.message for issue in row.flexure_issues) or None,
                 shear_utilization=row.shear_utilization,
                 flexure_utilization=row.flexure_utilization,
             )
@@ -1350,6 +1351,10 @@ def summarize(
         limits = (
             "Supplied ULS only. Serviceability " + result.serviceability_status + ".",
         )
+        if any(row.action.supplied_torsion_knm is None for row in result.rows):
+            limits += (
+                "Omitted torsion uses the v1 zero assumption for bending and shear only.",
+            )
     elif isinstance(result, BeamSuppliedCheckResultV2):
         request = result.request
         envelope = result.result_envelope
@@ -1383,6 +1388,13 @@ def summarize(
                     physical.get("capacity_knm"),
                     physical.get("tension_face"),
                     effective_depth_mm=physical.get("effective_depth_mm"),
+                    flexure_utilization=physical.get("utilization"),
+                    reason=" ".join(
+                        issue.message
+                        for issue in envelope.issues
+                        if issue.code.startswith("FLEXURE.")
+                    )
+                    or None,
                 )
             )
     else:

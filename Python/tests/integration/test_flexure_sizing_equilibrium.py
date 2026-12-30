@@ -182,7 +182,11 @@ def test_placed_bars_can_miss_moment_or_strain_despite_feasible_sizing(
     response = section.flexural_capacity(request).outputs
     assert response["over_reinforced"] is over
     assert response["equilibrium_neutral_axis_depth_mm"] == pytest.approx(x, abs=1e-8)
-    assert response["capacity_knm"] == pytest.approx(moment, abs=1e-8)
+    assert response["equilibrium_moment_knm"] == pytest.approx(moment, abs=1e-8)
+    if over:
+        assert response["capacity_knm"] is None
+    else:
+        assert response["capacity_knm"] == response["equilibrium_moment_knm"]
     assert abs(response["force_residual_n"]) < 1e-6
     decision = section.check_flexure(
         section.FlexureCheckRequest(
@@ -190,6 +194,13 @@ def test_placed_bars_can_miss_moment_or_strain_despite_feasible_sizing(
         )
     )
     assert decision.engineering == status
+    (checked,) = decision.outputs["checks"]
+    if over:
+        assert checked["utilization"] is checked["moment_pass"] is None
+        assert checked["failure_codes"] == ["FLEXURE.OVER_REINFORCED"]
+    else:
+        assert checked["moment_pass"] is (moment >= 201)
+        assert checked["utilization"] == pytest.approx(201 / moment)
 
 
 @pytest.mark.parametrize("delta", [-1e-7, 0, 1e-7])

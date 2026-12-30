@@ -6292,6 +6292,17 @@
             ],
             "title": "Effective Depth Mm"
           },
+          "equilibrium_moment_knm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equilibrium Moment Knm"
+          },
           "equilibrium_neutral_axis_depth_mm": {
             "anyOf": [
               {
@@ -6338,6 +6349,17 @@
             ],
             "title": "Maximum Steel Pass"
           },
+          "maximum_tension_strain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum Tension Strain"
+          },
           "method_revision_id": {
             "title": "Method Revision Id",
             "type": "string"
@@ -6352,6 +6374,17 @@
               }
             ],
             "title": "Minimum Steel Pass"
+          },
+          "minimum_tension_strain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Tension Strain"
           },
           "moment_pass": {
             "anyOf": [
@@ -6426,6 +6459,9 @@
           "method_revision_id",
           "code_data_revision_id",
           "source_references",
+          "equilibrium_moment_knm",
+          "maximum_tension_strain",
+          "minimum_tension_strain",
           "capacity_knm",
           "effective_depth_mm",
           "compression_steel_depth_mm",
@@ -28023,7 +28059,7 @@
         "type": "object"
       },
       "ParetoCandidateResponse": {
-        "description": "A single Pareto-optimal beam design candidate.",
+        "description": "A ranked beam layout with admissible flexural resistance.",
         "properties": {
           "D_mm": {
             "description": "Beam total depth (mm)",
@@ -28073,13 +28109,18 @@
             "title": "D Mm",
             "type": "number"
           },
+          "equilibrium_moment_knm": {
+            "description": "Diagnostic section response in kN\u00b7m",
+            "title": "Equilibrium Moment Knm",
+            "type": "number"
+          },
           "fck_nmm2": {
             "description": "Concrete grade (N/mm\u00b2)",
             "title": "Fck Nmm2",
             "type": "integer"
           },
           "flexural_utilization": {
-            "description": "Demand over equilibrium moment. No resistance credited after strain failure.",
+            "description": "Demand over admissible resistance",
             "title": "Flexural Utilization",
             "type": "number"
           },
@@ -28122,15 +28163,8 @@
             "type": "array"
           },
           "resistance_knm": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resistance Knm"
+            "title": "Resistance Knm",
+            "type": "number"
           },
           "shear_reinforcement_area_mm2": {
             "description": "Area of supplied vertical stirrup legs (mm\u00b2)",
@@ -28191,6 +28225,7 @@
           "steel_weight_kg",
           "utilization",
           "flexural_utilization",
+          "equilibrium_moment_knm",
           "shear_utilization",
           "stirrup_utilization",
           "shear_tau_v_nmm2",
@@ -28396,7 +28431,7 @@
           },
           "rejected_candidates": {
             "items": {
-              "$ref": "#/components/schemas/ParetoCandidateResponse"
+              "$ref": "#/components/schemas/ParetoTrialResponse"
             },
             "title": "Rejected Candidates",
             "type": "array"
@@ -28435,6 +28470,215 @@
           "limitations"
         ],
         "title": "ParetoResponse",
+        "type": "object"
+      },
+      "ParetoTrialResponse": {
+        "description": "A tested beam layout, including rejected proposals.",
+        "properties": {
+          "D_mm": {
+            "description": "Beam total depth (mm)",
+            "title": "D Mm",
+            "type": "integer"
+          },
+          "ast_provided": {
+            "description": "Provided steel area (mm\u00b2)",
+            "title": "Ast Provided",
+            "type": "number"
+          },
+          "ast_required": {
+            "description": "Required steel area (mm\u00b2)",
+            "title": "Ast Required",
+            "type": "number"
+          },
+          "b_mm": {
+            "description": "Beam width (mm)",
+            "title": "B Mm",
+            "type": "integer"
+          },
+          "bar_config": {
+            "description": "Bar configuration (e.g. '4-16mm')",
+            "title": "Bar Config",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "integer"
+          },
+          "clear_gap_mm": {
+            "title": "Clear Gap Mm",
+            "type": "number"
+          },
+          "cost": {
+            "description": "Total cost (INR)",
+            "title": "Cost",
+            "type": "number"
+          },
+          "crowding_distance": {
+            "description": "NSGA-II distance, 9999 for boundary points",
+            "title": "Crowding Distance",
+            "type": "number"
+          },
+          "d_mm": {
+            "description": "Effective depth (mm); may be fractional",
+            "title": "D Mm",
+            "type": "number"
+          },
+          "equilibrium_moment_knm": {
+            "description": "Diagnostic section response in kN\u00b7m",
+            "title": "Equilibrium Moment Knm",
+            "type": "number"
+          },
+          "fck_nmm2": {
+            "description": "Concrete grade (N/mm\u00b2)",
+            "title": "Fck Nmm2",
+            "type": "integer"
+          },
+          "flexural_utilization": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Demand over admissible resistance",
+            "title": "Flexural Utilization"
+          },
+          "fy_nmm2": {
+            "description": "Steel grade (N/mm\u00b2)",
+            "title": "Fy Nmm2",
+            "type": "integer"
+          },
+          "governing_clauses": {
+            "description": "Governing IS 456 clauses",
+            "items": {
+              "type": "string"
+            },
+            "title": "Governing Clauses",
+            "type": "array"
+          },
+          "is_safe": {
+            "description": "Single-row flexure, minimum gap and shear screen. Member verification outstanding.",
+            "title": "Is Safe",
+            "type": "boolean"
+          },
+          "limiting_neutral_axis_mm": {
+            "title": "Limiting Neutral Axis Mm",
+            "type": "number"
+          },
+          "neutral_axis_mm": {
+            "title": "Neutral Axis Mm",
+            "type": "number"
+          },
+          "rank": {
+            "description": "Pareto rank (1 = best front)",
+            "title": "Rank",
+            "type": "integer"
+          },
+          "rejection_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rejection Reasons",
+            "type": "array"
+          },
+          "resistance_knm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resistance Knm"
+          },
+          "shear_reinforcement_area_mm2": {
+            "description": "Area of supplied vertical stirrup legs (mm\u00b2)",
+            "title": "Shear Reinforcement Area Mm2",
+            "type": "number"
+          },
+          "shear_tau_c_max_nmm2": {
+            "description": "Maximum concrete shear stress (N/mm\u00b2)",
+            "title": "Shear Tau C Max Nmm2",
+            "type": "number"
+          },
+          "shear_tau_c_nmm2": {
+            "description": "Concrete design shear strength (N/mm\u00b2)",
+            "title": "Shear Tau C Nmm2",
+            "type": "number"
+          },
+          "shear_tau_v_nmm2": {
+            "description": "Nominal shear stress (N/mm\u00b2)",
+            "title": "Shear Tau V Nmm2",
+            "type": "number"
+          },
+          "shear_utilization": {
+            "description": "Maximum concrete shear-stress utilization",
+            "title": "Shear Utilization",
+            "type": "number"
+          },
+          "steel_weight_kg": {
+            "description": "Steel weight (kg)",
+            "title": "Steel Weight Kg",
+            "type": "number"
+          },
+          "stirrup_spacing_mm": {
+            "description": "Maintained shear-design stirrup spacing (mm)",
+            "title": "Stirrup Spacing Mm",
+            "type": "number"
+          },
+          "stirrup_utilization": {
+            "description": "Required-to-provided stirrup utilization",
+            "title": "Stirrup Utilization",
+            "type": "number"
+          },
+          "utilization": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Governing ratio when all resistances are available",
+            "title": "Utilization"
+          }
+        },
+        "required": [
+          "b_mm",
+          "D_mm",
+          "d_mm",
+          "fck_nmm2",
+          "fy_nmm2",
+          "ast_required",
+          "ast_provided",
+          "bar_config",
+          "cost",
+          "steel_weight_kg",
+          "utilization",
+          "flexural_utilization",
+          "equilibrium_moment_knm",
+          "shear_utilization",
+          "stirrup_utilization",
+          "shear_tau_v_nmm2",
+          "shear_tau_c_nmm2",
+          "shear_tau_c_max_nmm2",
+          "stirrup_spacing_mm",
+          "shear_reinforcement_area_mm2",
+          "is_safe",
+          "rank",
+          "crowding_distance",
+          "candidate_id",
+          "clear_gap_mm",
+          "neutral_axis_mm",
+          "limiting_neutral_axis_mm",
+          "resistance_knm",
+          "rejection_reasons"
+        ],
+        "title": "ParetoTrialResponse",
         "type": "object"
       },
       "Point3D": {

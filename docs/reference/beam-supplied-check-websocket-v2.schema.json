@@ -88,6 +88,17 @@
           ],
           "title": "Effective Depth Mm"
         },
+        "equilibrium_moment_knm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Equilibrium Moment Knm"
+        },
         "equilibrium_neutral_axis_depth_mm": {
           "anyOf": [
             {
@@ -134,6 +145,17 @@
           ],
           "title": "Maximum Steel Pass"
         },
+        "maximum_tension_strain": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Tension Strain"
+        },
         "method_revision_id": {
           "title": "Method Revision Id",
           "type": "string"
@@ -148,6 +170,17 @@
             }
           ],
           "title": "Minimum Steel Pass"
+        },
+        "minimum_tension_strain": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum Tension Strain"
         },
         "moment_pass": {
           "anyOf": [
@@ -222,6 +255,9 @@
         "method_revision_id",
         "code_data_revision_id",
         "source_references",
+        "equilibrium_moment_knm",
+        "maximum_tension_strain",
+        "minimum_tension_strain",
         "capacity_knm",
         "effective_depth_mm",
         "compression_steel_depth_mm",
