@@ -9,11 +9,10 @@
 
 ## Start here
 
-**F11 continues with strap footings (ST1 and ST2), then SL01 placement.**
-The [shared decision review](#f11-shared-decision-results) now separates
-equilibrium from usable resistance and preserves signed action evidence
-on the reviewed Python paths. Carry the same questions into both strap
-faces, pad cuts and reports. Finish this programme at F14.
+**F11 continues with SL01 slab placement.** The [strap review](#f11-strap-footing-results)
+applied the [shared decision rules](#f11-shared-decision-results) to ST1
+and ST2. Keep declared dimensions, actual geometry and verified resistance
+distinct through the public result. Finish this programme at F14.
 
 - [Remaining work and exit criteria](#remaining-work-through-f14)
 - [What to check in each full read](#one-review-per-engineering-decision)
@@ -99,13 +98,14 @@ apply these questions to the next family.
    Rebuild affected depths, strength, serviceability and detailing after a
    change. Preserve unaffected decisions. A sizing area alone cannot
    establish fitness of a supplied arrangement.
-4. **Test the architecture against other families.** Continue strap
-   footings at `design/is456/strap_footing.py` and
-   `services/strap_footing_api.py`. Rebuild ST1 and ST2 from loads and pad
-   reactions. Trace equilibrium, signed moments, both faces, placed depths,
-   anchorage, shear, punching and reports. Retain the CF1 flagged cases,
+4. **Test the architecture against other families.** Continue SL01
+   from the [slab benchmarks](../verification/is456-slab-evidence.md#accepted-benchmark-ledger).
+   Preserve the reference actions. Trace actual bar centres, cover,
+   clear gaps and layer order into depths, effective width, strain,
+   shear and serviceability. Keep ST1 and ST2 as controls for two
+   signed faces, placement and anchorage. Retain the CF1 flagged cases,
    shear boundaries, both punching perimeters, F1–F2 and F06 cage controls.
-   Revisit SL01 for physical fit. Use the existing column interaction, slab support,
+   Use the existing column interaction, slab support,
    [isolated](#f11-isolated-footing-results) and
    [combined footing](#f11-combined-footing-results) controls to challenge
    shared assumptions. Select by dependency instead of rerunning every
@@ -204,12 +204,12 @@ F14 ends this review. It does not authorise publication or restart D13D.
 
 ### Scope of the remaining reads
 
-The [register](../verification/python-file-review.csv) now records 261
-full reads and 204 first reads pending out of 465 tracked library files.
-This review read 24 library files at `44eaac36` including four first
-reads. Of the 261 recorded files, 248 matched their recorded Git content
-at that base. The 16 library files edited in this review bring the number
-of changed files to 29, including the verified corrections themselves. Reconcile it with its linked evidence and read the current file
+The [register](../verification/python-file-review.csv) now records 267
+full reads and 198 first reads pending out of 465 tracked library files.
+The strap review read 25 files at `963fdfd1`, including six first reads.
+At that base, 242 of the 267 files matched their recorded Git content.
+After five library edits 237 match and 30 differ, including the corrections
+themselves. Reconcile each changed file with its linked evidence and read it
 fully when its decision is in scope. An unchanged file can still have
 different callers or invalid assumptions.
 
@@ -217,10 +217,10 @@ different callers or invalid assumptions.
 |---|---:|---|
 | F01 | 24 | Follow foundational contracts, validation and source identity into F11 and F12. Close remaining import and compatibility paths in F14. |
 | F02–F10 | 0 | Reopen a calculation when its callers, inputs, evidence or assumptions change. Preserve the independent studies. |
-| F11 | 27 | Member methods, service ownership and public entry points. |
+| F11 | 22 | Member methods, service ownership and public entry points. |
 | F12 | 31 | Connected actions, interfaces, load transfer and continuity. |
 | F13 | 29 | Search, composition, candidate checks and cost. |
-| F14 | 93 | Public exports, adapters, optional integrations, saved inputs, schedules and reporting. Pull forward affected consumers with each fix. |
+| F14 | 92 | Public exports, adapters, optional integrations, saved inputs, schedules and reporting. Pull forward affected consumers with each fix. |
 
 Prioritise shared rules and high-consequence consumers before wrappers.
 At this snapshot 23 of the [24 service modules](../architecture/unified-architecture-v1.md#shared-decisions-to-trace-first)
@@ -564,7 +564,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. [Isolated footings](#f11-isolated-footing-results) checked in source. [Combined footings](#f11-combined-footing-results) checked in source. [Shared decisions](#f11-shared-decision-results) checked for signed beams and slab cuts. Next review strap footings (ST1 and ST2). Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. Revisit SL01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. [Isolated footings](#f11-isolated-footing-results) checked in source. [Combined footings](#f11-combined-footing-results) checked in source. [Shared decisions](#f11-shared-decision-results) checked for signed beams and slab cuts. [Strap footings](#f11-strap-footing-results) checked for ST1 and ST2. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. Revisit SL01 for actual fit. |
 | [F12 · Connections](#f12-one-consistent-model-across-members) | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | [F13 · Sizing and selection](#f13-verification-before-selection) | Candidate generation, actual verification, quantities and price | Reproduce the exhaustive results and prove any pruning or reuse. |
 | [F14 · Outputs and regression](#f14-one-answer-across-supported-interfaces) | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity on clean installations. |
@@ -2927,9 +2927,98 @@ comparison does not validate column interaction or connected design.
 Python, the affected HTTP and WebSocket responses and maintained clients
 are in scope. Other runtimes and a new package release remain separate.
 
-**Next.** Apply this approach to ST1 and ST2, then SL01. Keep the
+**Follow-through.** See [ST1 and ST2](#f11-strap-footing-results). Keep the
 independent failure when a different check is open. D13D stays paused.
 G+1 remains on HOLD.
+
+## F11 strap footing results
+
+**ST1 and ST2 together.** The published 0.35.0 wheel and `963fdfd1`
+agreed on the starting outcomes. Read 25 library files in full at that
+revision (9,573 lines, 213 definitions), the HTTP model and route, the
+signed and transport examples and the focused tests. Follow the
+[register](../verification/python-file-review.csv) for exact paths.
+The [replay guide](../verification/footing-system-reference-replay.md#reading-a-strap-result-after-0350)
+records the method, examples and changes to result interpretation.
+
+### From loads to the actual rows
+
+- **Keep the free body.** In `analyze_property_line_strap_footing` retain
+  the two rigid rectangular pads, equal net pressure, gross service bearing
+  with the approved carrier and a clear strap isolated from the soil.
+  Use one concurrent vertical load pattern. Column moments, lateral
+  actions and contact under the strap are outside it. Independently solve
+  pressure from total load and area and check both reactions by moments.
+  Cut from the right, substitute the zero-shear point, solve the signed
+  quadratic for reversals and verify against left cuts at both load levels.
+  Preserve the single-sign cases and a zero tangent at the boundary.
+- **Resolve placement once.** `resolve_placement` uses D − y above and y
+  below, measured from the top. Without coordinates retain only the approved
+  common-depth calculation and necessary fit bounds. Check the minimum
+  space for all rows together. For a required web the side rows and two
+  end intervals must cover at least 2d − D. At D = 950, d = 850, four
+  rows at 40 mm and two 300 mm end intervals cover at most 720 of 750 mm.
+  At 50 mm the bound is met. Exact positioning still requires a drawing.
+- **Use one section rule.** `_check_flexure` now calls
+  `check_supplied_layer` for each row with its own signed demand. The
+  former private capacity function assumed 0.87 fy even outside the
+  admissible strain range. Size from the same concrete block using fy/1.15.
+  Check actual force equilibrium and strain before assigning resistance.
+  Keep the equilibrium value for diagnosis after a strain or placement
+  failure. Preserve numerical overload ratios where resistance is valid.
+  Give no bending credit to opposite or side bars. Continue to check
+  minimum steel on the inactive face, horizontal fit and both ends.
+- **Retain the other decisions.** Use the local tension row on each
+  side of a reversal for `_check_shear`. Retain the Table 19 interpolation,
+  Table 20 ceiling, 415 N/mm² link cap and depth-dependent spacing.
+  Keep numerical shear diagnostics separate from a usable layout.
+  Check the declared straight development against both the required length
+  and the covered pad length. A 25 mm bar at M30/Fe500 needs 1132.8125 mm.
+  With 50 mm cover a pad 1182.8 mm long is too short.
+- **Report the same decision.** The absolute peak previously determined
+  the summary even when the smaller load failed. Keep the peak separately.
+  Prioritise a failed row and then compare usable moment ratios. Preserve
+  signed demand, depth, strain, spacing, end checks and regional shear.
+  Revalidate copied groups before conversion and bind the result to the
+  request, build, calculation and decision. An undeclared horizontal action
+  on a copied request is rejected. Substituting a failed calculation into a
+  passing result makes the artifact stale. Recalculate saved inputs.
+
+### Independent controls and outcomes
+
+Freeze the original load and geometry data separately from alternative
+drawings. The independent solver used bracketed force equilibrium,
+piecewise steel interpolation, moments about both edges and a second
+bracketed solve for sizing. Use 1e−6 absolute tolerance in the displayed
+engineering units, 1e−10 in strain, 1e−5 N for force closure and exact
+decisions. The retained family benchmark also uses Decimal bisection.
+Hand rounding is a comparison only.
+
+| Cases | Evidence in the supported model |
+|---|---|
+| ST1 · 264 schedules at each of two depth bases | Six spans, eleven exterior positions and two through five Ø16 bottom bars. 109 declared and 124 drawn passes. Peak and controlling faces differed in 52 cases per basis. At 9 m the demands are −198.160714 and +175.991983 kN·m. Four drawn bars give 172.440311 below. Five give 211.304862. Keep the all-bar comparison separate. |
+| ST2 · 19 heights at each of three depth bases | Six passes with entered d = 850 mm, thirteen with the derived top bound and thirteen on separate positioned drawings. D = 875 mm permits at most 802.5 mm above. The drawn row resists 900.095 against 916.6875 kN·m even after correcting the declared depth. |
+| 28 additional controls | Six strain and moment false passes, two overclaimed straight runs and one impossible web interval were accepted before the fix. At D = 890 mm, y = 74.5 mm passes and 74.7 mm fails. Check Fe415 and Fe500 at both sides of the strain limit and exactly on it. Preserve the lower regional shear failure and its revised link schedule. |
+| 613 evaluations | All original and revised outcomes matched after correction, including 337 failures. Compare the direct check, family design, saved request, summary and HTTP payload. The independent arithmetic shares the stated assumptions. It provides no project approval. |
+
+**Pad boundary.** The strap workflow requires external pad and transfer
+evidence. A separate synthetic check assumed M30 pads, effective depth
+600 mm, 500 mm square columns and no unbalanced column moments. Across
+66 distinct ST1 geometries, 120 closed internal perimeters fit. In 12
+exterior cases the perimeter reaches or crosses an edge. Do not apply the
+internal formula there. With the [internal d/2 perimeter](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m11l28.pdf#page=21)
+at the 9 m example, subtract 150 × 1.1² kN of upward reaction. The two
+nominal stresses are 0.224675 and 0.361688 N/mm². No pad depth, punching
+pass, bar path, soil condition or connection design is inferred for
+another request. Deflection, cracking and construction approval remain
+outside the strap result.
+
+Reproduce the grid and decisive boundaries from the checkout with
+`./scripts/python_runtime.sh -m pytest Python/tests/codes/is456/strap_footing Python/tests/integration/test_strap_regions.py Python/tests/integration/test_strap_footing_publication.py Python/tests/integration/test_family_engineering_reference.py fastapi_app/tests/test_strap_footing.py`.
+
+**Next.** Review SL01 placement against the B01 and B03 baselines and
+the S1 and FS1 controls before closing F11. D13D stays paused and the
+synthetic G+1 building stays on HOLD.
 
 ## First session
 

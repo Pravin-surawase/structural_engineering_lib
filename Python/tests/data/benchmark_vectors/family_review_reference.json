@@ -908,7 +908,7 @@
         "26.5.1.6",
         "Table19"
       ],
-      "independent_method": "Two-reaction free body, signed clear-strap moment, independent stress block and actual-pt M30 interpolation; stirrup fy capped415.",
+      "independent_method": "Two-reaction free body, signed moment, Decimal sizing and strain with fy/1.15, M30 interpolation and stirrups capped at 415.",
       "metrics": [
         {
           "path": "calculation.strength.actions.factored.exterior_reaction_kn",
@@ -932,15 +932,36 @@
           "relative_tolerance": 1e-10
         },
         {
+          "path": "calculation.strength.flexure.top_moment_signed_kn_m",
+          "expected": -916.6875,
+          "unit": "kNm",
+          "absolute_tolerance": 1e-07,
+          "relative_tolerance": 1e-10
+        },
+        {
+          "path": "calculation.strength.flexure.top_supplied_flexure.tension_strain",
+          "expected": 0.009045483882184503,
+          "unit": "strain",
+          "absolute_tolerance": 1e-07,
+          "relative_tolerance": 1e-10
+        },
+        {
+          "path": "calculation.strength.flexure.top_limiting_moment_kn_m",
+          "expected": 1438.5720234493497,
+          "unit": "kNm",
+          "absolute_tolerance": 1e-07,
+          "relative_tolerance": 1e-10
+        },
+        {
           "path": "calculation.strength.flexure.exact_flexural_steel_required_mm2",
-          "expected": 2788.7744998102153,
+          "expected": 2790.16888706012,
           "unit": "mm2",
           "absolute_tolerance": 1e-07,
           "relative_tolerance": 1e-10
         },
         {
           "path": "calculation.strength.flexure.top_moment_capacity_kn_m",
-          "expected": 961.3373201391637,
+          "expected": 960.920661068398,
           "unit": "kNm",
           "absolute_tolerance": 1e-07,
           "relative_tolerance": 1e-10

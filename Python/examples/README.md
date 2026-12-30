@@ -77,7 +77,10 @@ the complete strap decision. No bar count is selected for construction.
 
 The [ST2 placement check](../../docs/verification/footing-system-reference-replay.md#st2--strap-row-placement)
 adds a third result, `strap_with_rows`. Its face depths are 530 and 532 mm.
-Four Ø16 bars still fall short at 172.52 kN·m. The full-section calculation
+Four Ø16 bars still fall short at 172.44 kN·m. In the strength result
+`flexure.controlling_face` identifies the bottom row and
+`flexure.governing_tension_face` identifies the top peak. Recheck saved
+inputs with the current source. The full-section calculation
 uses the same coordinates and credits additional rows.
 
 ## Typed workflows from the current source

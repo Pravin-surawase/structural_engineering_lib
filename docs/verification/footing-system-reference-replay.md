@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-19
+last_updated: 2026-12-30
 doc_type: reference
 ---
 
@@ -189,7 +189,7 @@ gives 1,452 kN and 1,936 kN net service reactions. They give 200 kN/m² net
 and 220 kN/m² gross on both pads after adding each carrier. The clear strap
 governs at the exterior face with −1,220.111 kN·m and 316.604 kN absolute
 shear for the factored case. The compressive stress block requires about
-3,374 mm² of top steel and seven 25 mm bars provide about 3,436 mm². The shear
+3,376 mm² of top steel and seven 25 mm bars provide about 3,436 mm². The shear
 comparison uses M30 Table 19 interpolation and limits the vertical links to
 415 N/mm². The two footing slabs and the transfer regions rely on supplied
 verification.
@@ -202,6 +202,33 @@ the recorded quantities from the example input and compares them against the
 result. Its scope is these two geometries, their declared actions and the
 quantities the script compares. Each engineering result retains qualified
 review, and the reference gives no construction approval.
+
+### Reading a strap result after 0.35.0
+
+The original [hand check](india-2-foundation-strap-g0-scope-evidence.md)
+uses 0.87 fy and a rounded neutral-axis limit. Keep it to reproduce the
+published version. Run the checker from the same revision as the example.
+The current 500 × 950 mm calculation at d = 850 mm gives 2,790.169 mm²
+required and 960.921 kN·m resistance. The hand figures were 2,788.774 mm²
+and 961.337 kN·m. Both clear 916.6875 kN·m. Near a limit the difference
+can change the outcome.
+
+Within `result.calculation.strength.flexure`, keep `governing_tension_face`
+for the absolute peak and `controlling_face` for the supplied row decision.
+Read `top_supplied_flexure` and `bottom_supplied_flexure` separately.
+They expose equilibrium, strain, force residual and the moment check.
+A missing resistance, ratio or moment verdict means the comparison is
+unavailable. Never substitute the equilibrium moment. For a valid overloaded
+section the resistance remains numerical and the utilization exceeds one.
+The Python summary reports signed demands, each depth, separate failures
+and open checks. The HTTP response carries the same strength evidence.
+
+Measure available straight length from each clear-span face. Each run must
+develop its own bar diameter and fit before the far edge cover. This screen
+uses at least [50 mm for footings](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m11l28.pdf#page=19)
+and the supplied nominal cover if greater. Establish actual pad cover, bar
+paths, punching, bearing and transfer separately. See the
+[F11 evidence](../planning/engineering-verification.md#f11-strap-footing-results).
 
 ## ST1 · Both tension faces
 
@@ -239,9 +266,13 @@ a new load model.
 
 **Declared-depth decision.** For the 350 × 600 mm M30, Fe500 strap, use
 the approved 500 mm effective depth. Under [IS 456:2000 §38.1 and Annex G](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l6.pdf#page=8),
-balance 0.36 fck b xu against 0.87 fy As and use the lever arm d − 0.42 xu.
-The separate minimum is 0.85 bd/fy. Top demand needs 1,009.62 mm²
-and five Ø20 provide 1,570.80. Bottom demand needs 884.84 mm².
+use the lever arm d − 0.42 xu. Balance 0.36 fck b xu against the
+[design stress](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m4l8.pdf#page=8)
+times the supplied area. For eligible single rows this stress reaches
+fy/1.15. Check [minimum tension strain](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m3l4.pdf#page=13)
+of 0.002 + fy/(1.15 Es), with Es = 200,000 N/mm².
+The separate minimum is 0.85 bd/fy. Top demand needs 1,010.12 mm²
+and five Ø20 provide 1,570.80. Bottom demand needs 885.29 mm².
 Check supplied capacity, strain domain, spacing, cover, both anchorage ends
 and the geometric depth upper bound separately. An impossible supplied
 depth fails and its nominal calculated capacity cannot be used.
@@ -258,10 +289,10 @@ uses 0.0000001 kN·m for the same constitutive model.
 
 | Bottom row | Strap bottom capacity (kN·m) | Positioned bottom (kN·m) | Positioned top (kN·m) | Strap result |
 |---|---:|---:|---:|---|
-| 2 Ø16 | 84.06 | 111.62 | 333.41 | FAIL |
-| 3 Ø16 | 123.54 | 152.18 | 337.41 | FAIL |
-| 4 Ø16 | 161.32 | 192.66 | 340.26 | FAIL |
-| 5 Ø16 | 197.41 | 232.99 | 342.20 | PASS within scope |
+| 2 Ø16 | 84.02 | 111.62 | 333.41 | FAIL |
+| 3 Ø16 | 123.49 | 152.18 | 337.41 | FAIL |
+| 4 Ø16 | 161.25 | 192.66 | 340.26 | FAIL |
+| 5 Ø16 | 197.32 | 232.99 | 342.20 | PASS within scope |
 
 An independent upper bound assigns every bar full design tension and
 drops opposing compression moments. With two bottom bars, Σ(0.87 fy Ai yi)
@@ -319,7 +350,10 @@ synthetic 9 m case add the following fields to the existing schedule.
   fails. Partial coordinates and inverted primary rows are rejected.
 - Without a drawing, `placement.rows_supplied` is false. The calculation
   uses the declared depth on each face, checks necessary dimensional bounds
-  and leaves the unknown position-dependent gaps empty. A PASS in this
+  and leaves the unknown position-dependent gaps empty. The original
+  G0 schedule gives a maximum pitch. Check the stated stack, the least
+  space needed by all rows and whether the side rows can span the web
+  within both end limits. Supply a drawing for exact gaps. A PASS in this
   mode does not establish actual bar placement. Values for impossible
   geometry are diagnostic only. Recalculate from the inputs whenever
   the drawing, member, materials, loads or evidence changes.
@@ -335,13 +369,13 @@ different roles. The section is 350 × 600 mm at M30, Fe500.
 
 | Model | Top d (mm) | Bottom d (mm) | Top capacity (kN·m) | Bottom capacity (kN·m) | Four Ø16 below |
 |---|---:|---:|---:|---:|---|
-| Approved common depth | 500 | 500 | 289.77 | 161.32 | FAIL |
-| Supplied primary rows | 530 | 532 | 310.27 | 172.52 | FAIL |
+| Approved common depth | 500 | 500 | 289.65 | 161.25 | FAIL |
+| Supplied primary rows | 530 | 532 | 310.14 | 172.44 | FAIL |
 | Equilibrated all-bar comparison | Multiple | Multiple | 340.26 | 192.66 | Clears pure bending only |
 
 The demand magnitudes are 198.16 above and 175.99 kN·m below. The drawn
-bottom row needs 821.85 mm² and has 804.25 mm². Five Ø16 bars raise
-primary-row resistance to 211.40 kN·m. The all-bar comparison assumes full
+bottom row needs 822.26 mm² and has 804.25 mm². Five Ø16 bars raise
+primary-row resistance to 211.30 kN·m. The all-bar comparison assumes full
 development and cannot override either strap decision. Across the 264
 ST1 inputs, 109 clear the declared model and 124 clear the separate
 synthetic drawings. Three of the nine earlier conservative rejections
@@ -363,11 +397,12 @@ and [Table 19 and §40.4](https://law.resource.org/pub/in/bis/S03/is.456.2000.pd
 - **875 mm overall.** With 50 mm cover, Ø10 links and Ø25 above, the
   ceiling is 802.5 mm. Four Ø12 bars at 250 mm pitch occupy 762 mm
   inside only 755 mm. Even after changing the side pitch to 180 mm
-  and placing the top row at 72.5 mm, 900.48 kN·m falls below 916.69 kN·m.
+  and placing the top row at 72.5 mm, 900.09 kN·m falls below 916.69 kN·m.
 - **890 mm overall.** Keep d_declared = 800 mm and y_bottom = 822 mm.
-  At y_top = 74.5 and 75.0 mm the six Ø25 bars provide 917.136584 and
-  916.495994 kN·m. The latter fails against 916.6875 kN·m. The common
-  upper bound is unchanged. This boundary test demonstrates sensitivity
+  At y_top = 74.5 and 75.0 mm the six Ø25 bars provide 916.742014 and
+  916.101744 kN·m. The latter fails against 916.6875 kN·m. The common
+  upper bound is unchanged. At 74.7 mm, 916.486 kN·m also fails, although
+  the hand stress approximation clears it. This boundary test demonstrates sensitivity
   to placement. It is unsuitable as a construction tolerance allowance.
 - **Clearance.** Check projected vertical gaps against the larger
   adjacent diameter, 15 mm and two thirds of aggregate size. For the

@@ -93,15 +93,17 @@ def test_exact_stress_block_and_longitudinal_steel_benchmark() -> None:
 
     assert result.governing_tension_face is StrapFootingTensionFace.TOP
     assert result.factored_moment_demand_kn_m == pytest.approx(916.6875)
-    assert result.limiting_singly_reinforced_moment_kn_m == pytest.approx(1447.955892)
-    assert result.exact_flexural_steel_required_mm2 == pytest.approx(2788.774499810215)
+    assert result.limiting_singly_reinforced_moment_kn_m == pytest.approx(
+        1438.57202344935
+    )
+    assert result.exact_flexural_steel_required_mm2 == pytest.approx(2790.16888706012)
     assert result.exact_neutral_axis_depth_mm == pytest.approx(224.651279151378)
     assert result.beam_minimum_steel_required_mm2 == pytest.approx(722.5)
-    assert result.top_steel_required_mm2 == pytest.approx(2788.774499810215)
+    assert result.top_steel_required_mm2 == pytest.approx(2790.16888706012)
     assert result.bottom_steel_required_mm2 == pytest.approx(722.5)
     assert result.top_steel_provided_mm2 == pytest.approx(2945.243112740431)
     assert result.bottom_steel_provided_mm2 == pytest.approx(804.247719318987)
-    assert result.top_moment_capacity_kn_m == pytest.approx(961.337320139164)
+    assert result.top_moment_capacity_kn_m == pytest.approx(960.920661068398)
     assert result.top_area_is_safe is True
     assert result.bottom_area_is_safe is True
 
@@ -323,6 +325,7 @@ def test_clause_and_source_traceability_are_exact() -> None:
         "26.2.1.1",
         "26.3.2",
         "26.4",
+        "26.4.2.2",
         "26.5.1.1",
         "26.5.1.3",
         "26.5.1.5",

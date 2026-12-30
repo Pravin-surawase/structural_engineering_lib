@@ -161,10 +161,10 @@ def test_strap_footing_benchmark_returns_typed_pass_with_provenance() -> None:
         1600.0
     )
     assert strength["flexure"]["exact_flexural_steel_required_mm2"] == pytest.approx(
-        2788.774499810215
+        2790.16888706012
     )
     assert strength["flexure"]["top_moment_capacity_kn_m"] == pytest.approx(
-        961.337320139164
+        960.920661068398
     )
     assert strength["shear"]["stirrup_carried_shear_required_kn"] == pytest.approx(
         19.6274979428445
@@ -331,9 +331,14 @@ def test_internal_moment_reversal_keeps_both_faces_and_regional_shear():
         assert [r["tension_face"] for r in span["regions"]] == ["top", "bottom"]
         assert span["minimum_moment_kn_m"] == pytest.approx(-198.16071428571428)
         assert span["maximum_moment_kn_m"] == pytest.approx(175.99198250728864)
+        assert s["flexure"]["top_moment_signed_kn_m"] == pytest.approx(
+            -198.16071428571428
+        )
+        assert s["flexure"]["controlling_face"] == "bottom"
+        assert s["flexure"]["bottom_supplied_flexure"]["moment_passed"] == (n == 5)
         assert s["flexure"]["bottom_moment_capacity_is_safe"] == (n == 5)
         assert s["flexure"]["bottom_steel_required_mm2"] == pytest.approx(
-            884.8435186758537
+            885.285940435196
         )
         assert s["shear_checks"][1]["shear_x_mm"] == pytest.approx(4275.350482290476)
         assert s["complete_engineering_approval"] is False
@@ -356,7 +361,11 @@ def test_row_placement_is_atomic_and_recomputed_by_the_public_route():
     url = "/api/v1/design/strap-footing/property-line"
     assert client.post(url, json=payload).status_code == 422
     bars["first_side_row_from_top_mm"] = 155
-    for y, d, expected in ((74.5, 815.5, "PASS"), (75, 815, "FAIL")):
+    for y, d, expected in (
+        (74.5, 815.5, "PASS"),
+        (74.7, 815.3, "FAIL"),
+        (75, 815, "FAIL"),
+    ):
         bars["top_row_from_top_mm"] = y
         response = client.post(url, json=payload)
         assert response.status_code == 200

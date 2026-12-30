@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from structural_lib.codes.is456.common.supplied_flexure import (
+    SuppliedLayerResistance as SuppliedLayerResistance,
+)
 from structural_lib.codes.is456.strap_footing import (
     StrapFootingActionInput,
     StrapFootingAnalysisInput,

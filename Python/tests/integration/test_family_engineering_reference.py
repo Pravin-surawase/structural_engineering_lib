@@ -105,7 +105,8 @@ def test_fe500_strap_cannot_pass_between_415_and_500_stirrup_capacities():
     # ST2. Four T12 side bars at 250 occupy 762 mm inside only 680 mm.
     # Retain the original failure and isolate shear with a fitting schedule.
     original_strength = original["calculation"]["strength"]
-    assert top["is_safe"] and bottom["is_safe"]
+    assert top["stirrup_strength_is_safe"] and bottom["stirrup_strength_is_safe"]
+    assert not top["is_safe"] and not bottom["is_safe"]
     assert not original_strength["side_face"]["row_fit_is_possible"]
     assert original["envelope"]["engineering_status"] == "FAIL"
     payload["materials_reinforcement"].update(
@@ -115,10 +116,9 @@ def test_fe500_strap_cannot_pass_between_415_and_500_stirrup_capacities():
         side_face_vertical_spacing_mm=165,
     )
     repaired = strap_footing.design(strap_footing.load(payload)).to_dict()
-    assert (
-        repaired["calculation"]["strength"]["shear_checks"]
-        == original_strength["shear_checks"]
-    )
+    assert repaired["calculation"]["strength"]["shear_checks"] == [
+        dict(row, is_safe=True) for row in original_strength["shear_checks"]
+    ]
     assert repaired["envelope"]["engineering_status"] == "PASS"
 
     # With 4T16 on both faces Table 19 now gives Vc = 123.840 kN at

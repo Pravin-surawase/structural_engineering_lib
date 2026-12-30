@@ -64,10 +64,10 @@ def test_public_composition_matches_frozen_benchmark_and_is_serializable() -> No
     assert result.strength.actions.service.exterior_reaction_kn == pytest.approx(1200.0)
     assert result.strength.actions.service.interior_reaction_kn == pytest.approx(1600.0)
     assert result.strength.flexure.exact_flexural_steel_required_mm2 == pytest.approx(
-        2788.774499810215
+        2790.16888706012
     )
     assert result.strength.flexure.top_moment_capacity_kn_m == pytest.approx(
-        961.337320139164
+        960.920661068398
     )
     assert result.strength.shear.stirrup_carried_shear_required_kn == pytest.approx(
         19.6274979428445

@@ -7,6 +7,9 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 
+from structural_lib.services.strap_footing_api import SuppliedLayerResistance
+
+
 def _require_boolean(value: object) -> object:
     """Reject Pydantic's normal integer/string coercion at approval boundaries."""
     if type(value) is not bool:
@@ -256,6 +259,20 @@ class StrapFootingAnalysisResponse(BaseModel):
 
 class StrapFootingFlexureResponse(BaseModel):
     governing_tension_face: Literal["bottom", "top", "none"]
+    controlling_face: Literal["bottom", "top"]
+    top_moment_signed_kn_m: float
+    bottom_moment_signed_kn_m: float
+    top_supplied_flexure: SuppliedLayerResistance
+    bottom_supplied_flexure: SuppliedLayerResistance
+    top_moment_utilization: float | None
+    bottom_moment_utilization: float | None
+    maximum_steel_each_face_mm2: float
+    exterior_anchorage_maximum_mm: float
+    interior_anchorage_maximum_mm: float
+    top_anchorage_exterior_is_safe: bool
+    top_anchorage_interior_is_safe: bool
+    bottom_anchorage_exterior_is_safe: bool
+    bottom_anchorage_interior_is_safe: bool
     factored_moment_demand_kn_m: float
     top_moment_demand_kn_m: float
     top_moment_x_mm: float | None
@@ -281,8 +298,8 @@ class StrapFootingFlexureResponse(BaseModel):
     bottom_steel_provided_mm2: float
     top_neutral_axis_depth_mm: float
     bottom_neutral_axis_depth_mm: float
-    top_moment_capacity_kn_m: float
-    bottom_moment_capacity_kn_m: float
+    top_moment_capacity_kn_m: float | None
+    bottom_moment_capacity_kn_m: float | None
     top_clear_spacing_mm: float
     bottom_clear_spacing_mm: float
     minimum_top_clear_spacing_mm: float

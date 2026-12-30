@@ -76,8 +76,15 @@ def resolve_placement(footing: StrapFootingDesignInput) -> StrapFootingPlacement
     near_top = max(vertical, top, side)
     near_bottom = max(vertical, bottom, side)
     across = geometry.strap_width_mm - 2 * (inset + side)
-    fits = spread + side <= inside and inside >= top + bottom + max(
-        vertical, top, bottom
+    # Without ordinates the declared side spacing is an upper bound (G0).
+    # Check the stated stack and the minimum simultaneous space for all
+    # rows. Only a drawing establishes the actual projected end gaps.
+    minimum_stack = steel.side_face_bar_count_each_face * side + (
+        steel.side_face_bar_count_each_face - 1
+    ) * max(vertical, side)
+    fits = (
+        spread + side <= inside
+        and inside >= top + near_top + minimum_stack + near_bottom + bottom
     )
     gaps = pitch - side >= max(vertical, side) and across >= max(
         25.0, aggregate + 5, side
