@@ -209,7 +209,7 @@ def test_support_specific_reactions_with_asymmetric_loading():
 
 def test_zero_shear_does_not_establish_a_support_check(monkeypatch):
     data, _ = _example()
-    generate = gravity_workflow.build_gravity_member_actions_v1
+    generate = gravity_workflow._derive_member_actions
 
     def zero_shear(request, ledger):
         return tuple(
@@ -221,7 +221,7 @@ def test_zero_shear_does_not_establish_a_support_check(monkeypatch):
             for row in generate(request, ledger)
         )
 
-    monkeypatch.setattr(gravity_workflow, "build_gravity_member_actions_v1", zero_shear)
+    monkeypatch.setattr(gravity_workflow, "_derive_member_actions", zero_shear)
     _bind_fixture_revision(data)
     _, _, envelope, checks = _run(data)
     assert envelope["overall_status"] == "HOLD"

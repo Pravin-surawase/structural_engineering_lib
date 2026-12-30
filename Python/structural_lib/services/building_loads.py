@@ -19,7 +19,7 @@ from structural_lib.codes.is456.staircase import (
     analyze_straight_flight_actions,
 )
 from structural_lib.core.errors import InputContractError
-from structural_lib.core.frame_equilibrium import Patch, beam_stations
+from structural_lib.core.frame_equilibrium import BEAM_COMPONENTS, Patch, beam_stations
 
 from .contracts.beam_continuous import Identifier
 from .contracts.common import StrictPublicModel, model_validate_json_or_error
@@ -145,7 +145,18 @@ def _geometry(s: _Scope, d: _Capture) -> dict[str, float]:
     )
     actual: dict[str, dict[str, str]] = defaultdict(dict)
     spans = {}
+    positions: dict[tuple[float, ...], str] = {}
+    edges: set[tuple[str, str]] = set()
     for name, m in d.members.items():
+        edge = m.i_node, m.j_node
+        _check(edge not in edges, "GEOMETRY", f"Repeated physical member {name}.")
+        edges.add(edge)
+        for node, point in ((m.i_node, m.i_mm), (m.j_node, m.j_mm)):
+            _check(
+                positions.setdefault(tuple(point), node) == node,
+                "GEOMETRY",
+                f"Coincident joint identities at {node}.",
+            )
         actual[m.i_node][name] = "i"
         actual[m.j_node][name] = "j"
         dx, dy, dz = (b - a for a, b in zip(m.i_mm, m.j_mm, strict=True))
@@ -173,6 +184,23 @@ def _geometry(s: _Scope, d: _Capture) -> dict[str, float]:
         ),
         "GEOMETRY",
         "Missing or misconnected joint, column or fixed base.",
+    )
+    levels = sorted({d.members[name].i_mm[2] for name in spans})
+    _check(len(levels) == 2, "GEOMETRY", "Require two distinct beam levels.")
+    roof = {node for (_, _, z), node in positions.items() if z == levels[1]}
+    _check(
+        len(set(s.roof_nodes)) == len(s.roof_nodes) and set(s.roof_nodes) <= roof,
+        "LOAD_PATH",
+        "Roof actions require distinct joints on the upper level.",
+    )
+    elevation = dict(zip(("L1", "RF"), levels, strict=True))
+    _check(
+        all(
+            d.members[p.boundary[0]].i_mm[2] == elevation[p.level]
+            for p in s.panels.values()
+        ),
+        "GEOMETRY",
+        "Panel level differs from its bearing elevation.",
     )
     return spans
 
@@ -312,6 +340,7 @@ def _paths(
         "Opening outside scheduled panels.",
     )
     panels = {}
+    occupied: set[tuple[str, int]] = set()
     for k, panel in s.panels.items():
         a, b, c, e = (d.members[n] for n in panel.boundary)
         first, left, last, right = panel.boundary
@@ -328,6 +357,15 @@ def _paths(
             "GEOMETRY",
             k,
         )
+        # The same interior edge can receive one bay on each side. A new
+        # source ID cannot assign a second panel to an already occupied side.
+        for side, edge in enumerate(panel.boundary):
+            _check(
+                (edge, side) not in occupied,
+                "DUPLICATE_LOAD",
+                f"{k} repeats the same panel side of {edge}.",
+            )
+            occupied.add((edge, side))
         width = spans[first]
         run = spans[left] / 1000
         intervals = [(0.0, width)]
@@ -592,15 +630,7 @@ def reconcile_building_loads_v1(
             stair_seats={n: v.model_dump() for n, v in d.stair_seats.items()},
             line_applications=[line.model_dump() for line in d.lines],
             joint_applications=[row.model_dump() for row in d.nodal],
-            beam_components=[
-                "station_mm",
-                "p_kn",
-                "v2_kn",
-                "v3_kn",
-                "t_knm",
-                "m2_knm",
-                "m3_knm",
-            ],
+            beam_components=list(BEAM_COMPONENTS),
             column_components=[
                 "vx_kn",
                 "vy_kn",

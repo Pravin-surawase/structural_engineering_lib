@@ -56,7 +56,7 @@ from structural_lib.services.gravity_loads import (
     GravityLedgerEntryV1,
     GravityLedgerStageV1,
     GravityLoadLedgerV1,
-    build_gravity_load_ledger_v1,
+    _ledger_from_validated,
 )
 from structural_lib.services.serialization import to_transport_value
 from structural_lib.services.slab_api import design_complete_one_way_slab_is456
@@ -410,7 +410,8 @@ def build_gravity_member_actions_v1(
     request: GravityWorkflowRequestV1,
     ledger: GravityLoadLedgerV1,
 ) -> tuple[GravityMemberActionV1, ...]:
-    """Derive service/factored component actions from the reconciled B1 ledger."""
+    """Derive member actions only from the complete current load transfer."""
+    request = _checked_request(request)
 
     if (
         ledger.model_hash != request.model_hash
@@ -420,6 +421,33 @@ def build_gravity_member_actions_v1(
             "gravity ledger model or load-model identity does not match request"
         )
 
+    current, actions = _current_load_path(request)
+    if ledger != current:
+        raise ValueError(
+            "Gravity ledger differs from the current load transfer. Rebuild it."
+        )
+    return actions
+
+
+def _checked_request(request: GravityWorkflowRequestV1) -> GravityWorkflowRequestV1:
+    """Recheck topology, sources and revisions even after a nested model copy."""
+    return GravityWorkflowRequestV1.model_validate(
+        request.model_dump(
+            exclude={"building": {"accepted_model_hash"}, "loads": {"load_model_hash"}}
+        )
+    )
+
+
+def _current_load_path(
+    request: GravityWorkflowRequestV1,
+) -> tuple[GravityLoadLedgerV1, tuple[GravityMemberActionV1, ...]]:
+    ledger = _ledger_from_validated(request.building, request.loads)
+    return ledger, _derive_member_actions(request, ledger)
+
+
+def _derive_member_actions(
+    request: GravityWorkflowRequestV1, ledger: GravityLoadLedgerV1
+) -> tuple[GravityMemberActionV1, ...]:
     nodes = {item.id: item for item in request.building.nodes}
     panel = request.building.panels[0]
     x_values = [nodes[node_id].x_mm for node_id in panel.corner_node_ids]
@@ -937,8 +965,8 @@ def run_gravity_workflow_v1(
 ) -> GravityWorkflowResultV1:
     """Run the bounded V1 ledger, exact actions, and conditional components."""
 
-    ledger = build_gravity_load_ledger_v1(request.building, request.loads)
-    actions = build_gravity_member_actions_v1(request, ledger)
+    request = _checked_request(request)
+    ledger, actions = _current_load_path(request)
     applicability = build_component_applicability_matrix_v1(request)
     applicability_by_id = {item.component_id: item for item in applicability.entries}
     sections = {item.id: item for item in request.building.sections}

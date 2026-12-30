@@ -30,11 +30,13 @@ from structural_lib.services.gravity_anchorage import _bound_support_pass
 from structural_lib.services.gravity_builder import (
     get_gravity_workflow_example_document_v1,
 )
-from structural_lib.services.gravity_loads import build_gravity_load_ledger_v1
 from structural_lib.services.gravity_workflow import (
+    _aggregate_envelope,
+    _checked_request,
+    _current_load_path,
     _gravity_beam_identity,
+    _practical_action_reconciliation,
     build_component_applicability_matrix_v1,
-    build_gravity_member_actions_v1,
     run_gravity_workflow_v1,
 )
 from structural_lib.services.serialization import to_transport_value
@@ -170,6 +172,14 @@ def get_gravity_workflow_definition_v1() -> GravityWorkflowDefinitionV1:
     )
 
 
+def _required_actions(rows: list[GravityMemberActionV1]) -> tuple[str, ...]:
+    return tuple(
+        row.action_id
+        for row in rows
+        if row.state == "FACTORED" or row.kind is GravityComponentKindV1.FOOTING
+    )
+
+
 def _verify_passing_beams(
     request: GravityWorkflowRequestV1, result: GravityWorkflowResultV1
 ) -> None:
@@ -251,8 +261,8 @@ def summarize_gravity_workflow_v1(
     footing actions feed one component verdict. A known partial failure also
     belongs in the outstanding list. No design calculation is repeated.
     """
-    ledger = build_gravity_load_ledger_v1(request.building, request.loads)
-    expected = build_gravity_member_actions_v1(request, ledger)
+    request = _checked_request(request)
+    ledger, expected = _current_load_path(request)
     matrix = build_component_applicability_matrix_v1(request)
     envelope = result.result_envelope
     stale = (
@@ -268,6 +278,10 @@ def summarize_gravity_workflow_v1(
         raise ValueError(
             "Ambiguous gravity result with repeated action or component IDs"
         )
+    if actions.keys() - {row.action_id for row in expected} or components.keys() - {
+        item.component_id for item in matrix.entries
+    }:
+        raise ValueError("Unexpected action or component outside this gravity model")
     missing = [row.action_id for row in expected if row.action_id not in actions]
     changed = [
         row.action_id
@@ -283,11 +297,7 @@ def summarize_gravity_workflow_v1(
         issues = _component_issues(component) if component else ()
         reasons = list(entry.hold_reasons) + [str(i["code"]) for i in issues]
         rows = [a for a in expected if a.component_id == key]
-        required = [
-            a.action_id
-            for a in rows
-            if a.state == "FACTORED" or entry.kind is GravityComponentKindV1.FOOTING
-        ]
+        required = _required_actions(rows)
         obsolete = stale or evidence.get("freshness_status") == FreshnessStatus.STALE
         if not component:
             reasons.append("MISSING_COMPONENT_RESULT")
@@ -302,7 +312,7 @@ def summarize_gravity_workflow_v1(
             reasons.append("STALE_RESULT")
         if any(a.action_id in missing for a in rows):
             reasons.append("MISSING_ACTION")
-        if component and set(required) != set(component.action_ids):
+        if component and required != component.action_ids:
             reasons.append("UNBOUND_COMPONENT_ACTION")
         state = derive_overall_status(
             IntakeStatus(evidence.get("intake_status", "VALID")),
@@ -381,15 +391,19 @@ def summarize_gravity_workflow_v1(
 
     evaluated = [c["check_id"] for c in checks if c["evaluated"]]
     outstanding = [c["check_id"] for c in checks if not c["evaluated"]]
+    obsolete_result = (
+        stale or bool(changed) or any(m["status"] == "STALE" for m in members)
+    )
+    overall = envelope["overall_status"]
+    if obsolete_result:
+        overall = OverallStatus.STALE.value
+    elif overall == "PASS" and (outstanding or missing or ids("known_failure")):
+        overall = OverallStatus.HOLD.value
     return {
         "schema_version": "gravity-workflow-summary/v1",
-        "overall_status": envelope["overall_status"],
+        "overall_status": overall,
         "review_status": envelope["review_status"],
-        "freshness_status": (
-            "STALE"
-            if stale or changed or any(m["status"] == "STALE" for m in members)
-            else "CURRENT"
-        ),
+        "freshness_status": "STALE" if obsolete_result else "CURRENT",
         "model_hash": result.model_hash,
         "load_model_hash": result.load_model_hash,
         "design_basis_hash": result.design_basis_hash,
@@ -420,6 +434,7 @@ def build_gravity_calculation_book_v1(
     result: GravityWorkflowResultV1,
 ) -> GravityCalculationBookV1:
     """Bind accepted inputs, ledger, actions, results, and holds in one dossier."""
+    request = _checked_request(request)
 
     if (
         request.model_hash != result.model_hash
@@ -434,10 +449,36 @@ def build_gravity_calculation_book_v1(
         )
     if request.design_basis_hash != result.design_basis_hash:
         raise ValueError("workflow result design basis identity does not match request")
-    ledger = build_gravity_load_ledger_v1(request.building, request.loads)
+    ledger, expected = _current_load_path(request)
     if ledger.ledger_hash != result.ledger_hash:
         raise ValueError("workflow result ledger identity does not match replay")
+    matrix = build_component_applicability_matrix_v1(request)
+    if (
+        result.actions != expected
+        or result.applicability != matrix
+        or result.practical_action_reconciliation
+        != _practical_action_reconciliation(request, ledger)
+        or len(result.components) != len(matrix.entries)
+    ):
+        raise ValueError("Incomplete or changed gravity load path. Rerun the workflow.")
+    for entry, component in zip(matrix.entries, result.components, strict=True):
+        required = _required_actions(
+            [a for a in expected if a.component_id == entry.component_id]
+        )
+        if (
+            component.component_id != entry.component_id
+            or component.kind != entry.kind
+            or component.canonical_function != entry.canonical_function
+            or component.action_ids != required
+        ):
+            raise ValueError(
+                f"Unbound gravity component {entry.component_id}. Rerun the workflow."
+            )
     _verify_passing_beams(request, result)
+    if result.result_envelope != _aggregate_envelope(result.components):
+        raise ValueError(
+            "Gravity result differs from the component decisions. Rerun the workflow."
+        )
     issues = tuple(
         issue
         for component in result.components

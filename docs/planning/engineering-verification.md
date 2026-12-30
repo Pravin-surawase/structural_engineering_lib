@@ -9,11 +9,11 @@
 
 ## Start here
 
-**Start F12 with one load and one bar.** Use the [member decisions](#f11-member-decision-results)
-and [SL01](#f11-slab-placement-results) as controls. Begin at
-`services/beam_line.py` and trace one slab contribution into the two-span
-beam and its support at L1-B2. Reconcile the incident ends at one origin
-on one revision before extending the claim. See the [F12 exit](#f12-one-consistent-model-across-members).
+**Continue F12 at L1-B2.** The [load path](#f12-load-transfer-results)
+is reconciled through the column and support reactions. Check the joint
+at one origin and follow the actual bars, restraints and anchorage on
+the same revision. Use the [F12 exit](#f12-one-consistent-model-across-members)
+and keep the [member controls](#f11-member-decision-results).
 Finish this programme at F14.
 
 - [Remaining work and exit criteria](#remaining-work-through-f14)
@@ -206,11 +206,10 @@ F14 ends this review. It does not authorise publication or restart D13D.
 
 ### Scope of the remaining reads
 
-The [register](../verification/python-file-review.csv) records 290 full
-reads and 175 pending out of 465 files. All 106 routed to F11 have full
-reads. The review also brought forward the F14 job runner. Of the 290,
-253 matched the recorded Git content at `868adde9` after rereading.
-After 17 library edits, 236 match and 54 differ, including the fixes.
+The [register](../verification/python-file-review.csv) records 305 full
+reads and 160 pending out of 465 files. All 106 routed to F11 have full
+reads. Of the 305, 251 matched the recorded Git content at `adb87233`
+after rereading. After six library edits, 245 match and 60 differ.
 Reconcile each changed file with its evidence and reread it fully when
 its decision is in scope. Unchanged files can have different callers.
 
@@ -219,14 +218,13 @@ its decision is in scope. Unchanged files can have different callers.
 | F01 | 24 | Follow foundational contracts, validation and source identity into F12. Close remaining import and compatibility paths in F14. |
 | F02–F10 | 0 | Reopen a calculation when its callers, inputs, evidence or assumptions change. Preserve the independent studies. |
 | F11 | 0 | [Member decisions](#f11-member-decision-results) checked. Preserve affected controls. |
-| F12 | 31 | Connected actions, interfaces, load transfer and continuity. |
+| F12 | 16 | [Load transfer](#f12-load-transfer-results) checked. Finish joint actions and reinforcement continuity. |
 | F13 | 29 | Search, composition, candidate checks and cost. |
 | F14 | 91 | Public exports, adapters, optional integrations, saved inputs, schedules and reporting. Pull forward affected consumers with each fix. |
 
 Prioritise shared rules and high-consequence consumers before wrappers.
-At this snapshot 23 of the [24 service modules](../architecture/unified-architecture-v1.md#shared-decisions-to-trace-first)
-selected for ownership review have full reads. Read the remaining
-`services/beam_line.py` with the connected load path. Classify by the work a function performs.
+All [24 service modules](../architecture/unified-architecture-v1.md#shared-decisions-to-trace-first)
+selected for ownership review have full reads. Classify by the work a function performs.
 A service path alone does not prove a misplaced equation.
 
 Reconcile tracked paths, `first_review`, `reading` and the Git blobs at
@@ -3160,6 +3158,61 @@ The signed compatibility row relies on the caller's axis convention and
 context. Full demand coverage requires the complete audit. Start
 [F12](#f12-one-consistent-model-across-members) with one load and one bar
 on a common revision. D13D stays paused and G+1 stays on HOLD.
+
+## F12 load transfer results
+
+Read 19 library files at `adb87233`, including 15 first reads. The
+plane solver uses upward-positive loads and sagging-positive diagrams.
+It cannot supply the spatial frame. Both supplied-frame paths now use
+one cut transformation for P, V2, V3, T, M2 and M3. Member end actions
+are joint on member. Both beam directions use local 2 up, local 3
+along 1 cross 2 and negative M3 in sagging. Integrate only the applied
+load between the end and the station. Keep each case, step and side.
+
+**Independent evidence.** The [D03](../verification/g1-d03/solvers.py)
+and [D13](../verification/g1-d13/solvers.py) models reproduced 3,348
+components per revision. OpenSees and PyNite agreed within 6.5e-13 kN
+or kNm. Their common assumptions include gross elastic stiffness,
+fixed bases, rigid centreline joints and no diaphragm. The
+[opposite-end calculation](../verification/check_g1_d13_reference.py)
+compares 9,790 values and 14 negative controls with absolute 1e-7 plus
+relative 1e-9 in the stated units. IDs, signs and dispositions have
+separate checks.
+
+- L1-P-A1 at U0 gives 8 × 1.5 × 4 × 5 = 240 kN. Each X edge takes
+  120 kN and the Y edges take zero strip load. Each L1-X-2 span has
+  two strips plus net beam weight, giving 52.5 kN/m. At R2 L1-B2 the
+  two X and two Y beams contribute 274.370575 and 15.249437 kN.
+  With 248.744661 kN above and 27 kN nodal weight, the lower column
+  takes 565.364673 kN. Uniform column weight instead changes the
+  end difference. Never add both.
+- To isolate one panel, apply an extra 1 kPa to L1-P-A1. Compare an
+  isolated solve with the difference of two complete solves. The
+  [558 frozen changes](../verification/g1-d13/panel-increment.json)
+  agree within 5.1e-12 including rounding. At service, AB gains
+  2 kN/m and BC gains none, yet BC's B2 vertical end changes by
+  0.212669 kN. The F-B2 reaction increases by 5.110667 kN of the
+  total 20 kN. Exercise all six selectors, both B2 faces and both
+  column ends. Reject the old analysis paired with new loading.
+- Both 0.35.0 and the starting source reconciled a duplicated panel
+  with each copy at half pressure, a wrong floor and a repeated roof
+  node. Guard the physical edges, elevations and destination identities
+  separately from equilibrium and export hashes.
+- In the separate one-storey Gravity V1 example, deleting B1 dead-load
+  transfers from a saved ledger retained a balanced flag and 115.5 kN
+  column action while reducing the service moment from 271.875 to
+  75 kNm. Copied inputs now revalidate. Action generation compares
+  the complete transfer. The book checks current actions, destinations,
+  applicable components and their aggregate. A stale summary cannot
+  issue a current pass. This model uses gross rectangular member
+  weights and does not establish an as-built volume.
+
+Run both optional solver scripts above with the D03 dependencies.
+Ordinary tests use the frozen increment without solver dependencies.
+Run `./scripts/python_runtime.sh -m pytest Python/tests/integration/test_building_loads.py Python/tests/integration/test_slab_beam_line.py Python/tests/unit/test_gravity_workflow_v1.py`.
+These are software and statics checks on supplied synthetic cases.
+External load completeness, strength, restraints and whole-building
+acceptance remain open. G+1 stays on HOLD. D13D remains paused.
 
 ## First session
 

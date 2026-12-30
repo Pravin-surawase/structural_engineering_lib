@@ -12,6 +12,7 @@ from pydantic import Field
 from structural_lib.beam.semantics import semantic_hash
 from structural_lib.core.analysis_snapshot import StationSide
 from structural_lib.core.errors import InputContractError
+from structural_lib.core.frame_equilibrium import BEAM_COMPONENTS, beam_cut
 
 from .contracts.beam_continuous import Identifier
 from .contracts.common import StrictPublicModel
@@ -140,11 +141,11 @@ def _cuts(
     segment = data.members[member]
     load = loads["members"][member]
     # The UDL was applied in the frame. Only subtract the part between i and the cut.
-    p, fy, v, t, my, mz = load["pair_kn_knm"][:6]
+    pair = load["pair_kn_knm"]
     w = load["total_kn_m"]
     offset = data.support_width_x_mm / 2000
     near, far = offset, load["length_m"] - offset
-    peak = v / w
+    peak = pair[2] / w
     if not near < peak < far:
         raise ValueError(
             f"{case}/{member} has no interior zero-shear station between faces."
@@ -156,16 +157,9 @@ def _cuts(
         ("sagging", peak, None, StationSide.CONTINUOUS),
         ("j_face", far, segment.j_node, StationSide.BEFORE),
     ):
-        # Local 1=+X, 2=+Z, 3=-Y. Signed M3 is negative in sagging.
-        mu = my + v * x - w * x * x / 2
-        cut = {
-            "p_kn": p,
-            "v2_kn": v - w * x,
-            "v3_kn": -fy,
-            "t_knm": t,
-            "m2_knm": mz - x * fy,
-            "m3_knm": -mu,
-        }
+        _, *actions = beam_cut(pair, "X", [(0.0, load["length_m"], w)], x)
+        cut = dict(zip(BEAM_COMPONENTS[1:], actions, strict=True))
+        mu = -cut["m3_knm"]
         if not all(map(isfinite, cut.values())) or (label == "sagging" and mu <= 0):
             raise ValueError(f"{case}/{member} outside the sagging-span profile.")
         identity = dict(
