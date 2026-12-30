@@ -17,8 +17,8 @@ from structural_lib.services.canonical_family import (
     translate_owner_input_error,
 )
 from structural_lib.services.contracts.common import (
+    _validate_copied_input,
     model_validate_json_or_error,
-    model_validate_or_error,
 )
 from structural_lib.services.contracts.family_f3 import (
     IsolatedActionsV1,
@@ -111,7 +111,7 @@ def input(  # noqa: A001
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(IsolatedFootingInputV1, locals())
+    return _validate_copied_input(IsolatedFootingInputV1, locals())
 
 
 def load(
@@ -153,7 +153,7 @@ def load(
     returned ``provenance`` identifies that owner and its source references.
     """
 
-    return model_validate_or_error(IsolatedFootingInputV1, value)
+    return _validate_copied_input(IsolatedFootingInputV1, value)
 
 
 def load_json(value: str | bytes) -> IsolatedFootingInputV1:
@@ -236,6 +236,7 @@ def design(
     """
 
     require_request_type(request, IsolatedFootingInputV1)
+    request = load(request)
     i, g, a, m, e = (
         request.identity_source,
         request.geometry_topology,
@@ -354,7 +355,7 @@ class FootingDepthComparison:
         require_request_type(self.request, IsolatedFootingInputV1)
         if not isinstance(self.rates, FootingRates):
             raise TypeError("Comparison requires FootingRates")
-        g = self.request.geometry_topology
+        g = load(self.request).geometry_topology
         try:
             grid = _depth_grid(
                 g.minimum_overall_thickness_mm,

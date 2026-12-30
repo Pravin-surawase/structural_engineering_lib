@@ -537,3 +537,197 @@ def test_missing_radius_cannot_hide_a_known_tension_deficit():
     assert result.dowel_path_check.failures == ("FOOTING_DEVELOPMENT",)
     assert "BEND_GEOMETRY_MISSING" in result.dowel_path_check.holds
     assert result.dowel_path_check.usable_footing_mm is None
+
+
+def _f11_input(
+    *, load=1200, thickness=500, col=400, area=640000, offset=100, **changes
+):
+    """F1 with one explicit reviewed compression path at nominal placement."""
+    frozen = Path(__file__).parent / "data/benchmark_vectors/family_review_inputs.json"
+    data = json.loads(frozen.read_text())["cases"][10]["request"]
+    data["geometry_topology"].update(
+        column_length_mm=col,
+        column_width_mm=col,
+        minimum_overall_thickness_mm=thickness,
+        maximum_overall_thickness_mm=thickness,
+        effective_depth_offset_length_mm=offset,
+        effective_depth_offset_width_mm=offset,
+    )
+    data["actions"]["factored_axial_load_kn"] = load
+    data["evidence_review"]["effective_supporting_area_mm2"] = area
+    data["materials_reinforcement"].update(
+        mat_transverse_tolerance_mm=0,
+        dowel_count=8,
+        dowel_diameter_mm=12,
+        dowel_path=_path().model_dump(),
+    )
+    data["materials_reinforcement"].update(changes)
+    return isolated_footing.load_json(json.dumps(data))
+
+
+def _measure(request):
+    return isolated_footing.measure(
+        request,
+        rates=isolated_footing.FootingRates(
+            reference="F11 synthetic",
+            currency="INR",
+            concrete_per_m3=4000,
+            steel_per_kg=80,
+        ),
+    )
+
+
+def test_declared_spread_must_fit_each_trial_before_selection():
+    # At 1V to 2H the width can grow by at most 4D. A1 is independent of SBC.
+    trial = _trial(150, 585)
+    limit = (450 + 4 * 585) ** 2
+    assert design(replace(trial, effective_supporting_area_A1_mm2=limit)).is_ok
+    failed = design(replace(trial, effective_supporting_area_A1_mm2=limit + 1))
+    assert failed.status == "FAIL" and not failed.load_transfer.is_safe
+    assert "transfer.supporting_area" in summarize(failed).failed_checks
+    search = design(
+        replace(
+            trial,
+            maximum_overall_thickness_mm=605,
+            effective_supporting_area_A1_mm2=8000000,
+        )
+    )
+    assert search.is_ok and search.selected_overall_thickness_mm == 595
+    assert [x.status for x in search.depth_candidates] == ["FAIL", "FAIL", "PASS"]
+    assert search.load_transfer == search.detailing.accepted_load_transfer
+    assert "A1_OUTSIDE_FOOTING" in search.depth_candidates[0].reasons
+
+
+def test_thick_pad_bottom_mat_cannot_prove_both_faces_or_support_an_estimate():
+    for depth in (999, 1000, 1001):
+        trial = _measure(_f11_input(thickness=depth))
+        assert trial.eligible == (depth <= 1000)
+        assert (trial.cost is None) == (depth > 1000)
+    calc = trial.result.calculation
+    assert calc.status == "HOLD" and "34.5.2" in calc.detailing_hold_reason
+    short = _measure(
+        _f11_input(thickness=1001, dowel_path=_path(column_overlap_mm=200).model_dump())
+    )
+    assert short.result.calculation.status == "FAIL" and not short.eligible
+
+
+def test_contact_laps_limit_excess_force_on_both_sides():
+    case = {
+        "thickness": 950,
+        "col": 250,
+        "area": 250000,
+        "dowel_count": 4,
+        "dowel_diameter_mm": 25,
+        "column_longitudinal_bar_diameter_mm": 22,
+        "dowel_path": _path(footing_straight_mm=825).model_dump(),
+    }
+    for load in (1240, 1300):
+        trial = _measure(_f11_input(load=load, **case))
+        result = trial.result.calculation
+        row = next(
+            r
+            for r in summarize(trial.result).checks
+            if r.check == "dowel_path.column_transfer"
+        )
+        assert result.load_transfer.is_safe  # Scalar dowels alone are adequate.
+        assert row.value == pytest.approx(load - 11.25 * 250**2 / 1000)
+        assert row.limit == pytest.approx(math.pi * 22**2 * 361.05 / 1000)
+        assert (
+            row.status
+            == result.status
+            == result.calculation_status
+            == ("PASS" if load == 1240 else "FAIL")
+        )
+        assert trial.eligible == (load == 1240)
+
+
+@pytest.mark.parametrize("side", ["footing_straight_mm", "column_overlap_mm"])
+def test_exact_compression_development_boundary(side):
+    # 12 mm bar, M25, 1.4 x 1.6 x 1.25 MPa bond. No rounding to whole mm.
+    length = 12 * 361.05 / 11.2
+    for delta in (-0.001, 0, 0.001):
+        q = _f11_input(dowel_path=_path(**{side: length + delta}).model_dump())
+        assert _measure(q).eligible == (delta >= 0)
+
+
+@pytest.mark.parametrize("lower,upper", [("L", "B"), ("B", "L")])
+def test_shear_failure_stays_with_its_physical_cut_and_blocks_cost(lower, upper):
+    for load in (1361, 1362, 1450):
+        q = _f11_input(
+            load=load,
+            offset=68,
+            permitted_bottom_bar_diameters_mm=[12],
+            lower_bottom_bar_direction=lower,
+            upper_bottom_bar_direction=upper,
+        )
+        trial = _measure(q)
+        calc = trial.result.calculation
+        assert calc.one_way_shear_screening.is_safe
+        assert calc.one_way_shear.governing_direction == upper
+        assert calc.one_way_shear_basis == "actual_provided_pt_final"
+        assert calc.pt_passed_to_one_way_shear_percent == {"L": 0, "B": 0}
+        expected = "PASS" if load == 1361 else "FAIL"
+        assert (
+            calc.status
+            == calc.calculation_status
+            == calc.depth_candidates[0].structural_status
+            == expected
+        )
+        assert (trial.cost is None) == (expected == "FAIL")
+        for obj in (trial.result, calc):
+            view = summarize(obj)
+            rows = {r.check: r for r in view.checks}
+            assert rows["punching"].effective_depth_mm == 432
+            assert rows["soil_pressure"].value == 200
+            for axis, depth in ((lower, 444), (upper, 432)):
+                cut = rows["one_way_shear." + axis]
+                force = (load / 4000) * 2 * (800 - depth)
+                assert cut.shear_kn == pytest.approx(force)
+                assert cut.shear_utilization == pytest.approx(
+                    force / (2 * depth * 0.29)
+                )
+                assert cut.status == ("FAIL" if force > 2 * depth * 0.29 else "PASS")
+
+
+def test_punching_needs_a_full_perimeter_at_the_physical_depth_too():
+    # 2 m pad, 1100 mm column width. At 965 mm depth the upper row has d=900.
+    for depth in (950, 965, 975):
+        q = _f11_input(
+            thickness=depth,
+            offset=150,
+            footing_concrete_fck_nmm2=40,
+            permitted_bottom_bar_diameters_mm=[10],
+            dowel_diameter_mm=20,
+            dowel_path=_path(footing_straight_mm=650).model_dump(),
+        )
+        g = q.geometry_topology.model_copy(update={"column_width_mm": 1100.0})
+        trial = _measure(q.model_copy(update={"geometry_topology": g}))
+        c = trial.result.calculation
+        assert c.detailing.upper.physical_effective_depth_mm == depth - 65
+        if depth == 950:
+            assert trial.eligible
+        else:
+            assert c.status == "HOLD" and c.calculation_status == "NOT_EVALUATED"
+            assert c.punching is None and trial.cost is None
+            assert "PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE" in c.hold_reasons
+
+
+def test_copied_actions_and_paths_cannot_bypass_the_saved_contract():
+    q = _f11_input()
+    good = _measure(q)
+    assert good.eligible
+    m = q.materials_reinforcement
+    path = m.dowel_path.model_copy(update={"tail_mm": 250.0})
+    for field, update in (
+        ("actions", q.actions.model_copy(update={"moment_knm": 5.0})),
+        ("materials_reinforcement", m.model_copy(update={"dowel_path": path})),
+    ):
+        with pytest.raises(isolated_footing.InputContractError):
+            _measure(q.model_copy(update={field: update}))
+    assert (
+        summarize(good.result, current_request=_f11_input(load=1362)).status == "STALE"
+    )
+    swapped = replace(
+        good.result, calculation=_measure(_f11_input(load=1362)).result.calculation
+    )
+    assert summarize(swapped).status == "STALE" and not swapped.is_ok

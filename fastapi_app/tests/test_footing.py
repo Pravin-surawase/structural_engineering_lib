@@ -379,3 +379,28 @@ def test_mat_placement_transport_distinguishes_missing_zero_and_movement():
     ).json()["data"]
     assert shifted["status"] == "FAIL"
     assert shifted["detailing"]["cage"]["transverse_cover_margin_mm"] == -1
+
+
+def test_physical_cut_failure_survives_path_hold_and_successful_screen():
+    payload = _payload()
+    payload.update(
+        factored_axial_load_kN=1362,
+        effective_depth_offset_L_mm=68,
+        effective_depth_offset_B_mm=68,
+        permitted_bottom_bar_diameters_mm=[12],
+    )
+    response = TestClient(_app()).post(
+        "/api/v1/design/footing/isolated/concentric", json=payload
+    )
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["status"] == data["calculation_status"] == "FAIL"
+    assert data["one_way_shear_screening"]["is_safe"]
+    assert data["dowel_path_check"]["status"] == "HOLD"
+    assert data["one_way_shear"]["governing_direction"] == "B"
+    assert not data["one_way_shear"]["is_safe"]
+    assert data["one_way_shear"]["utilization_ratio"] == pytest.approx(
+        (1362 / 4000) * (800 - 432) / (432 * 0.29)
+    )
+    assert data["pt_passed_to_one_way_shear_percent"] == {"L": 0, "B": 0}
+    assert "one_way_shear" in data["failed_checks"]

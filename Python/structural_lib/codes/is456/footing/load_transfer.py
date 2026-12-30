@@ -16,7 +16,7 @@ special large-column-bar dowel arrangement of Cl. 34.4.4.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from structural_lib.codes.is456.beam.detailing import get_bond_stress
 from structural_lib.codes.is456.common.bond import (
@@ -106,6 +106,39 @@ class LoadTransferResult:
     compression_only: bool
     transfer_stress_is_safe: bool
     geometry_checked: bool = False
+
+
+def _paired_column_capacity_kn(count: int, diameter_mm: float, fy: float) -> float:
+    """Upper bound for one-to-one, same-grade contact laps."""
+    return count * math.pi * diameter_mm**2 / 4 * (0.87 * fy) / 1000
+
+
+def _bind_transfer_to_pad(
+    receipt: LoadTransferResult,
+    length_mm: float,
+    width_mm: float,
+    column_length_mm: float,
+    column_width_mm: float,
+    depth_mm: float,
+) -> LoadTransferResult:
+    """Bound the submitted 1V:2H spread by all four faces and the trial depth.
+
+    This checks a necessary geometric condition. It never increases the
+    approved area or silently substitutes another area on a shallower pad.
+    """
+    growth = min(length_mm - column_length_mm, width_mm - column_width_mm, 4 * depth_mm)
+    limit = (column_length_mm + growth) * (column_width_mm + growth)
+    fits = receipt.effective_supporting_area_A1_mm2 <= limit
+    if receipt.limits.get("maximum_contained_A1_mm2") == limit and (
+        fits or (not receipt.is_safe and "A1_OUTSIDE_FOOTING" in receipt.reasons)
+    ):
+        return receipt
+    return replace(
+        receipt,
+        is_safe=receipt.is_safe and fits,
+        limits={**receipt.limits, "maximum_contained_A1_mm2": limit},
+        reasons=receipt.reasons if fits else ("A1_OUTSIDE_FOOTING", *receipt.reasons),
+    )
 
 
 def _positive(name: str, value: float, clause_ref: str = "Cl. 34.4") -> None:
@@ -207,7 +240,7 @@ def check_isolated_footing_load_transfer(
             },
             clause_ref="Cl. 34.4",
         )
-    if not effective_supporting_area_is_approved:
+    if effective_supporting_area_is_approved is not True:
         raise ValidationError(
             "effective A1 geometry is not approved; full footing plan area cannot be assumed",
             details={"effective_supporting_area_is_approved": False},
@@ -252,6 +285,12 @@ def check_isolated_footing_load_transfer(
     steel_design_stress_nmm2 = 0.87 * steel_fy_nmm2
     if dowel_path is not None and not isinstance(dowel_path, FootingDowelPath):
         raise ValidationError("dowel_path must be a FootingDowelPath")
+    if dowel_path is not None:
+        # model_copy(update=...) can carry an unvalidated bar path.
+        try:
+            dowel_path = FootingDowelPath.model_validate(dict(dowel_path))
+        except ValueError as exc:
+            raise ValidationError("Invalid dowel path or stress basis.") from exc
     compression = dowel_path is not None and dowel_path.stress_basis == "compression"
     development_stress = (
         dowel_path.compression_stress_nmm2
@@ -373,6 +412,11 @@ def check_isolated_footing_load_transfer(
             "minimum_transfer_bar_count": 4,
             "maximum_dowel_diameter_increment_over_column_bar_mm": 3.0,
             "effective_A1_basis": _A1_BASIS,
+            "supporting_concrete_fck_nmm2": supporting_concrete_fck_nmm2,
+            "steel_fy_nmm2": steel_fy_nmm2,
+            "paired_column_capacity_kN": _paired_column_capacity_kn(
+                dowel_count, column_longitudinal_bar_diameter_mm, steel_fy_nmm2
+            ),
         },
         Pu_kN=Pu_kN,
         loaded_area_A2_mm2=loaded_area_A2_mm2,

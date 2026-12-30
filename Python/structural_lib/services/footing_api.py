@@ -30,10 +30,14 @@ from structural_lib.codes.is456.footing.dowel_path import (
 from structural_lib.codes.is456.footing.flexure import footing_flexure
 from structural_lib.codes.is456.footing.load_transfer import (
     LoadTransferResult,
+    _bind_transfer_to_pad,
     check_isolated_footing_load_transfer,
 )
 from structural_lib.codes.is456.footing.one_way_shear import footing_one_way_shear
-from structural_lib.codes.is456.footing.punching_shear import footing_punching_shear
+from structural_lib.codes.is456.footing.punching_shear import (
+    _interior_perimeter_fits,
+    footing_punching_shear,
+)
 from structural_lib.core.data_types import (
     FootingBearingResult,
     FootingFlexureResult,
@@ -342,6 +346,14 @@ def _validate_request(request: ConcentricIsolatedFootingInput) -> None:
                 f"{name} must be one of provided, assumed, or verified",
                 details={name: origin},
             )
+    if not 20 <= request.footing_concrete_fck_nmm2 <= 40:
+        raise ValidationError(
+            "The footing bond and Table 19 checks require M20 through M40."
+        )
+    if not 250 <= request.steel_fy_nmm2 <= 550:
+        raise ValidationError(
+            "Footing steel strength must be between 250 and 550 N/mm²."
+        )
     if request.footing_type not in {
         FootingType.ISOLATED_SQUARE,
         FootingType.ISOLATED_RECTANGULAR,
@@ -538,13 +550,16 @@ def _provenance(
                 "layer depth and steel continuing d past that cut. Required pt "
                 "at the common analysis depth is screening evidence only."
             ),
-            "punching": "Cl. 31.6.1 and Cl. 34.2.4.1(b); factored axial action",
+            "punching": (
+                "Cl. 31.6.1 and Cl. 34.2.4.1(b). Factored net action at the common "
+                "design depth. Check the full perimeter at the lesser physical depth."
+            ),
             "load_transfer": "Cl. 34.4/34.4.1-34.4.3 and Cl. 26.2.1",
             "mat_cage": "Cl. 26.3.2, 26.4 and 34.3.1. Fixed tied layers, independent transverse bar shifts only.",
             "dowel_path": "Cl. 26.2.2, 26.2.5.1 and 26.3.2. Two rows of contact laps with reviewed restraint.",
             "supplied_steel": "Cl. 38.1 and Table 19 at physical centres. Bottom steel mass uses 7850 kg/m3.",
             "detailing": (
-                "Cl. 34.3/34.3.1 and Cl. 34.5.1 through Cl. 26.5.2.1, "
+                "Cl. 34.3/34.3.1 and Cl. 34.5.1/34.5.2 through Cl. 26.5.2.1, "
                 "Cl. 26.5.2.2, Cl. 26.3.2, Cl. 26.3.3(b), Cl. 26.4 and "
                 "Cl. 26.2.1/26.2.2.1; physical directional bar-layer depths "
                 "and explicit supported end anchorage"
@@ -734,7 +749,7 @@ def design_concentric_isolated_footing_is456(
         M_service_kNm=0.0,
         footing_type=request.footing_type,
     )
-    load_transfer = check_isolated_footing_load_transfer(
+    scalar_transfer = check_isolated_footing_load_transfer(
         Pu_kN=request.factored_axial_load_kN,
         loaded_area_A2_mm2=request.column_L_mm * request.column_B_mm,
         effective_supporting_area_A1_mm2=(request.effective_supporting_area_A1_mm2),
@@ -759,11 +774,23 @@ def design_concentric_isolated_footing_is456(
         dowel_bar_type=request.dowel_bar_type,
         dowel_path=request.dowel_path,
     )
-    provenance = _provenance(request, load_transfer)
+
+    def transfer_at(depth: float) -> LoadTransferResult:
+        return _bind_transfer_to_pad(
+            scalar_transfer,
+            bearing.L_mm,
+            bearing.B_mm,
+            request.column_L_mm,
+            request.column_B_mm,
+            depth,
+        )
+
+    provenance = _provenance(request, scalar_transfer)
     assumption_hold_reasons = _assumption_hold_reasons(request)
     depth_values = _depth_values(request)
     bearing_failures = () if bearing.is_safe else ("bearing",)
-    transfer_failures = () if load_transfer.is_safe else ("load_transfer",)
+    # Use the deepest on-grid bound when no thickness can be selected.
+    load_transfer = transfer_at(depth_values[-1][0])
 
     if not math.isclose(
         request.effective_depth_offset_L_mm,
@@ -773,7 +800,9 @@ def design_concentric_isolated_footing_is456(
     ):
         # The deepest trial bounds any route that already exceeds the pad.
         bound = _path_check(request, bearing, depth_values[-1][0], load_transfer, None)
-        known_failures = bearing_failures + transfer_failures
+        known_failures = bearing_failures + (
+            () if load_transfer.is_safe else ("load_transfer",)
+        )
         if bound.status == "FAIL" and load_transfer.is_safe:
             known_failures += ("dowel_path",)
         held_candidates = tuple(
@@ -784,11 +813,21 @@ def design_concentric_isolated_footing_is456(
                 structural_status="HOLD",
                 one_way_shear_utilization=None,
                 punching_shear_utilization=None,
-                reasons=("DIRECTIONAL_EFFECTIVE_DEPTH_NOT_SUPPORTED_BY_CURRENT_CORE",),
-                status="FAIL" if known_failures else "HOLD",
-                dowel_path_status=bound.status,
+                reasons=(
+                    "DIRECTIONAL_EFFECTIVE_DEPTH_NOT_SUPPORTED_BY_CURRENT_CORE",
+                    *trial_path.failures,
+                ),
+                status=(
+                    "FAIL"
+                    if bearing_failures or trial_path.status == "FAIL"
+                    else "HOLD"
+                ),
+                dowel_path_status=trial_path.status,
             )
             for overall, d_l, d_b in depth_values
+            for trial_path in (
+                _path_check(request, bearing, overall, transfer_at(overall), None),
+            )
         )
         return ConcentricIsolatedFootingResult(
             case_id=request.case_id,
@@ -840,7 +879,14 @@ def design_concentric_isolated_footing_is456(
     unsupported_punching_path: DowelPathCheck | None = None
     best_rank = 4
     for overall, d_l, d_b in depth_values:
+        transfer = transfer_at(overall)
         reasons: list[str] = []
+        if not transfer.is_safe:
+            reasons.append(
+                "A1_OUTSIDE_FOOTING"
+                if "A1_OUTSIDE_FOOTING" in transfer.reasons
+                else "load_transfer"
+            )
         try:
             flexure = footing_flexure(
                 Pu_kN=request.factored_axial_load_kN,
@@ -883,7 +929,7 @@ def design_concentric_isolated_footing_is456(
                     status="FAIL",
                     one_way_shear_utilization=None,
                     punching_shear_utilization=None,
-                    reasons=(str(exc),),
+                    reasons=(*reasons, str(exc)),
                 )
             )
             continue
@@ -900,11 +946,25 @@ def design_concentric_isolated_footing_is456(
         elif not punching.is_safe:
             reasons.append("punching_shear")
         detail = (
-            _run_detailing(request, bearing, overall, d_l, d_b, load_transfer)
+            _run_detailing(request, bearing, overall, d_l, d_b, transfer)
             if not hard_failure and punching.is_applicable
             else None
         )
-        path = _path_check(request, bearing, overall, load_transfer, detail)
+        path = _path_check(request, bearing, overall, transfer, detail)
+        physical_edge = False
+        if detail and detail.lower and detail.upper:
+            physical_edge = not _interior_perimeter_fits(
+                bearing.L_mm,
+                bearing.B_mm,
+                request.column_L_mm,
+                request.column_B_mm,
+                min(
+                    detail.lower.physical_effective_depth_mm,
+                    detail.upper.physical_effective_depth_mm,
+                ),
+            )
+            if physical_edge:
+                reasons.append(_PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE)
         final = detail.final_one_way_shear if detail else None
         checked = final or one_way
         if not checked.is_safe:
@@ -914,9 +974,9 @@ def design_concentric_isolated_footing_is456(
             reasons.extend(detail.reasons)
         if path.status == "FAIL":
             reasons.extend(path.failures)
-        unresolved = not punching.is_applicable or not checked.is_safe
+        unresolved = not punching.is_applicable or physical_edge or not checked.is_safe
         structural_status: Literal["PASS", "FAIL", "HOLD"]
-        if hard_failure or (final is not None and not final.is_safe):
+        if hard_failure or (detail and detail.strength_failures):
             structural_status = "FAIL"
         elif unresolved:
             structural_status = "HOLD"
@@ -925,7 +985,7 @@ def design_concentric_isolated_footing_is456(
         candidate_status: Literal["PASS", "FAIL", "HOLD"]
         if (
             bearing_failures
-            or transfer_failures
+            or not transfer.is_safe
             or "FAIL" in (structural_status, mat_status, path.status)
         ):
             candidate_status = "FAIL"
@@ -951,7 +1011,9 @@ def design_concentric_isolated_footing_is456(
                 one_way_shear_utilization=checked.utilization_ratio,
                 screening_one_way_shear_utilization=one_way.utilization_ratio,
                 punching_shear_utilization=(
-                    punching.utilization_ratio if punching.is_applicable else None
+                    punching.utilization_ratio
+                    if punching.is_applicable and not physical_edge
+                    else None
                 ),
                 reasons=tuple(reasons),
                 detailing_status=mat_status,
@@ -982,7 +1044,7 @@ def design_concentric_isolated_footing_is456(
             selected_flexure, selected_one_way, selected_punching = (
                 flexure,
                 one_way,
-                punching,
+                None if physical_edge else punching,
             )
             detailing, path_result = detail, path
         if rank == 0 or (
@@ -1001,7 +1063,12 @@ def design_concentric_isolated_footing_is456(
     failed_checks = list(bearing_failures)
     if selected_overall is None and not held_for_punching:
         failed_checks.append("depth_selection")
-    failed_checks.extend(transfer_failures)
+    if selected_overall is not None:
+        load_transfer = transfer_at(selected_overall)
+    if not load_transfer.is_safe:
+        failed_checks.append("load_transfer")
+    if detailing:
+        failed_checks.extend(detailing.strength_failures)
     screening_pt_percent = (
         {"L": selected_flexure.pt_L_percent, "B": selected_flexure.pt_B_percent}
         if selected_flexure is not None
@@ -1044,10 +1111,16 @@ def design_concentric_isolated_footing_is456(
             or not authoritative_one_way.is_safe
         ):
             detailing_status = "FAIL"
+    if selected_overall is not None and selected_punching is None:
+        hold_reasons += (_PUNCHING_FULL_INTERIOR_PERIMETER_NOT_AVAILABLE,)
     calculation_status: Literal["PASS", "FAIL", "NOT_EVALUATED"]
     if failed_checks:
         calculation_status = "FAIL"
-    elif authoritative_one_way is None or not authoritative_one_way.is_safe:
+    elif (
+        selected_punching is None
+        or authoritative_one_way is None
+        or not authoritative_one_way.is_safe
+    ):
         calculation_status = "NOT_EVALUATED"
     else:
         calculation_status = "PASS"
@@ -1060,6 +1133,8 @@ def design_concentric_isolated_footing_is456(
     if path_result:
         if path_result.status == "FAIL" and load_transfer.is_safe:
             failed_checks.append("dowel_path")
+            if "COLUMN_TRANSFER_CAPACITY" in path_result.failures:
+                calculation_status = "FAIL"
         hold_reasons += path_result.holds
     status: Literal["PASS", "HOLD", "FAIL"]
     if failed_checks:

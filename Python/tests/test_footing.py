@@ -1837,3 +1837,51 @@ class TestOverallThicknessMinimum:
 def test_standalone_footing_sizing_rejects_an_unsupported_type(footing_type):
     with pytest.raises(ValidationError, match="footing_type"):
         size_footing(1000, 200, 300, 400, footing_type=footing_type)
+
+
+def test_service_grid_preserves_exact_contacts_and_the_requested_square():
+    # 492 kN over 4 m², and 414.72 kN over 3.24 m². No tolerance on the load.
+    contact = size_footing(492, 123, 400, 400)
+    assert contact.is_safe and contact.q_max_kPa == 123
+    for load, side in ((414.719999, 1800), (414.72, 1800), (414.720001, 1850)):
+        pad = size_footing(load, 128, 400, 400)
+        assert pad.is_safe and pad.L_mm == pad.B_mm == side
+    enlarged = size_footing(200, 200, 1600, 400)
+    assert enlarged.L_mm == enlarged.B_mm == 1800
+    for moment in (-0.0005, 0.0005):
+        tilted = size_footing(800, 200, 400, 400, moment)
+        assert tilted.q_max_kPa == pytest.approx(200.000375, abs=1e-10)
+        assert tilted.q_min_kPa < 200 and not tilted.is_safe
+
+
+def test_bearing_approval_cannot_exceed_the_available_plan():
+    for area, approval in ((4000001, True), (640000, "false")):
+        with pytest.raises(ValidationError, match="A1"):
+            check_bearing_pressure(
+                1000,
+                25,
+                400,
+                400,
+                2000,
+                2000,
+                effective_supporting_area_A1_mm2=area,
+                effective_supporting_area_is_approved=approval,
+            )
+
+
+def test_unequal_strips_and_punching_at_both_sides_of_the_limit():
+    # 3.2 m x 2.2 m centred pad. The 900 x 300 loaded area reduces ks.
+    mu = footing_flexure(
+        1200, 3200, 2200, 480, 900, 300, 25, 415, overall_thickness_mm=580
+    )
+    assert mu.Mu_L_kNm == pytest.approx(1200 * 1.15**2 / (2 * 3.2))
+    assert mu.Mu_B_kNm == pytest.approx(1200 * 0.95**2 / (2 * 2.2))
+    # Outside reaction from two full strips and two short returns, in mm.
+    area_out = 2 * 910 * 2200 + 2 * 710 * 1380
+    force = 4320 * 480 * (5 / 6) * 1.25 / 1000
+    load_limit = force * 3200 * 2200 / area_out
+    for shift in (-0.001, 0.001):
+        cut = footing_punching_shear(load_limit + shift, 3200, 2200, 480, 900, 300, 25)
+        assert cut.ks == pytest.approx(5 / 6)
+        assert cut.perimeter_mm == 4320
+        assert cut.is_safe == (shift < 0)

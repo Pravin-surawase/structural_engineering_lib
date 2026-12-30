@@ -26,6 +26,13 @@ from structural_lib.core.data_types import FootingPunchingResult
 from structural_lib.core.errors import ValidationError
 
 
+def _interior_perimeter_fits(
+    L_mm: float, B_mm: float, a_mm: float, b_mm: float, d_mm: float
+) -> bool:
+    """Both pairs of opposite faces must lie strictly inside the footing."""
+    return a_mm + d_mm < L_mm and b_mm + d_mm < B_mm
+
+
 @clause("31.6.1")
 def footing_punching_shear(
     Pu_kN: float,
@@ -109,7 +116,7 @@ def footing_punching_shear(
     ks = min(1.0, 0.5 + beta_c)
 
     # Check if punching perimeter exceeds footing
-    if (a_mm + d_mm) >= L_mm or (b_mm + d_mm) >= B_mm:
+    if not _interior_perimeter_fits(L_mm, B_mm, a_mm, b_mm, d_mm):
         warnings.append(
             "Full-interior punching perimeter is unavailable at or beyond a "
             "footing edge; edge/corner punching is outside this check's scope"

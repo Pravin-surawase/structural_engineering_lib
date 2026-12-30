@@ -521,6 +521,64 @@ def _pad_checks(c: footing_api.ConcentricIsolatedFootingResult) -> list[CheckSum
     checks: list[CheckSummary] = []
     checks.extend(CheckSummary(item, "FAIL") for item in c.failed_checks)
     checks.extend(CheckSummary(item, "HOLD") for item in c.hold_reasons)
+    checks.append(
+        CheckSummary(
+            "soil_pressure",
+            _outcome(c.bearing.is_safe),
+            c.bearing.q_max_kPa,
+            "kPa",
+            c.bearing.q_safe_kPa,
+            combination_id=c.provenance.service_load_combination_id,
+        )
+    )
+    transfer = c.load_transfer
+    checks.append(
+        CheckSummary(
+            "transfer.area",
+            _outcome(transfer.reinforcement_area_is_safe),
+            transfer.provided_transfer_steel_area_mm2,
+            "mm²",
+            transfer.required_transfer_steel_area_mm2,
+        )
+    )
+    bound = transfer.limits.get("maximum_contained_A1_mm2")
+    if isinstance(bound, (float, int)):
+        checks.append(
+            CheckSummary(
+                "transfer.supporting_area",
+                _outcome(transfer.effective_supporting_area_A1_mm2 <= bound),
+                transfer.effective_supporting_area_A1_mm2,
+                "mm²",
+                bound,
+            )
+        )
+    if c.punching:
+        checks.append(
+            CheckSummary(
+                "punching",
+                _outcome(c.punching.is_safe),
+                c.punching.tau_v_nmm2,
+                "N/mm²",
+                c.punching.tau_c_nmm2,
+                effective_depth_mm=c.punching.d_mm,
+                shear_kn=c.punching.Vu_punch_kN,
+                shear_utilization=c.punching.utilization_ratio,
+                combination_id=c.provenance.factored_load_combination_id,
+            )
+        )
+    elif "depth_selection" in c.failed_checks:
+        for trial in c.depth_candidates:
+            checks.append(
+                CheckSummary(
+                    "depth_trial",
+                    trial.status,
+                    trial.overall_thickness_mm,
+                    "mm",
+                    effective_depth_mm=trial.effective_depth_L_mm,
+                    reason=", ".join(trial.reasons),
+                    shear_utilization=trial.punching_shear_utilization,
+                )
+            )
     if c.detailing:
         cage = c.detailing.cage
         if cage:
@@ -559,6 +617,23 @@ def _pad_checks(c: footing_api.ConcentricIsolatedFootingResult) -> list[CheckSum
                     c.bearing.B_mm if mat.direction == "L" else c.bearing.L_mm,
                 )
                 checks.append(check)
+                cut = mat.physical_one_way_shear
+                checks.append(
+                    CheckSummary(
+                        "one_way_shear." + mat.direction,
+                        _outcome(cut.is_safe),
+                        cut.tau_v_nmm2,
+                        "N/mm²",
+                        cut.tau_c_nmm2,
+                        "bottom",
+                        mat.direction,
+                        cut.d_mm,
+                        check.width_mm,
+                        shear_kn=cut.Vu_kN,
+                        shear_utilization=cut.utilization_ratio,
+                        combination_id=c.provenance.factored_load_combination_id,
+                    )
+                )
                 checks.append(
                     replace(
                         check,
@@ -588,6 +663,17 @@ def _pad_checks(c: footing_api.ConcentricIsolatedFootingResult) -> list[CheckSum
                 reason=", ".join((*path.failures, *path.holds)) or None,
             )
         )
+        if path.stress_basis is not None:
+            checks.append(
+                CheckSummary(
+                    "dowel_path.column_transfer",
+                    _outcome("COLUMN_TRANSFER_CAPACITY" not in path.failures),
+                    transfer.excess_force_kN,
+                    "kN",
+                    float(transfer.limits["paired_column_capacity_kN"]),
+                    combination_id=c.provenance.factored_load_combination_id,
+                )
+            )
         for name, usable, required in (
             (
                 "footing",
@@ -595,6 +681,11 @@ def _pad_checks(c: footing_api.ConcentricIsolatedFootingResult) -> list[CheckSum
                 c.load_transfer.required_dowel_development_length_into_footing_mm,
             ),
             ("column", path.usable_column_mm, path.required_lap_mm),
+            (
+                "column_development",
+                path.usable_column_mm,
+                transfer.required_dowel_development_length_into_supported_member_mm,
+            ),
             ("mat_clearance", path.mat_clearance_mm, path.required_mat_clearance_mm),
         ):
             if usable is not None and required is not None:
