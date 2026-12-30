@@ -268,6 +268,8 @@ def test_each_opposed_leg_requires_an_explicit_matching_path(member):
         ("stale_cage", "HOLD"),
         ("changed_columns", "HOLD"),
         ("terminated", "FAIL"),
+        ("terminated_missing", "FAIL"),
+        ("stale_termination", "HOLD"),
         ("diameter", "FAIL"),
         ("missing_bar", "FAIL"),
     ],
@@ -288,6 +290,11 @@ def test_schedules_cannot_borrow_continuity_from_the_other_side(issue, status):
             rows[key]["bars_mm"] = j["trials"]["J2-C1"]["schedules"][key]["bars_mm"]
     elif issue == "terminated":
         rows[EAST]["continuation"] = "terminated"
+    elif issue in ("terminated_missing", "stale_termination"):
+        del rows[WEST]
+        rows[EAST]["continuation"] = "terminated"
+        if issue == "stale_termination":
+            rows[EAST]["revision"] = "B1"
     elif issue == "diameter":
         rows[WEST]["bars_mm"]["X1-2"]["diameter_mm"] = 20
     elif issue == "missing_bar":

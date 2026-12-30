@@ -169,6 +169,18 @@ def test_concurrent_actions_distinct_from_extrema_and_physical_holds():
             "L1-Y-B-23": -2.656985020,
         }
     )
+    # Strength sees each axial component from the same six-component row.
+    node = r["nodes"]["L1-B2"]
+    for case, action in node["actions"].items():
+        assert len(action["ends"]) == 6
+        if action["selector"]["design_use"] == "ultimate":
+            for direction, plane in node["directions"].items():
+                values = plane["cases"][case]["axial_kn"]
+                assert values == {
+                    m: leg["cut"][2 if leg["axis"] == "Z" else 0]
+                    for m, leg in action["ends"].items()
+                    if leg["axis"] in (direction[0], "Z")
+                }
     cuts = [v for line in r["lines"].values() for v in line["rows"].values()]
     assert len(cuts) == 468
     assert sum(v["straight"] == "FAIL" for v in cuts) == 144

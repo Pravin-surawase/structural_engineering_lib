@@ -16,13 +16,13 @@ from structural_lib.codes.is456.beam.connected_detail import (
     through_lengths,
     tie_clearance,
 )
-from structural_lib.codes.is13920.joint_paths import tie_hook_witnesses
+from structural_lib.codes.is13920.joint_paths import tie_axis, tie_hook_witnesses
 from structural_lib.core.errors import InputContractError
 
 from .building_loads import reconcile_building_loads_v1
 from .column_stack import review_column_stack_trial_v1
 from .concurrent_beams import _evaluate, _Trial
-from .contracts.common import model_validate_json_or_error
+from .contracts.common import model_validate_json_or_error, parse_json_or_error
 from .interior_joint import frame_trial_geometry
 
 _Record = dict[str, Any]
@@ -102,29 +102,33 @@ def _column_rows(stack: _Record) -> _Record:
     return rows
 
 
-def _joint_fit(geometry: _Record, cage: ThroughCage, plan: _Trial) -> str:
-    if geometry["straight_trial"] != "CLEAR":
-        return str(geometry["straight_trial"])
-    # Equal end schedules are insufficient when BOTH differ from the section.
-    positions = sorted(
-        (p["start_mm"][1], -p["start_mm"][2], p["diameter_mm"])
-        for p in geometry["paths"]
-        if p["axis"] == "X"
-    )
-    expected = sorted(
-        (b.x_from_left_mm - cage.width_mm / 2, b.y_from_top_mm, b.diameter_mm)
-        for b in cage.bars()
-    )
-    members = next(p["members"] for p in geometry["paths"] if p["axis"] == "X")
-    return (
-        "CLEAR"
-        if (
-            positions == expected
-            and members == plan.members
-            and geometry["beam_revision"] == plan.beam_revision
+def _joint_fit(
+    geometry: _Record, cage: ThroughCage, plan: _Trial
+) -> tuple[str, dict[str, str]]:
+    """Map each through mark to its section bar by actual position and diameter."""
+    pair = geometry["pairs"]["X"]
+    if (
+        pair["members"] != plan.members
+        or geometry["beam_revision"] != plan.beam_revision
+    ):
+        raise ValueError(
+            "The X sections and through schedule require the same spans and revision."
         )
-        else "FAIL"
-    )
+    status = str(geometry["straight_trial"])
+    if pair["status"] != "ALIGNED":
+        return status, {}
+    remaining = {
+        (b.x_from_left_mm - cage.width_mm / 2, b.y_from_top_mm, b.diameter_mm): b.bar_id
+        for b in cage.bars()
+    }
+    marks = {}
+    for p in geometry["paths"]:
+        if p["axis"] == "X":
+            key = p["start_mm"][1], -p["start_mm"][2], p["diameter_mm"]
+            if key not in remaining:
+                return "FAIL", {}
+            marks[p["bar_id"]] = remaining.pop(key)
+    return ("FAIL", {}) if remaining else (status, marks)
 
 
 def _joints(
@@ -132,54 +136,77 @@ def _joints(
     stack: _Record,
     geometry: _Record,
     levels: tuple[float, ...],
-    ends: tuple[ExteriorReturn, ExteriorReturn],
+    ends: tuple[ExteriorReturn | None, ExteriorReturn | None],
 ) -> _Record:
     trial = stack["trial"]
     steel = trial["reinforcement"]
     tie = steel["tie"]
+    restraints = stack["cage"]["paths"]
+    if len(levels) < 2 or not tie or stack["cage"]["status"] != "PASS":
+        return {
+            "status": (
+                stack["cage"]["status"] if stack["cage"]["status"] == "FAIL" else "HOLD"
+            ),
+            "issue": "Require actual hoop levels and a verified tied cage.",
+        }
     outer = trial["b_mm"] / 2 - steel["nominal_cover_mm"] - tie["diameter_mm"] / 2
     step = max(b - a for a, b in pairwise(levels))
-    offsets = {s["tie_id"]: s["station_offset_mm"] for s in steel["cross_ties"]}
     shift = tie["internal_bend_radius_mm"] + tie["diameter_mm"] / 2
+    paths = [p for p in geometry["paths"] if p["axis"] in ("X", "Y")]
     collisions = tie_hook_witnesses(
-        members=geometry["paths"],
-        restraints=stack["cage"]["paths"],
+        members=paths,
+        restraints=restraints,
         width=trial["b_mm"],
         depth=trial["D_mm"],
         levels=levels,
     )
-    paths = [p for p in geometry["paths"] if p["axis"] == "Y"]
-    (diameter,) = {p["diameter_mm"] for p in paths}
-    depths = tuple(sorted({-p["start_mm"][2] for p in paths}))
+    # The actual restrained pair defines the direction, independently of its mark.
+    offsets = {tie_axis(path): path["station_offset_mm"] for path in restraints}
+    crossing: dict[float, set[float]] = {}
+    for path in paths:
+        if path["axis"] == "Y":
+            crossing.setdefault(path["diameter_mm"], set()).add(-path["start_mm"][2])
+    # An empty crossing set still allows an independent failure on the X cage.
     gaps = [
-        tie_clearance(
-            cage,
-            end=end,
-            hoop_levels_mm=levels,
-            hoop_x_mm=outer,
-            tie_mm=tie["diameter_mm"],
-            cross_offsets_mm=(offsets["XT"], offsets["YT"]),
-            cross_shift_mm=shift,
-            crossing_depths_mm=depths,
-            crossing_diameter_mm=diameter,
+        min(
+            tie_clearance(
+                cage,
+                end=end,
+                hoop_levels_mm=levels,
+                hoop_x_mm=outer,
+                tie_mm=tie["diameter_mm"],
+                cross_offsets_mm=(offsets["X"], offsets["Y"]),
+                cross_shift_mm=shift,
+                crossing_diameter_mm=diameter,
+                crossing_depths_mm=tuple(depths),
+            )
+            for diameter, depths in (crossing.items() or [(0.0, set())])
         )
-        for end in (ends[0], None, ends[1])
+        for index, end in enumerate((ends[0], None, ends[1]))
+        if index == 1 or end is not None
     ]
+    zone = max((e.zone_mm for e in ends if e is not None), default=0.0)
     adequate = (
         tie["closed"]
         and step <= tie["spacing_mm"]
-        and levels[0] <= -max(e.zone_mm for e in ends)
-        and levels[-1] >= cage.depth_mm + max(e.zone_mm for e in ends)
+        and levels[0] <= -zone
+        and levels[-1] >= cage.depth_mm + zone
         and all(
             b - a >= max(offsets.values()) + tie["diameter_mm"]
             for a, b in pairwise(levels)
         )
         and min(gaps) > 0
     )
+    complete = len(gaps) == 3 and all(
+        geometry["pairs"][axis]["status"] == "ALIGNED" for axis in "XYZ"
+    )
     return {
-        "gaps_mm": gaps,
+        "restraints": restraints,
+        "gaps_mm": gaps if complete else None,
         "max_step_mm": step,
-        "straight_leg_status": "CLEAR" if adequate else "FAIL",
+        "straight_leg_status": (
+            "FAIL" if not adequate else "CLEAR" if complete else "HOLD"
+        ),
         "unavoidable_hook_clashes": collisions,
         # Hand, perimeter closure and assembly are absent in this legacy input.
         "status": "FAIL" if not adequate or any(collisions.values()) else "HOLD",
@@ -190,7 +217,17 @@ def _details(
     inputs: _Record, scope: _Record, plan: _Trial, geometry: _Record, stack: _Record
 ) -> _Record:
     cage = plan.cage()
-    ends = tuple(ExteriorReturn(**v) for v in inputs["returns"])
+    # An omitted fixture supplies no length or restraint credit. Keep the
+    # two slots in order so one end cannot silently stand in for the other.
+    fixtures = inputs.get("returns")
+    if fixtures is None:
+        fixtures = [None, None]
+    if not isinstance(fixtures, list) or len(fixtures) != 2:
+        raise ValueError("Identify the left and right exterior fixtures separately.")
+    ends = tuple(
+        ExteriorReturn(**{"simultaneous_row_kn": None, **v}) if v is not None else None
+        for v in fixtures
+    )
     a, b = plan.members
     left, right = scope["members"][a], scope["members"][b]
     x0, x1 = left["i_mm"][0], right["j_mm"][0]
@@ -198,12 +235,12 @@ def _details(
     clear = faces[0][1] - faces[0][0]
     trial = stack["trial"]
     if (
-        len(ends) != 2
-        or not cage.side_rows_mm
+        not cage.side_rows_mm
         or x1 <= x0
         or any(
             e.support_mm != trial["b_mm"] or e.cover_mm != plan.end_cover_mm
             for e in ends
+            if e is not None
         )
         or any(
             start * 2 != trial["b_mm"] or stop - start != clear for start, stop in faces
@@ -215,18 +252,64 @@ def _details(
     first, last = ends
     pair = first, last
     supports = {
-        node: check_return(cage, end, centre_x_mm=x, outward=direction)
+        node: (
+            check_return(cage, end, centre_x_mm=x, outward=direction)
+            if end is not None
+            else {"result": "HOLD", "issue": "Missing exterior return."}
+        )
         for node, end, x, direction in (
             (left["i_node"], first, x0, -1),
             (right["j_node"], last, x1, 1),
         )
     }
-    fit = _joint_fit(geometry, cage, plan)
-    evidence = _joints(cage, stack, geometry, tuple(inputs["tie_levels_mm"]), pair)
-    links = link_detail(cage, clear_mm=clear, **inputs["links"])
-    lengths = (
-        through_lengths(cage, x1 - x0 - trial["b_mm"], pair) if fit == "CLEAR" else {}
+    fit, marks = _joint_fit(geometry, cage, plan)
+    evidence = _joints(
+        cage, stack, geometry, tuple(inputs.get("tie_levels_mm") or ()), pair
     )
+    link_plan = inputs.get("links")
+    links = (
+        link_detail(cage, clear_mm=clear, **link_plan)
+        if link_plan
+        and all(
+            link_plan.get(k) is not None for k in ("closed", "angle_deg", "tail_mm")
+        )
+        and len(link_plan.get("stations_mm") or ()) >= 2
+        else {
+            "link_detail": "HOLD",
+            "issue": "Supply the link arrangement on both spans.",
+        }
+    )
+    lengths = (
+        through_lengths(cage, x1 - x0 - trial["b_mm"], (first, last))
+        if fit == "CLEAR"
+        and first is not None
+        and last is not None
+        and all(row["geometry"] == "PASS" for row in supports.values())
+        else {}
+    )
+    # Join the actual marks to the ordered section bars, including the index
+    # in each service stress vector. A cut length is only a nominal quantity.
+    by_id = {bar.bar_id: (index, bar) for index, bar in enumerate(cage.bars())}
+    for path in geometry["paths"]:
+        if path["axis"] != "X" or not marks:
+            continue
+        index, bar = by_id[marks[path["bar_id"]]]
+        main = bar.row in ("top", "bottom")
+        key = "main_cut_mm" if main else "side_cut_mm"
+        path.update(
+            section_bar_id=bar.bar_id,
+            section_bar_index=index,
+            cut_length_mm=lengths.get(key),
+            terminations={
+                node: {
+                    "path": "bend_90" if main else "straight",
+                    "available_mm": row.get(
+                        "net_straight_mm" if main else "side_net_mm"
+                    ),
+                }
+                for node, row in supports.items()
+            },
+        )
     return {
         "supports": supports,
         "joint": geometry,
@@ -285,22 +368,31 @@ def review_connected_beams_v1(
     The exterior fixtures explicitly repeat the central transverse and column
     steel geometry for interference tests only. They carry no strength or
     restraint decision from that stack. The original frame remains loaded.
+    Joint actions are global XYZ at the node in kN and kNm. Face offsets
+    follow each member's positive axis. Nominal bar lengths and individual
+    checks remain diagnostic. A known failure rejects the trial even when
+    other evidence is incomplete. No trial establishes member approval.
     """
     empty: _Record = {
         "trace": "HOLD",
         "eligible": False,
         "member_status": "HOLD",
+        "trial_status": "HOLD",
         "frames": {},
     }
     frame = reconcile_building_loads_v1(
-        capture, scope=scope, scope_sha256=scope_sha256, expected_sha256=expected_sha256
+        capture,
+        scope=scope,
+        scope_sha256=scope_sha256,
+        expected_sha256=expected_sha256,
+        include_load_breaks=True,
     )
     if frame["trace"] != "RECONCILED":
         return {**empty, "issue": frame["issue"]}
     try:
         if sha256(connection).hexdigest() != connection_sha256:
             raise ValueError("Changed connection revision.")
-        data = json.loads(connection)
+        data = parse_json_or_error(connection)
         plan = model_validate_json_or_error(_Trial, encode_packet(data["section"]))
         joint = data["joint"]
         if (
@@ -323,8 +415,8 @@ def review_connected_beams_v1(
                 "column_trial_sha256"
             ],
         )
-        if stack["status"] != "REVIEWED" or stack["cage"]["status"] != "PASS":
-            raise ValueError("Column trial is missing or not admissible.")
+        if stack["status"] != "REVIEWED":
+            raise ValueError("Column trial is missing or inconsistent.")
         geometry = frame_trial_geometry(
             encode_packet(joint),
             trial_id=data["layout"],
@@ -367,15 +459,22 @@ def review_connected_beams_v1(
         IndexError,
     ) as exc:
         return {**empty, "issue": str(exc)}
+    failed = _failures(details, line, stack)
     return {
         **empty,
         "trace": "REVIEWED",
+        "trial_status": "FAIL" if failed else "HOLD",
         "basis": frame["basis"],
         "selectors": schedule["cases"],
-        "failed": _failures(details, line, stack),
+        "failed": failed,
         "frames": actions,
         "details": details,
         "connection_sha256": connection_sha256,
+        "capture_sha256": frame["capture_sha256"],
+        "scope_sha256": frame["scope_sha256"],
+        "beam_components": frame["beam_components"][1:],
+        "column_components": frame["column_components"],
+        "joint_components": frame["support_components"],
         "stack_trial": stack["trial_status"],
         "column_trial_sha256": stack["trial_sha256"],
         "panels": {k: r["panels"] for k, r in cases.items()},

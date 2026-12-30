@@ -162,7 +162,11 @@ def review_concurrent_beams_v1(
     joint transfer, service deformation or combined code approval is inferred.
     """
     frame = reconcile_building_loads_v1(
-        capture, scope=scope, scope_sha256=scope_sha256, expected_sha256=expected_sha256
+        capture,
+        scope=scope,
+        scope_sha256=scope_sha256,
+        expected_sha256=expected_sha256,
+        include_load_breaks=True,
     )
     digest = sha256(trial).hexdigest()
     result: dict[str, Any] = {

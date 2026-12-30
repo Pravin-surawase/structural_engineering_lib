@@ -19,7 +19,12 @@ from structural_lib.codes.is456.staircase import (
     analyze_straight_flight_actions,
 )
 from structural_lib.core.errors import InputContractError
-from structural_lib.core.frame_equilibrium import BEAM_COMPONENTS, Patch, beam_stations
+from structural_lib.core.frame_equilibrium import (
+    BEAM_COMPONENTS,
+    Patch,
+    beam_face_to_end,
+    beam_stations,
+)
 
 from .contracts.beam_continuous import Identifier
 from .contracts.common import StrictPublicModel, model_validate_json_or_error
@@ -430,6 +435,85 @@ def _paths(
     return panels
 
 
+def _joint_transfers(
+    scope: _Scope,
+    data: _Capture,
+    case: str,
+    beams: dict[str, dict[str, list[float]]],
+    columns: dict[str, list[list[float]]],
+    patches: dict[str, list[Patch]],
+    applied: dict[str, list[float]],
+) -> dict[str, Any]:
+    """Retain and reconcile the actual design cuts with each centred joint."""
+    result = {}
+    for node, incident in scope.incidents.items():
+        ends: dict[str, Any] = {}
+        origin: list[float] = []
+        for name, end in incident.items():
+            member = data.members[name]
+            dx, dy, dz = (b - a for a, b in zip(member.i_mm, member.j_mm, strict=True))
+            span = dx + dy + dz
+            far = end == "j"
+            origin = member.j_mm if far else member.i_mm
+            terminal = span if far else 0.0
+            raw = data.rows[case][name][6:] if far else data.rows[case][name][:6]
+            axis: Literal["X", "Y", "Z"]
+            if name in beams:
+                axis = "X" if dx else "Y"
+                face = beams[name][end + "_face"]
+                station, *cut = face
+                _check(
+                    _close(station, scope.faces_mm[name][int(far)]),
+                    "CUT_TRANSFER",
+                    f"{case}/{node}/{name}/{end} does not use the scheduled face.",
+                )
+                recovered, weight, first = beam_face_to_end(
+                    face, axis, end, span, patches[name]
+                )
+            else:
+                axis = "Z"
+                station = terminal
+                cut = columns[name][int(far)]
+                recovered = [-v for v in cut] if far else cut.copy()
+                weight = first = 0.0
+            _check(
+                all(_close(x, y) for x, y in zip(recovered, raw, strict=True)),
+                "CUT_TRANSFER",
+                f"{case}/{node}/{name}/{end} cut differs from the captured end.",
+            )
+            ends[name] = {
+                "element_id": member.element_id,
+                "axis": axis,
+                "end": end,
+                "station_side": "before" if far else "after",
+                "station_mm": station,
+                "offset_from_node_mm": station - terminal,
+                "cut": cut,
+                "stub_downward_kn": weight,
+                "stub_first_moment_knm": first,
+                "recovered_joint_on_element": recovered,
+                "joint_on_element": raw,
+                "element_on_joint": [-v for v in raw],
+            }
+        residual = [
+            fsum([load, *(row["element_on_joint"][i] for row in ends.values())])
+            for i, load in enumerate(applied[node])
+        ]
+        _check(
+            all(_close(v, 0) for v in residual),
+            "JOINT_BALANCE",
+            f"{case}/{node} residual {residual}",
+        )
+        result[node] = {
+            "origin_mm": origin,
+            "selector": data.cases[case].model_dump(),
+            "nodal_on_joint": applied[node],
+            "ends": ends,
+            "residual": residual,
+        }
+    return result
+
+
 def _case(
     s: _Scope,
     d: _Capture,
@@ -469,12 +553,12 @@ def _case(
         weights[kind] += (b - a) * w
     _check(_close(weights["stair_upper"], upper), "STAIR_SUPPORT", k)
 
-    # Sum joint-on-member actions minus the actual external actions at each node.
-    residual = {node: [0.0] * 6 for node in (*s.incidents, *s.bases.values())}
+    applied = {node: [0.0] * 6 for node in s.incidents}
+    residual = {node: [0.0] * 6 for node in s.bases.values()}
     for node in d.nodal:
         factor = h if node.kind == "lateral" else g
         for i, value in enumerate(node.force_kn):
-            residual[node.destination][i] -= factor * value
+            applied[node.destination][i] += factor * value
         if node.kind == "column":
             weights["column"] -= g * node.force_kn[2]
     for support, values in d.reactions[k].items():
@@ -484,35 +568,14 @@ def _case(
     beams = {}
     columns = {}
     column_gravity = {}
-    vertical: dict[str, dict[str, float]] = {
-        node: {
-            "x_beams": 0.0,
-            "y_beams": 0.0,
-            "direct_nodal": 0.0,
-            "upper_column": 0.0,
-            "lower_column": 0.0,
-        }
-        for node in s.incidents
-    }
-    for load in d.nodal:
-        factor = h if load.kind == "lateral" else g
-        vertical[load.destination]["direct_nodal"] -= factor * load.force_kn[2]
     for name, m in d.members.items():
         loads = patches.get(name, [])
         # Full spans, centred seat and symmetric slot all have resultant at L/2.
         gravity = fsum((b - a) * w for a, b, w in loads)
         pair = checked_pair(d, k, name, downward_kn=gravity)
-        for n, end in ((m.i_node, pair[:6]), (m.j_node, pair[6:])):
-            for i, value in enumerate(end):
-                residual[n][i] += value
-            if n in vertical:
-                if name in s.faces_mm:
-                    direction = "x_beams" if m.j_mm[0] > m.i_mm[0] else "y_beams"
-                    vertical[n][direction] += end[2]
-                elif n == m.i_node:
-                    vertical[n]["upper_column"] += end[2]
-                else:
-                    vertical[n]["lower_column"] -= end[2]
+        if m.i_node in residual:
+            for i, value in enumerate(pair[:6]):
+                residual[m.i_node][i] += value
         if name in s.faces_mm:
             beams[name] = beam_stations(
                 pair,
@@ -529,20 +592,36 @@ def _case(
                 "uniform_resultant_kn": gravity,
                 "p_i_minus_p_j_kn": pair[2] + pair[8],
             }
-    for transfer in vertical.values():
-        transfer["residual"] = (
-            transfer["lower_column"]
-            - transfer["upper_column"]
-            - transfer["x_beams"]
-            - transfer["y_beams"]
-            - transfer["direct_nodal"]
-        )
     for joint, errors in residual.items():
         _check(
             all(_close(v, 0) for v in errors),
             "JOINT_BALANCE",
             f"{k}/{joint} residual {errors}",
         )
+    joints = _joint_transfers(s, d, k, beams, columns, patches, applied)
+    vertical = {}
+    for n, joint in joints.items():
+        # The legacy residuals act on the members. Report the same balance
+        # from the node's perspective in the vertical transfer summary.
+        residual[n] = [-v for v in joint["residual"]]
+        transfer = {
+            "x_beams": 0.0,
+            "y_beams": 0.0,
+            "upper_column": 0.0,
+            "lower_column": 0.0,
+            "direct_nodal": -joint["nodal_on_joint"][2],
+            "residual": joint["residual"][2],
+        }
+        for leg in joint["ends"].values():
+            force = leg["element_on_joint"][2]
+            if leg["axis"] == "Z":
+                if leg["end"] == "j":
+                    transfer["lower_column"] += force
+                else:
+                    transfer["upper_column"] -= force
+            else:
+                transfer["x_beams" if leg["axis"] == "X" else "y_beams"] -= force
+        vertical[n] = transfer
     frame = [fsum(row[i] for row in d.reactions[k].values()) for i in range(3)]
     _check(_close(frame[2] + lower, fsum(weights.values())), "LOAD_PATH", k)
     return {
@@ -563,6 +642,7 @@ def _case(
         "columns": columns,
         "column_self_weight": column_gravity,
         "joint_vertical_kn": vertical,
+        "joint_actions": joints,
         "supports": d.reactions[k],
         "joint_count": len(residual),
         "residuals": residual,
@@ -570,6 +650,22 @@ def _case(
             name for name, row in d.reactions[k].items() if row[5] != 0.0
         ),
     }
+
+
+def _joint_actions(
+    frame: dict[str, Any], node: str, *, width_mm: float, depth_mm: float
+) -> dict[str, Any]:
+    """Bind both joint review routes to the same physical column faces."""
+    cases = {k: row["joint_actions"][node] for k, row in frame["cases"].items()}
+    # The frame schedule owns one common geometry for every case.
+    for name, end in next(iter(cases.values()))["ends"].items():
+        if end["axis"] != "Z":
+            size = width_mm if end["axis"] == "X" else depth_mm
+            if abs(2 * abs(end["offset_from_node_mm"]) - size) > 1e-6:
+                raise ValueError(
+                    f"{node}/{name} face does not coincide with the column"
+                )
+    return cases
 
 
 def reconcile_building_loads_v1(
@@ -589,7 +685,9 @@ def reconcile_building_loads_v1(
     weights or column_member_kn_m with one full-height line per segment and
     independently solved cuts. No stiffness, resistance or foundation
     decisions are made here. Set include_load_breaks to add every interior
-    patch boundary. A blocked capture yields no usable partial cases.
+    patch boundary. Joint actions use global XYZ at the node, positive
+    onto the joint. The recorded member cuts use the beam or column
+    convention. A blocked capture yields no usable partial cases.
     """
     result: dict[str, Any] = {
         "trace": "HOLD",
