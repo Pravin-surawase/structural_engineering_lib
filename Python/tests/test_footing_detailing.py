@@ -358,3 +358,25 @@ def test_traceability_decorator_uses_known_ids_without_unknown_clause_warning(ca
     assert not any(
         "Unknown clause reference" in record.message for record in caplog.records
     )
+
+
+def test_transfer_receipt_must_match_concrete_and_steel_in_the_mat_check():
+    for receipt in (
+        _receipt(supporting_concrete_fck_nmm2=40),
+        _receipt(steel_fy_nmm2=250),
+    ):
+        result = _case(load_transfer_result=receipt)
+        assert result.status == "HOLD" and "stale" in result.reasons[0]
+    impossible = _case(
+        load_transfer_result=_receipt(effective_supporting_area_A1_mm2=4000001)
+    )
+    assert impossible.status == "FAIL"
+    assert not impossible.dowel_schedule_link.is_safe
+
+
+@pytest.mark.parametrize("grade,expected", [(40, "PASS"), (45, "HOLD"), (50, "HOLD")])
+def test_mat_grade_is_limited_by_the_physical_shear_table(grade, expected):
+    result = _case(
+        fck=grade, load_transfer_result=_receipt(supporting_concrete_fck_nmm2=grade)
+    )
+    assert result.status == expected

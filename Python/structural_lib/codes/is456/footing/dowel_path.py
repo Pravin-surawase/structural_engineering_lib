@@ -13,7 +13,10 @@ from structural_lib.codes.is456.common.bond import (
     straight_lap_mm,
     tension_bend_credit_mm,
 )
-from structural_lib.codes.is456.footing.load_transfer import LoadTransferResult
+from structural_lib.codes.is456.footing.load_transfer import (
+    LoadTransferResult,
+    _paired_column_capacity_kn,
+)
 from structural_lib.core.footing import FootingDowelPath
 
 
@@ -116,6 +119,14 @@ def check_dowel_path(
     ld = bond_length_mm(
         small, 0.87 * fy, transfer.supported_concrete_design_bond_stress_nmm2
     )
+    # The excess bearing force has to cross both sides of each contact
+    # lap. A permitted diameter difference cannot enlarge the receiving
+    # column bars. The reviewed profile uses one grade on both sides.
+    if transfer.limits.get("steel_fy_nmm2") != fy:
+        raise ValueError("Dowel grade differs from the transfer calculation.")
+    receiving_capacity_kn = _paired_column_capacity_kn(n, main, fy)
+    if transfer.excess_force_kN > receiving_capacity_kn:
+        failures.append("COLUMN_TRANSFER_CAPACITY")
     # Vertical bars include the corner pairs. No horizontal top-cast laps.
     congested = cover < 2 * small or (clear is not None and clear < max(75, 6 * small))
     lap = straight_lap_mm(

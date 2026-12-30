@@ -7,7 +7,7 @@
     "new_or_changed_deviations": "FAIL_UNLESS_EXPLICITLY_REVIEWED"
   },
   "claim_surface_matrix_schema_version": "claim-surface-matrix/v1",
-  "generated": "2026-12-29",
+  "generated": "2026-12-30",
   "package_version": "0.35.0",
   "release_channel": "normal",
   "classifications": {
@@ -23932,7 +23932,7 @@
       "module": "structural_lib.design.is456.isolated_footing",
       "export_classification": "preview",
       "declared_export_count": 20,
-      "classified_symbol_count": 31,
+      "classified_symbol_count": 30,
       "symbols": [
         {
           "name": "CanonicalFamilyResultV1",
@@ -24505,23 +24505,6 @@
             "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
             "obligations": [],
             "signature": "(model: 'type[_ModelT]', value: 'str | bytes') -> '_ModelT'",
-            "docstring_sections": [],
-            "missing_docstring_sections": [],
-            "example_ids": []
-          }
-        },
-        {
-          "name": "model_validate_or_error",
-          "qualified_name": "structural_lib.design.is456.isolated_footing.model_validate_or_error",
-          "kind": "function",
-          "classification": "internal",
-          "declared_export": false,
-          "defined_in": "structural_lib.services.contracts.common",
-          "claim_disposition": "internal",
-          "documentation": {
-            "role": "INTERNAL_NO_PUBLIC_DOCUMENTATION",
-            "obligations": [],
-            "signature": "(model: 'type[_ModelT]', value: 'Any', *, path_prefix: 'str | None' = None) -> '_ModelT'",
             "docstring_sections": [],
             "missing_docstring_sections": [],
             "example_ids": []

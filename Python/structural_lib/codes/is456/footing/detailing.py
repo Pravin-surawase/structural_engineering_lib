@@ -29,12 +29,14 @@ from structural_lib.codes.is456.footing.load_transfer import (
     AMENDMENT_6_SOURCE_ID,
     IS456_CONSOLIDATED_SOURCE_ID,
     LoadTransferResult,
+    _bind_transfer_to_pad,
 )
 from structural_lib.codes.is456.footing.one_way_shear import (
     FootingShearDirections,
     _section,
     _shear_area_floor,
 )
+from structural_lib.codes.is456.footing.punching_shear import _interior_perimeter_fits
 from structural_lib.codes.is456.tables import _continuing_tension_percent
 from structural_lib.codes.is456.traceability import clause
 from structural_lib.core.data_types import FootingOneWayShearResult
@@ -51,7 +53,7 @@ __all__ = [
 ]
 
 _DIAMETERS = (10, 12, 16, 20, 25, 32)
-_FCK = (20, 25, 30, 35, 40, 45, 50)
+_FCK = (20, 25, 30, 35, 40)
 _CONTRACT_VERSION = "FOOT-ISO-DETAILING-P3-V1"
 _SUPPORTED_CASE = "concentric_uniform_depth_isolated_square_or_rectangular_footing"
 _LOAD_TRANSFER_SUPPORTED_CASE = (
@@ -65,6 +67,7 @@ _CLAUSE_REFS = (
     "34.3",
     "34.3.1",
     "34.5.1",
+    "34.5.2",
     "26.5.2.1",
     "26.5.2.2",
     "26.3.2",
@@ -213,6 +216,19 @@ class FootingDetailingResult:
     dowel_schedule_link: FootingDowelScheduleLink
     accepted_load_transfer: LoadTransferResult
     cage: FootingCageCheck | None = None
+
+    @property
+    def strength_failures(self) -> tuple[str, ...]:
+        """A failed physical check governs even when a preliminary screen passed."""
+        failures = []
+        if self.final_one_way_shear and not self.final_one_way_shear.is_safe:
+            failures.append("one_way_shear")
+        if any(
+            bar and not bar.supplied_flexure.moment_passed
+            for bar in (self.lower, self.upper)
+        ):
+            failures.append("supplied_flexure")
+        return tuple(failures)
 
 
 def _area(phi_mm: float) -> float:
@@ -585,7 +601,13 @@ def detail_isolated_footing_bottom_steel(
     if (
         load_transfer_result.supported_case != _LOAD_TRANSFER_SUPPORTED_CASE
         or not set(_SOURCE_IDS).issubset(load_transfer_result.source_ids)
-        or not math.isclose(load_transfer_result.Pu_kN, Pu_kN, abs_tol=1e-9)
+        or load_transfer_result.limits.get("supporting_concrete_fck_nmm2") != fck
+        or load_transfer_result.limits.get("steel_fy_nmm2") != fy
+        or load_transfer_result.compression_only
+        != (dowel_path is not None and dowel_path.stress_basis == "compression")
+        or load_transfer_result.development_stress_nmm2
+        != ((dowel_path.compression_stress_nmm2 if dowel_path else None) or 0.87 * fy)
+        or load_transfer_result.Pu_kN != Pu_kN
         or not math.isclose(
             load_transfer_result.loaded_area_A2_mm2,
             column_L_mm * column_B_mm,
@@ -619,7 +641,7 @@ def detail_isolated_footing_bottom_steel(
             lower_direction,
             upper_direction,
         )
-    if not exposure_is_approved or not exposure_basis.strip():
+    if exposure_is_approved is not True or not exposure_basis.strip():
         return _result(
             "HOLD",
             "An explicit approved exposure and cover basis is required.",
@@ -703,7 +725,7 @@ def detail_isolated_footing_bottom_steel(
         or extension_after_bend_mm is None
         or not isinstance(bend_geometry_source_reference, str)
         or not bend_geometry_source_reference.strip()
-        or not bend_geometry_source_is_approved
+        or bend_geometry_source_is_approved is not True
     ):
         return _result(
             "HOLD",
@@ -749,6 +771,9 @@ def detail_isolated_footing_bottom_steel(
             lower_direction,
             upper_direction,
         )
+    load_transfer_result = _bind_transfer_to_pad(
+        load_transfer_result, L_mm, B_mm, column_L_mm, column_B_mm, D_mm
+    )
     if not math.isclose(
         analysis_d_L_mm,
         analysis_d_B_mm,
@@ -797,7 +822,7 @@ def detail_isolated_footing_bottom_steel(
         ]
     ] = []
     pressure = net_upward_pressure_nmm2(Pu_kN, L_mm, B_mm)
-    supplied_flexure_failure = False
+    failed_strength: FootingDetailingResult | None = None
     implicit_arrangement_choice_required = False
     numeric_failure_found = False
     provided_pt_shear_failure_found = False
@@ -983,10 +1008,6 @@ def detail_isolated_footing_bottom_steel(
                     fck_n_per_mm2=fck,
                     fy_n_per_mm2=fy,
                 )
-                if not supplied.moment_passed:
-                    supplied_flexure_failure = True
-                    pair_numeric_failure = True
-                    break
                 # Table 19 note. Only continuing longitudinal steel earns
                 # increased shear strength at the physical section.
                 straight_run = (
@@ -1008,10 +1029,6 @@ def detail_isolated_footing_bottom_steel(
                     physical_pt,
                     direction,
                 )
-                if not physical_shear.is_safe:
-                    provided_pt_shear_failure_found = True
-                    pair_numeric_failure = True
-                    break
                 details[typed_direction] = FootingDirectionDetail(
                     supplied_flexure=supplied,
                     shear_area_floor_mm2=shear_floor,
@@ -1071,6 +1088,40 @@ def detail_isolated_footing_bottom_steel(
                 max(pair),
                 pair,
             )
+            l_detail = details["L"]
+            b_detail = details["B"]
+            actual_provided_pt_percent = {
+                "L": l_detail.provided_area_mm2 / (B_mm * analysis_d_L_mm) * 100.0,
+                "B": b_detail.provided_area_mm2 / (L_mm * analysis_d_B_mm) * 100.0,
+            }
+            # The nominal analysis-depth ratios describe provision only.
+            # Reusing them as a second check would move the sections and
+            # restore credit for bars ending short of the required run.
+            final_one_way_shear = FootingShearDirections(
+                l_detail.physical_one_way_shear, b_detail.physical_one_way_shear
+            ).governing
+            # Retain the complete physical pair for diagnosis if no stronger
+            # alternative survives. Never substitute the screening percentage.
+            if not final_one_way_shear.is_safe or not all(
+                bar.supplied_flexure.moment_passed for bar in details.values()
+            ):
+                if failed_strength is None:
+                    failed_strength = _result(
+                        "FAIL",
+                        (
+                            "Physical one-way shear exceeds the strength of the continuing steel."
+                            if not final_one_way_shear.is_safe
+                            else "Supplied steel fails strain or flexural resistance."
+                        ),
+                        load_transfer_result,
+                        lower_direction,
+                        upper_direction,
+                        lower=details[lower_direction],
+                        upper=details[upper_direction],
+                        actual_provided_pt_percent=actual_provided_pt_percent,
+                        final_one_way_shear=final_one_way_shear,
+                    )
+                continue
             if pair_anchorage_failure or pair_geometry_failure:
                 failed_end_candidates.append(
                     (
@@ -1086,18 +1137,6 @@ def detail_isolated_footing_bottom_steel(
                         implicit_arrangement_choice_required = True
                 continue
 
-            l_detail = details["L"]
-            b_detail = details["B"]
-            actual_provided_pt_percent = {
-                "L": l_detail.provided_area_mm2 / (B_mm * analysis_d_L_mm) * 100.0,
-                "B": b_detail.provided_area_mm2 / (L_mm * analysis_d_B_mm) * 100.0,
-            }
-            # The nominal analysis-depth ratios describe provision only.
-            # Reusing them as a second check would move the sections and
-            # restore credit for bars ending short of the required run.
-            final_one_way_shear = FootingShearDirections(
-                l_detail.physical_one_way_shear, b_detail.physical_one_way_shear
-            ).governing
             candidates.append(
                 (
                     sort_key,
@@ -1143,13 +1182,13 @@ def detail_isolated_footing_bottom_steel(
                 "No permitted schedule provides the exact required development "
                 "length with the selected end arrangement."
             )
-        elif provided_pt_shear_failure_found:
+        elif provided_pt_shear_failure_found and failed_strength is None:
             failure_reason = (
                 "No permitted buildable schedule passes one-way shear using its "
                 "continuing reinforcement at both physical cuts."
             )
-        elif supplied_flexure_failure:
-            failure_reason = "No permitted layout passes supplied steel strain and flexural resistance."
+        elif failed_strength is not None:
+            return failed_strength
         elif numeric_failure_found:
             failure_reason = (
                 "No permitted straight-bar arrangement satisfies physical depth, "
@@ -1209,13 +1248,33 @@ def detail_isolated_footing_bottom_steel(
                 bottom_diameters_mm=(lower.diameter_mm, upper.diameter_mm),
             ).failures
         )
-        rank = 2 if blocked or cage.status == "FAIL" else int(cage.status == "HOLD")
+        # A conservative common depth bounds demand only while the
+        # interior perimeter also exists at the shallower actual layer.
+        interior = _interior_perimeter_fits(
+            L_mm,
+            B_mm,
+            column_L_mm,
+            column_B_mm,
+            min(lower.physical_effective_depth_mm, upper.physical_effective_depth_mm),
+        )
+        rank = (
+            2
+            if blocked or cage.status == "FAIL"
+            else int(cage.status == "HOLD" or not interior)
+        )
         if rank >= best_rank:
             continue
         best_rank = rank
         status = cage.status
+        reasons = list(cage.reasons)
+        if D_mm > 1000:
+            reasons.append(
+                "Cl. 34.5.2 requires 360 mm²/m each way on each face above 1 m. Top steel is unverified."
+            )
+            if status == "PASS":
+                status = "HOLD"
         reason = (
-            ", ".join(cage.reasons)
+            ", ".join(reasons)
             or "Bottom mat checks passed. Verify the dowel path separately."
         )
         if not load_transfer_result.is_safe:
@@ -1235,6 +1294,7 @@ def detail_isolated_footing_bottom_steel(
         )
         if rank == 0 or (
             rank == 1
+            and interior
             and cage.nominal_status == "PASS"
             and mat_transverse_tolerance_mm is None
         ):

@@ -13,6 +13,7 @@ Functions:
 from __future__ import annotations
 
 import math
+from fractions import Fraction
 
 from structural_lib.codes.is456.footing._common import require_finite_real
 from structural_lib.codes.is456.traceability import clause
@@ -102,24 +103,17 @@ def size_footing(
             details={"a_mm": a_mm, "b_mm": b_mm},
         )
 
-    # Required area in mm²  (q_safe_kPa = kN/m² → convert to kN/mm²)
-    q_safe_knmm2 = q_safe_kPa / 1e6  # kPa → kN/mm²
-    A_req_mm2 = P_service_kN / q_safe_knmm2
-
+    # Compare grid areas in the submitted decimal units. Rounding kPa to
+    # kN/mm² before division can add an entire grid step at equality.
+    load = Fraction(str(P_service_kN)) * 1_000_000
+    required_area = load / Fraction(str(q_safe_kPa))
     warnings: list[str] = []
-
-    if footing_type == FootingType.ISOLATED_SQUARE:
-        L_mm = math.ceil(math.sqrt(A_req_mm2) / 50) * 50  # Round up to 50mm
-        B_mm = L_mm
-    else:
-        # Rectangular: maintain column aspect ratio
-        aspect = a_mm / b_mm if b_mm > 0 else 1.0
-        B_mm_raw = math.sqrt(A_req_mm2 / aspect)
-        B_mm = math.ceil(B_mm_raw / 50) * 50
-        L_mm = math.ceil((A_req_mm2 / B_mm) / 50) * 50
-        # Ensure area is sufficient after rounding
-        if L_mm * B_mm < A_req_mm2:
-            L_mm += 50
+    square = footing_type == FootingType.ISOLATED_SQUARE
+    aspect = Fraction(1) if square else Fraction(str(a_mm)) / Fraction(str(b_mm))
+    cells_squared = required_area / (aspect * 50**2)
+    # Smallest integer n with n² >= cells_squared, including exact ties.
+    B_mm = 50 * (1 + math.isqrt(math.ceil(cells_squared) - 1))
+    L_mm = B_mm if square else 50 * math.ceil(required_area / (50 * B_mm))
 
     # Ensure footing is larger than column
     if L_mm <= a_mm:
@@ -127,12 +121,15 @@ def size_footing(
     if B_mm <= b_mm:
         B_mm = math.ceil((b_mm + 200) / 50) * 50
 
+    if square:
+        L_mm = B_mm = max(L_mm, B_mm)
+
     # Bearing pressure check (at service loads)
     A_provided_mm2 = L_mm * B_mm
 
-    if abs(M_service_kNm) < 1e-3:
+    if M_service_kNm == 0:
         # Concentric: uniform pressure
-        q_max_kPa = (P_service_kN / A_provided_mm2) * 1e6  # kN/mm² → kPa
+        q_max_kPa = float(load / A_provided_mm2)
         q_min_kPa = q_max_kPa
         pressure_type = "uniform"
     else:
@@ -370,13 +367,18 @@ def check_bearing_pressure(
     if effective_supporting_area_A1_mm2 is None:
         A1_mm2 = A2_mm2
     else:
-        if not effective_supporting_area_is_approved:
+        if effective_supporting_area_is_approved is not True:
             raise ValidationError(
                 "effective A1 must be approved; full footing plan area cannot be assumed",
                 details={
                     "effective_supporting_area_A1_mm2": effective_supporting_area_A1_mm2,
                     "effective_supporting_area_is_approved": False,
                 },
+                clause_ref="Cl. 34.4",
+            )
+        if effective_supporting_area_A1_mm2 > footing_B_mm * footing_L_mm:
+            raise ValidationError(
+                "Effective A1 cannot exceed the footing plan area.",
                 clause_ref="Cl. 34.4",
             )
         A1_mm2 = effective_supporting_area_A1_mm2
