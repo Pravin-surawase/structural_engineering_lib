@@ -1,14 +1,25 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-08-16
+last_updated: 2026-12-30
 doc_type: reference
 task: INDIA-2-FOUNDATION-COMBINED-B
 ---
 
 # INDIA-2-FOUNDATION-COMBINED-B Strength Evidence
 
+## Current interpretation
+
+The original 6 m benchmark below is a **FAIL** on 0.35.0 and on the
+[F11 replay](../planning/engineering-verification.md#f11-combined-footing-results).
+Its bottom bars have 700 mm of covered straight run against 725 mm
+required. Retain the original figures for traceability. The separate
+[7.2 m example](footing-system-reference-replay.md#symmetric-combined-footing)
+has different geometry and remains a passing control.
+
 ## Accepted outcome
+
+The following record describes the original implementation.
 
 COMBINED-B implements only the G0-frozen pure IS 456 strength composition for
 two identical square columns carrying equal concentric axial compression on one
@@ -115,8 +126,8 @@ closed before a result.
 
 The actual longitudinal and transverse reinforcement percentages are retained
 separately from the explicit `0.15 percent` lower Table 19 lookup boundary.
-All represented checks pass, aggregate disposition is `PASS`, qualified review
-is true, and complete engineering approval is false.
+The historical `PASS` used the declared 800 mm without checking the
+covered end projection. The current interpretation above supersedes it.
 
 ## Retained holds
 
