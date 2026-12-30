@@ -1,6 +1,7 @@
 """Replay each checked candidate against independent signed equilibrium."""
 
 import json
+import math
 from copy import deepcopy
 from pathlib import Path
 
@@ -14,6 +15,33 @@ REFERENCE = json.loads(
         / "docs/verification/library-029-flow02-beam-catalogue.json"
     ).read_text(encoding="utf-8")
 )
+
+
+def _bottom_strain_fails(key):
+    # Force at the limiting plane, independent of the production solver.
+    # Compression +, tension -. For a negative residual the equilibrium
+    # root is deeper. Top 2Ø20 at 55 mm lies in the constant concrete block.
+    x = 520 * 0.0035 / (0.0055 + 500 / 230000)
+    fyd = 500 / 1.15
+
+    # Fig 23 linear interpolation for compressed steel and the inner layer.
+    def stress(depth):
+        eps = abs(0.0035 * (1 - depth / x))
+        knots = [
+            (f * fyd / 200000 + e, f * fyd)
+            for f, e in ((0.90, 0.0003), (0.95, 0.0007), (0.975, 0.001), (1, 0.002))
+        ]
+        for (a, u), (b, v) in zip(knots, knots[1:], strict=False):
+            if a <= eps <= b:
+                return u + (v - u) * (eps - a) / (b - a)
+        raise AssertionError("outside the tabulated branches for this catalogue")
+
+    outer, inner = (
+        int(n) * math.pi * int(dia) ** 2 / 4
+        for n, dia in (group.split("x") for group in key.split("/"))
+    )
+    compression = 0.36 * 30 * 300 * x + 200 * math.pi * (stress(55) - 0.67 * 30 / 1.5)
+    return compression < outer * fyd + inner * stress(450)
 
 
 def test_catalogue_matches_all_independent_candidates():
@@ -41,14 +69,23 @@ def test_catalogue_matches_all_independent_candidates():
     assert data["evaluated"][first]["rank"][:2] == data["evaluated"][second]["rank"][:2]
     assert data["eligible_ids"].index(first) < data["eligible_ids"].index(second)
     assert data["catalogue_count"] == len(expected["evaluated"]) == 81
+    assert sum(map(_bottom_strain_fails, expected["evaluated"])) == 24
     for key, reference in expected["evaluated"].items():
         actual = data["evaluated"][key]
         assert actual["status"] == reference["status"]
-        assert actual["governing_row_id"] == reference["governing_row_id"]
         assert actual["bottom_area_mm2"] == pytest.approx(reference["bottom_area_mm2"])
-        assert actual["capacities_knm"] == pytest.approx(
+        # The historical fixture called every equilibrium moment a capacity.
+        assert actual["equilibrium_moments_knm"] == pytest.approx(
             reference["capacities_knm"], rel=1e-8
         )
+        capacities = dict(reference["capacities_knm"])
+        if _bottom_strain_fails(key):
+            assert "FLEXURE.OVER_REINFORCED" in actual["issue_codes"]
+            assert actual["governing_row_id"] == "SAG:SECTION"
+            capacities["bottom"] = None
+        else:
+            assert actual["governing_row_id"] == reference["governing_row_id"]
+        assert actual["capacities_knm"] == pytest.approx(capacities, rel=1e-8)
     section = data["selected"]
     assert (
         section["request"]["reinforcement_revision"]
@@ -59,6 +96,7 @@ def test_catalogue_matches_all_independent_candidates():
     assert replay.to_dict() == section
     report = beam.render_section_catalogue_html(result)
     assert "2x20/2x16" in report
+    assert "FLEXURE.OVER_REINFORCED" in report
     assert result.to_dict()["envelope"]["result_identity"]["input_hash"] in report
 
 

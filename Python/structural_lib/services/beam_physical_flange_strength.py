@@ -347,18 +347,16 @@ def check_physical_flange_strength(
     }
     nominal = {
         "nominal_capacity_knm": {
-            face.value: float(res.outputs["capacity_knm"])
+            face.value: res.outputs["capacity_knm"]
             for face, res in nominal_flexure.items()
         },
-        "web_only_hogging_capacity_knm": float(
-            nominal_web[Face.TOP].outputs["capacity_knm"]
-        ),
+        "web_only_hogging_capacity_knm": nominal_web[Face.TOP].outputs["capacity_knm"],
         "nominal_web_shear_capacity_kn": {
             face.value: float(res.outputs["provided_capacity_kn"])
             for face, res in nominal_shear.items()
         },
         "adverse_capacity_knm": {
-            face.value: float(res.outputs["capacity_knm"])
+            face.value: res.outputs["capacity_knm"]
             for face, res in adverse_flexure.items()
         },
         "adverse_web_shear_capacity_kn": {

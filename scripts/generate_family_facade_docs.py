@@ -1850,7 +1850,7 @@ def _beam_supplied_page(namespace: Mapping[str, Any]) -> str:
     return f'''---
 owner: Main Agent
 status: active
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 doc_type: guide
 complexity: advanced
 tags: [beam, supplied-reinforcement, canonical-api, lib-pro-015-d1]
@@ -1915,9 +1915,16 @@ Read `result.longitudinal.checks["physical_flexure"]` for the physical
 section decision. The check uses every bar's depth from its declared face,
 including the opposite group. It shares the equilibrium calculation, steel
 limits and moment check with signed sections. The signed moment is negative
-for top tension. A moment utilization below one can still accompany
-`FLEXURE.OVER_REINFORCED` when the equilibrium neutral axis exceeds its limit.
-Layer depths alone cannot establish horizontal bar positions or cage fit.
+for top tension. Layer depths alone cannot establish horizontal bar positions
+or cage fit.
+
+In source after 0.35.0, `FLEXURE.OVER_REINFORCED` retains
+`equilibrium_moment_knm` and the measured and minimum tensile strains.
+The strain criterion fails. Read `capacity_knm`, `moment_pass` and
+`utilization` as unavailable (Python `None`, JSON `null`). An ordinary
+moment overload retains the resistance and ratio with `moment_pass=False`.
+Check the criterion and issues before using any ratio. Recompute older
+requests because 0.35.0 could return a low ratio for a strain failure.
 
 Keep both status fields in automation. If support evidence is missing,
 `result.status` stays `HOLD`. A known failure still gives

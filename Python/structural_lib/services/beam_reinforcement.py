@@ -431,7 +431,10 @@ def _evaluate_physical_flexure(
         "method_revision_id": capacity.provenance.method_revision_id,
         "code_data_revision_id": capacity.provenance.code_data_revision_id,
         "source_references": list(capacity.provenance.source_references),
-        "capacity_knm": capacity.outputs.get("capacity_knm"),
+        "equilibrium_moment_knm": capacity.outputs.get("equilibrium_moment_knm"),
+        "capacity_knm": decision.capacity_knm if decision else None,
+        "maximum_tension_strain": capacity.outputs.get("maximum_tension_strain"),
+        "minimum_tension_strain": capacity.outputs.get("minimum_tension_strain"),
         "effective_depth_mm": capacity.outputs.get("effective_depth_mm"),
         "compression_steel_depth_mm": capacity.outputs.get(
             "compression_steel_depth_mm"
@@ -449,26 +452,17 @@ def _evaluate_physical_flexure(
         "moment_pass": decision.moment_pass if decision else None,
     }
     issues = [
-        {"code": item.code, "path": "reinforcement", "message": item.message}
-        for item in capacity.diagnostics
+        {
+            "code": item.code,
+            "path": (
+                "actions.mu_knm"
+                if item.code == "FLEXURE.MOMENT_EXCEEDED"
+                else "reinforcement"
+            ),
+            "message": item.message,
+        }
+        for item in (decision.diagnostics if decision else capacity.diagnostics)
     ]
-    if decision is not None:
-        if not decision.minimum_steel_pass or not decision.maximum_steel_pass:
-            issues.append(
-                {
-                    "code": "FLEXURE.STEEL_LIMIT",
-                    "path": "reinforcement",
-                    "message": "The physical section violates a longitudinal steel area limit.",
-                }
-            )
-        if not decision.moment_pass:
-            issues.append(
-                {
-                    "code": "FLEXURE.MOMENT_EXCEEDED",
-                    "path": "actions.mu_knm",
-                    "message": "The factored moment exceeds the supplied section resistance.",
-                }
-            )
     return evidence, issues
 
 

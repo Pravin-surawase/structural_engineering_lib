@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 doc_type: guide
 complexity: advanced
 tags: [beam, flexure, shear, multilayer, is456]
@@ -70,9 +70,22 @@ for shear, kN·m for bending and torsion, and N/mm² for material strengths.
 | `bars` | 4–40 bars with at least two per face and unique `bar_id`. Give each bar's `face` (`top` or `bottom`), `diameter_mm` 8–40, `x_from_left_mm` and `y_from_top_mm`. In the signed section, `layer` defaults to 1. Use layer numbers 1–4 in sequence from the outside inward on each face. |
 | `stations` | Up to 300 entries, each with a unique `station_id`, `x_mm` from 0 to 30,000 and a `side` of `LEFT`, `RIGHT` or `CONTINUOUS`. Use one `CONTINUOUS` station for the section check. |
 | `combinations` | 1–100 entries with a unique `combination_id`, a `kind` of `ULS`, `SLS` or `SUSTAINED_SLS`, and 1–300 distinct `required_station_ids`. |
-| `actions` | Up to 10,000 actual rows with distinct `row_id` and `combination_id`/`station_id` pairs. Give signed `mu_knm` and `vu_kn` from the same row. Optional `tu_knm` defaults to zero. Nonzero torsion leaves interaction on HOLD. The current source preserves independent bending and shear failures on that row. |
+| `actions` | Up to 10,000 actual rows with distinct `row_id` and `combination_id`/`station_id` pairs. Give signed `mu_knm` and `vu_kn` from the same row. On the simple V1 section, omitted `tu_knm` assumes zero for the scoped M/V check. Explicit null is invalid. Nonzero torsion leaves interaction on HOLD. A known bending or shear failure survives. |
 | `flange` | Optional for the signed section. Omit it or pass null for a rectangle. A flange needs `kind` (`t_beam` or `l_beam`), `thickness_mm` below the full depth, `left_overhang_mm`, `right_overhang_mm`, positive `zero_moment_distance_mm`, and `monolithic=True`. Use two positive overhangs for T and one positive overhang for L. |
 | `straight_bars` | Omit or pass null for a signed section. The continuous and cantilever workflows use this field for member anchorage. |
+
+## Preserving torque evidence
+
+In source after 0.35.0, inspect `action.supplied_torsion_knm` on the typed
+request. It returns `None` for omission, even though the compatibility
+value `action.tu_knm` is zero. The result row records `torsion_basis` as
+`assumed_zero` or `supplied`. Use the validated request's ordinary JSON
+for replay. Dropping defaults can lose a supplied zero. Layered requests
+that require torque still need an explicit value.
+
+Earlier exports may already contain a defaulted zero. Confirm it against
+the source analysis before claiming a complete action set. A successful
+M/V check alone cannot establish torsional adequacy.
 
 ## Python calls and results
 
@@ -95,7 +108,10 @@ reproduces the same strengths. T identity with one overhang fails intake.
 The 300 × 600 mm M30 multilayer specimen has two bottom 3Ø25 layers at 520 mm
 and 450 mm from the top, giving a tension centroid at 485 mm in sagging. The
 equilibrium neutral axis is 283.488 mm, beyond the 237.167 mm limiting depth.
-The sagging row fails despite resistance exceeding the supplied 200 kN·m.
+The sagging row fails strain. The equilibrium moment exceeds 200 kN·m
+but cannot serve as resistance. In source after 0.35.0 this row has
+`flexure_pass=False`, an issue in `flexure_issues` and no flexure ratio.
+Keep failed rows when selecting the governing combination.
 Reducing the bottom bars to Ø20 brings the neutral axis to 178.303 mm and
 passes the sagging row. The reversed −200 kN·m row still fails. The
 [independent section replay](../../verification/check_library_029_beam_sections_reference.py)

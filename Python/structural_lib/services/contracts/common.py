@@ -116,23 +116,33 @@ class StrictPublicModel(BaseModel):
         return value
 
 
-class _ExtendedReinforcementV1(StrictPublicModel):
-    """Preserve absence of optional additions to the original v1 wire format."""
+class _PreserveOmittedDefaults(StrictPublicModel):
+    """Retain evidence of omission in both saved inputs and typed copies."""
 
     _extensions: ClassVar[frozenset[str]]
+
+    def _omitted_defaults(self) -> frozenset[str]:
+        # Only discard a genuine default. Keep explicit nulls, zeros and
+        # unexpected values for validation, including on model_copy updates.
+        return frozenset(
+            name
+            for name in self._extensions - self.model_fields_set
+            if getattr(self, name) == type(self).model_fields[name].default
+        )
 
     @pydantic.model_serializer(mode="wrap")
     # A runtime return annotation replaces the detailed output schema with a
     # generic dictionary. Keep the wrapped model's field schema for readers.
-    def _serialize_reinforcement(self, handler):
+    def _serialize_fields(self, handler):
         # type: (pydantic.SerializerFunctionWrapHandler) -> dict[str, Any]
         data: dict[str, Any] = handler(self)
-        # An explicit null is caller data. Never strip a supplied value or
-        # silently change the representation of an older nullable field.
-        for name in self._extensions - self.model_fields_set:
-            if data.get(name) is None:
-                data.pop(name, None)
+        for name in self._omitted_defaults():
+            data.pop(name, None)
         return data
+
+
+class _ExtendedReinforcementV1(_PreserveOmittedDefaults):
+    """Optional reinforcement additions to the original v1 wire format."""
 
 
 def _resolve_schema_node(
@@ -474,12 +484,20 @@ def _validate_copied_input(model: type[_ModelT], value: object) -> _ModelT:
         if isinstance(item, StrictPublicModel):
             # model_dump would silently discard extra actions on a copied model.
             # Keep omitted extensions absent, including on older saved inputs.
+            omitted = (
+                item._omitted_defaults()
+                if isinstance(item, _PreserveOmittedDefaults)
+                else ()
+            )
             return {
                 name: fields(child)
                 for name, child in item
-                if child is not None
-                or name in item.model_fields_set
-                or name not in type(item).model_fields
+                if name not in omitted
+                and (
+                    child is not None
+                    or name in item.model_fields_set
+                    or name not in type(item).model_fields
+                )
             }
         if isinstance(item, Mapping):
             return {key: fields(child) for key, child in item.items()}

@@ -12,6 +12,10 @@ from structural_lib.codes.is456.common.reinforcement import (
     min_steel_area,
 )
 from structural_lib.codes.is456.common.stress_blocks import beam_concrete_block
+from structural_lib.codes.is456.common.supplied_flexure import (
+    _admissible_resistance,
+    _moment_passed,
+)
 from structural_lib.codes.is456.section_materials import (
     ULTIMATE_CONCRETE_STRAIN,
     flexural_strain_limit,
@@ -352,6 +356,8 @@ def _bar_responses(
 def flexural_capacity(request: FlexuralCapacityRequest) -> OperationResult:
     """Return resistance, equilibrium and per-bar outputs for the selected face.
 
+    The equilibrium moment is diagnostic. A failed tensile strain check
+    leaves capacity_knm and its capacity depth unavailable.
     Invalid numeric inputs and physical face values return a rejected-input
     result with field-specific diagnostics and empty outputs.
     """
@@ -361,7 +367,7 @@ def flexural_capacity(request: FlexuralCapacityRequest) -> OperationResult:
 def _flexural_capacity(request: _Section) -> OperationResult:
     """Solve the same per-bar equilibrium for exact positions and layer depths."""
     provenance = _provenance(
-        request.code_data_revision_id, "is456-flexural-capacity-wp01-v3"
+        request.code_data_revision_id, "is456-flexural-capacity-wp01-v4"
     )
     invalid = _capacity_input_issues(request, FLEXURAL_CAPACITY_OPERATION)
     if invalid:
@@ -553,7 +559,7 @@ def _flexural_capacity(request: _Section) -> OperationResult:
                 web_compression = False
     if web_compression:
         provenance = _provenance(
-            request.code_data_revision_id, "is456-flexural-capacity-flanged-web-v1"
+            request.code_data_revision_id, "is456-flexural-capacity-flanged-web-v2"
         )
         # The upper endpoint preserves the full flange branch at the cutoff.
         equilibrium_x = high
@@ -581,7 +587,6 @@ def _flexural_capacity(request: _Section) -> OperationResult:
         for bar in request.bars
     )
     minimum_tension_strain, xu_max = flexural_strain_limit(extreme_depth, fy)
-    over_reinforced = equilibrium_x > xu_max + 1e-8
     used_x = equilibrium_x
     concrete_force, concrete_moment, uses_flange = _concrete_block(
         request, used_x, d_mm
@@ -595,7 +600,12 @@ def _flexural_capacity(request: _Section) -> OperationResult:
     compression_force = math.fsum(
         max(0.0, float(row["net_force_n"])) for row in responses
     )
-    capacity_knm = (concrete_moment + steel_moment) / 1_000_000.0
+    equilibrium_moment = (concrete_moment + steel_moment) / 1_000_000.0
+    tension_strain = max(-float(row["strain"]) for row in responses)
+    capacity_knm = _admissible_resistance(
+        equilibrium_moment, tension_strain, minimum_tension_strain
+    )
+    over_reinforced = capacity_knm is None
     max_area = max_steel_area(request.web_width_mm, request.depth_mm)
     min_area = min_steel_area(request.web_width_mm, d_mm, fy)
     diagnostics: list[Diagnostic] = []
@@ -604,7 +614,9 @@ def _flexural_capacity(request: _Section) -> OperationResult:
             _diagnostic(
                 FLEXURAL_CAPACITY_OPERATION,
                 "FLEXURE.OVER_REINFORCED",
-                "The equilibrium neutral axis exceeds the limiting depth.",
+                f"{request.tension_face.value.title()} tension strain {tension_strain:.9g} "
+                f"is below {minimum_tension_strain:.9g} (IS 456 Cl. 38.1(f)). "
+                "The equilibrium moment is diagnostic only.",
                 "bars",
                 "Revise the supplied longitudinal reinforcement or section.",
             )
@@ -614,10 +626,13 @@ def _flexural_capacity(request: _Section) -> OperationResult:
         inputs,
         {
             "tension_face": request.tension_face,
+            "equilibrium_moment_knm": equilibrium_moment,
             "capacity_knm": capacity_knm,
             "equilibrium_neutral_axis_depth_mm": equilibrium_x,
             "limiting_neutral_axis_depth_mm": xu_max,
-            "capacity_neutral_axis_depth_mm": used_x,
+            "capacity_neutral_axis_depth_mm": (
+                used_x if capacity_knm is not None else None
+            ),
             "effective_depth_mm": d_mm,
             "compression_steel_depth_mm": d_prime_mm,
             "tension_steel_area_mm2": ast,
@@ -631,7 +646,7 @@ def _flexural_capacity(request: _Section) -> OperationResult:
             "compression_steel_force_n": compression_force,
             "bar_responses": responses,
             "force_residual_n": residual(used_x),
-            "maximum_tension_strain": max(-float(row["strain"]) for row in responses),
+            "maximum_tension_strain": tension_strain,
             "minimum_tension_strain": minimum_tension_strain,
             "extreme_tension_depth_mm": extreme_depth,
             "over_reinforced": over_reinforced,
@@ -645,21 +660,27 @@ def _flexural_capacity(request: _Section) -> OperationResult:
 
 @dataclass(frozen=True)
 class _FlexureDecision:
-    capacity_knm: float
+    capacity_knm: float | None
     utilization: float | None
     minimum_steel_pass: bool
     maximum_steel_pass: bool
-    moment_pass: bool
-    passed: bool
+    moment_pass: bool | None
+    diagnostics: tuple[Diagnostic, ...]
+
+    @property
+    def passed(self) -> bool:
+        return (
+            self.minimum_steel_pass
+            and self.maximum_steel_pass
+            and self.moment_pass is True
+        )
 
 
 def _flexure_decision(
     capacity: OperationResult,
     demand_knm: float,
-    *,
-    absolute_tolerance_knm: float | None = None,
 ) -> _FlexureDecision | None:
-    """Check one face. Section rows use relative tolerance, WP01 an absolute one."""
+    """Preserve independent provision failures even without an admissible moment."""
     if (
         capacity.execution is not ExecutionState.COMPLETED
         or capacity.applicability is not ApplicabilityState.APPLICABLE
@@ -675,23 +696,40 @@ def _flexure_decision(
         ast <= float(output["maximum_tension_steel_area_mm2"]) + 1e-9
         and asc <= float(output["maximum_compression_steel_area_mm2"]) + 1e-9
     )
-    resistance = float(output["capacity_knm"])
-    utilization = abs(demand_knm) / resistance if resistance > 0 else None
-    moment_ok = utilization is not None and (
-        utilization <= 1 + 1e-12
-        if absolute_tolerance_knm is None
-        else abs(demand_knm) <= resistance + absolute_tolerance_knm
+    resistance = (
+        output["capacity_knm"]
+        if capacity.engineering is EngineeringState.PASS
+        else None
     )
+    utilization = (
+        abs(demand_knm) / resistance
+        if resistance is not None and resistance > 0
+        else None
+    )
+    moment_ok = _moment_passed(demand_knm, resistance)
+    diagnostics = list(capacity.diagnostics)
+    if not minimum_ok or not maximum_ok:
+        diagnostics.append(
+            _diagnostic(
+                FLEXURE_CHECK_OPERATION,
+                "FLEXURE.STEEL_LIMIT",
+                "The physical section violates a longitudinal steel area limit.",
+                "reinforcement",
+                "Check minimum tension and maximum steel on each face.",
+            )
+        )
+    if moment_ok is False:
+        diagnostics.append(
+            _diagnostic(
+                FLEXURE_CHECK_OPERATION,
+                "FLEXURE.MOMENT_EXCEEDED",
+                "The factored moment exceeds the supplied section resistance.",
+                "actions.mu_knm",
+                "Revise the section or reinforcement.",
+            )
+        )
     return _FlexureDecision(
-        resistance,
-        utilization,
-        minimum_ok,
-        maximum_ok,
-        moment_ok,
-        capacity.engineering is EngineeringState.PASS
-        and minimum_ok
-        and maximum_ok
-        and moment_ok,
+        resistance, utilization, minimum_ok, maximum_ok, moment_ok, tuple(diagnostics)
     )
 
 
@@ -704,7 +742,7 @@ def check_flexure(request: FlexureCheckRequest) -> OperationResult:
     any failure. An incomplete result cannot establish a pass.
     """
     base = request.capacity
-    provenance = _provenance(base.code_data_revision_id, "is456-flexure-check-wp01-v3")
+    provenance = _provenance(base.code_data_revision_id, "is456-flexure-check-wp01-v4")
     moments = {
         "positive_design_moment_knm": request.positive_design_moment_knm,
         "negative_design_moment_knm": request.negative_design_moment_knm,
@@ -784,11 +822,12 @@ def check_flexure(request: FlexureCheckRequest) -> OperationResult:
     failed = False
     for sign, face, demand in demands:
         capacity = flexural_capacity(replace(base, tension_face=face))
-        diagnostics.extend(capacity.diagnostics)
-        decision = _flexure_decision(capacity, demand, absolute_tolerance_knm=1e-9)
+        decision = _flexure_decision(capacity, demand)
         if decision is None:
+            diagnostics.extend(capacity.diagnostics)
             any_rejected |= capacity.execution is ExecutionState.REJECTED_INPUT
             continue
+        diagnostics.extend(decision.diagnostics)
         utilization = decision.utilization
         if utilization is not None:
             utilizations.append(utilization)
@@ -799,7 +838,10 @@ def check_flexure(request: FlexureCheckRequest) -> OperationResult:
                 "sign": sign,
                 "tension_face": face,
                 "demand_knm": demand,
+                "equilibrium_moment_knm": capacity.outputs["equilibrium_moment_knm"],
                 "capacity_knm": decision.capacity_knm,
+                "moment_pass": decision.moment_pass,
+                "failure_codes": [item.code for item in decision.diagnostics],
                 "utilization": utilization,
                 "minimum_steel_pass": decision.minimum_steel_pass,
                 "maximum_steel_pass": decision.maximum_steel_pass,
@@ -833,7 +875,11 @@ def check_flexure(request: FlexureCheckRequest) -> OperationResult:
         )
     outputs = {
         "checks": checks,
-        "governing_utilization": max(utilizations, default=None),
+        "governing_utilization": (
+            max(utilizations, default=None)
+            if len(utilizations) == len(demands)
+            else None
+        ),
     }
     if len(checks) != len(demands):
         return partial_result(

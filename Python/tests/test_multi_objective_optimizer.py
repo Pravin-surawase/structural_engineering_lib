@@ -454,7 +454,15 @@ def test_proposed_rows_govern_the_original_searches(
         over = area * fy / 1.15 > 0.36 * fc * b * limit
         assert ("STRAIN" in c.rejection_reasons) == over
         if over:
-            assert c.resistance_knm is None
+            assert c.resistance_knm is c.flexural_utilization is c.utilization is None
+            assert c.equilibrium_moment_knm > 0
+            assert c.shear_utilization >= 0
+            assert (
+                c.to_dict()["utilization"]
+                is c.to_dict()["flexural_utilization"]
+                is None
+            )
+            assert "utilization unavailable" in get_design_explanation(c)
         else:
             x = area * fy / (1.15 * 0.36 * b * fc)
             resistance = 0.36 * fc * b * x * (d - 0.42 * x) / 1e6

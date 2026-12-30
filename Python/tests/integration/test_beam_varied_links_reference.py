@@ -23,6 +23,22 @@ REFERENCE = json.loads(REFERENCE_PATH.read_text(encoding="utf-8"))
 CASES = REFERENCE["cases"]
 
 
+def test_missing_link_plan_does_not_hide_known_bending_failure():
+    payload = deepcopy(CASES["missing_zone_plan"]["request"])
+    action = next(
+        row for row in payload["member"]["actions"] if row["row_id"] == "U1:SAG-LEFT"
+    )
+    action["mu_knm"] = 500
+    request = beam.load_continuous_detailing(payload)
+    result = beam.check_continuous_detailing(request)
+    assert result.engineering_status.value == "FAIL"
+    assert {"BEAM.LINK_ZONE_BASIS_HELD", "FLEXURE.MOMENT_EXCEEDED"} <= {
+        i.code for i in result.issues
+    }
+    assert result.calculation["bbs"] is None
+    assert "U1:SAG-LEFT" in beam.render_continuous_detailing_html(result)
+
+
 def test_varied_links_reference_is_frozen() -> None:
     assert hashlib.sha256(REFERENCE_PATH.read_bytes()).hexdigest() == REFERENCE_SHA256
 

@@ -694,6 +694,9 @@ class BeamPhysicalFlexureResponseV2(BaseModel):
     method_revision_id: str
     code_data_revision_id: str
     source_references: list[str]
+    equilibrium_moment_knm: float | None
+    maximum_tension_strain: float | None
+    minimum_tension_strain: float | None
     capacity_knm: float | None
     effective_depth_mm: float | None
     compression_steel_depth_mm: float | None

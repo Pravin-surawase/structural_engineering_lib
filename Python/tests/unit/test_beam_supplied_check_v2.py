@@ -179,11 +179,10 @@ def test_supplied_and_signed_sections_share_physical_limits(
     assert signed.ultimate_status == physical["status"] == status
     assert physical["signed_moment_knm"] == moment
     assert physical["tension_face"] == face
-    assert (
-        physical["moment_pass"]
-        and physical["minimum_steel_pass"]
-        and physical["maximum_steel_pass"]
-    )
+    assert physical["minimum_steel_pass"] and physical["maximum_steel_pass"]
+    assert physical["moment_pass"] is (True if status == "PASS" else None)
+    if status == "FAIL":
+        assert physical["capacity_knm"] is physical["utilization"] is None
     assert result.longitudinal.checks["tension_area"]["is_adequate"] is True
     assert result.shear.status == "PASS"
     assert physical["equilibrium_neutral_axis_depth_mm"] == pytest.approx(
@@ -192,6 +191,7 @@ def test_supplied_and_signed_sections_share_physical_limits(
     assert physical["limiting_neutral_axis_depth_mm"] == pytest.approx(limit, abs=1e-8)
     for key in (
         "capacity_knm",
+        "equilibrium_moment_knm",
         "effective_depth_mm",
         "compression_steel_depth_mm",
         "equilibrium_neutral_axis_depth_mm",

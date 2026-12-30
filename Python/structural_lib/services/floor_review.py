@@ -19,7 +19,11 @@ from structural_lib.core.version import get_runtime_version
 
 from . import canonical_beam
 from .batch import validate_project_beam_batch_v1
-from .beam_continuous import check_section_beam
+from .beam_continuous import (
+    BeamContinuousRowResultV1,
+    _governing_rows,
+    check_section_beam,
+)
 from .cli_design import CLIDesignBlockedError, CLIDesignRecordV1
 from .contracts.beam import BeamDesignInputV1
 from .contracts.beam_continuous import BeamSectionCheckRequestV1
@@ -294,10 +298,10 @@ def _evaluate_native(member: dict[str, Any], analysis_revision: str) -> dict[str
         )
         by_station[station].append(row)
     results, statuses = [], []
-    governing: dict[str, dict[str, Any]] = {}
+    checked_by_id: dict[str, BeamContinuousRowResultV1] = {}
+    source_by_id = {row["source_row_id"]: row for row in rows}
     for index, (station, actions) in enumerate(sorted(by_station.items()), start=1):
         station_id = f"station-{index}"
-        source_by_id = {row["source_row_id"]: row for row in actions}
         request = model_validate_or_error(
             BeamSectionCheckRequestV1,
             {
@@ -322,6 +326,7 @@ def _evaluate_native(member: dict[str, Any], analysis_revision: str) -> dict[str
                         "station_id": station_id,
                         "mu_knm": row["m3_nmm"] / 1_000_000,
                         "vu_kn": row["v2_n"] / 1000,
+                        "tu_knm": row["t_nmm"] / 1_000_000,
                     }
                     for row in actions
                 ],
@@ -338,25 +343,21 @@ def _evaluate_native(member: dict[str, Any], analysis_revision: str) -> dict[str
                 "result_envelope": checked.result_envelope.to_dict(),
             }
         )
-        checked_by_id = {row.action.row_id: row for row in checked.rows}
-        for check, row_id in checked.governing_rows.items():
-            row = checked_by_id[row_id]
-            utilization = (
+        checked_by_id.update((row.action.row_id, row) for row in checked.rows)
+    governing = {}
+    for check, row_id in _governing_rows(tuple(checked_by_id.values())).items():
+        row = checked_by_id[row_id]
+        source = source_by_id[row_id]
+        governing[check] = {
+            "utilization": (
                 row.shear_utilization if check == "shear" else row.flexure_utilization
-            )
-            if utilization is not None and (
-                check not in governing or utilization > governing[check]["utilization"]
-            ):
-                source = source_by_id[row_id]
-                governing[check] = {
-                    "utilization": utilization,
-                    "source_row_id": row_id,
-                    "combination": source["load_case_id"],
-                    "station_mm": station,
-                    "m3_nmm": source["m3_nmm"],
-                    "v2_n": source["v2_n"],
-                }
-
+            ),
+            "source_row_id": row_id,
+            "combination": source["load_case_id"],
+            "station_mm": row.station.x_mm,
+            "m3_nmm": source["m3_nmm"],
+            "v2_n": source["v2_n"],
+        }
     return {
         "scope": _PAIRED_SCOPE,
         "calculation_status": "COMPLETED",

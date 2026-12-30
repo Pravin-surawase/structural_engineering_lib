@@ -87,6 +87,7 @@ from structural_lib.services.beam_continuous import (
     BeamContinuousCheckResultV1,
     BeamContinuousRowResultV1,
     _bar_positions,
+    _check_number,
     _check_row,
     _check_station_beam,
     _positive_support_web_capacity,
@@ -806,7 +807,12 @@ def _check_bottom_cutoff(
             if EngineeringState.FAIL in section_states
             else EngineeringStatus.HOLD
         )
-        return None, {}, [issue], status
+        reasons = [
+            StructuralIssueV1(item.code, f"cutoff.{face.value}", item.message)
+            for face, section in flexure.items()
+            for item in section.diagnostics
+        ]
+        return None, {}, [issue, *reasons], status
 
     faces = _support_faces(member)
     web_capacity = (
@@ -1230,10 +1236,30 @@ def _check_lap(
     stress_rows = []
     for row in splice_rows:
         face = Face.TOP if row.action.mu_knm < 0 else Face.BOTTOM
-        capacity = min(
-            float(checked.flexural_sections[face].outputs["capacity_knm"]),
-            float(flexure[face].outputs["capacity_knm"]),
+        demands.append(
+            StationSteelDemand(
+                row.action.row_id,
+                row.station.x_mm,
+                role,
+                float(full_tension["minimum_tension_steel_area_mm2"]),
+                abs(row.action.vu_kn) * 1000,
+                float(shear[tension_face].outputs["provided_capacity_kn"]) * 1000,
+                row.action.row_id,
+            )
         )
+        original_capacity = checked.flexural_sections[face].outputs.get("capacity_knm")
+        partner_capacity = flexure[face].outputs.get("capacity_knm")
+        # The section checks retain the cause. A half-resistance test needs both.
+        if original_capacity is None or partner_capacity is None:
+            held.append(
+                StructuralIssueV1(
+                    "BEAM.LAP_MOMENT_HELD",
+                    f"actions.{row.action.row_id}",
+                    "Both lap layouts need admissible flexural resistance.",
+                )
+            )
+            continue
+        capacity = min(original_capacity, partner_capacity)
         stress_rows.append(
             {
                 "row_id": row.action.row_id,
@@ -1250,17 +1276,6 @@ def _check_lap(
                     "A supplied splice-zone moment exceeds half the signed section resistance.",
                 )
             )
-        demands.append(
-            StationSteelDemand(
-                row.action.row_id,
-                row.station.x_mm,
-                role,
-                float(full_tension["minimum_tension_steel_area_mm2"]),
-                abs(row.action.vu_kn) * 1000,
-                float(shear[tension_face].outputs["provided_capacity_kn"]) * 1000,
-                row.action.row_id,
-            )
-        )
     other_paths = tuple(
         path for path in _longitudinal_paths(member) if path.bar_id != original.bar_id
     )
@@ -1841,8 +1856,10 @@ def _check_placement_strength(
                     )
                 if overlap_start <= row.station.x_mm <= overlap_end and (
                     row.tension_face is not tension_face
-                    or row.flexure_utilization is None
-                    or row.flexure_utilization > 0.5 + 1e-12
+                    or (
+                        row.flexure_utilization is not None
+                        and row.flexure_utilization > 0.5 + 1e-12
+                    )
                 ):
                     failed.append(
                         StructuralIssueV1(
@@ -1956,7 +1973,7 @@ def _record_placement_strength(
         active = [row for row in rows if row.tension_face is face]
         if not active:
             continue
-        moment = float(flexure[face].outputs["capacity_knm"])
+        moment = flexure[face].outputs["capacity_knm"]
         force = float(shear[face].outputs["provided_capacity_kn"])
         summary = worst.setdefault(face.value, {})
         moment_row = min(
@@ -1975,7 +1992,8 @@ def _record_placement_strength(
                 shear_demand_kn=abs(shear_row.action.vu_kn),
                 shear_row_id=shear_row.action.row_id,
             )
-        if moment < summary.get("capacity_knm", math.inf):
+        previous = summary.get("capacity_knm", math.inf)
+        if previous is not None and (moment is None or moment < previous):
             summary.update(capacity_knm=moment, flexure_row_shifts_mm=shifts)
         if force < summary.get("shear_capacity_kn", math.inf):
             summary.update(shear_capacity_kn=force, shear_row_shifts_mm=shifts)
@@ -2582,7 +2600,8 @@ def check_continuous_detailing(
         issues.append(basis_issue)
         status = (
             EngineeringStatus.FAIL
-            if basis_issue.code == "BEAM.LINK_ZONE_PLACEMENT_FAIL"
+            if status is EngineeringStatus.FAIL
+            or basis_issue.code == "BEAM.LINK_ZONE_PLACEMENT_FAIL"
             else EngineeringStatus.HOLD
         )
     if zones:
@@ -3792,8 +3811,8 @@ def _cutoff_section_report(cutoff: dict[str, Any]) -> str:
         f"<td>{row['station']['x_mm']:g}</td>"
         f"<td>{row['action']['mu_knm']:g}</td>"
         f"<td>{row['action']['vu_kn']:g}</td>"
-        f"<td>{row['flexure_utilization']:.3f}</td>"
-        f"<td>{row['shear_utilization']:.3f}</td>"
+        f"<td>{_check_number(row['flexure_utilization'])}</td>"
+        f"<td>{_check_number(row['shear_utilization'])}</td>"
         f"<td>{row['section_status']}</td></tr>"
         for row in cutoff["reduced_section_rows"]
         if not row["diagnostic_only"]
@@ -3901,7 +3920,7 @@ def _layered_section_report(
         web_shear = shear.get(face, {}).get("outputs", {})
         if "capacity_knm" in flex and "provided_capacity_kn" in web_shear:
             rows.append(
-                f"<tr><th>{label}</th><td>{flex['capacity_knm']:.3f}</td>"
+                f"<tr><th>{label}</th><td>{_check_number(flex['capacity_knm'])}</td>"
                 f"<td>{web_shear['provided_capacity_kn']:.3f}</td></tr>"
             )
     flange_width = flexure["bottom"]["effective_inputs"]["flange_width_mm"]["value"]

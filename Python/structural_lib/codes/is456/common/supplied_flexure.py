@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Pravin Surawase
-"""Supplied steel in rectangular pure bending, IS 456 Cl. 38.1."""
+"""IS 456 Cl. 38.1 flexural decisions and rectangular supplied-layer equilibrium."""
 
 from __future__ import annotations
 
@@ -18,6 +18,27 @@ from structural_lib.core.validation import (
     require_positive_real,
     validate_materials,
 )
+
+
+def _admissible_resistance(
+    equilibrium_knm: float, tension_strain: float, minimum_strain: float
+) -> float | None:
+    """Cl. 38.1(f). Allow for convergence of the layer force solve at equality."""
+    if tension_strain >= minimum_strain or math.isclose(
+        tension_strain, minimum_strain, rel_tol=3e-12
+    ):
+        return equilibrium_knm
+    return None
+
+
+def _moment_passed(demand_knm: float, resistance_knm: float | None) -> bool | None:
+    """Compare magnitudes only when the strain plane admits a resistance."""
+    if resistance_knm is None:
+        return None
+    demand = abs(demand_knm)
+    return demand <= resistance_knm or math.isclose(
+        demand, resistance_knm, rel_tol=1e-12
+    )
 
 
 @dataclass(frozen=True)
@@ -100,14 +121,12 @@ def check_supplied_layer(
     else:
         raise ValueError("supplied layer did not reach force equilibrium")
     minimum, x_limit = flexural_strain_limit(d_mm, fy_n_per_mm2)
-    strain_passed = strain >= minimum or math.isclose(strain, minimum, rel_tol=3e-12)
     moment = area_mm2 * stress * (d_mm - 0.42 * x) / 1e6
     if opposite is not None:
         moment += opposite_force * (0.42 * x - opposite.depth_mm) / 1e6
     # Bisection stops on a relative force residual. Resolve equality at
     # that precision, without rounding moment or crediting a fixed kN·m allowance.
-    demand = abs(moment_kn_m)
-    moment_ok = demand <= moment or math.isclose(demand, moment, rel_tol=1e-12)
+    resistance = _admissible_resistance(moment, strain, minimum)
     return SuppliedLayerResistance(
         neutral_axis_mm=x,
         limiting_neutral_axis_mm=x_limit,
@@ -116,7 +135,7 @@ def check_supplied_layer(
         steel_stress_n_per_mm2=stress,
         force_residual_n=residual,
         equilibrium_moment_kn_m=moment,
-        resistance_kn_m=moment if strain_passed else None,
-        strain_passed=strain_passed,
-        moment_passed=moment_ok if strain_passed else None,
+        resistance_kn_m=resistance,
+        strain_passed=resistance is not None,
+        moment_passed=_moment_passed(moment_kn_m, resistance),
     )

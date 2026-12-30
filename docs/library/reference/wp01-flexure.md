@@ -1,7 +1,7 @@
 ---
 owner: Maintainers
 status: active
-last_updated: 2026-12-24
+last_updated: 2026-12-30
 doc_type: reference
 ---
 
@@ -23,7 +23,7 @@ sections with an eligible compression flange. Reverse bending of a flanged
 section uses the web rectangle because the flange is then in tension. Nonzero
 axial interaction is explicitly `not_applicable` for this profile.
 
-Capacity method `is456-flexural-capacity-wp01-v3` uses each bar's actual depth.
+Capacity method `is456-flexural-capacity-wp01-v4` uses each bar's actual depth.
 Plane-section strains are `0.0035*(1-y/x)` with compression positive. Fig 23A
 defines the deformed-steel curve, including the 0.975fy point and design strength
 `fy/1.15`; Fe250 uses a definite yield point. Each compression bar displaces
@@ -38,11 +38,19 @@ equilibrium inspectable. Area-weighted depths remain geometric outputs and
 inputs to minimum-steel and downstream depth checks.
 
 The most strained tension bar must satisfy 38.1(f),
-`fy/(1.15*200000)+0.002`. The limiting axis is derived at that extreme bar,
-not the group's centroid. An over-reinforced section returns its actual
-equilibrated resistance with engineering FAIL; its axis is not clipped to a
-limiting value. This changes some numerical results from v2, including the
-rounded 0.87fy plateau. Existing operation IDs and request constructors remain.
+`fy/(1.15*200000)+0.002`. The limiting axis is derived at that extreme bar.
+Using the group's centroid would change the test for multiple layers.
+
+In **Python source after 0.35.0**, the equilibrium axis and
+`equilibrium_moment_knm` describe the solved strain plane. A failure of
+the strain criterion gives engineering FAIL with
+`FLEXURE.OVER_REINFORCED`. No limiting axis is substituted.
+`capacity_knm`, `capacity_neutral_axis_depth_mm` and any demand ratio or
+moment verdict on that face are null. An admissible section with excessive
+demand retains its capacity, a ratio above one and a failed moment check.
+Other detailing or steel limits still apply separately. Older Python
+results need recomputation. This change does not qualify other runtimes.
+Existing operation IDs and request constructors remain.
 The historical direct `materials.get_steel_stress` helper remains unchanged.
 
 The [multilayer acceptance](../../planning/multilayer-member-workflow.md)

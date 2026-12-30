@@ -108,6 +108,23 @@ the answer. Track the dependencies that justify recalculation. A change
 to a price should not invalidate equilibrium. A change to the active bars
 can invalidate every strength, service and schedule result that uses them.
 
+#### Shared flexural decisions in Python
+
+The [F11 comparison](../planning/engineering-verification.md#f11-shared-decision-results)
+supports sharing two rules between physical beam bars and supplied
+rectangular layers. Each method still solves its own equilibrium.
+
+| Question | Authority | What reaches the caller |
+|---|---|---|
+| What was supplied? | `services/contracts/beam_continuous.py` preserves field presence through typed replay. | Signed action, station, combination, revision and supplied or assumed torque. |
+| What response can be calculated? | `beam/flexure.py` solves individual bars and the compression block. `codes/is456/common/supplied_flexure.py` solves ideal layers. | Equilibrium axis, moment, strain and residual within the method's scope. |
+| Can the moment be used? | `_admissible_resistance` applies the tensile strain limit. `_moment_passed` compares magnitudes only for an admissible resistance. | Failed strain retains its diagnostic response. A demand overload retains a valid ratio. Other criteria remain separate. |
+| What governs? | `_flexure_decision` collects beam criteria. `services/beam_continuous.py` preserves row issues and selects failed rows before comparing ratios. | Governing ID, active face, failures, open checks and available ratios. Reports and searches consume the decision. |
+
+Keep column interaction, shear, anchorage and physical placement with
+their own methods. The same separation of evidence, response and use
+applies even where the physical criteria differ.
+
 #### How to change an existing path
 
 Start with one caller and follow the decision into a second family.

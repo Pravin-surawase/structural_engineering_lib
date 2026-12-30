@@ -9,11 +9,11 @@
 
 ## Start here
 
-**F11 now focuses on how the library reaches an engineering decision.**
-The next deliverable is a reliable path from supplied inputs to a usable
-answer, shared by direct Python calls and automated work.
-Start with signed member results, then prove the approach outside beams.
-Retain strap footings and SL01 in F11. Finish this programme at F14.
+**F11 continues with strap footings (ST1 and ST2), then SL01 placement.**
+The [shared decision review](#f11-shared-decision-results) now separates
+equilibrium from usable resistance and preserves signed action evidence
+on the reviewed Python paths. Carry the same questions into both strap
+faces, pad cuts and reports. Finish this programme at F14.
 
 - [Remaining work and exit criteria](#remaining-work-through-f14)
 - [What to check in each full read](#one-review-per-engineering-decision)
@@ -70,6 +70,10 @@ ones can be removed.
 Start with the [information required for each answer](../architecture/unified-architecture-v1.md#how-evidence-supports-a-stronger-answer).
 Compare what the direct calculation, automated workflow and final user
 actually receive. Correct the first point at which their meanings diverge.
+
+The [first comparison](#f11-shared-decision-results) covers steps 1–3 for
+the signed flexure path and paired slab cuts. Continue at step 4 and
+apply these questions to the next family.
 
 1. **Separate the response from permission to use it.** Trace the physical
    input, method, equilibrium, criterion, governing selection and output.
@@ -200,11 +204,12 @@ F14 ends this review. It does not authorise publication or restart D13D.
 
 ### Scope of the remaining reads
 
-At `b9a7d63b`, the [register](../verification/python-file-review.csv) has
-257 full reads and 208 first reads pending out of 465 tracked library files.
-Of the 257, 243 still match the recorded Git file content and 14 changed
-after the recorded read. A changed file may contain the verified fix
-itself. Reconcile it with its linked evidence and read the current file
+The [register](../verification/python-file-review.csv) now records 261
+full reads and 204 first reads pending out of 465 tracked library files.
+This review read 24 library files at `44eaac36` including four first
+reads. Of the 261 recorded files, 248 matched their recorded Git content
+at that base. The 16 library files edited in this review bring the number
+of changed files to 29, including the verified corrections themselves. Reconcile it with its linked evidence and read the current file
 fully when its decision is in scope. An unchanged file can still have
 different callers or invalid assumptions.
 
@@ -212,17 +217,15 @@ different callers or invalid assumptions.
 |---|---:|---|
 | F01 | 24 | Follow foundational contracts, validation and source identity into F11 and F12. Close remaining import and compatibility paths in F14. |
 | F02–F10 | 0 | Reopen a calculation when its callers, inputs, evidence or assumptions change. Preserve the independent studies. |
-| F11 | 29 | Member methods, service ownership and public entry points. |
-| F12 | 32 | Connected actions, interfaces, load transfer and continuity. |
+| F11 | 27 | Member methods, service ownership and public entry points. |
+| F12 | 31 | Connected actions, interfaces, load transfer and continuity. |
 | F13 | 29 | Search, composition, candidate checks and cost. |
-| F14 | 94 | Public exports, adapters, optional integrations, saved inputs, schedules and reporting. Pull forward affected consumers with each fix. |
+| F14 | 93 | Public exports, adapters, optional integrations, saved inputs, schedules and reporting. Pull forward affected consumers with each fix. |
 
 Prioritise shared rules and high-consequence consumers before wrappers.
-At this snapshot 21 of the [24 service modules](../architecture/unified-architecture-v1.md#shared-decisions-to-trace-first)
-selected for ownership review already have full reads. The three first
-reads in that set are
-`services/beam_layered_edit_checks.py`, `services/beam_physical_flange_strip.py`
-and `services/beam_line.py`. Classify by the work a function performs.
+At this snapshot 23 of the [24 service modules](../architecture/unified-architecture-v1.md#shared-decisions-to-trace-first)
+selected for ownership review have full reads. Read the remaining
+`services/beam_line.py` with the connected load path. Classify by the work a function performs.
 A service path alone does not prove a misplaced equation.
 
 Reconcile tracked paths, `first_review`, `reading` and the Git blobs at
@@ -519,10 +522,8 @@ its stated checks. A new software replay on the published wheel and
   behaviour while designing an explicit evidence boundary. A missing
   component cannot establish measured zero.
 
-These replays establish software behaviour. The next F11 work should
-trace the shared decisions and all maintained consumers before proposing
-a contract change. Check for lost consequences beyond reporting without
-assuming every downstream caller is defective.
+The [shared decision results](#f11-shared-decision-results) record the
+source corrections, affected consumers and older saved-input limitation.
 
 ### How to prioritise the next improvement
 
@@ -563,7 +564,7 @@ Keep other member and building cases as regression evidence.
 | F08 · Shear and torsion | Table limits, actual links, cuts in both axes, punching | [F08 results](#f08-results) retain SE8A. Check eligibility from each cut. The 113 combined transverse and 72 fixed reversals recurred, plus 46 combined exterior-only failures. |
 | F09 · Service | Cracking, creep, shrinkage and support movement | [F09 results](#f09-results) retain 24 staged failures and four sustained-load holds. Preserve both Y-span exceedances in all three seven-panel alternatives. |
 | F10 · Columns | Axial and biaxial response, unsupported/effective lengths and confinement | [F10 results](#f10-results) keep 92 unsafe substitutions visible. Retain the separate weak-axis check, 1,055 rectangular trials and 3,300 matched spiral cases. |
-| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. [Isolated footings](#f11-isolated-footing-results) checked in source. [Combined footings](#f11-combined-footing-results) checked in source. Next review [member decisions](#f11-one-meaning-for-each-member-decision), then strap footings and ST1–ST2. Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. Revisit SL01 for actual fit. |
+| F11 · Members | Beam, column, slab, wall, stair, deep beam and all footing families | [Four-corner column](#f11-four-corner-results), [supplied beam](#f11-supplied-beam-results) and [tied and positioned rectangles](#f11-rectangular-column-results) checked. [Slender rectangular members](#f11-slender-column-results) checked. [Circular columns](#f11-circular-column-results) checked. [Supplied slabs](#f11-supplied-slab-results) checked. [Braced walls](#f11-braced-wall-results) checked. [Straight-flight stairs](#f11-staircase-results) checked. [Deep beams](#f11-deep-beam-results) checked. [Isolated footings](#f11-isolated-footing-results) checked in source. [Combined footings](#f11-combined-footing-results) checked in source. [Shared decisions](#f11-shared-decision-results) checked for signed beams and slab cuts. Next review strap footings (ST1 and ST2). Preserve WA01, ST1/2, SC1, SC02, S1, CF1 and FS1 controls. Revisit SL01 for actual fit. |
 | [F12 · Connections](#f12-one-consistent-model-across-members) | Interfaces, load ownership, joint cuts, compatibility and assembly | Reconcile all six components at one origin and one revision. Retain BM01/JT01/RP01 controls. No D13D execution under this phase. |
 | [F13 · Sizing and selection](#f13-verification-before-selection) | Candidate generation, actual verification, quantities and price | Reproduce the exhaustive results and prove any pruning or reuse. |
 | [F14 · Outputs and regression](#f14-one-answer-across-supported-interfaces) | Reports, schedules, APIs, saved inputs and installed packages | Compare the same layout, decisions, scope and build identity on clean installations. |
@@ -2861,6 +2862,74 @@ from the repository root.
 
 Keep both faces and recheck dependent results when reviewing ST1 and ST2.
 Follow the [current sequence](#remaining-work-through-f14).
+
+## F11 shared decision results
+
+**Source after 0.35.0.** The published wheel and `44eaac36` reproduced both
+[initial failures](#why-revisit-the-decision-path-now). The question was
+whether a caller may use a computed moment as resistance and what actions
+that conclusion covers. See the [decision owners](../architecture/unified-architecture-v1.md#shared-flexural-decisions-in-python)
+and the [signed row migration](../cookbook/python/signed-beam-section-check.md#preserving-torque-evidence).
+
+**What failed.** Four bottom Ø28 bars in the 300 × 550 mm example gave
+394.136313 kN·m at equilibrium. Extreme tensile strain was 0.00264287
+against 0.00417391 required. The row already failed, yet callers could
+divide the 91.209178 kN·m demand by that moment and report 0.231. Selection
+could prefer a passing face and a missing link zone could hide the known
+failure. Separately, a default collapsed missing torsion and supplied zero
+to the same saved request and fingerprint.
+
+**Correction.** Physical bars and ideal layers now use one strain decision
+and one moment comparison. Keep their distinct force solvers. A failed
+strain test retains the equilibrium moment, axis, strain, limit and cause
+without a usable resistance, moment verdict or ratio. An ordinary overload
+retains all three. Beam checks preserve the active face and failing row.
+When a failed strain criterion has no ratio, governing selection uses
+absolute demand then row ID within those failures. Independent shear,
+missing evidence and held interaction survive. The other face can still
+be useful. Catalogues, floor review, detailing, HTML and optimisation
+consume that distinction. A computed equilibrium alone cannot establish
+placement or development.
+
+A simple V1 action with omitted torque keeps the zero assumption for
+the scoped M/V check. Typed JSON preserves absence, the input identity
+differs from supplied zero and the row labels the basis. Explicit null
+remains invalid. Layered inputs still require torque. Nonzero torque
+leaves this method's interaction open. Recover evidence from the original
+analysis for old exports that may have filled in zero.
+
+**Independent comparison.** Freeze geometry, signed actions, expected
+outcomes and independent numerical targets before editing. For rectangular
+sections, solve axial equilibrium with a separate Brent root, interpolated
+steel stresses, displaced concrete and the 0.36/0.42 concrete block.
+Check force within 0.00001 N and moments about both faces within
+0.00000001 kN·m. Check the extreme bar against IS 456:2000 38.1(f)
+([IIT Kharagpur, Lesson 8](https://archive.nptel.ac.in/content/storage2/courses/105105104/pdf/m4l8.pdf#page=11)).
+Compare unrounded values. The common rules allow relative numerical
+equality of 3 × 10⁻¹² in strain and 10⁻¹² in moment. These tolerances
+cover numerical convergence only. Both calculations share the specified
+material model. This is independent arithmetic on synthetic inputs.
+
+| Evidence | Result |
+|---|---|
+| Paired beam and slab cuts | 8 steel arrangements × 2 signs × 3 demand levels gave 48 matched decisions. Six area probes straddled and met the limiting strain for Fe415 and Fe500. |
+| Multilayer square section | Five signed trials and a mixed combination set kept the failed top face (524.192889 kN·m diagnostic), valid bottom resistance (307.561347 kN·m), 600 kN·m overload and concurrent interaction hold distinct. |
+| F04 and supplied beam | All 1,980 sizing proposals reproduced, including 15 area rejections. Maximum moment difference 3.25 × 10⁻¹⁰ kN·m or less. All 1,320 comparisons on 24 beam trials, 48 HTML reports and 19 controls matched. |
+| CF1 | 168 cases × 4 representations gave 672 matching Python and 672 HTTP replays, including all 24 placed failures in each layer order. The 81 limit probes and 2,160 shear trials retained their decisions. |
+| Catalogue and search | 162 independently checked face moments across 81 layouts. All 24 inadmissible faces now govern their rejected layout. Same 43 eligible layouts and selection. Three 100-option searches retained 23, 30 and 75 eligible candidates. All 300 moments matched. Sixteen rejected trials lost unusable ratios, with rankings and fronts unchanged. |
+| Saved inputs | 13 families and 338 additional cases across the wheel and source in each direction. Same 95 PASS, 106 FAIL, 111 HOLD, 27 STALE, 7 unevaluated and 5 rejections. Source preserved explicit zeros in 46 older representations. All 1,038 missing or foreign build checks blocked reuse. |
+
+Reproduce the decisive comparisons from the repository root with
+`./scripts/python_runtime.sh -m pytest Python/tests/integration/test_f11_shared_decisions.py Python/tests/integration/test_signed_beam_section_check.py Python/tests/integration/test_beam_section_catalogue.py`.
+The wider archived replays above are separate studies. Existing column,
+stair and footing controls guard their own decisions. The bar and layer
+comparison does not validate column interaction or connected design.
+Python, the affected HTTP and WebSocket responses and maintained clients
+are in scope. Other runtimes and a new package release remain separate.
+
+**Next.** Apply this approach to ST1 and ST2, then SL01. Keep the
+independent failure when a different check is open. D13D stays paused.
+G+1 remains on HOLD.
 
 ## First session
 

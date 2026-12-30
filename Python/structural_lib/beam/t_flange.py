@@ -725,9 +725,12 @@ def check_t_flange_participation(
     actual_audit = flexural_capacity(
         replace(beam_section, bars=geometry.bars + eligible)
     )
-    if not _passed(actual_audit) or float(
-        actual_audit.outputs["capacity_knm"]
-    ) + 1e-8 < float(conservative_capacity.outputs["capacity_knm"]):
+    if (
+        not _passed(conservative_capacity)
+        or not _passed(actual_audit)
+        or float(actual_audit.outputs["capacity_knm"]) + 1e-8
+        < float(conservative_capacity.outputs["capacity_knm"])
+    ):
         return hold(
             "T_FLANGE.PARALLEL_STEEL_AUDIT",
             "The actual-y eligible slab steel audit does not establish a ductile capacity at least as large as the uncredited web-only design resistance.",

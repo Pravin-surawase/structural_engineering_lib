@@ -99,6 +99,7 @@ def test_generated_supplied_and_signed_checks_agree_on_the_same_bars(
         assert row["method_revision_id"] == physical["method_revision_id"]
         for key in (
             "capacity_knm",
+            "equilibrium_moment_knm",
             "equilibrium_neutral_axis_depth_mm",
             "limiting_neutral_axis_depth_mm",
         ):
@@ -119,7 +120,11 @@ def test_generated_supplied_and_signed_checks_agree_on_the_same_bars(
     else:
         assert not combined.is_ok and not layout.is_valid
         assert {issue.code for issue in combined.issues} == {"FLEXURE.OVER_REINFORCED"}
-        assert all(row["moment_pass"] and row["over_reinforced"] for row in rows)
+        for row in rows:
+            assert row["over_reinforced"]
+            assert (
+                row["moment_pass"] is row["capacity_knm"] is row["utilization"] is None
+            )
         for source in (combined, combined.detailing):
             with pytest.raises(InputContractError):
                 beam.bbs(source)

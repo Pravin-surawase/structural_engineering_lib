@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-11-06
+last_updated: 2026-12-30
 doc_type: guide
 complexity: beginner
 tags: [beam, section-capacity, python]
@@ -51,7 +51,7 @@ rcdesign code block, which differs from the surrounding prose.
    on the vertical `V2` axis. The provided shear capacity is the sum of the
    concrete and link contributions subject to the Table 20 limit.
 3. Read both `method_revision_ids` in the JSON before comparing values.
-   The example uses `is456-flexural-capacity-wp01-v3` and
+   The example uses `is456-flexural-capacity-wp01-v4` and
    `is456-shear-capacity-wp02-v1`.
 
 The transverse bar positions are illustrative. The doubly reinforced

@@ -28,6 +28,7 @@ from structural_lib.codes.is456.beam.serviceability import (
 from structural_lib.core.result_contract import EngineeringStatus, StructuralIssueV1
 from structural_lib.services.beam_continuous import (
     BeamContinuousCheckResultV1,
+    _governing_row,
     check_continuous_beam,
 )
 from structural_lib.services.beam_instantaneous_service import _critical_response
@@ -54,12 +55,7 @@ class BeamLayeredEditServiceV1(StrictPublicModel):
 def _governing_flexure(checked: BeamContinuousCheckResultV1) -> str | None:
     # Keep support centreline demand as a diagnostic envelope as well as the
     # normal face-based acceptance rows already recorded by the beam checker.
-    choices = [
-        (row.flexure_utilization, row.action.row_id)
-        for row in checked.rows
-        if row.kind == "ULS" and row.flexure_utilization is not None
-    ]
-    return min(choices, key=lambda item: (-item[0], item[1]))[1] if choices else None
+    return _governing_row(checked.rows, include_diagnostics=True)
 
 
 def _check_placed_sections(

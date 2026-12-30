@@ -162,6 +162,10 @@ export interface BeamSuppliedCheckResultV2 {
         capacity_result_id: string;
         tension_face: 'top' | 'bottom';
         signed_moment_knm: number;
+        equilibrium_moment_knm?: number | null;
+        maximum_tension_strain?: number | null;
+        minimum_tension_strain?: number | null;
+        moment_pass?: boolean | null;
         capacity_knm: number | null;
         equilibrium_neutral_axis_depth_mm: number | null;
         limiting_neutral_axis_depth_mm: number | null;

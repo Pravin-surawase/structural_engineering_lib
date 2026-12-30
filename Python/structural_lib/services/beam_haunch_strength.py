@@ -199,7 +199,7 @@ def check_haunch_station_strength(
                 "shear_demand_kn": demand,
                 "effective_depth_mm": d,
                 "tension_face": face.value,
-                "moment_capacity_knm": float(flexure[face].outputs["capacity_knm"]),
+                "moment_capacity_knm": flexure[face].outputs["capacity_knm"],
                 "shear_capacity_kn": float(
                     shear[shear_face].outputs["provided_capacity_kn"]
                 ),

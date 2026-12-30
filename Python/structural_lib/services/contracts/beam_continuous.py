@@ -10,6 +10,7 @@ from structural_lib.beam.reinforcement import _require_link_pitch
 from structural_lib.services.contracts.common import (
     StrictPublicModel,
     _ExtendedReinforcementV1,
+    _PreserveOmittedDefaults,
 )
 
 BEAM_CONTINUOUS_CHECK_SCHEMA_VERSION: Literal["is456-continuous-beam-check/v1"] = (
@@ -105,8 +106,10 @@ class BeamContinuousCombinationV1(StrictPublicModel):
         return _as_tuple(value)
 
 
-class BeamContinuousActionV1(StrictPublicModel):
-    """One supplied concurrent row in kN and kN·m."""
+class BeamContinuousActionV1(_PreserveOmittedDefaults):
+    """One concurrent row. The v1 zero default is an assumption when T is absent."""
+
+    _extensions = frozenset({"tu_knm"})
 
     row_id: Identifier
     combination_id: Identifier
@@ -114,6 +117,11 @@ class BeamContinuousActionV1(StrictPublicModel):
     mu_knm: float = Field(ge=-100000, le=100000)
     vu_kn: float = Field(ge=-100000, le=100000)
     tu_knm: float = Field(default=0, ge=-100000, le=100000)
+
+    @property
+    def supplied_torsion_knm(self) -> float | None:
+        """Return only source evidence, separate from the effective v1 value."""
+        return self.tu_knm if "tu_knm" in self.model_fields_set else None
 
 
 class BeamLayeredContinuousActionV1(BeamContinuousActionV1):

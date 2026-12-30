@@ -426,3 +426,26 @@ def test_preview_does_not_report_a_pass_and_edb_is_not_ingested(tmp_path: Path) 
     rejected = review_floor_v1(edb, profile="etabs-paired")
     assert rejected["intake_status"] == "BLOCKED"
     assert "licensed ETABS on Windows" in rejected["issues"][0]["message"]
+
+
+def test_floor_retains_governing_failure_without_a_ratio(tmp_path: Path) -> None:
+    path, packet = _paired_packet(tmp_path)
+    section = packet["members"][1]["section"]
+    section["reinforcement_revision"] = "synthetic-heavy-top"
+    for bar, x in zip(section["bars"][:3], (67, 150, 233), strict=True):
+        bar.update(x_from_left_mm=x, y_from_top_mm=67, diameter_mm=38)
+    _write_packet(path, packet)
+    review = _read_paired(path)["members"][1]["evaluation"]
+    assert review["engineering_status"] == "FAIL"
+    hogging = review["governing"]["hogging"]
+    assert hogging["station_mm"] == 200 and hogging["m3_nmm"] == -238_000_000
+    assert hogging["utilization"] is None
+    assert review["governing"]["sagging"]["utilization"] > 0
+    row = next(
+        row
+        for check in review["section_checks"]
+        for row in check["rows"]
+        if row["action"]["row_id"] == hogging["source_row_id"]
+    )
+    assert row["flexure_issues"][0]["code"] == "FLEXURE.OVER_REINFORCED"
+    assert row["torsion_basis"] == "supplied" and row["action"]["tu_knm"] == 0

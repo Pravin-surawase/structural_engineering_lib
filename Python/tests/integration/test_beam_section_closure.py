@@ -155,4 +155,4 @@ def test_example_prints_scoped_results(capsys):
     assert payload["shear"]["inclined_and_over_limit_repeated"]["engineering"] == "fail"
     assert payload["flexure"]["web_full_flange"]["provenance"][
         "method_revision_id"
-    ] == ("is456-flexural-capacity-flanged-web-v1")
+    ] == ("is456-flexural-capacity-flanged-web-v2")
