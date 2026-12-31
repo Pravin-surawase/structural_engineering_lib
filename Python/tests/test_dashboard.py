@@ -143,12 +143,13 @@ class TestCodeChecksLive:
             "span_mm": 5000,
             "fck": 25,
             "fy": 500,
+            "mu_knm": 100,
         }
         config = {"ast_mm2": 800, "bar_count": 4, "bar_dia_mm": 16}
         result = code_checks_live(beam, config)
 
         assert isinstance(result, CodeCheckResult)
-        assert len(result.checks) > 0
+        assert result.passed and len(result.checks) == 4
 
     def test_no_config_returns_result(self):
         """Calling without config still returns a valid result."""
@@ -239,10 +240,10 @@ class TestDashboardDataclasses:
         assert d["min_utilization"] == 0.0
 
     def test_code_check_result_to_dict(self):
-        """CodeCheckResult to_dict rounds utilization."""
+        """Transport retains the unrounded section ratio."""
         r = CodeCheckResult(passed=True, utilization=0.8567)
         d = r.to_dict()
-        assert d["utilization"] == 0.86
+        assert d["utilization"] == r.utilization
 
     def test_rebar_suggestion_to_dict(self):
         """RebarSuggestion to_dict includes all fields."""
@@ -256,3 +257,70 @@ class TestDashboardDataclasses:
         d = s.to_dict()
         assert d["id"] == "S1"
         assert d["savings_percent"] == 15.3
+
+
+def test_screen_requires_explicit_data_and_balances_actual_bars_for_both_signs():
+    section = {
+        "b_mm": 300,
+        "D_mm": 500,
+        "d_mm": 450,
+        "mu_knm": 100,
+        "fck": 25,
+        "fy": 500,
+    }
+    bars = {"bar_count": 4, "bar_dia_mm": 16}
+    for field in section:
+        incomplete = code_checks_live(
+            {k: v for k, v in section.items() if k != field}, bars
+        )
+        assert not incomplete.passed and incomplete.utilization is None
+    # Four 16s at the yield plateau, x = As fy / (1.15 * 0.36 fck b).
+    for sign in [-1, 1]:
+        below = code_checks_live(dict(section, mu_knm=sign * 138.33275), bars)
+        above = code_checks_live(dict(section, mu_knm=sign * 138.33296), bars)
+        assert below.passed and below.utilization < 1
+        assert not above.passed and above.utilization > 1
+    over = code_checks_live(section, {"bar_count": 4, "bar_dia_mm": 25, "ast_mm2": 800})
+    assert not over.passed and "Strain" in over.governing_check
+    assert not any(c["name"] == "Moment Capacity" for c in over.checks)
+
+
+def test_rebar_trials_check_bar_count_width_and_actual_tension_area():
+    assert not suggest_rebar_options({"ast_provided": 1000}).suggestions
+    for width in (180, 230, 300, 400):
+        for demand in (1, 75, 160, 400, 900, 1300, 3500):
+            from math import pi
+
+            offers = suggest_rebar_options(
+                {
+                    "ast_required": demand,
+                    "ast_provided": 1800,
+                    "b_mm": width,
+                    "cover_mm": 40,
+                }
+            )
+            options = []
+            for dia in (10, 12, 16, 20, 25, 32):
+                for count in range(2, 30):
+                    area = pi * dia**2 * count / 4
+                    if (
+                        demand <= area < 0.99 * 1800
+                        and count * dia + (count - 1) * max(dia, 25) <= width - 96
+                    ):
+                        options.append((area, dia, count))
+                        break
+            assert [
+                (s.suggested_config["bar_dia_mm"], s.suggested_config["bar_count"])
+                for s in offers.suggestions
+            ] == [(d, n) for _, d, n in sorted(options)[:5]]
+
+
+def test_transport_success_is_not_a_member_verdict():
+    summary = generate_dashboard(
+        [
+            {"success": True},
+            {"is_safe": False},
+            {"is_ok": True, "envelope": {"overall_status": "STALE"}},
+        ]
+    )
+    assert (summary.passed, summary.failed, summary.held) == (0, 1, 2)

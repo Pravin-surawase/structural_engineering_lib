@@ -261,7 +261,7 @@ class OptimalDesign:
         fck_nmm2: Concrete strength (N/mm²)
         fy_nmm2: Steel yield strength (N/mm²)
         cost_breakdown: Detailed cost breakdown
-        is_valid: Whether design meets all requirements
+        is_valid: Whether the section passed the specified sizing checks
         failure_reason: Reason for failure if not valid
     """
 
@@ -291,11 +291,27 @@ class OptimalDesign:
 
 
 @dataclass(frozen=True)
+class CostTrial:
+    """One sizing grid point in input order, including ties and exclusions."""
+
+    b_mm: int
+    D_mm: int
+    d_mm: float
+    fck_nmm2: int
+    fy_nmm2: int
+    total_cost: float | None
+    longitudinal_steel_weight_kg: float | None
+    stirrup_spacing_mm: float | None
+    failure_reason: str | None
+    tied_for_minimum: bool
+
+
+@dataclass(frozen=True)
 class CostOptimizationResult(BaseResult):
     """Result from optimize_beam_cost().
 
-    Provides the most cost-effective beam design that meets IS 456:2000
-    requirements, along with alternatives and savings analysis.
+    Compares preliminary singly reinforced sections for flexure and shear.
+    The trial prices exclude detailing and serviceability verification.
 
     Attributes:
         optimal_design: Best design found
@@ -324,6 +340,7 @@ class CostOptimizationResult(BaseResult):
     candidates_evaluated: int
     candidates_valid: int
     computation_time_sec: float
+    trials: tuple[CostTrial, ...] = ()
 
     def summary(self) -> str:
         """Human-readable summary of optimization result."""

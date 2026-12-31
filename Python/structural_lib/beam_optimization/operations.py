@@ -76,7 +76,7 @@ OPTIMIZE_BEAM_OPERATION = "structural.beam.optimize/v1"
 MEMBER_DESIGN_OPERATION = "is456.beam_member.design/v1"
 QUANTITY_OPERATION = "structural.construction_quantities.calculate/v1"
 COST_OPERATION = "structural.construction_cost.estimate/v1"
-METHOD_REVISION = "structural-beam-optimization-wp08-v2"
+METHOD_REVISION = "structural-beam-optimization-wp08-v3"
 TRAVERSAL_ORDER = "candidate_id_ordinal_ascending"
 MAXIMUM_DOMAIN_CANDIDATES = 100_000
 _NONNEGATIVE_DECIMAL = re.compile(r"^(0|[0-9]+)(\.[0-9]+)?$")
@@ -103,6 +103,14 @@ _REANALYSIS_CHANGES = {
 }
 
 
+def _unchanged(result: OperationResult) -> bool:
+    return (
+        result._has_valid_result_identity()
+        and semantic_hash("normalized_input_id", result.effective_inputs)
+        == result.normalized_input_id
+    )
+
+
 def candidate_result_binding(
     result: OperationResult, output_payload: object
 ) -> CandidateResultBinding:
@@ -114,6 +122,8 @@ def candidate_result_binding(
     Result states are copied unchanged and remain subject to ranking checks.
     """
 
+    if not _unchanged(result):
+        raise ValueError("Operation result or its inputs changed after calculation")
     payload_id = semantic_hash("output_payload_id", output_payload)
     if not any(
         semantic_hash("output_payload_id", value) == payload_id
@@ -169,13 +179,8 @@ def _bind_placement(
         or not {geometry.result_id, flexure.result_id} <= leaves
     ):
         return None, ()
-    for result in (geometry, flexure, paths, member_result, quantity_result):
-        if (
-            not result._has_valid_result_identity()
-            or semantic_hash("normalized_input_id", result.effective_inputs)
-            != result.normalized_input_id
-        ):
-            return None, ()
+    if not all(_unchanged(item) for item in (geometry, flexure, paths)):
+        return None, ()
     bbs = quantity_result.effective_inputs["request"]["value"]["bbs"]
     if bbs["schedule_result_id"] != paths.result_id:
         return None, ()
@@ -233,6 +238,8 @@ def _bind_placement(
         return None, ()
     top = [bar for bar in layout.bars if bar.face is Face.TOP]
     bottom = [bar for bar in layout.bars if bar.face is Face.BOTTOM]
+    if any(len({bar.diameter_mm for bar in face}) != 1 for face in (top, bottom)):
+        return None, ()
     physical = CandidatePhysicalDefinition(
         layout.width_mm,
         layout.depth_mm,
@@ -322,6 +329,13 @@ def bind_candidate_evaluation(
         if cost_result is not None
         else None
     )
+    if cost_result is not None:
+        priced = cost_result.effective_inputs["request"]["value"]
+        if (
+            priced["quantities"] != plain(quantities)
+            or priced["quantity_result_id"] != quantity_result.result_id
+        ):
+            raise ValueError("Cost must price the same measured quantity result")
     placement_id, conflicts = _bind_placement(
         member,
         member_result,
@@ -1106,6 +1120,11 @@ def _cost_metric(
         for value in (cost.overhead_percent_decimal, cost.tax_percent_decimal)
     ):
         reasons.append("OBJECTIVE.COST_BASIS_MISSING")
+    if any(
+        not _NONNEGATIVE_DECIMAL.fullmatch(line.unit_rate_decimal)
+        for line in cost.lines
+    ):
+        reasons.append("COST.RATE_INVALID")
     if not _NONNEGATIVE_DECIMAL.fullmatch(cost.total_decimal):
         reasons.append("COST.TOTAL_INVALID")
         return None, reasons
@@ -1157,7 +1176,7 @@ def _cost_comparison_issue(costs: list[ConstructionCostOutput]) -> str | None:
                     line.category,
                     line.basis,
                     line.unit,
-                    line.unit_rate_decimal,
+                    Decimal(line.unit_rate_decimal),
                 )
                 for line in cost.lines
             ),
@@ -1166,6 +1185,29 @@ def _cost_comparison_issue(costs: list[ConstructionCostOutput]) -> str | None:
     }
     if len(bases) > 1:
         return "OBJECTIVE.COST_BASIS_MISMATCH"
+    return None
+
+
+def _comparison_issue(
+    profile: CandidateObjectiveProfile, options: list[CandidateEvaluation]
+) -> str | None:
+    """Only the requested objectives impose a common measurement basis."""
+    kind = CandidateObjectiveKind
+    goals = set(profile.objectives)
+    if kind.COST in goals:
+        issue = _cost_comparison_issue([o.cost for o in options if o.cost is not None])
+        if issue:
+            return issue
+    if goals & {kind.COST, kind.CONCRETE_VOLUME}:
+        if len({o.quantities.concrete_overlap_policy_id for o in options}) > 1:
+            return "OBJECTIVE.QUANTITY_BASIS_MISMATCH"
+    if goals & {kind.COST, kind.FORMWORK_AREA}:
+        if len({o.quantities.formwork_measurement_policy_id for o in options}) > 1:
+            return "OBJECTIVE.QUANTITY_BASIS_MISMATCH"
+    if kind.CARBON in goals and len({o.carbon_basis_id for o in options}) > 1:
+        return "OBJECTIVE.CARBON_BASIS_MISMATCH"
+    if kind.CONGESTION in goals and len({o.congestion_basis_id for o in options}) > 1:
+        return "OBJECTIVE.CONGESTION_BASIS_MISMATCH"
     return None
 
 
@@ -1314,7 +1356,11 @@ def _validate_search_shape(
     evaluable: list[BeamCandidateDefinition] = []
     exclusions: list[CandidateExclusion] = []
     for candidate in candidates:
-        if candidate.physical_definition_id in seen_physical:
+        # A catalogue alias can stand in for an identical layout. An explicit
+        # load, restraint or other change needs its own evidence even when
+        # dimensions, steel and change category all coincide.
+        aliasable = not candidate.section.additional_change_categories
+        if aliasable and candidate.physical_definition_id in seen_physical:
             exclusions.append(
                 CandidateExclusion(
                     candidate.candidate_id,
@@ -1324,7 +1370,8 @@ def _validate_search_shape(
                 )
             )
         else:
-            seen_physical.add(candidate.physical_definition_id)
+            if aliasable:
+                seen_physical.add(candidate.physical_definition_id)
             if candidate.coupling_class is CandidateCouplingClass.UNRESOLVED:
                 exclusions.append(
                     CandidateExclusion(
@@ -1420,7 +1467,9 @@ def _rank_output(request: CandidateRankingRequest) -> CandidateRankingOutput:
             candidate, evaluation, request.context
         )
         reasons.extend(member_reasons)
-        reasons.extend(_quantity_reasons(candidate, evaluation, request.context))
+        verified_failure = engineering_fail and not reasons
+        quantity_reasons = _quantity_reasons(candidate, evaluation, request.context)
+        reasons.extend(quantity_reasons)
         metrics, objective_reasons = _objective_metrics(
             candidate, evaluation, request.objective_profile, request.context
         )
@@ -1432,13 +1481,13 @@ def _rank_output(request: CandidateRankingRequest) -> CandidateRankingOutput:
         elif engineering_fail or evaluation.link_conflicts:
             disposition = CandidateDisposition.ENGINEERING_FAIL
             engineering_fail_count += 1
-            if engineering_fail:
-                reasons.append("ENGINEERING.REQUIRED_CHECK_FAILED")
-            if evaluation.link_conflicts:
-                reasons.append("ENGINEERING.LINK_CLEARANCE_FAILED")
         else:
             disposition = CandidateDisposition.FEASIBLE
             feasible.append((candidate, evaluation, metrics))
+        if verified_failure:
+            reasons.append("ENGINEERING.REQUIRED_CHECK_FAILED")
+        if evaluation.link_conflicts and not quantity_reasons:
+            reasons.append("ENGINEERING.LINK_CLEARANCE_FAILED")
         records.append(
             CandidateEvaluationRecord(
                 candidate.candidate_id,
@@ -1461,38 +1510,29 @@ def _rank_output(request: CandidateRankingRequest) -> CandidateRankingOutput:
                     evaluation.member_binding.result_id,
                 )
             )
-    if CandidateObjectiveKind.COST in request.objective_profile.objectives:
-        costs = [evaluation.cost for _, evaluation, _ in feasible if evaluation.cost]
-        comparison_issue = _cost_comparison_issue(costs)
-        measurement_rules = {
-            (
-                e.quantities.concrete_overlap_policy_id,
-                e.quantities.formwork_measurement_policy_id,
+    comparison_issue = _comparison_issue(
+        request.objective_profile, [evaluation for _, evaluation, _ in feasible]
+    )
+    if comparison_issue is not None:
+        incomparable = {candidate.candidate_id for candidate, _, _ in feasible}
+        for index, record in enumerate(records):
+            if record.candidate_id not in incomparable:
+                continue
+            records[index] = replace(
+                record,
+                disposition=CandidateDisposition.INCOMPLETE,
+                reason_codes=(comparison_issue,),
             )
-            for _, e, _ in feasible
-        }
-        if comparison_issue is None and len(measurement_rules) > 1:
-            comparison_issue = "OBJECTIVE.QUANTITY_BASIS_MISMATCH"
-        if comparison_issue is not None:
-            incomparable = {candidate.candidate_id for candidate, _, _ in feasible}
-            for index, record in enumerate(records):
-                if record.candidate_id not in incomparable:
-                    continue
-                records[index] = replace(
-                    record,
-                    disposition=CandidateDisposition.INCOMPLETE,
-                    reason_codes=(comparison_issue,),
+            exclusions.append(
+                CandidateExclusion(
+                    record.candidate_id,
+                    CandidateDisposition.INCOMPLETE,
+                    (comparison_issue,),
+                    evaluation_by_id[record.candidate_id].member_binding.result_id,
                 )
-                exclusions.append(
-                    CandidateExclusion(
-                        record.candidate_id,
-                        CandidateDisposition.INCOMPLETE,
-                        (comparison_issue,),
-                        evaluation_by_id[record.candidate_id].member_binding.result_id,
-                    )
-                )
-            incomplete_count += len(feasible)
-            feasible.clear()
+            )
+        incomplete_count += len(feasible)
+        feasible.clear()
     duplicate_count = sum(
         item.disposition is CandidateDisposition.DUPLICATE_PHYSICAL_DEFINITION
         for item in exclusions

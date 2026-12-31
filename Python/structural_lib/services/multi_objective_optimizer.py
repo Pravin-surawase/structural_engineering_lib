@@ -37,6 +37,7 @@ from structural_lib.codes.is456.beam import detailing, flexure, shear
 from structural_lib.codes.is456.common.supplied_flexure import check_supplied_layer
 from structural_lib.services.costing import (
     CostProfile,
+    _validate_pricing,
     calculate_beam_cost,
     calculate_steel_weight,
 )
@@ -201,6 +202,7 @@ class ParetoOptimizationResult:
         """Convert to dictionary for UI consumption."""
         return {
             "pareto_front": [c.to_dict() for c in self.pareto_front],
+            "all_candidates": [c.to_dict() for c in self.all_candidates],
             "pareto_count": len(self.pareto_front),
             "total_candidates": len(self.all_candidates),
             "tested_candidates": self.tested_candidates,
@@ -516,19 +518,6 @@ def optimize_pareto_front(
     if cost_profile is None:
         cost_profile = CostProfile()
 
-    rates = (
-        cost_profile.steel_cost_per_kg,
-        cost_profile.formwork_cost_per_m2,
-        cost_profile.location_factor,
-        cost_profile.congestion_threshold_pt,
-        cost_profile.congestion_multiplier,
-        *cost_profile.concrete_costs.values(),
-    )
-    if (
-        any(not math.isfinite(v) or v < 0 for v in rates)
-        or not cost_profile.currency.strip()
-    ):
-        raise ValueError("Expected a currency and finite non-negative cost profile")
     if min(side_axis_mm, aggregate_mm) <= 0:
         raise ValueError("side_axis_mm and aggregate_mm must be positive")
     if type(max_candidates) is not int or max_candidates < 1:
@@ -542,6 +531,7 @@ def optimize_pareto_front(
     depth_options = list(range(depth_min, depth_max + 1, depth_step))
     grade_options = [(25, 500), (30, 500), (25, 415), (30, 415)]
 
+    _validate_pricing(cost_profile, (fc for fc, _ in grade_options))
     candidates: list[ParetoCandidate] = []
     rejected: list[ParetoCandidate] = []
     grid_size = len(width_options) * len(depth_options) * len(grade_options)

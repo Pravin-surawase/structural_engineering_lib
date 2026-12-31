@@ -74,7 +74,7 @@ export interface CodeChecksResult {
   checks: CheckDetail[];
   critical_failures: string[];
   warnings: string[];
-  utilization: number;
+  utilization: number | null;
   governing_check: string;
 }
 

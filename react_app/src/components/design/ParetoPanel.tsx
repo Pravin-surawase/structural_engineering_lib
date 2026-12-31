@@ -44,7 +44,7 @@ export function ParetoPanel({ spanMm, muKnm, vuKn, effectiveDepthOffsetMm }: Par
       mu_knm: muKnm,
       vu_kn: vuKn,
       // Legacy endpoint calls this `cover_mm`, but it only computes d = D - cover_mm.
-      // Supply the resolved D-d offset, not physical clear cover alone.
+      // Supply the resolved D-d offset for the section search.
       cover_mm: effectiveDepthOffsetMm,
       max_candidates: 50,
     };
@@ -207,7 +207,7 @@ export function ParetoPanel({ spanMm, muKnm, vuKn, effectiveDepthOffsetMm }: Par
                     </div>
                     <button
                       onClick={() => handleApplyCandidate(candidate)}
-                      disabled={isPending || !resultMatchesCurrentInputs}
+                      disabled={isPending || !resultMatchesCurrentInputs || !candidate.is_safe}
                       title={!resultMatchesCurrentInputs ? "Refresh alternatives after changing the comparison inputs." : undefined}
                       className="px-2 py-0.5 text-[10px] font-medium rounded bg-violet-600/20 border border-violet-500/30 text-violet-300 hover:bg-violet-600/30 transition-colors"
                     >

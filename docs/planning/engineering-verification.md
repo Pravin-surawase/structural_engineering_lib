@@ -9,9 +9,9 @@
 
 ## Start here
 
-**Continue [F13 · Verification before selection](#f13-verification-before-selection).**
-[Candidate checks and exhaustive baselines](#f13-candidate-results) are in place.
-Finish the optimisation and repeated-work comparisons before F14.
+**Next is [F14 · Delivery and regression](#f14-one-answer-across-supported-interfaces).**
+F13 source checks cover [candidate eligibility](#f13-candidate-results)
+and [optimisation and repeated work](#f13-optimisation-results).
 Preserve the [F11 member decisions](#f11-member-decision-results),
 [F12 load path](#f12-load-transfer-results) and [L1-B2 failures](#f12-joint-continuity-results).
 
@@ -205,22 +205,22 @@ F14 ends this review. It does not authorise publication or restart D13D.
 
 ### Scope of the remaining reads
 
-The [register](../verification/python-file-review.csv) records 330 full
-reads and 135 pending out of 465 files. All 106 routed to F11 and all
-48 routed to F12 have full reads. Of the 330, 268 matched the recorded
-Git content at `6ba48f2e` after rereading. After six library edits,
-262 match and 68 differ.
+The [register](../verification/python-file-review.csv) records 353 full
+reads and 112 pending out of 465 files. All 106 routed to F11, all
+48 routed to F12 and all 28 routed to F13 have full reads. Of the 353,
+288 matched the recorded Git content at `0386cb74` after rereading.
+After 14 library edits, 274 match and 79 differ.
 Reconcile each changed file with its evidence and reread it fully when
 its decision is in scope. Unchanged files can have different callers.
 
 | Initial routing | First reads pending | Where to finish them |
 |---|---:|---|
-| F01 | 24 | Follow foundational contracts, validation and source identity into F13. Close remaining import and compatibility paths in F14. |
+| F01 | 22 | Follow foundational contracts, validation and source identity. Close remaining import and compatibility paths in F14. |
 | F02–F10 | 0 | Reopen a calculation when its callers, inputs, evidence or assumptions change. Preserve the independent studies. |
 | F11 | 0 | [Member decisions](#f11-member-decision-results) checked. Preserve affected controls. |
 | F12 | 0 | [Load transfer](#f12-load-transfer-results) and [joint continuity](#f12-joint-continuity-results) checked. Preserve the failed cage. |
-| F13 | 20 | Search, composition, candidate checks and cost. |
-| F14 | 91 | Public exports, adapters, optional integrations, saved inputs, schedules and reporting. Pull forward affected consumers with each fix. |
+| F13 | 0 | [Candidate checks](#f13-candidate-results) and [optimisation](#f13-optimisation-results) checked. |
+| F14 | 90 | Public exports, adapters, optional integrations, saved inputs, schedules and reporting. Pull forward affected consumers with each fix. |
 
 Prioritise shared rules and high-consequence consumers before wrappers.
 All [24 service modules](../architecture/unified-architecture-v1.md#shared-decisions-to-trace-first)
@@ -230,7 +230,7 @@ A service path alone does not prove a misplaced equation.
 Reconcile tracked paths, `first_review`, `reading` and the Git blobs at
 `read_at` and the candidate at each handoff. Address a decision-changing
 gap in the current workflow. Otherwise route the remaining read to its
-owner within F13–F14. At F14 report any unread, changed or unverified
+owner within F14. At F14 report any unread, changed or unverified
 scope explicitly. Avoid repeating unrelated numerical studies to increase
 the count.
 
@@ -3394,6 +3394,104 @@ D13D stays paused.
 
 Reproduce the maintained controls with
 `./scripts/python_runtime.sh -m pytest Python/tests/unit/test_beam_candidate_search.py Python/tests/unit/test_beam_candidate_evaluator.py Python/tests/unit/test_beam_supplied_check_v2.py Python/tests/integration/test_rebar_optimizer.py Python/tests/test_multi_objective_optimizer.py`.
+
+## F13 optimisation results
+
+The second source review starts at `0386cb74`. It covers the remaining
+20 F13 files, three additional first reads and 13 rereads. Read the
+[candidate comparisons](#f13-candidate-results) with these results.
+The research companions, generative and sustainability experiments supply
+no verified candidate decisions. No new optimisation engine was introduced.
+
+**Keep the question explicit.** A sizing grid compares required steel at a
+declared depth. A supplied section checks the actual bars at that section.
+A project selection needs the applicable service, detailing, connection
+and quantity evidence for the same revision. Never turn a cheaper estimate
+or an exhausted budget into evidence that a building can be issued.
+
+### Exhaustive controls and corrected decisions
+
+- **Sizing and price.** Enumerate the Cartesian product of widths 230, 300,
+  400 mm, depths from 300 mm to span/8 at 50 mm steps, M25/30 and Fe500.
+  Use the independent quadratic stress block, minimum steel, Table 19
+  interpolation, link and maximum shear limits, 25 mm pitch steps and
+  longitudinal mass at 7,850 kg/m³. For a 6 m span use 200 kN·m and
+  120 kN. For 5 m use (155, 90), (70, 90), (1,000, 90), (0, 0) and
+  (90, 200) in the same units. Use D − d of 40 mm and 100.53 mm² links.
+  Add one M25 study at 5 m, 120 kN·m and 85 kN with 66 mm and 32π mm².
+  Two rates, ₹72 and ₹120/kg, give 582 trials including 376 passing
+  preliminary checks. Compare kg within 1e-6, pitch exactly and price
+  to ₹0.01. The grid excludes link mass and assumes fixed actions.
+- In the 6 m study 37 of 60 pass at either rate. The cheapest changes
+  from 230 × 550 M30 at ₹13,068.65 to 230 × 600 M25 at ₹15,317.18.
+  All 37 tie under explicit zero rates. At 1,000 kN·m all 42 are
+  rejected. Keep every trial and reason even with no displayed runners-up
+  or no winner. Python exposes `trials` on the result and infeasibility
+  exception. HTTP returns the latter under `error.details.trials`.
+  Pareto responses retain all passing rows and rejections.
+- **Comparable prices.** The dashboard combined an estimated current
+  cost, a different section search and savings against a third baseline.
+  On the 66 mm case ₹13,675 versus ₹8,600.17 had been labelled 8.46%.
+  Replaying the same actions, grade, deduction, links, span and prices
+  gives ₹10,297.82 versus ₹9,048.14, or 12.14%. Edited areas, a different
+  build or actions, and unsupported checks cannot support that comparison.
+  Missing grade rates and negative prices cannot create a winner. The
+  project BOQ requires paired schedules and measured member dimensions.
+- **Eligibility before scoring.** Test all 27 triples of passing, failing
+  and missing-cost states at three price orders and three prefix lengths.
+  Match the independent order, selection and infeasibility decision in
+  243 trials. A cheap failure stays out. Preserve verified failures with
+  missing prices. Require the same measurement scope for each requested
+  objective. A revised restraint requires separate evidence even for an
+  identical cage. Reject edited nested payloads and detached takeoffs.
+  Python WP08 method v3 requires recalculation. Keep cross-language
+  delivery and saved-output migration in F14.
+- **Supplied steel and suggestions.** Enumerate 252 width, cover and
+  area combinations with 8 mm links, 20 mm aggregate and six bar sizes.
+  All 671 returned trials match. The previous shortcut disagreed in
+  144 combinations. For 300 × 500 mm, d = 450 mm, M25 Fe500, the
+  tension strain limit permits 1,274.545 mm² on the single-row model.
+  Four Ø25 supply 1,963.495 mm² and fail. Four Ø16 resist 138.332858 kN·m.
+  Check either sign 0.0001 kN·m each side of resistance. Live checks use
+  the supplied-layer equilibrium. Missing evidence gives no pass and no
+  ratio. Quick Beam has sizing areas only and no longer passes those
+  areas as installed bars. Area and spacing offers need a full recheck.
+- **Other members.** Replay 245 candidates across ten COL06 catalogues
+  and 272 candidate/action pairs against the independent section reference.
+  A stale revision blocks even empty and truncated outcomes. Historical
+  ordered IDs remain diagnostic. F2 has five conditional alternatives
+  among 104, with 3,433 numerical comparisons. Ø20 at 215 and 220 mm tie.
+  The chosen 215 mm option saves 30% of bottom mesh mass on that fixed
+  synthetic pad. Retain the separate physical connection HOLD.
+
+### Repeated and unique work
+
+Run the same 81-entry FLOW02 catalogue directly and with local grouping.
+Replace each nine-option layer by three copies of three options for the
+repeated run. Retain all IDs. Measure the median of seven elapsed times
+after warm-up and three separate traced Python allocation peaks. Counts
+are calls to the face flexure solver. Times are local observations.
+
+| Layouts | Eligible | Calls | Time in ms | Peak traced bytes |
+|---|---:|---:|---:|---:|
+| 81 distinct | 43 | 162 → 162 | 210.16 → 205.86 | 1,380,029 → 1,386,941 |
+| 9 distinct across 81 entries | 27 | 162 → 18 | 199.16 → 24.48 | 1,380,829 → 911,309 |
+
+The two ordered layers share a calculation only when diameters and
+coordinates agree within one immutable request. Store the compact
+diagnostics, copy nested data and reapply each row's rank. Compare
+every evaluated row, governing case, status, eligibility order and
+the independently replayed selected section. Retain prefix budgets.
+Vary diameter, location, grade, revision, both moment signs, shear and
+link pitch. A stale request runs zero solves. Where stiffness depends
+on reinforcement, even universal failure under the old forces requires
+reanalysis. This corrects the earlier infeasibility claim. No persistent
+cache, load-history reuse, new pruning rule or speed guarantee follows.
+
+Run `./scripts/python_runtime.sh -m pytest Python/tests/unit/test_structural_engineering_wp08.py Python/tests/integration/test_{beam_section_catalogue,column_candidate_search,pad_candidate_search,api_cost_optimization,smart_designer,insights_comparison}.py Python/tests/test_{dashboard,boq,multi_objective_optimizer}.py`
+from the repository root. Preserve the F11 and F12 failures through
+[F14](#f14-one-answer-across-supported-interfaces). G+1 stays on HOLD.
+D13D stays paused. This is source evidence only.
 
 ## First session
 

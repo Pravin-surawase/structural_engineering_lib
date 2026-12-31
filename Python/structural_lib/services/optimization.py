@@ -11,9 +11,11 @@ from dataclasses import dataclass, field
 
 from structural_lib.codes.is456.beam import flexure, shear
 from structural_lib.core.data_types import FlexureResult, ShearResult
+from structural_lib.services.api_results import CostTrial
 from structural_lib.services.costing import (
     CostBreakdown,
     CostProfile,
+    _validate_pricing,
     calculate_beam_cost,
     calculate_steel_weight,
 )
@@ -21,6 +23,8 @@ from structural_lib.services.costing import (
 
 class OptimizationInfeasibleError(ValueError):
     """Raised when no candidate satisfies the explicit engineering basis."""
+
+    trials: tuple[CostTrial, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -82,7 +86,7 @@ class OptimizationCandidate:
     clause_refs: dict[str, str] = field(default_factory=dict)
     quantity_basis: str = (
         "Required longitudinal tension and compression reinforcement over the "
-        "supplied span; stirrup mass excluded."
+        "supplied span. Preliminary sizing only, stirrup mass excluded. Check placement, serviceability and connections separately."
     )
 
 
@@ -98,6 +102,27 @@ class CostOptimizationResult:
     candidates_evaluated: int
     candidates_valid: int
     computation_time_sec: float
+    trials: tuple[CostTrial, ...] = ()
+
+
+def _trial(candidate: OptimizationCandidate, minimum_cost: float | None) -> CostTrial:
+    price = candidate.cost_breakdown.total_cost if candidate.cost_breakdown else None
+    return CostTrial(
+        candidate.b_mm,
+        candidate.D_mm,
+        candidate.d_mm,
+        candidate.fck_nmm2,
+        candidate.fy_nmm2,
+        price,
+        candidate.steel_weight_kg if candidate.is_valid else None,
+        (
+            candidate.shear_result.spacing
+            if candidate.is_valid and candidate.shear_result
+            else None
+        ),
+        candidate.failure_reason,
+        price is not None and price == minimum_cost,
+    )
 
 
 def optimize_beam_cost(
@@ -125,7 +150,7 @@ def optimize_beam_cost(
     the cost because bar perimeter and anchorage geometry are not inputs here.
     """
     start_time = time.perf_counter()
-    profile = cost_profile or CostProfile()
+    profile = cost_profile if cost_profile is not None else CostProfile()
     _validate_optimizer_inputs(
         span_mm=span_mm,
         mu_knm=mu_knm,
@@ -182,10 +207,12 @@ def optimize_beam_cost(
 
     valid_candidates = [candidate for candidate in candidates if candidate.is_valid]
     if not valid_candidates:
-        raise OptimizationInfeasibleError(
+        error = OptimizationInfeasibleError(
             "No valid designs found for the supplied materials, shear demand, "
             "effective-depth deduction, and search constraints."
         )
+        error.trials = tuple(_trial(c, None) for c in candidates)
+        raise error
 
     valid_candidates.sort(key=_candidate_cost)
     optimal = valid_candidates[0]
@@ -203,6 +230,7 @@ def optimize_beam_cost(
         alternatives=valid_candidates[1 : max_alternatives + 1],
         candidates_evaluated=len(candidates),
         candidates_valid=len(valid_candidates),
+        trials=tuple(_trial(c, optimal_cost) for c in candidates),
         computation_time_sec=round(time.perf_counter() - start_time, 3),
     )
 
@@ -441,12 +469,7 @@ def _validate_optimizer_inputs(
         for value in fy_options
     ):
         raise ValueError("fy_options must contain integer grades from 250 to 550")
-    missing_rates = sorted(set(fck_options) - set(cost_profile.concrete_costs))
-    if missing_rates:
-        raise ValueError(
-            "cost_profile is missing concrete rates for grades: "
-            + ", ".join(str(grade) for grade in missing_rates)
-        )
+    _validate_pricing(cost_profile, fck_options)
     if (
         isinstance(max_alternatives, bool)
         or not isinstance(max_alternatives, int)

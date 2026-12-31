@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import math
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 STEEL_DENSITY_KG_PER_M3 = 7850.0
@@ -125,6 +127,40 @@ def calculate_formwork_area(b_mm: float, D_mm: float, span_mm: float) -> float:
     return bottom + sides
 
 
+def _validate_pricing(profile: CostProfile, grades: Iterable[int]) -> None:
+    """A ranking may compare explicit zero prices, never a missing quotation."""
+    missing = sorted(set(grades).difference(profile.concrete_costs))
+    if missing:
+        raise ValueError(
+            "cost_profile is missing concrete rates for grades: "
+            + ", ".join(map(str, missing))
+        )
+    rates = (
+        profile.steel_cost_per_kg,
+        profile.formwork_cost_per_m2,
+        profile.location_factor,
+        profile.congestion_threshold_pt,
+        profile.congestion_multiplier,
+        *profile.concrete_costs.values(),
+    )
+    if (
+        not isinstance(profile.currency, str)
+        or not profile.currency.strip()
+        or any(
+            isinstance(v, bool)
+            or not isinstance(v, (int, float))
+            or not math.isfinite(v)
+            or v < 0
+            for v in rates
+        )
+        or profile.location_factor <= 0
+        or profile.congestion_multiplier < 1
+    ):
+        raise ValueError(
+            "Expected a finite non-negative cost profile with currency, positive location factor and congestion multiplier of at least one"
+        )
+
+
 def calculate_beam_cost(
     b_mm: float,
     D_mm: float,
@@ -152,7 +188,8 @@ def calculate_beam_cost(
     steel_weight_kg = calculate_steel_weight(ast_mm2, span_mm)
     formwork_area_m2 = calculate_formwork_area(b_mm, D_mm, span_mm)
 
-    concrete_rate = cost_profile.concrete_costs.get(fck_nmm2, 6700)
+    _validate_pricing(cost_profile, (fck_nmm2,))
+    concrete_rate = cost_profile.concrete_costs[fck_nmm2]
     concrete_cost = concrete_vol_m3 * concrete_rate
 
     steel_cost = steel_weight_kg * cost_profile.steel_cost_per_kg
@@ -167,6 +204,8 @@ def calculate_beam_cost(
 
     subtotal = concrete_cost + steel_cost + formwork_cost + labor_adjustment
     total = subtotal * cost_profile.location_factor
+    if not math.isfinite(total) or total < 0:
+        raise ValueError("Beam estimate must be finite and non-negative")
 
     return CostBreakdown(
         concrete_cost=round(concrete_cost, 2),

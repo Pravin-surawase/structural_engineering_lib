@@ -715,3 +715,25 @@ def test_smart_designer_high_congestion():
     if dashboard.constructability:
         # Should detect congestion issues
         assert dashboard.constructability.score < 1.0
+
+
+def test_savings_use_the_checked_depth_links_and_comparable_costs():
+    current = _run_pipeline(_base_params())
+    report = SmartDesigner.analyze(
+        design=current, span_mm=5000, mu_knm=120, vu_kn=85, include_sensitivity=False
+    )
+    cost = report.cost
+    assert (cost.current_cost, cost.optimal_cost, cost.savings_percent) == (
+        10297.82,
+        9048.14,
+        12.14,
+    )
+    stale = SmartDesigner.analyze(
+        design=current, span_mm=5000, mu_knm=55, vu_kn=85, include_sensitivity=False
+    )
+    assert stale.cost is None
+    current.flexure.ast_required_mm2 = 1
+    edited = SmartDesigner.analyze(
+        design=current, span_mm=5000, mu_knm=120, vu_kn=85, include_sensitivity=False
+    )
+    assert edited.cost is None

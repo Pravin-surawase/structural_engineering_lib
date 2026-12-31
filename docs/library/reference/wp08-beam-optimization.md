@@ -39,9 +39,11 @@ anchorage, lap/curtailment, seismic, or arrangement evidence.
 AO21 expands the Cartesian product only when it fits the declared bound and
 the portable hard ceiling of 100,000 candidates. A
 candidate ID includes the domain revision and choice IDs. Its separate physical
-definition ID includes only physical values, so two differently labelled
-choices that describe the same beam are retained as a reason-coded duplicate
-and are evaluated once. Candidate traversal is ascending ordinal candidate ID.
+definition ID includes only physical values. In Python method v3, differently
+labelled choices of the same layout can share evidence only when neither
+declares additional changes. A change of load or support still needs its own
+evaluation. Retain the duplicate reason and traverse by ascending candidate ID.
+Regenerate older evaluations before reuse.
 
 ## Evaluation evidence
 
@@ -105,6 +107,13 @@ bases produce `OBJECTIVE.COST_BASIS_MISMATCH`. The affected cost ranking
 returns `evidence_incomplete` with no selected candidate. The original
 estimate values, currency units, and result identities remain in the
 evaluation ledger. Steel-mass ranking uses the quantity results alone.
+
+Python binds prices to the measured quantity result and its actual payload.
+Use one overlap policy for concrete volume, one measurement rule for
+formwork, and a common basis per carbon or congestion objective.
+Incomparable evidence leaves the selection incomplete. Recheck the
+[bounded search controls](../../planning/engineering-verification.md#f13-optimisation-results)
+when changing measurement rules or rates.
 
 `evaluation_budget` counts candidate evaluations rather than elapsed time.
 Supplied evaluations must be the canonical prefix of unique physical,

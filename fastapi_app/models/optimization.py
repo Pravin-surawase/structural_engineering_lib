@@ -3,6 +3,7 @@
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
+from structural_lib.services.api_results import CostTrial
 
 # =============================================================================
 # Request Models
@@ -300,6 +301,7 @@ class CostOptimizationResponse(BaseModel):
     )
 
     # Statistics
+    trials: tuple[CostTrial, ...]
     total_combinations_evaluated: int = Field(
         description="Number of combinations evaluated"
     )
@@ -453,6 +455,7 @@ class ParetoResponse(BaseModel):
     )
     pareto_count: int = Field(description="Number of Pareto-optimal designs")
     total_candidates: int = Field(description="Total valid candidates evaluated")
+    all_candidates: list[ParetoCandidateResponse]
     tested_candidates: int
     rejected_candidates: list[ParetoTrialResponse]
     grid_size: int

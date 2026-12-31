@@ -4,9 +4,9 @@
  * Responsive workbench: common inputs, 3D review, truthful results, and
  * contextual advanced actions.
  */
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Calculator, CheckCircle, AlertCircle, Loader2, ChevronDown, ChevronRight, Shield, Lightbulb, Download, FileText, Ruler, ChevronUp, RotateCcw, ArrowRight, Activity } from "lucide-react";
+import { Calculator, CheckCircle, AlertCircle, Loader2, ChevronDown, ChevronRight, Download, FileText, Ruler, ChevronUp, RotateCcw, ArrowRight, Activity } from "lucide-react";
 import { useExportBBS, useExportDXF, useExportReport } from "../../hooks/useExport";
 import { useLoadAnalysis } from "../../hooks/useLoadAnalysis";
 import type { LoadAnalysisRequest, LoadAnalysisResponse } from "../../api/client";
@@ -14,8 +14,6 @@ import type { BeamCrackWidthParams, BeamDesignResponse } from "../../api/client"
 import { governingUtilization } from "../../api/client";
 import { useDesignStore } from "../../store/designStore";
 import { useLiveDesign } from "../../hooks/useLiveDesign";
-import { useCodeChecks, useRebarSuggestions } from "../../hooks/useInsights";
-import type { CheckDetail, SuggestionItem } from "../../hooks/useInsights";
 import { ConnectionStatus } from "../ui/ConnectionStatus";
 import { Viewport3D } from "../viewport/Viewport3D";
 import { WorkflowHint } from "../ui/WorkflowHint";
@@ -96,8 +94,6 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
   const trust = visibleResult ? getTrustPresentation(visibleResult) : null;
   const canExport = Boolean(state.exportEligible && trust?.canExport);
 
-  const codeChecks = useCodeChecks();
-  const rebarSuggestions = useRebarSuggestions();
   const loadAnalysis = useLoadAnalysis();
   const combinedCase = (inputs.torsion ?? 0) > 0 || Boolean(inputs.include_serviceability);
   const comparisonDepthOffsetMm = resolveComparisonDepthOffsetMm({
@@ -147,35 +143,6 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
       },
     });
   };
-
-  // Auto-trigger code checks + rebar suggestions when design result changes
-  useEffect(() => {
-    if (!state.result || state.resultLifecycle !== "current") return;
-    const r = state.result;
-    if (!combinedCase) {
-      codeChecks.mutate({
-        beam: {
-          b_mm: inputs.width,
-          D_mm: inputs.depth,
-          span_mm: length,
-          fck_mpa: inputs.fck,
-          fy_mpa: inputs.fy,
-          mu_knm: inputs.moment,
-          vu_kn: inputs.shear,
-        },
-        config: r.ast_total ? { ast_mm2: r.ast_total } : null,
-      });
-    }
-    if (r.flexure?.ast_required) {
-      rebarSuggestions.mutate({
-        ast_required: r.flexure.ast_required,
-        ast_provided: r.ast_total,
-        b_mm: inputs.width,
-        cover_mm: 40,
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.result, state.resultLifecycle]);
 
   return (
     <div className="h-screen pt-14">
@@ -487,7 +454,6 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
                         torsion: inputs.torsion ?? 0,
                         include_serviceability: inputs.include_serviceability ?? false,
                         ast_required: state.result?.flexure?.ast_required,
-                        ast_provided: state.result?.ast_total,
                         utilization: state.result ? governingUtilization(state.result) ?? undefined : undefined,
                         is_safe: state.result?.success,
                         effective_depth: state.result?.effective_depth_used,
@@ -567,9 +533,10 @@ export function DesignView({ inputMode = "manual" }: DesignViewProps) {
               </button>
               <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-3">
                 <CompactResults result={visibleResult} />
-                {!combinedCase && <CodeChecksPanel data={codeChecks.data} isPending={codeChecks.isPending} />}
-                <RebarSuggestionsPanel data={rebarSuggestions.data} isPending={rebarSuggestions.isPending} />
-                {showCompare && !combinedCase ? <ParetoPanel spanMm={length} muKnm={inputs.moment} vuKn={inputs.shear ?? 0} effectiveDepthOffsetMm={comparisonDepthOffsetMm} /> : null}
+                <p className="text-xs text-zinc-400">
+                  Areas are sizing requirements. Check the proposed bar layout before comparing steel savings.
+                </p>
+                {showCompare && !combinedCase && state.resultLifecycle === "current" && state.exportEligible ? <ParetoPanel spanMm={length} muKnm={inputs.moment} vuKn={inputs.shear ?? 0} effectiveDepthOffsetMm={comparisonDepthOffsetMm} /> : null}
               </div>
             </div>
           )
@@ -662,7 +629,7 @@ function CompactResults({ result }: { result: BeamDesignResponse }) {
           { l: "Sv", v: result.shear?.stirrup_spacing ? `${result.shear.stirrup_spacing} mm` : "-" },
         ]} />
         <ResultMiniCard title="Summary" items={[
-          { l: "Ast total", v: `${result.ast_total?.toFixed(0) || "-"} mm²` },
+          { l: "Ast required", v: `${result.ast_total?.toFixed(0) || "-"} mm²` },
           { l: "Asc", v: `${result.asc_total?.toFixed(0) || "0"} mm²` },
           { l: "Status", v: trust.status },
         ]} />
@@ -729,135 +696,6 @@ function ResultMiniCard({ title, items }: { title: string; items: { l: string; v
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-/* ---------- Code Checks Panel ---------- */
-
-function CodeChecksPanel({ data, isPending }: { data: ReturnType<typeof useCodeChecks>["data"]; isPending: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  if (isPending) {
-    return (
-      <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/[0.02] border border-white/5">
-        <Loader2 className="w-3.5 h-3.5 text-blue-400 animate-spin" />
-        <span className="text-xs text-zinc-400">Running code checks...</span>
-      </div>
-    );
-  }
-  if (!data) return null;
-
-  const passCount = data.checks.filter((c: CheckDetail) => c.passed).length;
-  const totalCount = data.checks.length;
-  const allPassed = data.passed;
-
-  return (
-    <div className={`rounded-xl border ${allPassed ? "bg-green-500/5 border-green-500/20" : "bg-red-500/5 border-red-500/20"}`}>
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center gap-2.5 px-3 py-2.5"
-      >
-        <Shield className={`w-4 h-4 ${allPassed ? "text-green-400" : "text-red-400"}`} />
-        <span className="text-xs font-semibold text-white/80">
-          Code Checks: {passCount}/{totalCount} passed
-        </span>
-        {data.governing_check && (
-          <span className="ml-auto text-[10px] text-zinc-400 mr-2">Gov: {data.governing_check}</span>
-        )}
-        {expanded ? <ChevronDown className="w-3.5 h-3.5 text-zinc-400" /> : <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />}
-      </button>
-      {expanded && (
-        <div className="px-3 pb-3 space-y-1.5">
-          {data.checks.map((check: CheckDetail) => (
-            <div key={check.name} className="flex items-center gap-2 text-xs">
-              {check.passed ? (
-                <CheckCircle className="w-3.5 h-3.5 text-green-400 shrink-0" />
-              ) : (
-                <AlertCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />
-              )}
-              <span className="text-white/70 flex-1">{check.name}</span>
-              <span className="text-[10px] text-zinc-500">{check.clause}</span>
-              {check.utilization != null && (
-                <span className={`text-[10px] font-medium ${check.utilization <= 1 ? "text-green-400/70" : "text-red-400/70"}`}>
-                  {(check.utilization * 100).toFixed(0)}%
-                </span>
-              )}
-            </div>
-          ))}
-          {data.critical_failures.length > 0 && (
-            <div className="mt-2 p-2 rounded-lg bg-red-500/10 border border-red-500/20">
-              <p className="text-[10px] font-semibold text-red-400 mb-1">Critical Failures:</p>
-              {data.critical_failures.map((f: string, i: number) => (
-                <p key={i} className="text-[10px] text-red-400/70">• {f}</p>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ---------- Rebar Suggestions Panel ---------- */
-
-function RebarSuggestionsPanel({ data, isPending }: { data: ReturnType<typeof useRebarSuggestions>["data"]; isPending: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  if (isPending) {
-    return (
-      <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/[0.02] border border-white/5">
-        <Loader2 className="w-3.5 h-3.5 text-purple-400 animate-spin" />
-        <span className="text-xs text-zinc-400">Finding rebar options...</span>
-      </div>
-    );
-  }
-  if (!data || data.suggestions.length === 0) return null;
-
-  return (
-    <div className="rounded-xl bg-purple-500/5 border border-purple-500/20">
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center gap-2.5 px-3 py-2.5"
-      >
-        <Lightbulb className="w-4 h-4 text-purple-400" />
-        <span className="text-xs font-semibold text-white/80">
-          {data.suggestion_count} Rebar Option{data.suggestion_count !== 1 ? "s" : ""}
-        </span>
-        {data.max_savings_percent > 0 && (
-          <span className="ml-1 px-1.5 py-0.5 text-[10px] font-medium bg-purple-500/20 text-purple-300 rounded">
-            up to {data.max_savings_percent.toFixed(0)}% saving
-          </span>
-        )}
-        {expanded ? <ChevronDown className="w-3.5 h-3.5 text-zinc-400 ml-auto" /> : <ChevronRight className="w-3.5 h-3.5 text-zinc-400 ml-auto" />}
-      </button>
-      {expanded && (
-        <div className="px-3 pb-3 space-y-2">
-          {data.suggestions.map((s: SuggestionItem) => (
-            <div key={s.id} className="p-2.5 rounded-lg bg-white/[0.03] border border-white/8">
-              <div className="flex items-center gap-2 mb-1.5">
-                <span className="text-xs font-semibold text-white/90">{s.title}</span>
-                <span className={`px-1.5 py-0.5 text-[10px] font-medium rounded ${
-                  s.impact === "HIGH" ? "bg-green-500/20 text-green-300" :
-                  s.impact === "MEDIUM" ? "bg-yellow-500/20 text-yellow-300" :
-                  "bg-white/10 text-white/50"
-                }`}>
-                  {s.impact}
-                </span>
-                {s.savings_percent > 0 && (
-                  <span className="text-[10px] text-green-400/70 ml-auto">-{s.savings_percent.toFixed(0)}% steel</span>
-                )}
-              </div>
-              <p className="text-[10px] text-white/50 mb-1">{s.description}</p>
-              <div className="flex gap-3 text-[10px] text-zinc-400">
-                <span>{s.suggested_config.bar_count}Ø{s.suggested_config.bar_dia_mm}mm</span>
-                <span>Ast: {s.suggested_config.ast_provided_mm2.toFixed(0)} mm²</span>
-                {s.suggested_config.excess_mm2 > 0 && (
-                  <span>+{s.suggested_config.excess_mm2.toFixed(0)} mm² excess</span>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

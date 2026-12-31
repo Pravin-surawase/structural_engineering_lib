@@ -367,7 +367,7 @@ def _check_steel_rules(
                         rationale=(
                             "Very low steel may lead to excessive deflection even if "
                             "code minimums are met. IS 456:2000 Cl 26.5.1.1 requires "
-                            "min 0.85% (Fe 250) but typical practice uses ≥0.5% for "
+                            "0.85bd/fy (0.34% for Fe 250) but typical practice uses ≥0.5% for "
                             "deflection control."
                         ),
                         estimated_benefit="+15% serviceability",
@@ -420,7 +420,7 @@ def _check_steel_rules(
                     rationale=(
                         "Stirrup spacing < 100mm is difficult to achieve "
                         "and increases labor costs significantly. "
-                        "IS 456:2000 Cl 26.5.1.5 sets min spacing (0.75d, 300mm) "
+                        "IS 456:2000 Cl 26.5.1.5 limits vertical link pitch to the lesser of 0.75d and 300mm "
                         "but practical limit is ~100mm for good concrete flow."
                     ),
                     estimated_benefit="+8% labor efficiency",
@@ -462,10 +462,10 @@ def _check_cost_rules(
                         title="Explore cost-optimized designs",
                         description="Current design may not be cost-optimal",
                         rationale=(
-                            "Cost optimization algorithm can find cheaper "
-                            "section with same safety."
+                            "Compare preliminary sections on the same cost basis. "
+                            "Recheck the selected layout, service and connections."
                         ),
-                        estimated_benefit="8-20% cost reduction typical",
+                        estimated_benefit="Savings depend on verified alternatives and rates",
                         action_steps=[
                             "Run optimize_beam_cost() function",
                             "Compare with current design",

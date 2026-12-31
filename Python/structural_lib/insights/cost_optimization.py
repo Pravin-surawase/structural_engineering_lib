@@ -2,8 +2,7 @@
 # Copyright (c) 2024-2026 Pravin Surawase
 """Cost optimization feature for beam design.
 
-This module provides AI-driven cost optimization that finds the cheapest
-beam design meeting IS 456:2000 requirements.
+Preliminary section sizing for fixed actions and an explicit depth deduction.
 """
 
 from __future__ import annotations
@@ -33,8 +32,8 @@ def optimize_beam_design(
 ) -> CostOptimizationResult:
     """Find the most cost-effective beam design.
 
-    This function automatically finds the cheapest beam dimensions and
-    materials that meet IS 456:2000 safety requirements.
+    The cheapest trial passes sizing flexure and shear only. Confirm the
+    supplied cage, serviceability and connections separately.
 
     Args:
         span_mm: Beam span in millimeters

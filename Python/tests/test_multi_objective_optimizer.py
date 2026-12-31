@@ -563,3 +563,16 @@ def test_changed_side_axis_rechecks_the_same_proposals():
         optimize_pareto_front(
             5000, 70, 90, cost_profile=CostProfile(steel_cost_per_kg=-1)
         )
+
+
+def test_pareto_rejects_incomplete_rate_basis_and_retains_every_trial():
+    with pytest.raises(ValueError):
+        optimize_pareto_front(
+            5000, 70, 90, cost_profile=CostProfile(concrete_costs={25: 9000})
+        )
+    data = optimize_pareto_front(5000, 70, 90, max_candidates=100).to_dict()
+    assert len(data["all_candidates"]) == data["total_candidates"]
+    valid = {row["candidate_id"] for row in data["all_candidates"]}
+    rejected = {row["candidate_id"] for row in data["rejected_candidates"]}
+    assert not valid & rejected
+    assert len(valid | rejected) == data["tested_candidates"] == 100

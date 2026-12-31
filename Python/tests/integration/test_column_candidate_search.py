@@ -178,3 +178,15 @@ def test_capability_profile_resolves_to_public_catalogue_api():
     result = getattr(module, profile["operation"])(request)
     assert request.schema_version == profile["request_schema"]
     assert result.workflow_id == profile["workflow_id"]
+
+
+@pytest.mark.parametrize("case", ["stale_analysis", "no_feasible", "budget_exhausted"])
+def test_stale_column_analysis_holds_every_search_outcome(case):
+    raw = _CASES[case]["request"]
+    request = {
+        **raw,
+        "analysis": {**raw["analysis"], "current_analysis_revision": "new-analysis"},
+    }
+    result = column.select_column_from_catalogue(column.load_column_catalogue(request))
+    assert result.envelope.overall_status.value == "STALE"
+    assert "STALE" in column.render_column_catalogue_html(result)

@@ -6,6 +6,7 @@ import hashlib
 import html
 import json
 import math
+from copy import deepcopy
 from dataclasses import replace
 from itertools import product
 from typing import Any, Literal, Self
@@ -193,10 +194,24 @@ def select_section_catalogue(
     while any(bar_id.startswith(prefix) for bar_id in fixed_ids):
         prefix += "B"
     evaluated: dict[str, dict[str, Any]] = {}
+    # All solver inputs outside the two ordered bottom rows, including actions,
+    # depths, analysis revisions and method, are fixed within this request.
+    # Reuse only its compact diagnostic projection. Never retain a member result
+    # across requests or remove an alias from the budget or tie order.
+    first_by_layout: dict[tuple[tuple[float, tuple[float, ...]], ...], str] = {}
     eligible = []
     selected = None
     for pair in pairs[: request.evaluation_limit]:
         area, count, candidate_id = _rank(pair)
+        layout = tuple((o.diameter_mm, o.x_from_left_mm) for o in pair)
+        original = first_by_layout.setdefault(layout, candidate_id)
+        if original != candidate_id:
+            row = deepcopy(evaluated[original])
+            row["rank"] = [area, count, candidate_id]
+            evaluated[candidate_id] = row
+            if row["status"] == "PASS":
+                eligible.append(candidate_id)
+            continue
         bars = top + tuple(
             BeamSectionBarV1(
                 bar_id=f"{prefix}{layer}-{index}",
@@ -259,10 +274,10 @@ def select_section_catalogue(
         terminal, status = "INCOMPLETE_BUDGET", EngineeringStatus.HOLD
     elif any(item["status"] == "HOLD" for item in evaluated.values()):
         terminal, status = "BLOCKED_MANDATORY_CHECK", EngineeringStatus.HOLD
-    elif not eligible:
-        terminal, status = "COMPLETE_INFEASIBLE", EngineeringStatus.FAIL
     elif request.analysis_basis != "fixed_supplied_actions":
         terminal, status = "REANALYSIS_REQUIRED", EngineeringStatus.HOLD
+    elif not eligible:
+        terminal, status = "COMPLETE_INFEASIBLE", EngineeringStatus.FAIL
     result = canonical_family_result(
         request,
         {
@@ -293,7 +308,7 @@ def select_section_catalogue(
         "INCOMPLETE_BUDGET": "The evaluation budget stopped the catalogue replay.",
         "BLOCKED_MANDATORY_CHECK": "At least one candidate has an unresolved mandatory section check.",
         "COMPLETE_INFEASIBLE": "Every candidate failed at least one supplied section check.",
-        "REANALYSIS_REQUIRED": "The source analysis depends on reinforcement stiffness. Refresh actions for the selected cage.",
+        "REANALYSIS_REQUIRED": "The source analysis depends on reinforcement stiffness. Refresh actions before deciding feasibility.",
     }
     issue = StructuralIssueV1(
         f"BEAM.CATALOGUE_{terminal}", "layers", messages[terminal]

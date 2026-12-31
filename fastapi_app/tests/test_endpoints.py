@@ -952,6 +952,11 @@ class TestOptimizationEndpoints:
         )
 
         span_m = sample_optimization_request["span_length"] / 1000
+        assert len(data["trials"]) == data["total_combinations_evaluated"]
+        assert (
+            sum(t["failure_reason"] is None for t in data["trials"])
+            == data["valid_solutions_found"]
+        )
         costs = data["optimal"]["cost_breakdown"]
         assert (
             costs["currency"] == sample_optimization_request["cost_params"]["currency"]
@@ -1041,6 +1046,10 @@ class TestOptimizationEndpoints:
         response = client.post("/api/v1/optimization/beam/cost", json=request)
         assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
         assert response.json()["error"]["code"] == "OPTIMIZATION_INFEASIBLE"
+        rows = response.json()["error"]["details"]["trials"]
+        assert rows and all(
+            r["failure_reason"] and r["total_cost"] is None for r in rows
+        )
 
     def test_optimize_beam_cost_requires_project_basis(
         self, client, sample_optimization_request

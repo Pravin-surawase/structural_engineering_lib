@@ -164,8 +164,8 @@ class TestCodeChecks:
         resp = client.post("/api/v1/insights/code-checks", json=payload)
         assert resp.status_code == 200
         data = unwrap(resp)
-        assert "passed" in data
-        assert len(data["checks"]) > 0
+        assert not data["passed"] and data["checks"] == []
+        assert data["warnings"] and data["utilization"] is None
         assert "utilization" in data
         assert "governing_check" in data
 
@@ -190,6 +190,14 @@ class TestCodeChecks:
         resp = client.post("/api/v1/insights/code-checks", json=payload)
         assert resp.status_code == 200
         data = unwrap(resp)
+        assert not data["passed"] and data["utilization"] is None
+        payload["beam"]["d_mm"] = 450
+        data = unwrap(client.post("/api/v1/insights/code-checks", json=payload))
+        assert data["passed"] and len(data["checks"]) == 4
+        payload["beam"]["mu_knm"] = -200
+        assert not unwrap(client.post("/api/v1/insights/code-checks", json=payload))[
+            "passed"
+        ]
         for check in data["checks"]:
             assert "name" in check
             assert "clause" in check
@@ -211,8 +219,7 @@ class TestCodeChecks:
         resp = client.post("/api/v1/insights/code-checks", json=payload)
         assert resp.status_code == 200
         data = unwrap(resp)
-        # Undersized beam should complete — utilization may be 0 for some check configs
-        assert data["utilization"] >= 0
+        assert not data["passed"] and data["utilization"] is None
 
 
 # =============================================================================

@@ -6,6 +6,7 @@ Endpoints for beam cost optimization calculations.
 
 import logging
 import math
+from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, status
@@ -143,12 +144,14 @@ async def optimize_beam_cost(
                 ),
                 optimal=optimal,
                 alternatives=alternatives,
+                trials=result.trials,
                 total_combinations_evaluated=result.candidates_evaluated,
                 valid_solutions_found=result.candidates_valid,
                 savings_vs_baseline=result.savings_percent,
                 warnings=[
+                    "Preliminary sizing only. Verify actual bars, service and connections before selection.",
                     "Longitudinal reinforcement quantity and cost exclude stirrup "
-                    "mass; shear safety and spacing use the supplied stirrup basis."
+                    "mass; shear safety and spacing use the supplied stirrup basis.",
                 ],
             )
         )
@@ -158,12 +161,13 @@ async def optimize_beam_cost(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content=error_response(sanitize_error(e, "cost optimization")),
         )
-    except OptimizationInfeasibleError:
+    except OptimizationInfeasibleError as exc:
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content=error_response(
                 {
                     "code": "OPTIMIZATION_INFEASIBLE",
+                    "trials": [asdict(t) for t in exc.trials],
                     "message": (
                         "No beam candidate satisfies the supplied materials, "
                         "actions, reinforcement basis, and search constraints."

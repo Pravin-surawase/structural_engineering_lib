@@ -240,3 +240,54 @@ def test_api_optimize_beam_cost_to_dict():
     assert "optimal_design" in result_dict
     assert "savings_percent" in result_dict
     assert result_dict["savings_percent"] == result.savings_percent
+
+
+def test_sizing_ledger_repricing_ties_and_infeasible_domain():
+    from structural_lib.services.costing import CostProfile
+    from structural_lib.services.optimization import OptimizationInfeasibleError
+
+    def search(profile):
+        return api.optimize_beam_cost(
+            units="IS456",
+            span_mm=6000,
+            mu_knm=200,
+            vu_kn=120,
+            cost_profile=profile,
+            max_alternatives=0,
+        )
+
+    # Exhaustive 3 widths x 10 depths x 2 concrete grades with D-d = 40 mm.
+    for rate, expected in [
+        (72, (230, 550, 30, 13068.65)),
+        (120, (230, 600, 25, 15317.18)),
+    ]:
+        result = search(CostProfile(steel_cost_per_kg=rate))
+        assert not result.alternatives
+        assert len(result.trials) == result.candidates_evaluated == 60
+        assert (
+            sum(t.total_cost is not None for t in result.trials)
+            == result.candidates_valid
+            == 37
+        )
+        (winner,) = (t for t in result.trials if t.tied_for_minimum)
+        assert (
+            winner.b_mm,
+            winner.D_mm,
+            winner.fck_nmm2,
+            winner.total_cost,
+        ) == expected
+        assert all(t.failure_reason for t in result.trials if t.total_cost is None)
+    tied = search(
+        CostProfile(
+            steel_cost_per_kg=0, concrete_costs={25: 0, 30: 0}, formwork_cost_per_m2=0
+        )
+    )
+    assert sum(t.tied_for_minimum for t in tied.trials) == 37
+    with pytest.raises(ValueError):
+        search(CostProfile(steel_cost_per_kg=-72))
+    with pytest.raises(OptimizationInfeasibleError) as failure:
+        api.optimize_beam_cost(units="IS456", span_mm=5000, mu_knm=1000, vu_kn=90)
+    rows = failure.value.trials
+    assert len(rows) == 42 and all(
+        r.failure_reason and r.total_cost is None for r in rows
+    )
