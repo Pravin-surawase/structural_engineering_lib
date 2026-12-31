@@ -207,7 +207,8 @@ F14 ends this review. It does not authorise publication or restart D13D.
 
 The [register](../verification/python-file-review.csv) records 353 full
 reads and 112 pending out of 465 files. All 106 routed to F11, all
-48 routed to F12 and all 28 routed to F13 have full reads. Of the 353,
+48 routed to F12 and all 37 routed to F13 have full reads. F13 covered
+28 first reads and nine rereads in its own group. Of the 353 files,
 288 matched the recorded Git content at `0386cb74` after rereading.
 After 14 library edits, 274 match and 79 differ.
 Reconcile each changed file with its evidence and reread it fully when
