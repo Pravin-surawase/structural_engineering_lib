@@ -43,6 +43,7 @@ def _owners(
     allow_incomplete_shortlist: bool = False,
     crack_width_mandatory: bool = False,
     flexure_control: bool = False,
+    mid_pitch_mm: float = 150.0,
 ):
     criteria_draft = _criteria_draft()
     criteria_draft = criteria_draft.model_copy(
@@ -108,6 +109,18 @@ def _owners(
             catalogue_draft, criteria=criteria
         )
     schedule_draft = _schedule_draft(criteria, catalogue)
+    schedule_draft = schedule_draft.model_copy(
+        update={
+            "transverse_zones": tuple(
+                (
+                    z.model_copy(update={"spacing_mm": mid_pitch_mm})
+                    if z.zone_id == "MID"
+                    else z
+                )
+                for z in schedule_draft.transverse_zones
+            )
+        }
+    )
     if reviewed:
         schedule_draft = schedule_draft.model_copy(
             update={"schedule_status": "COMPLETE"}
@@ -184,12 +197,14 @@ def _candidate(
     allow_incomplete_shortlist: bool = False,
     crack_width_mandatory: bool = False,
     flexure_control: bool = False,
+    mid_pitch_mm: float = 150.0,
 ):
     criteria, catalogue, schedule = _owners(
         reviewed=reviewed,
         allow_incomplete_shortlist=allow_incomplete_shortlist,
         crack_width_mandatory=crack_width_mandatory,
         flexure_control=flexure_control,
+        mid_pitch_mm=mid_pitch_mm,
     )
     row = _action_row(m3_knm=m3_knm)
     draft = BeamCandidateDefinitionDraftV2(
@@ -438,7 +453,19 @@ def _bound_candidate(
                     beam.ReinforcementRole(
                         f"{candidate.primary_tension_face.lower()}_longitudinal"
                     ),
-                    supplied["longitudinal"]["ast_required_mm2"],
+                    (
+                        min(
+                            supplied["longitudinal"]["ast_required_mm2"],
+                            supplied["longitudinal"]["checks"]["tension_area"][
+                                "provided_mm2"
+                            ],
+                        )
+                        if supplied["longitudinal"]["checks"]["physical_flexure"][
+                            "status"
+                        ]
+                        == "PASS"
+                        else supplied["longitudinal"]["ast_required_mm2"]
+                    ),
                     abs(row.v2_kn) * 1000,
                     (supplied["shear"]["total_capacity_kn"] or 0) * 1000,
                     row.row_id,
@@ -860,7 +887,7 @@ def test_independent_composition_recomputes_exact_schedule_quantities() -> None:
     assert composition.status == "PASS"
     assert composition.bottom_area_mm2 == pytest.approx(4 * math.pi * 20**2 / 4)
     assert composition.top_area_mm2 == pytest.approx(3 * math.pi * 16**2 / 4)
-    assert composition.stirrup_count == 36
+    assert composition.stirrup_count == 41
     assert composition.total_steel_mass_kg == pytest.approx(
         composition.longitudinal_mass_kg + composition.transverse_mass_kg
     )
@@ -994,3 +1021,70 @@ def test_top_bottom_mirror_preserves_quantities_and_holds_top_anchorage() -> Non
             positive_result.supplied_check["longitudinal"]["ast_required_mm2"]
         )
     )
+
+
+def test_stale_method_and_changed_price_require_fresh_candidate_evidence():
+    criteria, catalogue, base = _candidate()
+    candidate, (torsion, service, lap), rows = _bound_candidate(
+        criteria, catalogue, base
+    )
+    old = replace(
+        torsion,
+        provenance=replace(
+            torsion.provenance, method_revision_id="is456-torsion-check-wp02-v3"
+        ),
+    )
+    result = evaluate_beam_candidate_v2(
+        candidate,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=(old, service, lap),
+        service_action_rows=rows,
+    )
+    assert result.verdict == "HOLD"
+    assert next(c.status for c in result.checks if c.check == "TORSION") == "HOLD"
+    draft = ProjectBeamCandidateCatalogueDraftV1.model_validate(
+        catalogue.model_dump(
+            mode="python", exclude={"schema_version", "catalogue_sha256"}
+        )
+    )
+    revised = build_project_beam_candidate_catalogue_v1(
+        draft.model_copy(
+            update={
+                "cost_basis": catalogue.cost_basis.model_copy(
+                    update={
+                        "transverse_steel_per_kg": 120.0,
+                        "cost_revision": "rates-2",
+                    }
+                )
+            }
+        ),
+        criteria=criteria,
+    )
+    with pytest.raises(ValueError, match="catalogue"):
+        check_beam_candidate_composition_v2(candidate, catalogue=revised)
+
+
+def test_nonzero_torsion_cannot_be_excluded_from_a_zero_torsion_control():
+    criteria, catalogue, base = _candidate(flexure_control=True)
+    row = base.action_row.model_copy(update={"t_knm": 1.0})
+    row = row.model_copy(
+        update={"row_sha256": canonical_beam_action_row_sha256_v1(row)}
+    )
+    draft = BeamCandidateDefinitionDraftV2.model_validate(
+        base.model_dump(mode="python", exclude={"schema_version", "candidate_sha256"})
+    )
+    trial = build_beam_candidate_definition_v2(
+        draft.model_copy(update={"action_row": row}),
+        criteria=criteria,
+        catalogue=catalogue,
+    )
+    candidate, sources, rows = _bound_candidate(criteria, catalogue, trial)
+    result = evaluate_beam_candidate_v2(
+        candidate,
+        criteria=criteria,
+        catalogue=catalogue,
+        source_results=sources,
+        service_action_rows=rows,
+    )
+    assert result.verdict == "HOLD"

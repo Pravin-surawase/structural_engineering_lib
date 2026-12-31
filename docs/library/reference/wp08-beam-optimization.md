@@ -159,8 +159,9 @@ Inspect `budget.terminal_state` before using `cost_ranked` or
 their evaluation IDs. When a section shear failure prevents a utilization
 calculation, its `maximum_utilization` is `None` (`null` in JSON).
 The direct ledger retains the failure even when the ranked sets are empty.
-The same field is unavailable if the flexural demand was unevaluated or
-positive required reinforcement has zero provided area.
+The field is also unavailable without admissible physical flexure.
+Rank utilization using the larger of the physical moment and shear ratios.
+Sizing area ratios do not measure the resistance of the supplied cage.
 
 ### Seal the project inputs
 
@@ -178,8 +179,13 @@ The declaration timestamp must precede candidate inspection or generation.
 
 ### Bind supplemental evidence to an exact candidate
 
-Every project candidate must pass physical flexure and both steel area
-checks before it can enter a ranking. The supplied request references the
+Every project candidate must pass physical flexure, steel limits, fit,
+shear and the applicable supplemental checks before ranking. A calculated
+sizing pair is a reference. When the actual section passes with less
+tension steel, the full-span continuity check must carry all that steel.
+Externally required areas on the standalone detailing route remain binding.
+A single-row evaluation cannot establish a multi-scenario strength decision.
+Rebuild the catalogue, schedule and evidence when the cost revision changes. The supplied request references the
 sealed candidate. The `FLEXURE` check records the action row and its digest,
 property and schedule digests, request hash and capacity ID. Its signed
 moment follows the declared physical face. The original signed M3 stays on
@@ -216,11 +222,14 @@ from another candidate are insufficient to qualify the case.
 
 Run the current source build or matching installed wheel against the
 [recorded synthetic example](../../verification/library-032-beam-candidate-source-evidence.json).
-The 100 kN·m candidate retains its torsion, deflection and crack width
-outputs. The continuity check was recomputed for the current 570.093 mm²
-tension demand. An older record at 569.808 mm² leaves that check on HOLD. The 101 kN·m alternative reuses those references
-and stays on HOLD. Only the original candidate appears in the provisional
-cost ranking.
+Both archived layouts now fail. The action at 500 mm sees 100 mm links.
+The middle zone specifies two Ø8 Fe250 legs at 200 mm in a 300 mm web.
+The minimum link rule limits that pitch to 182.21 mm, even at zero shear
+demand. The old torsion method and borrowed references also leave checks
+open. Neither alternative ranks. The distinct 150 mm control with current
+evidence uses 41 links and passes the declared single-row scope.
+These costs model full-length bars and closed perimeters. Fabrication,
+connected anchorage and complete member acceptance need separate evidence.
 
 ```bash
 ./scripts/python_runtime.sh Python/examples/beam_candidate_evidence_workflow.py

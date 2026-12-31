@@ -85,7 +85,7 @@ F05,services/_slab_sections.py,293,4,156b8738,full_text,"retain both crossed dep
 F05,services/beam_haunch_geometry.py,632,15,4e597c59,full_text,station dependent axes and link seats,separate,../planning/engineering-verification.md#f05-results
 F05,services/beam_layered_edit_placement.py,468,8,4e597c59,full_text,common directional limits with separate placement allowances,merge,../planning/engineering-verification.md#f05-results
 F05,services/beam_physical_flange_geometry.py,819,21,4e597c59,full_text,tied assembly and strip allowances,separate,../planning/engineering-verification.md#f05-results
-F05,services/beam_reinforcement.py,947,22,44eaac36,full_text,layer geometry and incomplete area evaluations | aligned count grid and directional limits through opposite groups | shared side steel hold and placed layer centroids | supplied reinforcement and gravity checks share active criteria,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-shared-decision-results
+F05,services/beam_reinforcement.py,941,22,6ba48f2e,full_text,layer geometry and incomplete area evaluations | aligned count grid and directional limits through opposite groups | shared side steel hold and placed layer centroids | supplied reinforcement and gravity checks share active criteria | external area demands versus internal proposals,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f13-candidate-results
 F05,services/rebar.py,272,6,4e597c59,full_text,preview geometry outside section acceptance,separate,../planning/engineering-verification.md#f05-results
 F06,beam/bar_paths.py,987,23,99327ed2,full_text,resolved path identity and finite cuts stay with beam schedules | closed loop tangent arcs and physical conflict comparison,mixed,../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f11-supplied-beam-results
 F06,beam/detailing.py,3025,31,8ee0d443,full_text,alignment tolerance and rounding of enclosing links | support development and physical lap demand by run with restraint limits,mixed,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f07-results
@@ -266,7 +266,7 @@ F11,services/intelligence.py,35,0,868adde9,full_text,Compatibility imports and a
 F11,services/slab_api.py,1039,12,156b8738,full_text,"share reinforcement and final section checks | shared continuous workflow and physical width on failure | SL01 declared versus positioned spacing, cover and layer order",mixed,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-slab-results | ../planning/engineering-verification.md#f11-slab-placement-results
 F11,services/staircase_api.py,232,4,4d0280fd,full_text,"explicit supported case, local schedules, assigned loads and provenance",correct,../planning/engineering-verification.md#f11-staircase-results
 F11,services/strap_footing_api.py,280,6,963fdfd1,full_text,"strap status, transport layer evidence and external limits",mixed,../planning/engineering-verification.md#f11-strap-footing-results
-F11,services/supplied_beam_check.py,567,8,44eaac36,full_text,composed physical decision with gaps | sizing and real row verdicts under a changed diameter | calculation identity and incomplete anchorage decisions | V2 physical face and magnitude with copied input and report binding | support holds alongside known failures,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-shared-decision-results
+F11,services/supplied_beam_check.py,567,8,6ba48f2e,full_text,"composed physical decision with gaps | sizing and real row verdicts under a changed diameter | calculation identity and incomplete anchorage decisions | V2 physical face and magnitude with copied input and report binding | support holds alongside known failures | physical strain, minimums and equilibrium before sizing comparisons",mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f13-candidate-results
 F11,services/testing_strategies.py,710,22,868adde9,full_text,"Diagnostic comparisons, tolerances and limits of test helpers",keep,../planning/engineering-verification.md#f11-member-decision-results
 F11,services/tool_manifest.py,162,7,db2d4225,full_text,deep beam capability changes the catalogue digest without exposing an executable tool,keep,../planning/engineering-verification.md#f11-deep-beam-results
 F11,services/wall_api.py,226,3,b2eddfb8,full_text,"explicit bracing, supplied material category and fit limitations",correct,../planning/engineering-verification.md#f11-braced-wall-results
@@ -325,7 +325,7 @@ F13,beam_optimization/__init__.py,24,0,,queued,,,
 F13,beam_optimization/contracts.py,412,0,,queued,,,
 F13,beam_optimization/operations.py,1824,32,,queued,,,
 F13,construction/cost.py,358,8,99327ed2,full_text,two independent rate profiles priced on the same scheduled mass,keep,../planning/engineering-verification.md#f11-supplied-beam-results
-F13,costing.py,22,0,,queued,,,
+F13,costing.py,22,0,6ba48f2e,full_text,candidate costs and public aliases,keep,../planning/engineering-verification.md#f13-candidate-results
 F13,insights/__init__.py,76,0,,queued,,,
 F13,insights/comparison.py,393,5,,queued,,,
 F13,insights/constructability.py,260,1,,queued,,,
@@ -335,29 +335,29 @@ F13,insights/precheck.py,205,2,,queued,,,
 F13,insights/sensitivity.py,269,3,,queued,,,
 F13,insights/smart_designer.py,706,5,,queued,,,
 F13,insights/types.py,144,6,,queued,,,
-F13,multi_objective_optimizer.py,15,0,,queued,,,
-F13,optimization.py,13,0,,queued,,,
-F13,rebar_optimizer.py,13,0,,queued,,,
+F13,multi_objective_optimizer.py,15,0,6ba48f2e,full_text,candidate costs and public aliases,keep,../planning/engineering-verification.md#f13-candidate-results
+F13,optimization.py,13,0,6ba48f2e,full_text,candidate costs and public aliases,keep,../planning/engineering-verification.md#f13-candidate-results
+F13,rebar_optimizer.py,13,0,6ba48f2e,full_text,candidate costs and public aliases,keep,../planning/engineering-verification.md#f13-candidate-results
 F13,research/research_design_companion.py,1826,10,,queued,,,
 F13,research/research_generative_design.py,765,8,,queued,,,
 F13,research/research_sustainability.py,514,7,,queued,,,
-F13,services/beam_candidate_evaluator.py,935,22,2f44917e,full_text,hold changed supplied evidence before candidate selection,correct,../planning/engineering-verification.md#f11-supplied-beam-results
-F13,services/beam_candidate_search.py,605,21,,queued,,,
-F13,services/beam_candidate_sources.py,488,12,,queued,,,
-F13,services/beam_catalogue.py,377,9,868adde9,full_text,"excluded capacity for impossible candidates | reject shifted supplied options before ranking | governing rejection without usable flexure ratio | Selected candidate, ranking and HTML identity",mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f11-member-decision-results
-F13,services/beam_composition.py,326,3,7c41a733,full_text,straight-cut quantities and unresolved connection,keep,../planning/engineering-verification.md#f12-joint-continuity-results
+F13,services/beam_candidate_evaluator.py,935,22,6ba48f2e,full_text,"hold changed supplied evidence before candidate selection | all-zone link and scope checks, verified full-span steel and rates",mixed,../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f13-candidate-results
+F13,services/beam_candidate_search.py,605,21,6ba48f2e,full_text,"bounded enumeration, identity and physical ratios",mixed,../planning/engineering-verification.md#f13-candidate-results
+F13,services/beam_candidate_sources.py,488,12,6ba48f2e,full_text,"method, action, service completeness and continuous paths",mixed,../planning/engineering-verification.md#f13-candidate-results
+F13,services/beam_catalogue.py,379,9,6ba48f2e,full_text,"excluded capacity for impossible candidates | reject shifted supplied options before ranking | governing rejection without usable flexure ratio | Selected candidate, ranking and HTML identity | fixed action and revised layout selection",mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f11-member-decision-results | ../planning/engineering-verification.md#f13-candidate-results
+F13,services/beam_composition.py,326,3,6ba48f2e,full_text,straight-cut quantities and unresolved connection | trace failed connections to exploratory measurement,keep,../planning/engineering-verification.md#f12-joint-continuity-results | ../planning/engineering-verification.md#f13-candidate-results
 F13,services/beam_takeoff.py,299,4,2f44917e,full_text,declared radius and inclusive decimal pitch through loop mass and price,correct,../planning/engineering-verification.md#f11-supplied-beam-results
 F13,services/boq.py,271,3,,queued,,,
 F13,services/column_candidate_search.py,383,9,671013e3,full_text,"tied station status through selection only, catalogue qualification remains F13",keep,../planning/engineering-verification.md#f11-rectangular-column-results
 F13,services/contracts/column_catalogue.py,144,3,,queued,,,
-F13,services/costing.py,375,10,,queued,,,
+F13,services/costing.py,375,10,6ba48f2e,full_text,candidate costs and public aliases,keep,../planning/engineering-verification.md#f13-candidate-results
 F13,services/etabs_catalogue_bridge.py,396,9,,queued,,,
 F13,services/etabs_result_catalogue_adapter.py,1119,26,,queued,,,
 F13,services/footing_takeoff.py,206,9,8ebe1168,full_text,physical first axis and arrangement with eligible costs | exclude known failures and unresolved evidence from costs | three CF1 rows and eligibility for concrete and steel costing,mixed,../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f11-isolated-footing-results | ../planning/engineering-verification.md#f11-combined-footing-results
-F13,services/multi_objective_optimizer.py,778,11,44eaac36,full_text,minimum area equality and proposed row limit warning | exclude inadmissible ratios from candidate ranking,correct,../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f11-shared-decision-results
+F13,services/multi_objective_optimizer.py,798,12,6ba48f2e,full_text,minimum area equality and proposed row limit warning | exclude inadmissible ratios from candidate ranking | 780 proposals and two sets of prices,correct,../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f13-candidate-results
 F13,services/optimization.py,486,9,,queued,,,
 F13,services/pad_candidate_search.py,384,9,f9c1e0f2,full_text,track rejected meshes through cost and eligibility,keep,../planning/engineering-verification.md#f08-results
-F13,services/rebar_optimizer.py,321,3,,queued,,,
+F13,services/rebar_optimizer.py,321,3,6ba48f2e,full_text,"exhaustive comparison for stock, layer count, gap and area",mixed,../planning/engineering-verification.md#f13-candidate-results
 F14,__init__.py,1367,2,,queued,,,
 F14,__main__.py,1907,26,,queued,,,
 F14,_migration_fixtures/__init__.py,1,0,,queued,,,
