@@ -940,3 +940,76 @@ def test_alternative_concrete_ownership_invalidates_only_cost_comparison():
         domain, evaluations, profile=_profile(CandidateObjectiveKind.STEEL_MASS)
     ).outputs["ranking"]
     assert steel["terminal_state"] == "complete_enumeration"
+
+
+def test_nested_result_edits_cannot_be_rebound():
+    payload = _evaluation("C").cost
+    source = _envelope(
+        payload, "structural.construction_cost.estimate/v1", EngineeringState.PASS
+    )
+    source.outputs["payload"]["total_decimal"] = "1.00"
+    with pytest.raises(ValueError, match="changed"):
+        candidate_result_binding(source, replace(payload, total_decimal="1.00"))
+
+
+@pytest.mark.parametrize(
+    "objective",
+    [
+        CandidateObjectiveKind.CONCRETE_VOLUME,
+        CandidateObjectiveKind.CARBON,
+        CandidateObjectiveKind.CONGESTION,
+    ],
+)
+def test_require_comparable_measurements_for_each_ranked_objective(objective):
+    domain = _domain(longitudinal=_domain().longitudinal_choices[:2])
+    left, right = build_candidate_domain(domain).candidates
+    a, b = _evaluation(left.candidate_id), _evaluation(right.candidate_id)
+    if objective is CandidateObjectiveKind.CONCRETE_VOLUME:
+        b = _evaluation(right.candidate_id, change_overlap=True)
+    elif objective is CandidateObjectiveKind.CARBON:
+        a, b = (
+            replace(row, carbon_basis_id=key, embodied_carbon_kg_co2e=50)
+            for key, row in (("a", a), ("b", b))
+        )
+    else:
+        a, b = (
+            replace(row, congestion_basis_id=key, congestion_score=0.1)
+            for key, row in (("a", a), ("b", b))
+        )
+    ranking = _rank(domain, (a, b), profile=_profile(objective)).outputs["ranking"]
+    assert not ranking["optimality_claimed"] and not ranking["infeasible_claimed"]
+    assert not ranking["ranked_candidates"] and len(ranking["exclusions"]) == 2
+    assert all(
+        "BASIS_MISMATCH" in rec["reason_codes"][0] for rec in ranking["exclusions"]
+    )
+
+
+def test_cost_gap_preserves_verified_engineering_failure():
+    domain = _domain(longitudinal=_domain().longitudinal_choices[:1])
+    (candidate,) = build_candidate_domain(domain).candidates
+    bad = _evaluation(candidate.candidate_id, engineering=EngineeringState.FAIL)
+    ranking = _rank(domain, (replace(bad, cost=None, cost_binding=None),)).outputs[
+        "ranking"
+    ]
+    assert (
+        "ENGINEERING.REQUIRED_CHECK_FAILED" in ranking["exclusions"][0]["reason_codes"]
+    )
+    assert not ranking["ranked_candidates"]
+
+
+def test_identical_cage_under_changed_support_still_needs_new_analysis():
+    changed = SectionCandidateChoice(
+        "Z2", 300, 500, 25, (CandidateChangeCategory.SUPPORT_RESTRAINT,)
+    )
+    domain = _domain(
+        sections=(_domain().section_choices[0], changed),
+        longitudinal=_domain().longitudinal_choices[:1],
+    )
+    candidates = build_candidate_domain(domain).candidates
+    assert len({c.physical_definition_id for c in candidates}) == 1
+    evaluations = tuple(_evaluation(c.candidate_id) for c in candidates)
+    ranking = _rank(domain, evaluations, mode=AnalysisMode.COUPLED_REANALYSIS).outputs[
+        "ranking"
+    ]
+    assert not ranking["optimality_claimed"]
+    assert "REANALYSIS.EVIDENCE_REQUIRED" in ranking["exclusions"][0]["reason_codes"]

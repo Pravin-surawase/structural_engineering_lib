@@ -78,11 +78,11 @@ class ProjectBOQ:
     grand_total_cost_inr: float
 
 
-def _require_positive_rate(value: object, field_name: str) -> float:
-    """Return a finite positive rate or reject the costing input."""
+def _positive_measure(value: object, field_name: str) -> float:
+    """Require a positive finite rate or physical dimension."""
 
     if isinstance(value, bool) or not isinstance(value, Real):
-        raise ValueError(f"{field_name} must be a real monetary rate")
+        raise ValueError(f"{field_name} must be a real number")
     normalized = float(value)
     if not math.isfinite(normalized) or normalized <= 0.0:
         raise ValueError(f"{field_name} must be finite and greater than zero")
@@ -105,7 +105,7 @@ def resolve_concrete_costs(
     for fck, rate in source.items():
         if isinstance(fck, bool) or not isinstance(fck, int) or fck <= 0:
             raise ValueError("concrete_costs keys must be positive integer fck grades")
-        validated[fck] = _require_positive_rate(rate, f"concrete_costs[{fck}]")
+        validated[fck] = _positive_measure(rate, f"concrete_costs[{fck}]")
 
     normalized_required: set[int] = set()
     for required_fck in required_grades:
@@ -152,8 +152,10 @@ def aggregate_project_boq(
         ValueError: If a steel or concrete rate, or a concrete-grade key, is
             outside its finite positive domain.
     """
-    steel_cost_per_kg = _require_positive_rate(steel_cost_per_kg, "steel_cost_per_kg")
-    beam_pairs = list(zip(bbs_documents, beam_metadata, strict=False))
+    steel_cost_per_kg = _positive_measure(steel_cost_per_kg, "steel_cost_per_kg")
+    if len(bbs_documents) != len(beam_metadata):
+        raise ValueError("Supply one beam metadata record per BBS document")
+    beam_pairs = list(zip(bbs_documents, beam_metadata, strict=True))
     concrete_costs = resolve_concrete_costs(
         (meta.get("fck", 25) for _, meta in beam_pairs),
         concrete_costs,
@@ -179,9 +181,12 @@ def aggregate_project_boq(
 
     for bbs_doc, meta in beam_pairs:
         story = meta.get("story", "Unknown")
-        b_mm = float(meta.get("b_mm", 0))
-        d_mm = float(meta.get("D_mm", 0))
-        span_mm = float(meta.get("span_mm", 0))
+        if "member_id" in meta and meta["member_id"] != bbs_doc.summary.member_id:
+            raise ValueError("Beam metadata and BBS member IDs must match")
+        b_mm, d_mm, span_mm = (
+            _positive_measure(meta.get(field), field)
+            for field in ("b_mm", "D_mm", "span_mm")
+        )
         fck = int(meta.get("fck", 25))
         steel_grade = meta.get("steel_grade", "Fe500")
 
@@ -189,6 +194,8 @@ def aggregate_project_boq(
         summary = bbs_doc.summary
         beam_steel_kg = summary.total_weight_kg
 
+        if not math.isfinite(beam_steel_kg) or beam_steel_kg < 0:
+            raise ValueError("BBS weight must be finite and nonnegative")
         acc = steel_acc[steel_grade]
         acc["weight"] += beam_steel_kg
         for dia, wt in summary.weight_by_diameter.items():

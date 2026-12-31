@@ -13,8 +13,15 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from structural_lib.codes.is456.common.reinforcement import (
+    max_steel_area,
+    min_steel_area,
+)
+from structural_lib.codes.is456.common.supplied_flexure import check_supplied_layer
+
+from .rebar_optimizer import optimize_bar_arrangement
+
 _CRITICAL_UTILIZATION_THRESHOLD = 0.95
-_PT_MIN_COEFF = 0.85  # IS 456 Cl 26.5.1.1
 
 
 @dataclass
@@ -77,7 +84,7 @@ class CodeCheckResult:
     checks: list[dict[str, Any]] = field(default_factory=list)
     critical_failures: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
-    utilization: float = 0.0
+    utilization: float | None = None
     governing_check: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -86,7 +93,7 @@ class CodeCheckResult:
             "checks": self.checks,
             "critical_failures": self.critical_failures,
             "warnings": self.warnings,
-            "utilization": round(self.utilization, 2),
+            "utilization": self.utilization,
             "governing_check": self.governing_check,
         }
 
@@ -138,7 +145,7 @@ class RebarSuggestionsResult:
 
 def _safe_get(obj: Any, keys: list[str], default: Any = None) -> Any:
     """Safely extract a value from an object using multiple possible keys."""
-    if isinstance(obj, dict):
+    if isinstance(obj, Mapping):
         for key in keys:
             if key in obj and obj[key] is not None:
                 return obj[key]
@@ -172,7 +179,7 @@ def generate_dashboard(
     for result in design_results:
         summary.total_beams += 1
 
-        is_valid = _safe_get(result, ["is_valid", "valid", "success"], True)
+        is_valid = _safe_get(result, ["is_valid", "valid", "is_ok", "is_safe"])
         utilization = _safe_get(result, ["utilization", "util"], None)
         beam_id = _safe_get(
             result, ["beam_id", "id", "name"], f"beam_{summary.total_beams}"
@@ -191,9 +198,21 @@ def generate_dashboard(
                 else "passed" if strength == layout == "PASS" else "held"
             )
         else:
-            decision = "passed" if is_valid else "failed"
-            summary.strength_passed += bool(is_valid)
-            summary.strength_failed += not is_valid
+            decision = (
+                "passed"
+                if is_valid is True
+                else "failed" if is_valid is False else "held"
+            )
+            summary.strength_passed += is_valid is True
+            summary.strength_failed += is_valid is False
+        envelope = _safe_get(result, ["envelope", "result_envelope"])
+        status = _safe_get(
+            envelope, ["overall_status"], _safe_get(result, ["engineering_status"])
+        )
+        if status == "FAIL":
+            decision = "failed"
+        elif decision == "passed" and status is not None and status != "PASS":
+            decision = "held"
         if decision == "passed":
             summary.passed += 1
         elif decision == "failed":
@@ -267,198 +286,107 @@ def code_checks_live(
     beam: Mapping[str, Any],
     config: Mapping[str, Any] | None = None,
 ) -> CodeCheckResult:
-    """Perform fast IS 456 code checks on a beam with optional rebar config.
+    """Screen a rectangular tension layer at its declared depth for either moment sign.
 
-    This is designed for real-time UI updates during editing.
-
-    Args:
-        beam: Beam parameters (b_mm, D_mm, span_mm, etc.)
-        config: Optional rebar configuration to check
-
-    Returns:
-        CodeCheckResult with pass/fail status and check details.
-
-    Example:
-        >>> result = code_checks_live(beam_data, rebar_config)
-        >>> if not result.passed:
-        ...     print(result.critical_failures)
+    The caller supplies steel on the tension face for that sign. A section screen
+    cannot establish placement, shear, serviceability, anchorage or member safety.
     """
-    checks: list[dict[str, Any]] = []
-    failures: list[str] = []
-    warnings: list[str] = []
-
-    # Extract beam parameters
-    b_mm = float(_safe_get(beam, ["b_mm", "width_mm", "width", "b"], 300))
-    D_mm = float(_safe_get(beam, ["D_mm", "depth_mm", "depth", "D"], 500))
-    d_mm = float(_safe_get(beam, ["d_mm", "effective_depth"], D_mm - 50))
-    span_mm = float(_safe_get(beam, ["span_mm", "span"], 5000))
-    _fck = float(_safe_get(beam, ["fck_mpa", "fck", "fck_nmm2"], 25))  # noqa: F841
-    fy = float(_safe_get(beam, ["fy_mpa", "fy", "fy_nmm2"], 500))
-    mu_knm = float(_safe_get(beam, ["mu_knm", "moment"], 100))
-    _vu_kn = float(
-        _safe_get(beam, ["vu_kn", "shear"], 50)
-    )  # noqa: F841 - reserved for future shear checks
-
-    # Config parameters
-    if config:
-        ast_mm2 = float(_safe_get(config, ["ast_mm2", "ast_provided", "ast"], 0))
-        bar_count = int(_safe_get(config, ["bar_count", "bars"], 0))
-        bar_dia = float(_safe_get(config, ["bar_dia_mm", "bar_dia"], 16))
-        if ast_mm2 == 0 and bar_count > 0:
-            ast_mm2 = bar_count * math.pi * (bar_dia / 2) ** 2
-    else:
-        ast_mm2 = 0.0
-        bar_count = 0
-        bar_dia = 16.0
-
-    max_utilization = 0.0
-    governing = ""
-
-    # Check 1: Minimum steel (Cl. 26.5.1.1)
-    ast_min = _PT_MIN_COEFF * b_mm * d_mm / fy
-    if ast_mm2 > 0:
-        if ast_mm2 >= ast_min:
-            checks.append(
-                {
-                    "name": "Minimum Steel",
-                    "clause": "26.5.1.1",
-                    "passed": True,
-                    "value": round(ast_mm2, 1),
-                    "limit": round(ast_min, 1),
-                }
-            )
-        else:
-            checks.append(
-                {
-                    "name": "Minimum Steel",
-                    "clause": "26.5.1.1",
-                    "passed": False,
-                    "value": round(ast_mm2, 1),
-                    "limit": round(ast_min, 1),
-                }
-            )
-            failures.append(
-                f"Ast {ast_mm2:.0f} < Ast_min {ast_min:.0f} mm² (Cl. 26.5.1.1)"
-            )
-
-    # Check 2: Maximum steel (Cl. 26.5.1.1)
-    ast_max = 0.04 * b_mm * D_mm
-    if ast_mm2 > 0:
-        if ast_mm2 <= ast_max:
-            checks.append(
-                {
-                    "name": "Maximum Steel",
-                    "clause": "26.5.1.1",
-                    "passed": True,
-                    "value": round(ast_mm2, 1),
-                    "limit": round(ast_max, 1),
-                }
-            )
-        else:
-            checks.append(
-                {
-                    "name": "Maximum Steel",
-                    "clause": "26.5.1.1",
-                    "passed": False,
-                    "value": round(ast_mm2, 1),
-                    "limit": round(ast_max, 1),
-                }
-            )
-            failures.append(
-                f"Ast {ast_mm2:.0f} > Ast_max {ast_max:.0f} mm² (Cl. 26.5.1.1)"
-            )
-
-    # Check 3: Span/Depth ratio (Cl. 23.2.1)
-    span_depth_ratio = span_mm / D_mm
-    limit_ratio = 20.0  # Simply supported
-    if span_depth_ratio <= limit_ratio:
-        checks.append(
-            {
-                "name": "Span/Depth Ratio",
-                "clause": "23.2.1",
-                "passed": True,
-                "value": round(span_depth_ratio, 1),
-                "limit": limit_ratio,
-            }
+    warnings = [
+        "Tension section only. Verify placement, shear, service and anchorage separately."
+    ]
+    width = _safe_get(beam, ["b_mm", "width_mm", "width", "b"])
+    depth = _safe_get(beam, ["D_mm", "depth_mm", "depth", "D"])
+    effective = _safe_get(beam, ["d_mm", "effective_depth"])
+    concrete = _safe_get(beam, ["fck_mpa", "fck", "fck_nmm2"])
+    steel = _safe_get(beam, ["fy_mpa", "fy", "fy_nmm2"])
+    demand = _safe_get(beam, ["mu_knm", "moment"])
+    if width is not None and float(width) < 200:
+        warnings.append("Width below 200mm. Confirm fit and detailing.")
+    area = float(_safe_get(config, ["ast_mm2", "ast_provided", "ast"], 0))
+    count = _safe_get(config, ["bar_count", "bars"], 0)
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        raise ValueError("A non-negative whole bar count is required")
+    if count:
+        diameter = float(_safe_get(config, ["bar_dia_mm", "bar_dia"], 0))
+        if diameter <= 0:
+            raise ValueError("Bar diameter is required with a bar count")
+        area = count * math.pi * (diameter / 2) ** 2
+    if None in (width, depth, effective, concrete, steel, demand) or area == 0:
+        return CodeCheckResult(
+            False,
+            warnings=warnings
+            + [
+                "Incomplete screen. Supply width, overall and effective depths, grades, signed moment and tension steel."
+            ],
+            governing_check="Missing section data",
         )
-    else:
-        checks.append(
-            {
-                "name": "Span/Depth Ratio",
-                "clause": "23.2.1",
-                "passed": False,
-                "value": round(span_depth_ratio, 1),
-                "limit": limit_ratio,
-            }
-        )
+    b, D, d, fck, fy, moment = map(
+        float, (width, depth, effective, concrete, steel, demand)
+    )
+    if not math.isfinite(D) or not 0 < d < D:
+        raise ValueError("Effective depth must lie inside the section")
+    span = _safe_get(beam, ["span_mm", "span"])
+    if span is not None and float(span) / d > 20:
         warnings.append(
-            f"L/D = {span_depth_ratio:.1f} > {limit_ratio} (Cl. 23.2.1) - check deflection"
+            "Span/effective depth exceeds the basic simply-supported ratio of 20. Check deflection."
         )
-
-    # Check 4: Moment capacity (approximate)
-    if ast_mm2 > 0:
-        # Simplified capacity calculation
-        lever_arm = d_mm * 0.87  # Approximate
-        mu_capacity = ast_mm2 * fy * lever_arm / 1e6 * 0.87  # kN·m
-        moment_util = mu_knm / max(mu_capacity, 1)
-        max_utilization = max(max_utilization, moment_util)
-        if moment_util <= 1.0:
-            checks.append(
-                {
-                    "name": "Moment Capacity",
-                    "clause": "Annex G",
-                    "passed": True,
-                    "value": round(mu_knm, 1),
-                    "limit": round(mu_capacity, 1),
-                    "utilization": round(moment_util, 2),
-                }
-            )
-        else:
-            checks.append(
-                {
-                    "name": "Moment Capacity",
-                    "clause": "Annex G",
-                    "passed": False,
-                    "value": round(mu_knm, 1),
-                    "limit": round(mu_capacity, 1),
-                    "utilization": round(moment_util, 2),
-                }
-            )
-            failures.append(f"Mu {mu_knm:.0f} kN·m > Capacity {mu_capacity:.0f} kN·m")
-            governing = "Moment Capacity"
-
-    # Check 5: Width check (Cl. 26.5.1.2)
-    if b_mm < 200:
-        warnings.append(f"Width {b_mm:.0f}mm < 200mm minimum recommended")
+    layer = check_supplied_layer(
+        width_mm=b,
+        d_mm=d,
+        area_mm2=area,
+        moment_kn_m=moment,
+        fck_n_per_mm2=fck,
+        fy_n_per_mm2=fy,
+    )
+    minimum = min_steel_area(b, d, fy)
+    maximum = max_steel_area(b, D)
+    checks: list[dict[str, Any]] = [
+        {
+            "name": "Minimum Steel",
+            "clause": "26.5.1.1",
+            "passed": area >= minimum,
+            "value": area,
+            "limit": minimum,
+            "utilization": minimum / area,
+        },
+        {
+            "name": "Maximum Steel",
+            "clause": "26.5.1.1",
+            "passed": area <= maximum,
+            "value": area,
+            "limit": maximum,
+            "utilization": area / maximum,
+        },
+        {
+            "name": "Neutral Axis for Tension Strain",
+            "clause": "38.1(f)",
+            "passed": layer.strain_passed,
+            "value": layer.neutral_axis_mm,
+            "limit": layer.limiting_neutral_axis_mm,
+            "utilization": layer.neutral_axis_mm / layer.limiting_neutral_axis_mm,
+        },
+    ]
+    capacity = layer.resistance_kn_m
+    if capacity is not None:
         checks.append(
             {
-                "name": "Minimum Width",
-                "clause": "26.5.1.2",
-                "passed": False,
-                "value": b_mm,
-                "limit": 200,
+                "name": "Moment Capacity",
+                "clause": "Annex G",
+                "passed": layer.moment_passed,
+                "value": abs(moment),
+                "limit": capacity,
+                "utilization": abs(moment) / capacity,
             }
         )
-    else:
-        checks.append(
-            {
-                "name": "Minimum Width",
-                "clause": "26.5.1.2",
-                "passed": True,
-                "value": b_mm,
-                "limit": 200,
-            }
-        )
-
-    passed = len(failures) == 0
-
+    failures = [str(c["name"]) for c in checks if not c["passed"]]
+    governing = max(checks, key=lambda c: float(c["utilization"]))
     return CodeCheckResult(
-        passed=passed,
-        checks=checks,
-        critical_failures=failures,
-        warnings=warnings,
-        utilization=max_utilization,
-        governing_check=governing,
+        not failures,
+        checks,
+        failures,
+        warnings,
+        float(governing["utilization"]),
+        str(governing["name"]),
     )
 
 
@@ -493,29 +421,38 @@ def suggest_rebar_options(
     # Standard bar diameters
     bar_dias = [10, 12, 16, 20, 25, 32]
 
-    # Calculate current Ast if not provided
-    if ast_provided == 0 and current_bar_count > 0:
+    if current_bar_count > 0:
         ast_provided = current_bar_count * math.pi * (current_bar_dia / 2) ** 2
-
+    if not all(
+        math.isfinite(v) and v >= 0
+        for v in (ast_required, ast_provided, b_mm, cover_mm)
+    ):
+        raise ValueError(
+            "Beam geometry and steel areas must be finite and non-negative"
+        )
+    if not ast_required or ast_provided <= ast_required:
+        return RebarSuggestionsResult(
+            beam_id=beam_id,
+            suggestions=[],
+            current_ast_mm2=ast_provided,
+            min_ast_mm2=ast_required,
+            max_savings_percent=0,
+        )
     max_savings = 0.0
-
-    # Generate alternative configurations
     for dia in bar_dias:
-        bar_area = math.pi * (dia / 2) ** 2
-        bars_needed = math.ceil(ast_required / bar_area) if ast_required > 0 else 2
-
-        # Check if bars fit
-        available_width = b_mm - 2 * cover_mm - 2 * 8 - dia  # 8mm stirrups
-        min_spacing = max(dia, 20, 25)  # IS 456 min spacing
-        max_bars = int(available_width / (dia + min_spacing)) + 1
-
-        if bars_needed > max_bars:
-            continue  # Won't fit in single layer
-
-        ast_new = bars_needed * bar_area
-        if ast_new < ast_required * 0.99:
-            continue  # Doesn't meet requirement
-
+        option = optimize_bar_arrangement(
+            ast_required_mm2=ast_required,
+            b_mm=b_mm,
+            cover_mm=cover_mm,
+            allowed_dia_mm=(dia,),
+            max_layers=1,
+            stirrup_dia_mm=8,
+            agg_size_mm=20,
+        ).arrangement
+        if option is None:
+            continue
+        bars_needed = option.count
+        ast_new = option.area_provided
         excess = ast_new - ast_required
         savings = (
             (ast_provided - ast_new) / max(ast_provided, 1) * 100
@@ -529,16 +466,16 @@ def suggest_rebar_options(
                 RebarSuggestion(
                     id=f"opt_{dia}mm_{bars_needed}bars",
                     title=f"{bars_needed}Ø{dia}mm",
-                    description=f"Use {bars_needed} bars of {dia}mm diameter",
+                    description="Single-layer area and spacing trial with 8 mm links and 20 mm aggregate. Recheck actual depth, strength, service and anchorage.",
                     impact=impact,
                     savings_percent=savings,
                     suggested_config={
                         "bar_count": bars_needed,
                         "bar_dia_mm": dia,
-                        "ast_provided_mm2": round(ast_new, 1),
+                        "ast_provided_mm2": ast_new,
                         "excess_mm2": round(excess, 1),
                     },
-                    rationale=f"Provides {ast_new:.0f} mm² ({excess:.0f} mm² excess). Saves {savings:.1f}% steel.",
+                    rationale=f"Provides {ast_new:.0f} mm² ({excess:.0f} mm² excess). Reduces tension area by {savings:.1f}%.",
                 )
             )
             max_savings = max(max_savings, savings)

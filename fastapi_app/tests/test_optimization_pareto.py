@@ -34,7 +34,11 @@ class TestParetoOptimization:
 
         assert isinstance(data["pareto_front"], list)
         assert data["pareto_count"] >= 0
-        assert data["total_candidates"] >= 0
+        assert len(data["all_candidates"]) == data["total_candidates"]
+        assert (
+            len(data["rejected_candidates"]) + data["total_candidates"]
+            == data["tested_candidates"]
+        )
         assert isinstance(data["objectives_used"], list)
         assert data["computation_time_sec"] >= 0
 

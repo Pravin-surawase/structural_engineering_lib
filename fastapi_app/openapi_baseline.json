@@ -6578,10 +6578,16 @@
             "title": "Checked Steel Weight Kg"
           },
           "is_valid": {
-            "default": true,
-            "description": "Whether design passed",
-            "title": "Is Valid",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Explicit design verdict when available",
+            "title": "Is Valid"
           },
           "layout_status": {
             "anyOf": [
@@ -6638,7 +6644,6 @@
                 "type": "null"
               }
             ],
-            "default": 0.0,
             "description": "Uncapped utilization ratio; null means unavailable and is excluded from ratio statistics",
             "title": "Utilization"
           },
@@ -10030,9 +10035,16 @@
             "type": "boolean"
           },
           "utilization": {
-            "description": "Governing utilization",
-            "title": "Utilization",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Governing section ratio when checked",
+            "title": "Utilization"
           },
           "warnings": {
             "description": "Warning messages",
@@ -15290,6 +15302,13 @@
             "title": "Total Combinations Evaluated",
             "type": "integer"
           },
+          "trials": {
+            "items": {
+              "$ref": "#/components/schemas/CostTrial"
+            },
+            "title": "Trials",
+            "type": "array"
+          },
           "valid_solutions_found": {
             "description": "Number of valid solutions found",
             "title": "Valid Solutions Found",
@@ -15308,6 +15327,7 @@
           "success",
           "message",
           "optimal",
+          "trials",
           "total_combinations_evaluated",
           "valid_solutions_found"
         ],
@@ -15430,6 +15450,93 @@
           "note"
         ],
         "title": "CostRatesResponse",
+        "type": "object"
+      },
+      "CostTrial": {
+        "description": "One sizing grid point in input order, including ties and exclusions.",
+        "properties": {
+          "D_mm": {
+            "title": "D Mm",
+            "type": "integer"
+          },
+          "b_mm": {
+            "title": "B Mm",
+            "type": "integer"
+          },
+          "d_mm": {
+            "title": "D Mm",
+            "type": "number"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "fck_nmm2": {
+            "title": "Fck Nmm2",
+            "type": "integer"
+          },
+          "fy_nmm2": {
+            "title": "Fy Nmm2",
+            "type": "integer"
+          },
+          "longitudinal_steel_weight_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitudinal Steel Weight Kg"
+          },
+          "stirrup_spacing_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stirrup Spacing Mm"
+          },
+          "tied_for_minimum": {
+            "title": "Tied For Minimum",
+            "type": "boolean"
+          },
+          "total_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Cost"
+          }
+        },
+        "required": [
+          "b_mm",
+          "D_mm",
+          "d_mm",
+          "fck_nmm2",
+          "fy_nmm2",
+          "total_cost",
+          "longitudinal_steel_weight_kg",
+          "stirrup_spacing_mm",
+          "failure_reason",
+          "tied_for_minimum"
+        ],
+        "title": "CostTrial",
         "type": "object"
       },
       "CrackWidthCheckRequest": {
@@ -28395,6 +28502,13 @@
             "title": "Aggregate Mm",
             "type": "number"
           },
+          "all_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ParetoCandidateResponse"
+            },
+            "title": "All Candidates",
+            "type": "array"
+          },
           "best_by_cost": {
             "anyOf": [
               {
@@ -28499,6 +28613,7 @@
           "pareto_front",
           "pareto_count",
           "total_candidates",
+          "all_candidates",
           "tested_candidates",
           "rejected_candidates",
           "grid_size",

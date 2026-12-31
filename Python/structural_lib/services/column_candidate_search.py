@@ -8,7 +8,11 @@ from itertools import product
 from math import pi
 from typing import Any
 
-from structural_lib.core.result_contract import EngineeringStatus, StructuralIssueV1
+from structural_lib.core.result_contract import (
+    EngineeringStatus,
+    FreshnessStatus,
+    StructuralIssueV1,
+)
 from structural_lib.services.canonical_family import (
     CanonicalFamilyResultV1,
     _artifact_status_label,
@@ -247,6 +251,22 @@ def select_column_from_catalogue(request: ColumnCatalogueInputV1) -> _Result:
                 StructuralIssueV1(f"COLUMN.{analysis_status}", "analysis", message),
             )
 
+    # Keep the hypothetical ranking at supplied forces separate from
+    # the current-analysis decision, even when no cage survives.
+    stale = (
+        request.analysis.analysis_revision != request.analysis.current_analysis_revision
+    )
+    if stale or request.analysis.stiffness_basis != "gross_section":
+        status = EngineeringStatus.HOLD
+        if analysis_status is None:
+            analysis_status = "STALE_ANALYSIS" if stale else "ANALYSIS_REFRESH_REQUIRED"
+            issues += (
+                StructuralIssueV1(
+                    f"COLUMN.{analysis_status}",
+                    "analysis",
+                    "Refresh the analysis before using this search outcome.",
+                ),
+            )
     result = canonical_family_result(
         request,
         {
@@ -279,7 +299,16 @@ def select_column_from_catalogue(request: ColumnCatalogueInputV1) -> _Result:
             "Local strength and restraint: is456.column.tied-rectangular-member-check/v1",
         ),
     )
-    return replace(result, envelope=replace(result.envelope, issues=issues))
+    return replace(
+        result,
+        envelope=replace(
+            result.envelope,
+            issues=issues,
+            freshness_status=(
+                FreshnessStatus.STALE if stale else result.envelope.freshness_status
+            ),
+        ),
+    )
 
 
 def _require_result(result: _Result) -> ColumnCatalogueInputV1:
@@ -358,7 +387,7 @@ def render_column_catalogue_html(result: _Result) -> str:
             f"<li>{escape(source)}</li>" for source in checked["provenance"]
         )
         selection = (
-            f"<p>Selected: {escape(identifier)} · governing combination {escape(governing)} "
+            f"<p>Selected at supplied actions: {escape(identifier)} · governing combination {escape(governing)} "
             f'· utilization {option["utilization"]:.4f} · analysis {calc["analysis_status"]}.</p>'
             f"<p>Governing check input: <code>{check_hash}</code></p>"
             f"{render_column_catalogue_svg(result)}"

@@ -249,3 +249,9 @@ class TestAggregateProjectBOQ:
         """Default project name is 'Project'."""
         boq = aggregate_project_boq([], [])
         assert boq.project_name == "Project"
+
+
+def test_boq_cannot_omit_a_member_or_invent_its_geometry():
+    for meta in ([], [{}], [_make_meta(), _make_meta()]):
+        with pytest.raises(ValueError):
+            aggregate_project_boq([_make_bbs_doc()], meta)

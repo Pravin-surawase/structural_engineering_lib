@@ -437,3 +437,24 @@ def test_comparison_custom_weights():
     # Just verify both are valid
     assert 0 <= comparison_cost.best_alternative_idx < 2
     assert 0 <= comparison_safety.best_alternative_idx < 2
+
+
+def test_cost_alone_cannot_rank_a_failed_section():
+    args = _base_params()
+    failed = dict(args, vu_kn=700.0)
+    ok = DesignAlternative("accept", args, design_beam_is456(**args), cost=10000)
+    bad = DesignAlternative("reject", failed, design_beam_is456(**failed), cost=1)
+    assert ok.result.is_ok and not bad.result.is_ok
+    comparison = compare_designs(
+        [bad, ok],
+        cost_weight=1,
+        safety_weight=0,
+        constructability_weight=0,
+        robustness_weight=0,
+    )
+    assert comparison.ranking == [1] and comparison.best_alternative_idx == 1
+    assert compare_designs([bad]).best_alternative_idx is None
+    ok.result.result_envelope["result_identity"][
+        "library_content_identity"
+    ] = "old-build"
+    assert compare_designs([ok]).best_alternative_idx is None

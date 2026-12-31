@@ -2804,10 +2804,10 @@ def optimize_beam_cost(
     asv_mm2: float = 100.53,
     max_alternatives: int = 3,
 ) -> CostOptimizationResult:
-    """Find the most cost-effective beam design meeting IS 456:2000.
+    """Find the lowest-priced singly reinforced section on the supplied sizing grid.
 
-    Uses brute-force optimization to find the cheapest valid beam design
-    from a search space of standard dimensions and material grades.
+    Checks rectangular flexure and shear at the specified depth deduction.
+    Verify actual placement, service and connections before design use.
 
     Args:
         units: Units label (must be one of the IS456 aliases).
@@ -2926,6 +2926,7 @@ def optimize_beam_cost(
         alternatives=alternatives,
         candidates_evaluated=result.candidates_evaluated,
         candidates_valid=result.candidates_valid,
+        trials=result.trials,
         computation_time_sec=result.computation_time_sec,
     )
 

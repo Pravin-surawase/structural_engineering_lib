@@ -42,7 +42,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..services.beam_pipeline import BeamDesignOutput
-from ..services.costing import CostProfile
+from ..services.costing import CostProfile, calculate_beam_cost
 from ..services.optimization import OptimizationInfeasibleError
 from . import cost_optimization, design_suggestions, sensitivity
 
@@ -74,6 +74,7 @@ class CostAnalysis:
     baseline_alternative: dict[str, Any] | None = None
     optimal_alternative: dict[str, Any] | None = None
     alternatives: list[dict[str, Any]] = field(default_factory=list)
+    currency: str = "INR"
 
 
 @dataclass
@@ -212,8 +213,8 @@ class DashboardReport:
             lines.append("-" * 70)
             lines.append("💰 COST ANALYSIS")
             lines.append("-" * 70)
-            lines.append(f"Current Cost:  ₹{c.current_cost:,.0f}")
-            lines.append(f"Optimal Cost:  ₹{c.optimal_cost:,.0f}")
+            lines.append(f"Current sizing cost {c.currency} {c.current_cost:,.2f}")
+            lines.append(f"Lowest sizing cost {c.currency} {c.optimal_cost:,.2f}")
             lines.append(f"Savings:       {c.savings_percent:.1f}%")
             lines.append("")
 
@@ -269,6 +270,97 @@ class DashboardReport:
 
         lines.append("=" * 70)
         return "\n".join(lines)
+
+
+def _compare_sizing_cost(
+    design: BeamDesignOutput,
+    span_mm: float,
+    mu_knm: float,
+    vu_kn: float,
+    profile: CostProfile,
+) -> CostAnalysis:
+    """Compare the current sizing and grid at identical actions, grade and deduction."""
+    from ..core.errors import InputContractError
+    from ..services.beam_detailing_binding import _replay_accepted_beam
+
+    g, m, inputs = design.geometry, design.materials, design.design_inputs
+    envelope = design.result_envelope or {}
+    if (
+        g.span_mm != span_mm
+        or design.loads.mu_knm != mu_knm
+        or design.loads.vu_kn != vu_kn
+        or inputs.get("mu_knm") != mu_knm
+        or inputs.get("vu_kn") != vu_kn
+        or inputs.get("tu_knm", 0)
+        or inputs.get("asv_mm2") is None
+        or inputs.get("pt_percent") is not None
+        or inputs.get("ast_mm2_for_shear") is not None
+        or envelope.get("freshness_status") != "CURRENT"
+    ):
+        raise ValueError(
+            "Use the current span, forces and shear basis for the checked section."
+        )
+    if not all(float(grade).is_integer() for grade in (m.fck_nmm2, m.fy_nmm2)):
+        raise ValueError("The grid requires exact integer grades.")
+    strength = int(m.fck_nmm2)
+    result = cost_optimization.optimize_beam_cost(
+        span_mm=span_mm,
+        mu_knm=mu_knm,
+        vu_kn=vu_kn,
+        cost_profile=profile,
+        cover_mm=g.D_mm - g.d_mm,
+        fck_options=(strength,),
+        fy_options=(int(m.fy_nmm2),),
+        asv_mm2=inputs["asv_mm2"],
+    )
+    if (
+        not design.is_ok
+        or envelope.get("engineering_status") != "PASS"
+        or envelope.get("overall_status") != "PASS"
+    ):
+        raise ValueError("No savings comparison until the current section passes.")
+    if design.flexure.asc_required_mm2:
+        raise ValueError("The grid requires a singly reinforced section.")
+    if inputs.get("fy_transverse_nmm2", m.fy_nmm2) != m.fy_nmm2 or inputs.get(
+        "include_serviceability"
+    ):
+        raise ValueError(
+            "The sizing grid cannot reproduce separate link grades or service checks."
+        )
+    try:
+        retained = design.to_dict()
+        BeamDesignOutput.from_dict(retained)
+        area = _replay_accepted_beam(retained).flexure.Ast_required
+    except (InputContractError, KeyError, TypeError, ValueError) as exc:
+        raise ValueError(
+            "Recompute the original design before comparing prices."
+        ) from exc
+    current = calculate_beam_cost(
+        g.b_mm, g.D_mm, span_mm, area, strength, 100 * area / (g.b_mm * g.d_mm), profile
+    ).total_cost
+    best = result.optimal_candidate
+    assert best.cost_breakdown is not None
+    # The current section may lie outside the stepped grid and already be cheaper.
+    keep_current = current <= best.cost_breakdown.total_cost
+    price = min(current, best.cost_breakdown.total_cost)
+    basis = {
+        "fck_nmm2": strength,
+        "fy_nmm2": m.fy_nmm2,
+        "quantity_basis": best.quantity_basis,
+    }
+    baseline = dict(basis, b_mm=g.b_mm, D_mm=g.D_mm, d_mm=g.d_mm)
+    return CostAnalysis(
+        current,
+        price,
+        round(100 * (current - price) / current, 2) if current else 0,
+        baseline_alternative=baseline,
+        optimal_alternative=(
+            baseline.copy()
+            if keep_current
+            else dict(basis, b_mm=best.b_mm, D_mm=best.D_mm, d_mm=best.d_mm)
+        ),
+        currency=profile.currency,
+    )
 
 
 class SmartDesigner:
@@ -356,47 +448,16 @@ class SmartDesigner:
         cost_analysis = None
         if include_cost:
             try:
-                cost_result = cost_optimization.optimize_beam_cost(
-                    span_mm=span_mm,
-                    mu_knm=mu_knm,
-                    vu_kn=vu_kn,
-                    cost_profile=cost_profile,
+                cost_analysis = _compare_sizing_cost(
+                    design, span_mm, mu_knm, vu_kn, cost_profile
                 )
             except OptimizationInfeasibleError:
                 analysis_warnings.append(
                     "Cost optimization unavailable: no candidate satisfies the "
                     "explicit engineering basis."
                 )
-            else:
-                # Extract current design parameters
-                b_mm = design.geometry.b_mm
-                D_mm = design.geometry.D_mm
-                fck_nmm2 = design.materials.fck_nmm2
-
-                # Estimate current cost
-                from .comparison import _estimate_design_cost
-
-                current_params = {
-                    "b_mm": b_mm,
-                    "D_mm": D_mm,
-                    "fck_nmm2": fck_nmm2,
-                }
-                current_cost = _estimate_design_cost(
-                    current_params, cost_profile, span_mm
-                )
-
-                cost_analysis = CostAnalysis(
-                    current_cost=current_cost,
-                    optimal_cost=(
-                        cost_result.optimal_candidate.cost_breakdown.total_cost
-                        if cost_result.optimal_candidate.cost_breakdown
-                        else 0.0
-                    ),
-                    savings_percent=cost_result.savings_percent,
-                    baseline_alternative=None,  # Not in CostOptimizationResult
-                    optimal_alternative=None,  # Not in CostOptimizationResult
-                    alternatives=[],  # Simplified for now
-                )
+            except ValueError as exc:
+                analysis_warnings.append(f"Cost optimization unavailable: {exc}")
 
         # Design suggestions
         suggestions_analysis = None
@@ -607,7 +668,10 @@ class SmartDesigner:
             key_issues.append("Constructability concerns - congestion risk")
 
         # Design status
-        if (design.result_envelope or {}).get("engineering_status") == "HOLD":
+        if (design.result_envelope or {}).get("engineering_status") == "HOLD" or (
+            design.is_ok
+            and (design.result_envelope or {}).get("overall_status") != "PASS"
+        ):
             status = "HOLD"
         elif design.is_ok and governing_utilization < 0.9:
             status = "PASS"

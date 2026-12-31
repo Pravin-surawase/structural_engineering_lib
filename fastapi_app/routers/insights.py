@@ -45,9 +45,11 @@ class BeamResult(BaseModel):
 
     beam_id: str = Field(max_length=200, description="Beam identifier")
     story: str = Field(default="Unknown", max_length=200, description="Story/floor")
-    is_valid: bool = Field(default=True, description="Whether design passed")
+    is_valid: bool | None = Field(
+        default=None, description="Explicit design verdict when available"
+    )
     utilization: float | None = Field(
-        default=0.0,
+        default=None,
         ge=0.0,
         allow_inf_nan=False,
         description="Uncapped utilization ratio; null means unavailable and is excluded from ratio statistics",
@@ -161,7 +163,9 @@ class CodeChecksResponse(BaseModel):
     checks: list[CheckDetail] = Field(description="Individual check results")
     critical_failures: list[str] = Field(description="Critical failure messages")
     warnings: list[str] = Field(description="Warning messages")
-    utilization: float = Field(description="Governing utilization")
+    utilization: float | None = Field(
+        description="Governing section ratio when checked"
+    )
     governing_check: str = Field(description="Name of governing check")
 
 
@@ -291,15 +295,16 @@ async def code_checks_live(request: CodeChecksRequest):
 
     Checks include:
     - Minimum/maximum steel (Cl. 26.5.1.1)
-    - Span/depth ratio (Cl. 23.2.1)
-    - Moment capacity (Annex G)
-    - Width requirements
+    - Admissible tension strain and moment capacity at the supplied depth
+    - Advisory warnings for span/depth and narrow beams
     """
     try:
         from structural_lib.services.dashboard import code_checks_live as lib_checks
 
-        beam_dict = request.beam.model_dump()
-        config_dict = request.config.model_dump() if request.config else None
+        beam_dict = request.beam.model_dump(exclude_unset=True)
+        config_dict = (
+            request.config.model_dump(exclude_unset=True) if request.config else None
+        )
 
         result = lib_checks(beam_dict, config_dict)
         result_dict = result.to_dict()
@@ -318,9 +323,13 @@ async def code_checks_live(request: CodeChecksRequest):
         ]
 
         status_msg = (
-            "All checks passed"
+            "Tension section screen passed"
             if result.passed
-            else f"{len(result.critical_failures)} check(s) failed"
+            else (
+                "Tension section screen failed"
+                if result.critical_failures
+                else "Incomplete tension section screen"
+            )
         )
 
         return success_response(
@@ -331,7 +340,7 @@ async def code_checks_live(request: CodeChecksRequest):
                 checks=check_models,
                 critical_failures=result.critical_failures,
                 warnings=result.warnings,
-                utilization=result_dict.get("utilization", 0.0),
+                utilization=result.utilization,
                 governing_check=result.governing_check,
             )
         )
@@ -340,6 +349,8 @@ async def code_checks_live(request: CodeChecksRequest):
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content=error_response("Dashboard module not available"),
         )
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content=error_response(str(exc)))
     except (RuntimeError, KeyError, ImportError):
         logger.exception("Internal error in code_checks_live")
         return JSONResponse(
@@ -412,6 +423,8 @@ async def suggest_rebar_options(request: RebarSuggestRequest):
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content=error_response("Dashboard module not available"),
         )
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content=error_response(str(exc)))
     except (RuntimeError, KeyError, ImportError):
         logger.exception("Internal error in suggest_rebar_options")
         return JSONResponse(

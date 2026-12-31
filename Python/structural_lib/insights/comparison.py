@@ -8,6 +8,7 @@ analyze sensitivity with cost considerations.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -68,8 +69,9 @@ class ComparisonResult:
     alternatives: list[DesignAlternative]
     metrics: list[ComparisonMetrics]
     ranking: list[int]
-    best_alternative_idx: int
+    best_alternative_idx: int | None
     trade_offs: list[str] = field(default_factory=list)
+    exclusions: dict[int, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -87,6 +89,56 @@ class CostSensitivityResult:
     recommendation: str  # Action recommendation based on cost/benefit
 
 
+def _exclusion(option: DesignAlternative) -> str | None:
+    """Qualify the supplied case before allowing it to influence a score."""
+    from ..core.errors import InputContractError
+    from ..services.beam_api import build_detailing_input
+    from ..services.beam_detailing_binding import _replay_accepted_beam
+
+    check = option.result
+    envelope = check.result_envelope or {}
+    if envelope.get("freshness_status") != "CURRENT":
+        return "EVIDENCE_NOT_CURRENT"
+    if (
+        not check.is_ok
+        or envelope.get("engineering_status") != "PASS"
+        or envelope.get("overall_status") != "PASS"
+        or check.failed_checks
+        or not check.flexure.is_safe
+        or not check.shear.is_safe
+    ):
+        return "CHECK_NOT_PASSED"
+    if (
+        not math.isfinite(check.governing_utilization)
+        or not 0 <= check.governing_utilization <= 1
+    ):
+        return "UTILIZATION_NOT_ADMISSIBLE"
+    if not check.design_inputs or any(
+        value != check.design_inputs[name]
+        for name, value in option.parameters.items()
+        if name in check.design_inputs and name != "units"
+    ):
+        return "INPUT_MISMATCH"
+    # A stored CURRENT flag does not bind the record to this build or its
+    # consumed actions. Use the same replay as schedule generation.
+    inputs = check.design_inputs
+    try:
+        saved = build_detailing_input(
+            check,
+            b_mm=inputs["b_mm"],
+            D_mm=inputs["D_mm"],
+            d_mm=inputs["d_mm"],
+            fck_nmm2=inputs["fck_nmm2"],
+            fy_nmm2=inputs["fy_nmm2"],
+            span_mm=(inputs.get("deflection_params") or {}).get("span_mm", 0),
+        )["beams"][0]
+        saved["governing_utilization"] = check.governing_utilization
+        _replay_accepted_beam(saved)
+    except (InputContractError, KeyError, ValueError, TypeError):
+        return "EVIDENCE_MISMATCH"
+    return None
+
+
 def compare_designs(
     alternatives: list[DesignAlternative],
     *,
@@ -95,7 +147,11 @@ def compare_designs(
     constructability_weight: float = 0.2,
     robustness_weight: float = 0.1,
 ) -> ComparisonResult:
-    """Compare multiple design alternatives.
+    """Compare passing cases on their declared inputs and caller-supplied prices.
+
+    Ranking contains original indices of eligible cases only. No eligible case
+    gives an empty order and no best index. Constant heuristic scores supply
+    no evidence of actual constructability or robustness.
 
     Args:
         alternatives: List of design alternatives to compare
@@ -138,6 +194,8 @@ def compare_designs(
         "robustness": robustness_weight,
     }
 
+    if any(not math.isfinite(w) or not 0 <= w <= 1 for w in weights.values()):
+        raise ValueError("Weights must be finite fractions between 0 and 1")
     weight_sum = sum(weights.values())
     if abs(weight_sum - 1.0) > 0.01:
         raise ValueError(
@@ -148,7 +206,17 @@ def compare_designs(
     metrics_list: list[ComparisonMetrics] = []
 
     # Find min/max for normalization
-    costs = [alt.cost for alt in alternatives if alt.cost is not None]
+    exclusions = {
+        i: reason for i, alt in enumerate(alternatives) if (reason := _exclusion(alt))
+    }
+    eligible = [i for i in range(len(alternatives)) if i not in exclusions]
+    costs = [cost for i in eligible if (cost := alternatives[i].cost) is not None]
+    if any(isinstance(c, bool) or not math.isfinite(c) or c < 0 for c in costs):
+        raise ValueError("Comparable prices must be finite and non-negative")
+    if cost_weight and costs and len(costs) != len(eligible):
+        raise ValueError(
+            "Supply comparable prices for all eligible alternatives or omit all prices"
+        )
     if costs:
         min_cost = min(costs)
         max_cost = max(costs)
@@ -157,7 +225,10 @@ def compare_designs(
         min_cost = 0.0
         cost_range = 1.0
 
-    for alt in alternatives:
+    for index, alt in enumerate(alternatives):
+        if index in exclusions:
+            metrics_list.append(ComparisonMetrics(0, 0, 0, 0, 0, weights.copy()))
+            continue
         # Structural safety: 1.0 - utilization (capped at 0)
         util = alt.result.governing_utilization
         safety = max(0.0, min(1.0, 1.0 - util))
@@ -198,11 +269,11 @@ def compare_designs(
 
     # Rank by overall score
     ranking = sorted(
-        range(len(alternatives)),
+        eligible,
         key=lambda i: metrics_list[i].overall_score,
         reverse=True,
     )
-    best_idx = ranking[0]
+    best_idx = ranking[0] if ranking else None
 
     # Identify trade-offs
     trade_offs = _identify_trade_offs(alternatives, metrics_list, ranking)
@@ -213,6 +284,7 @@ def compare_designs(
         ranking=ranking,
         best_alternative_idx=best_idx,
         trade_offs=trade_offs,
+        exclusions=exclusions,
     )
 
 
@@ -368,7 +440,7 @@ def _identify_trade_offs(
     """Identify key trade-offs between design alternatives."""
     trade_offs: list[str] = []
 
-    if len(alternatives) < 2:
+    if len(ranking) < 2:
         return trade_offs
 
     best_idx = ranking[0]

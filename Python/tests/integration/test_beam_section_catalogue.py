@@ -150,3 +150,48 @@ def test_catalogue_withholds_selection_when_mandatory_check_is_unresolved(
         assert candidate["status"] == "FAIL"
         assert candidate["capacities_knm"] == {}
         assert candidate["governing_row_id"] is None
+
+
+def test_aliases_share_solves_only_within_one_catalogue(monkeypatch):
+    from structural_lib.services import beam_continuous
+
+    original = beam_continuous.flexural_capacity
+    calls = 0
+
+    def count(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(beam_continuous, "flexural_capacity", count)
+    raw = deepcopy(REFERENCE["request"])
+    for layer in raw["layers"]:
+        layer["options"] = [
+            dict(layer["options"][i], option_id=f"opt{k}")
+            for k, i in enumerate((0, 1, 8) * 3)
+        ]
+
+    def search():
+        return beam.select_section_catalogue(
+            beam.load_section_catalogue(raw)
+        ).calculation
+
+    result = search()
+    assert calls == 18  # two faces for nine physical layouts
+    assert result["selected_id"] == "opt1/opt0"
+    assert len(result["eligible_ids"]) == 27 and len(result["evaluated"]) == 81
+    left, right = (result["evaluated"][key] for key in ("opt1/opt0", "opt4/opt3"))
+    assert left["rank"][-1] != right["rank"][-1]
+    assert left["capacities_knm"] == right["capacities_knm"]
+    left["capacities_knm"].clear()
+    assert right["capacities_knm"]
+
+    raw["member"]["actions"][0]["mu_knm"] = 575
+    assert search()["terminal_state"] == "COMPLETE_INFEASIBLE"
+    assert calls == 36
+    raw["analysis_basis"] = "reinforcement_dependent_stiffness"
+    held = search()
+    assert (
+        held["terminal_state"] == "REANALYSIS_REQUIRED" and held["selected_id"] is None
+    )
+    assert calls == 54
