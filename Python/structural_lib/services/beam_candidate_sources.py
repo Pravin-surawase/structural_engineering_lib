@@ -47,11 +47,19 @@ if TYPE_CHECKING:
     )
 
 _SupplementalCheck = Literal["TORSION", "SERVICEABILITY", "LAP"]
+# Explicit candidate qualification boundary. A new producer method must
+# be reconciled here even when its code data and wire schema are unchanged.
 _SOURCE_REVISIONS = {
-    TORSION_CHECK_OPERATION: TORSION_REVISION,
-    DEFLECTION_CHECK_OPERATION: SERVICE_REVISION,
-    CRACK_WIDTH_CHECK_OPERATION: SERVICE_REVISION,
-    LAP_CURTAILMENT_CHECK_OPERATION: DETAILING_REVISION,
+    TORSION_CHECK_OPERATION: (TORSION_REVISION, "is456-torsion-check-wp02-v4"),
+    DEFLECTION_CHECK_OPERATION: (SERVICE_REVISION, "is456-deflection-check-wp04-v1"),
+    CRACK_WIDTH_CHECK_OPERATION: (
+        SERVICE_REVISION,
+        "is456-annex-f-crack-width-wp04-v1",
+    ),
+    LAP_CURTAILMENT_CHECK_OPERATION: (
+        DETAILING_REVISION,
+        "is456-lap-curtailment-evidence-check-wp05-v2",
+    ),
 }
 
 
@@ -109,7 +117,10 @@ def beam_candidate_check_profile_id(
 def _verified_source(source: OperationResult) -> bool:
     if (
         _SOURCE_REVISIONS.get(source.operation_semantic_id)
-        != source.provenance.code_data_revision_id
+        != (
+            source.provenance.code_data_revision_id,
+            source.provenance.method_revision_id,
+        )
         or source.execution is not ExecutionState.COMPLETED
         or source.applicability is not ApplicabilityState.APPLICABLE
         or source.completeness is not CompletenessState.COMPLETE_FOR_SCOPE
@@ -286,6 +297,12 @@ def _lap_matches(
     ):
         return False
     bars = request.get("bars", [])
+    if any(
+        not _same_number(bar.get("start_station_mm"), 0.0)
+        or not _same_number(bar.get("end_station_mm"), candidate.schedule.span_mm)
+        for bar in bars
+    ):
+        return False
     return _positioned_layers_match(
         bars, candidate, property_value, zone.stirrup_diameter_mm, path_roles=True
     ) and any(
@@ -385,10 +402,12 @@ def _service_matches(
     supplied_rows: tuple[BeamActionRowV1, ...],
 ) -> tuple[OperationResult, ...]:
     matched: list[OperationResult] = []
+    complete = True
     for scenario in criteria.service_scenarios:
         rows = _service_rows(candidate, scenario.selection_ids, supplied_rows)
         if not rows:
-            return ()
+            complete = False
+            continue
         profile = beam_candidate_check_profile_id(
             candidate,
             check="SERVICEABILITY",
@@ -413,13 +432,18 @@ def _service_matches(
                     ):
                         cracks.setdefault(row.row_id, []).append(source)
         if len(deflections) != 1 or any(len(items) != 1 for items in cracks.values()):
-            return ()
+            complete = False
         if dict(criteria.scope_dispositions).get("crack_width") == "MANDATORY" and len(
             cracks
         ) != len(rows):
-            return ()
+            complete = False
         matched.extend(deflections)
-        matched.extend(items[0] for items in cracks.values())
+        matched.extend(item for items in cracks.values() for item in items)
+    # A verified failure survives a missing companion check.
+    if not complete:
+        return tuple(
+            item for item in matched if item.engineering is EngineeringState.FAIL
+        )
     return tuple(matched)
 
 
@@ -456,6 +480,15 @@ def supplemental_verdict(
             )
         elif name == "LAP" and not evidence.scenario_ids:
             profile = beam_candidate_check_profile_id(candidate, check="LAP")
+            longitudinal = supplied["longitudinal"]
+            required_area = longitudinal["ast_required_mm2"]
+            checks = longitudinal["checks"]
+            if checks["physical_flexure"]["status"] == "PASS":
+                # A verified alternative below the seed must continue its
+                # entire supplied tension area through this no-lap profile.
+                required_area = min(
+                    required_area, checks["tension_area"]["provided_mm2"]
+                )
             matched = tuple(
                 source
                 for source in sources
@@ -466,7 +499,7 @@ def supplemental_verdict(
                     property_value,
                     zone,
                     supplied["effective_depth_resolution"]["d_mm"],
-                    supplied["longitudinal"]["ast_required_mm2"],
+                    required_area,
                 )
             )
         elif (
@@ -480,9 +513,13 @@ def supplemental_verdict(
             return "HOLD", ()
     except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
         return "HOLD", ()
-    if not matched or (name != "SERVICEABILITY" and len(matched) != 1):
+    if not matched:
         return "HOLD", ()
     identities = tuple(sorted({source.result_id for source in matched}))
     if any(source.engineering is EngineeringState.FAIL for source in matched):
         return "FAIL", identities
+    if set(identities) != set(evidence.source_references) or (
+        name != "SERVICEABILITY" and len(matched) != 1
+    ):
+        return "HOLD", ()
     return ("PASS" if evidence.status == "PASS" else "HOLD"), identities

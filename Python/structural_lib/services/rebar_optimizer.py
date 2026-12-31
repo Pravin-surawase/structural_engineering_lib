@@ -3,7 +3,7 @@
 """Rebar arrangement optimizer (deterministic).
 
 This module provides a deterministic, bounded search that converts a required
-steel area (Ast) into a buildable bar arrangement under simple spacing rules.
+steel area (Ast) into a preliminary bar arrangement under simple spacing rules.
 
 Design goals:
 - Deterministic: same inputs -> same result
@@ -56,10 +56,6 @@ def _spacing_ok(
     bars_in_layer: int,
     agg_size_mm: float,
 ) -> tuple[bool, float, str]:
-    # Single bar has no spacing constraint
-    if bars_in_layer <= 1:
-        return True, float("inf"), "OK (single bar)"
-
     try:
         spacing = calculate_bar_spacing(
             b_mm, cover_mm, stirrup_dia_mm, bar_dia_mm, bars_in_layer
@@ -92,7 +88,7 @@ def optimize_bar_arrangement(
         cover_mm: Clear cover in mm.
         stirrup_dia_mm: Stirrup diameter in mm.
         allowed_dia_mm: Iterable of allowable main bar diameters in mm.
-        max_layers: Maximum number of layers (1..max_layers).
+        max_layers: Maximum layers. Balance counts with at least two bars per layer.
         objective: Selection objective.
         agg_size_mm: Maximum aggregate size in mm (for min spacing check).
         min_total_bars: Minimum total bars to provide.
@@ -129,45 +125,10 @@ def optimize_bar_arrangement(
             remarks="max_layers must be >= 1.",
         )
 
-    if ast_required_mm2 <= 0:
-        # Keep behavior explicit: return the minimum nominal arrangement.
-        arrangement = BarArrangement(
-            count=min_total_bars,
-            diameter=12.0,
-            area_provided=round(min_total_bars * _bar_area_mm2(12.0), 0),
-            spacing=0.0,
-            layers=1,
-        )
-        return RebarOptimizerResult(
-            is_feasible=True,
-            arrangement=arrangement,
-            objective=objective,
-            candidates_considered=1,
-            checks=cast(
-                OptimizerChecks,
-                {
-                    "inputs": {
-                        "ast_required_mm2": ast_required_mm2,
-                        "b_mm": b_mm,
-                        "cover_mm": cover_mm,
-                        "stirrup_dia_mm": stirrup_dia_mm,
-                        "agg_size_mm": agg_size_mm,
-                        "max_layers": max_layers,
-                        "min_total_bars": min_total_bars,
-                        "max_bars_per_layer": max_bars_per_layer,
-                    },
-                    "candidate": {
-                        "bar_dia_mm": 12.0,
-                        "count": min_total_bars,
-                        "layers": 1,
-                        "bars_per_layer": min_total_bars,
-                        "spacing_mm": 0.0,
-                        "spacing_check": "ast_required_mm2 <= 0; returned minimum",
-                    },
-                },
-            ),
-            remarks="OK",
-        )
+    # Preserve the nominal default. Even zero demand must use available
+    # stock and fit inside the links.
+    if ast_required_mm2 <= 0 and allowed_dia_mm is None:
+        allowed_dia_mm = (12.0,)
 
     diameters: list[float] = (
         list(allowed_dia_mm)
@@ -182,14 +143,18 @@ def optimize_bar_arrangement(
     ] = []
 
     for dia_mm in diameters:
-        if dia_mm <= 0:
+        if not math.isfinite(dia_mm) or dia_mm <= 0:
             continue
 
         bar_area = _bar_area_mm2(dia_mm)
-        count_needed = max(min_total_bars, int(math.ceil(ast_required_mm2 / bar_area)))
-
         for layers in range(1, max_layers + 1):
-            bars_per_layer = int(math.ceil(count_needed / layers))
+            # Each declared layer must fit the supplied-layer contract.
+            # More bars can only add area and reduce (or tie) the minimum
+            # pitch, so one count per diameter and layer count suffices.
+            count_needed = max(
+                min_total_bars, 2 * layers, math.ceil(ast_required_mm2 / bar_area)
+            )
+            bars_per_layer = math.ceil(count_needed / layers)
 
             if max_bars_per_layer is not None and bars_per_layer > max_bars_per_layer:
                 candidates_considered += 1
@@ -212,7 +177,7 @@ def optimize_bar_arrangement(
             arrangement = BarArrangement(
                 count=count_needed,
                 diameter=float(dia_mm),
-                area_provided=round(area_provided, 0),
+                area_provided=area_provided,
                 spacing=spacing_mm,
                 layers=layers,
             )

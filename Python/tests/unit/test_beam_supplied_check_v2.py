@@ -817,3 +817,37 @@ def test_check_snapshot_rejects_overwritten_strength_and_detaches_exports():
     assert summarize(result).status == "STALE"
     with pytest.raises(InputContractError):
         result.to_dict()
+
+
+@pytest.mark.parametrize(
+    "width,depth,fck,fy,moment,other,axis,resistance",
+    [
+        (230, 400, 20, 415, 89.403810048, 20, 79.5580264567, 89.8341394464),
+        (250, 500, 25, 500, 135.276156, 12, 118.0468747931, 141.0164215542),
+    ],
+)
+def test_supplied_pair_can_outperform_the_sizing_seed(
+    width, depth, fck, fy, moment, other, axis, resistance
+):
+    # F13 independent force balance including opposite steel and displaced concrete.
+    payload = _payload()
+    payload["section"] = {"b_mm": width, "D_mm": depth, "d_mm": depth - 48}
+    payload["materials"].update(fck_nmm2=fck, fy_nmm2=fy)
+    payload["reinforcement"].update(
+        clear_cover_mm=32,
+        tension={"diameter_mm": 16, "bars_per_layer": [4]},
+        compression_or_hanger={"diameter_mm": other, "bars_per_layer": [2]},
+    )
+    for demand, expected in ((moment, "PASS"), (resistance + 0.0001, "FAIL")):
+        payload["actions"].update(mu_knm=demand, vu_kn=10)
+        result = _check(payload)
+        checks = result.longitudinal.checks
+        assert checks["area_basis"] == "SIZING_REFERENCE"
+        assert not checks["tension_area"]["meets_reference"]
+        physical = checks["physical_flexure"]
+        assert physical["equilibrium_neutral_axis_depth_mm"] == pytest.approx(
+            axis, abs=1e-7
+        )
+        assert physical["capacity_knm"] == pytest.approx(resistance, abs=1e-7)
+        assert physical["status"] == result.status == expected
+        assert result.result_envelope.engineering_status.value == expected

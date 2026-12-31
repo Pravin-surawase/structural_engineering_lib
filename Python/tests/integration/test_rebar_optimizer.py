@@ -74,7 +74,7 @@ from structural_lib.services.rebar_optimizer import Objective, optimize_bar_arra
                 "stirrup_dia_mm": 8.0,
                 "objective": "min_area",
             },
-            "expected": {"count": 2, "dia": 12.0, "layers": 1, "spacing": 0.0},
+            "expected": {"count": 2, "dia": 12.0, "layers": 1, "spacing": 152.0},
         },
     ],
 )
@@ -489,8 +489,12 @@ def test_optimizer_max_spacing_produces_larger_spacing():
     )
     assert res.is_feasible is True
     assert res.arrangement is not None
-    # Should use minimum bars to maximize spacing
-    assert res.arrangement.count == 2  # Minimum for typical case
+    # Two bars on each row give 300 - 2(25 + 8) - 16 = 218 mm.
+    # Two Ø20 bars on one row give 214 mm. One bar per row is inadmissible.
+    assert res.arrangement.count == 4
+    assert res.arrangement.layers == 2
+    assert res.arrangement.diameter == 16
+    assert res.arrangement.spacing == 218
 
 
 def test_optimizer_two_layer_arrangement_spacing():
@@ -603,3 +607,54 @@ def test_optimizer_spacing_check_message_in_remarks():
     else:
         # Infeasible case should explain why
         assert "No feasible" in res.remarks or "spacing" in res.remarks.lower()
+
+
+@pytest.mark.parametrize("objective", ["min_area", "min_bar_count", "max_spacing"])
+def test_declared_stock_and_balanced_layers_match_exhaustive_search(objective):
+    import math
+
+    for demand in (0, 226.15, 500, 1000, 1700):
+        for width in (50, 150, 230, 300):
+            feasible = []
+            for dia in (12, 16, 20):
+                for layers in (1, 2, 3):
+                    for count in range(2 * layers, 4 * layers + 1):
+                        pitch = (width - 66 - dia) / (math.ceil(count / layers) - 1)
+                        area = count * math.pi * dia**2 / 4
+                        if area < demand or pitch - dia < 25:
+                            continue
+                        score = {
+                            "min_area": (area, layers, count, dia),
+                            "min_bar_count": (count, layers, area, dia),
+                            "max_spacing": (-pitch, area, layers, count, dia),
+                        }[objective]
+                        feasible.append((score, (count, dia, layers, pitch, area)))
+            got = optimize_bar_arrangement(
+                ast_required_mm2=demand,
+                b_mm=width,
+                cover_mm=25,
+                stirrup_dia_mm=8,
+                allowed_dia_mm=(12, 16, 20),
+                max_layers=3,
+                max_bars_per_layer=4,
+                objective=objective,
+            )
+            assert got.is_feasible == bool(feasible)
+            x = got.arrangement
+            if feasible:
+                assert (
+                    x.count,
+                    x.diameter,
+                    x.layers,
+                    x.spacing,
+                    x.area_provided,
+                ) == pytest.approx(min(feasible)[1], abs=1e-9)
+            else:
+                assert x is None
+    assert not optimize_bar_arrangement(
+        ast_required_mm2=0,
+        b_mm=230,
+        cover_mm=25,
+        allowed_dia_mm=(20,),
+        max_bars_per_layer=1,
+    ).is_feasible

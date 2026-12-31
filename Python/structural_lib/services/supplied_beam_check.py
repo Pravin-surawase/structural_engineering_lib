@@ -40,7 +40,7 @@ from structural_lib.services.project_beam import (
     resolve_effective_depth_v1,
 )
 
-_CALCULATION_ID = "is456-supplied-rectangular-beam-check/v2-placed-depth-3"
+_CALCULATION_ID = "is456-supplied-rectangular-beam-check/v2-placed-depth-4"
 
 __all__ = [
     "BEAM_SUPPLIED_CHECK_RESULT_SCHEMA_VERSION",
@@ -56,36 +56,10 @@ BeamSuppliedTerminalStatus = Literal["PASS", "FAIL", "HOLD", "ERROR"]
 
 def _with_physical_flexure(
     longitudinal: BeamReinforcementEvaluationV1,
-    *,
-    supplied: SuppliedBeamReinforcementV1,
-    profile_id: str,
-    input_hash: str,
-    face: Face,
-    moment_knm: float,
-    width_mm: float,
-    depth_mm: float,
-    fck_nmm2: float,
-    fy_nmm2: float,
-    cover_mm: float,
-    stirrup_dia_mm: float,
-    compression_centres_mm: tuple[float, ...] | None = None,
+    evidence: dict[str, Any],
+    issues: list[dict[str, str]],
 ) -> BeamReinforcementEvaluationV1:
-    """Combine the supplied layers with the moment magnitude for this action."""
-    evidence, issues = _evaluate_physical_flexure(
-        tension=supplied.tension,
-        compression=supplied.compression_or_hanger,
-        profile_id=profile_id,
-        input_hash=input_hash,
-        face=face,
-        moment_knm=moment_knm,
-        width_mm=width_mm,
-        depth_mm=depth_mm,
-        fck_nmm2=fck_nmm2,
-        fy_nmm2=fy_nmm2,
-        cover_mm=cover_mm,
-        stirrup_dia_mm=stirrup_dia_mm,
-        compression_centres_mm=compression_centres_mm,
-    )
+    """Combine independent placement and strength decisions."""
     failed = (
         longitudinal.status == "FAIL"
         or longitudinal.checks.get("has_known_failure") is True
@@ -328,6 +302,23 @@ def _evaluate_longitudinal(
     use_width_screen: bool = True,
 ) -> BeamReinforcementEvaluationV1:
     """Use the same physical layers for design-demand and resistance checks."""
+    evidence = None
+    if supplied is not None:
+        evidence, physical_issues = _evaluate_physical_flexure(
+            tension=supplied.tension,
+            compression=supplied.compression_or_hanger,
+            profile_id=profile_id,
+            input_hash=input_hash,
+            face=face,
+            moment_knm=moment_knm,
+            width_mm=b_mm,
+            depth_mm=D_mm,
+            fck_nmm2=fck_nmm2,
+            fy_nmm2=fy_nmm2,
+            cover_mm=cover_mm,
+            stirrup_dia_mm=stirrup_dia_mm,
+            compression_centres_mm=compression_centres_mm,
+        )
     if not flexure.is_safe and flexure.Ast_required <= 0:
         # The design result has no valid steel demand for the bar evaluator.
         evaluation = BeamReinforcementEvaluationV1(
@@ -374,6 +365,7 @@ def _evaluate_longitudinal(
     else:
         evaluation = _evaluate_reinforcement(
             use_width_screen=use_width_screen,
+            physical_status=evidence["status"] if evidence is not None else None,
             ast_required_mm2=flexure.Ast_required,
             asc_required_mm2=flexure.Asc_required,
             b_mm=b_mm,
@@ -391,23 +383,9 @@ def _evaluate_longitudinal(
             selection=selection,
             supplied=supplied,
         )
-    if supplied is None:
+    if evidence is None:
         return evaluation
-    return _with_physical_flexure(
-        evaluation,
-        supplied=supplied,
-        profile_id=profile_id,
-        input_hash=input_hash,
-        face=face,
-        moment_knm=moment_knm,
-        width_mm=b_mm,
-        depth_mm=D_mm,
-        fck_nmm2=fck_nmm2,
-        fy_nmm2=fy_nmm2,
-        cover_mm=cover_mm,
-        stirrup_dia_mm=stirrup_dia_mm,
-        compression_centres_mm=compression_centres_mm,
-    )
+    return _with_physical_flexure(evaluation, evidence, physical_issues)
 
 
 def _longitudinal_issues(

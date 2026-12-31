@@ -500,3 +500,60 @@ def test_domain_and_search_budget_digests_fail_closed() -> None:
             maximum_generated_candidates=1,
             maximum_evaluated_candidates=2,
         )
+
+
+def test_complete_search_keeps_both_equal_cost_alternatives_below_seed():
+    criteria, catalogue, base = _candidate(m3_knm=139, flexure_control=True)
+    alternatives = [
+        _variant(
+            criteria,
+            catalogue,
+            base,
+            candidate_id=name,
+            tension_count=4,
+            tension_diameter_mm=16.0,
+        )
+        for name in ("a", "b")
+    ]
+    search = _search(
+        criteria,
+        catalogue,
+        _domain(criteria, catalogue, [base, *alternatives]),
+        maximum=3,
+    )
+    assert search.optimality_claimed
+    assert {p.candidate_id for p in search.pareto_front} == {"a", "b"}
+    assert search.cost_ranked[-1].candidate_id == base.candidate_id
+    # 4Ø16 at d=444 with 3Ø16 opposite at 56. No Ast seed ratio.
+    for p in search.cost_ranked[:2]:
+        assert p.maximum_utilization == pytest.approx(
+            139 / 140.44763274744565, abs=1e-9
+        )
+        assert p.total_cost == search.cost_ranked[0].total_cost
+
+
+def test_cheaper_underdetailed_zone_excluded_even_away_from_the_action_station():
+    criteria, catalogue, base = _candidate()
+    _, _, wide = _candidate(mid_pitch_mm=200)
+    draft = BeamCandidateDefinitionDraftV2.model_validate(
+        wide.model_dump(mode="python", exclude={"schema_version", "candidate_sha256"})
+    )
+    wide = build_beam_candidate_definition_v2(
+        draft.model_copy(update={"candidate_id": "wide"}),
+        criteria=criteria,
+        catalogue=catalogue,
+    )
+    search = _search(
+        criteria, catalogue, _domain(criteria, catalogue, (wide, base)), maximum=2
+    )
+    assert [p.candidate_id for p in search.cost_ranked] == [base.candidate_id]
+    failed = next(r for r in search.evaluations if r.candidate_id == "wide")
+    assert failed.supplied_check["shear"]["status"] == "PASS"
+    assert failed.verdict == "FAIL"
+    assert failed.composition.total_cost < search.cost_ranked[0].total_cost
+    assert failed.composition.stirrup_count == 36
+    assert (
+        "MID" in failed.composition.issues[0]
+        and "182.212" in failed.composition.issues[0]
+    )
+    assert next(c.status for c in failed.checks if c.check == "DETAILING") == "FAIL"

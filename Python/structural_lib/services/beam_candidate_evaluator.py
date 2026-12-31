@@ -22,6 +22,10 @@ from pydantic import (
 
 from structural_lib.beam.reinforcement import _has_single_hoop_geometry
 from structural_lib.beam.semantics import OperationResult
+from structural_lib.codes.is456.beam.shear import (
+    _exact_vertical_stirrup_limit_mm,
+    _stirrup_area_mm2,
+)
 from structural_lib.core.analysis_contracts import BeamActionRowV1
 from structural_lib.core.errors import InputContractError
 from structural_lib.core.version import matches_current_build
@@ -34,9 +38,11 @@ from structural_lib.services.beam_candidate_sources import (
 from structural_lib.services.beam_project_contracts import (
     BeamExistingPropertyV1,
     BeamLongitudinalLayerV1,
+    BeamMemberReinforcementScheduleDraftV1,
     BeamMemberReinforcementScheduleV1,
     ProjectBeamCandidateCatalogueV1,
     ProjectBeamCriteriaV1,
+    build_beam_member_reinforcement_schedule_v1,
 )
 from structural_lib.services.contracts.beam import (
     CentroidCoverDepthRequestV1,
@@ -344,6 +350,16 @@ def build_beam_candidate_definition_v2(
     criteria = _validated(ProjectBeamCriteriaV1, criteria)
     catalogue = _validated(ProjectBeamCandidateCatalogueV1, catalogue)
     schedule = _validated(BeamMemberReinforcementScheduleV1, draft.schedule)
+    # A self-consistent schedule hash alone does not establish stock or grade.
+    build_beam_member_reinforcement_schedule_v1(
+        BeamMemberReinforcementScheduleDraftV1.model_validate(
+            schedule.model_dump(
+                mode="python", exclude={"schema_version", "schedule_sha256"}
+            )
+        ),
+        criteria=criteria,
+        catalogue=catalogue,
+    )
     if catalogue.criteria_sha256 != criteria.criteria_sha256:
         raise ValueError("catalogue criteria identity mismatch")
     if draft.criteria_sha256 != criteria.criteria_sha256:
@@ -425,6 +441,14 @@ def check_beam_candidate_composition_v2(
 
     candidate = _validated(BeamCandidateDefinitionV2, candidate)
     catalogue = _validated(ProjectBeamCandidateCatalogueV1, catalogue)
+    if (
+        candidate.catalogue_sha256 != catalogue.catalogue_sha256
+        or candidate.schedule.catalogue_sha256 != catalogue.catalogue_sha256
+        or candidate.criteria_sha256 != catalogue.criteria_sha256
+    ):
+        raise ValueError(
+            "candidate composition requires the original catalogue and cost basis"
+        )
     property_value = _property(candidate, catalogue)
     schedule = candidate.schedule
     top = _face_layer(schedule, "TOP")
@@ -490,6 +514,28 @@ def check_beam_candidate_composition_v2(
     congestion: float | None
     stirrup_count: int | None
     marks: int | None
+    # The signed row owns demand at its station only. Minimum link steel
+    # and pitch are geometric constraints throughout the full-span cage.
+    if len({z.stirrup_diameter_mm for z in schedule.transverse_zones}) > 1:
+        issues.append("varying link diameters need explicit full-span bar positions")
+        if status != "FAIL":
+            status = "HOLD"
+    for zone in schedule.transverse_zones:
+        if not _has_single_hoop_geometry(zone.legs):
+            continue
+        limit = _exact_vertical_stirrup_limit_mm(
+            property_value.width_t2_mm,
+            effective_depth,
+            _stirrup_area_mm2(zone.stirrup_diameter_mm, zone.legs),
+            zone.grade_nmm2,
+            0.0,
+        )
+        if zone.spacing_mm > limit + 1e-9:
+            issues.append(
+                f"Zone {zone.zone_id} pitch {zone.spacing_mm:g} mm exceeds {limit:g} mm "
+                "for minimum links or spacing (IS 456 Cl 26.5.1.5–6)."
+            )
+            status = "FAIL"
     # A leg area cannot specify the number of hoops, ties or bends.
     if all(_has_single_hoop_geometry(zone.legs) for zone in schedule.transverse_zones):
         stirrup_count = 1 + sum(
@@ -652,10 +698,9 @@ def _paired_status(checks: dict[str, Any], first: str, second: str) -> Candidate
 
 
 def _flexure_status(supplied: dict[str, Any], face: str) -> CandidateVerdict:
-    """Require both design areas and the physical decision for this exact request."""
+    """Read the physical decision only for this exact request."""
     checks = supplied["longitudinal"]["checks"]
-    areas = _paired_status(checks, "tension_area", "compression_area")
-    if areas == "FAIL" or checks.get("flexural_demand_evaluated") is False:
+    if checks.get("flexural_demand_evaluated") is False:
         return "FAIL"
     request = supplied["request"]
     identity = supplied["result_envelope"].get("result_identity") or {}
@@ -669,13 +714,12 @@ def _flexure_status(supplied: dict[str, Any], face: str) -> CandidateVerdict:
         or request["actions"]["primary_tension_face"] != face
     ):
         return "HOLD"
-    physical = _bound_flexure_status(
+    return _bound_flexure_status(
         checks.get("physical_flexure"),
         input_hash=input_hash,
         face=face,
         moment_knm=request["actions"]["mu_knm"],
     )
-    return areas if physical == "PASS" else physical
 
 
 def _native_check(
@@ -708,7 +752,7 @@ def _native_check(
                     if physical.get(key)
                 ),
             ),
-            basis="Required tension and compression areas, physical equilibrium, steel limits and resistance for the declared face and signed action row.",
+            basis="Physical equilibrium of both supplied layers, steel limits and resistance for the declared face and signed action row.",
         )
     if name == "SHEAR":
         return BeamCandidateCheckResultV2(
@@ -813,8 +857,9 @@ def evaluate_beam_candidate_v2(
     zone = _zone_at(candidate.schedule, candidate.action_row.object_station_mm)
     results: list[BeamCandidateCheckResultV2] = []
     required = criteria.mandatory_checks
-    if "FLEXURE" not in required:
-        required = (*required, "FLEXURE")
+    # These decisions cannot be removed by a shorter requested check list.
+    native_checks: tuple[_MANDATORY_CHECK, ...] = ("FLEXURE", "SHEAR", "DETAILING")
+    required = (*required, *(item for item in native_checks if item not in required))
     for name in required:
         if checked is None:
             results.append(
@@ -828,6 +873,19 @@ def evaluate_beam_candidate_v2(
             continue
         native = _native_check(name, supplied=supplied, candidate=candidate)
         if native is not None:
+            if (
+                name == "DETAILING"
+                and composition.status != "PASS"
+                and native.status != "FAIL"
+            ):
+                native = BeamCandidateCheckResultV2(
+                    check=name,
+                    status=composition.status,
+                    owner="B1B_BINDING",
+                    scenario_ids=native.scenario_ids,
+                    source_references=(candidate.schedule.schedule_sha256,),
+                    basis=composition.issues[0],
+                )
             results.append(native)
             continue
         evidence = supplemental.get(name)
@@ -865,8 +923,17 @@ def evaluate_beam_candidate_v2(
                 ),
             )
         )
+    # The evaluator owns a single signed strength row. A broader declared
+    # domain requires a member check, even when this one row passes.
     applicability_held = (
-        abs(candidate.action_row.p_kn) > criteria.max_abs_axial_kn
+        len(criteria.strength_scenarios) != 1
+        or len(criteria.strength_scenarios[0].selection_ids) != 1
+        or (candidate.action_row.t_knm != 0 and "TORSION" not in required)
+        or (
+            dict(criteria.scope_dispositions).get("crack_width") == "MANDATORY"
+            and "SERVICEABILITY" not in required
+        )
+        or abs(candidate.action_row.p_kn) > criteria.max_abs_axial_kn
         or abs(candidate.action_row.v3_kn) > criteria.max_abs_minor_shear_kn
         or abs(candidate.action_row.m2_knm) > criteria.max_abs_minor_moment_knm
         or candidate.side_face_disposition == "HELD_UNTYPED"
@@ -880,15 +947,15 @@ def evaluate_beam_candidate_v2(
                 owner="B1B_BINDING",
                 scenario_ids=(candidate.strength_scenario_id,),
                 source_references=candidate.source_references,
-                basis="Excluded-action, side-face, or mutation-readiness applicability is outside the accepted candidate slice.",
+                basis="Incomplete strength or service domain, excluded effect, side steel or unresolved property selection.",
             )
         )
         deduplicated: dict[str, BeamCandidateCheckResultV2] = {}
         for result in results:
             previous = deduplicated.get(result.check)
-            if previous is None or result.status == "HOLD":
+            if previous is None or previous.status != "FAIL":
                 deduplicated[result.check] = result
-        results = [deduplicated[name] for name in required]
+        results = list(deduplicated.values())
     fixture_held = any(
         status == "AUTHORED_FIXTURE_HOLD"
         for status in (
@@ -898,6 +965,11 @@ def evaluate_beam_candidate_v2(
         )
     )
     statuses = {item.status for item in results} | {supplied["status"]}
+    if (
+        checked is not None
+        and checked["result_envelope"]["engineering_status"] == "FAIL"
+    ):
+        statuses.add("FAIL")
     if "FAIL" in statuses or composition.status == "FAIL":
         verdict: CandidateVerdict = "FAIL"
     elif (

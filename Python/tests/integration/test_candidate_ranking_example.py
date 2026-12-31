@@ -47,8 +47,8 @@ def test_project_candidate_example_holds_reused_supplemental_sources(
     )
 
     assert json.loads(result.stdout) == {
-        "candidate:+100": "PASS",
-        "candidate:borrowed-evidence": "HOLD",
+        "candidate:+100": "FAIL",
+        "candidate:borrowed-evidence": "FAIL",
     }
 
 

@@ -1,4 +1,4 @@
-"""Replay a candidate-specific source evidence packet and a rejected reuse."""
+"""Reassess the archived proposals with current whole-schedule checks."""
 
 from __future__ import annotations
 
@@ -73,9 +73,17 @@ def main() -> None:
         service_action_rows=rows,
     )
     verdicts = {entry.candidate_id: entry.verdict for entry in search.direct}
-    assert verdicts == {"candidate:+100": "PASS", "candidate:borrowed-evidence": "HOLD"}
-    assert search.budget.terminal_state == "BLOCKED_MANDATORY_CHECK"
-    assert [entry.candidate_id for entry in search.cost_ranked] == ["candidate:+100"]
+    # 2 legs of Ø8 Fe250 in a 300 mm web allow only 182.21 mm.
+    # The archived mid-zone pitch is 200 mm in both alternatives.
+    assert verdicts == {"candidate:+100": "FAIL", "candidate:borrowed-evidence": "FAIL"}
+    assert search.budget.terminal_state == "BLOCKED_COMPARISON_BASIS"
+    for result in search.evaluations:
+        assert any("MID" in issue for issue in result.composition.issues)
+        assert (
+            next(item.status for item in result.checks if item.check == "TORSION")
+            == "HOLD"
+        )
+    assert not search.cost_ranked and not search.pareto_front
     assert not search.optimality_claimed
     print(json.dumps(verdicts, indent=2, sort_keys=True))
 

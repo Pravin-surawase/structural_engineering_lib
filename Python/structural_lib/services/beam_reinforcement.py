@@ -567,6 +567,7 @@ def evaluate_supplied_beam_reinforcement_v1(
 def _evaluate_reinforcement(
     *,
     use_width_screen: bool,
+    physical_status: ReinforcementStatus | None = None,
     ast_required_mm2: float,
     asc_required_mm2: float,
     b_mm: float,
@@ -778,14 +779,18 @@ def _evaluate_reinforcement(
     gaps: list[dict[str, str]] = []
     if side_steel := _missing_side_steel(D_mm, b_mm):
         gaps.append(side_steel)
-    if not tension_area_ok:
+    # Caller-specified areas remain binding. A sizing pair generated from
+    # a moment is only one solution. Use the independently solved section
+    # for that demand and retain the area comparison as a diagnostic.
+    check_seed_shortfall = physical_status in (None, "FAIL")
+    if check_seed_shortfall and not tension_area_ok:
         issues.append(
             _issue(
                 "BEAM_TENSION_REINFORCEMENT_AREA_INSUFFICIENT",
                 "Supplied tension-bar area is below calculated Ast.",
             )
         )
-    if not compression_area_ok:
+    if check_seed_shortfall and not compression_area_ok:
         issues.append(
             _issue(
                 "BEAM_COMPRESSION_REINFORCEMENT_AREA_INSUFFICIENT",
@@ -889,19 +894,28 @@ def _evaluate_reinforcement(
         checks={
             "supply_complete": True,
             "has_known_failure": bool(issues),
+            "area_basis": (
+                "SUPPLIED_REQUIREMENT"
+                if physical_status is None
+                else "SIZING_REFERENCE"
+            ),
             "tension_area": {
                 "required_mm2": ast_required_mm2,
                 "provided_mm2": tension.area_provided_mm2,
                 "maximum_mm2": maximum_area_mm2,
                 "is_within_maximum": tension_maximum_ok,
-                "is_adequate": tension_area_ok and tension_maximum_ok,
+                "meets_reference": tension_area_ok,
+                "is_adequate": (tension_area_ok or physical_status == "PASS")
+                and tension_maximum_ok,
             },
             "compression_area": {
                 "required_mm2": asc_required_mm2,
                 "provided_mm2": compression.area_provided_mm2,
                 "maximum_mm2": maximum_area_mm2,
                 "is_within_maximum": compression_maximum_ok,
-                "is_adequate": compression_area_ok and compression_maximum_ok,
+                "meets_reference": compression_area_ok,
+                "is_adequate": (compression_area_ok or physical_status == "PASS")
+                and compression_maximum_ok,
             },
             "tension_spacing": tension_spacing,
             "compression_spacing": compression_spacing,

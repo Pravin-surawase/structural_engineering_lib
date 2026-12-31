@@ -17,7 +17,7 @@ F11 now covers [four-corner columns](planning/engineering-verification.md#f11-fo
 [Shared decisions](planning/engineering-verification.md#f11-shared-decision-results) checked across signed beams and slab cuts.
 [ST1 and ST2 strap footings](planning/engineering-verification.md#f11-strap-footing-results) checked together across 613 evaluations.
 [SL01 placement](planning/engineering-verification.md#f11-slab-placement-results) checked on 180 schedules.
-[F11 member decisions](planning/engineering-verification.md#f11-member-decision-results) checked. [F12 load transfer](planning/engineering-verification.md#f12-load-transfer-results) checked. [L1-B2](planning/engineering-verification.md#f12-joint-continuity-results) checked. Start F13.
+[F11 member decisions](planning/engineering-verification.md#f11-member-decision-results) checked. [F12 load transfer](planning/engineering-verification.md#f12-load-transfer-results) checked. [L1-B2](planning/engineering-verification.md#f12-joint-continuity-results) checked. Continue [F13](planning/engineering-verification.md#f13-candidate-results).
 Use the [remaining roadmap through F14](planning/engineering-verification.md#remaining-work-through-f14).
 D13D remains paused. The building stays on HOLD. [Session 5](cookbook/python/column-four-corner-member-check.md#reading-simultaneous-strength-and-restraint-results)
 preserves column strength failures alongside tie issues.
@@ -682,7 +682,7 @@ write-back/nightly work remain outside E1.
 |----|------|-------|-----|----------|--------|
 | F11 | [Member decisions](planning/engineering-verification.md#f11-one-meaning-for-each-member-decision) | Python library | Direct and composed decisions | P0 | [Source exit](planning/engineering-verification.md#f11-member-decision-results) checked across the affected routes. All 106 first reads recorded. |
 | F12 | [Connected design](planning/engineering-verification.md#f12-one-consistent-model-across-members) | Python library | Consistent physical model | P0 | [Source exit](planning/engineering-verification.md#f12-joint-continuity-results) checked. All 48 first reads recorded. D13D stays paused. |
-| F13 | [Design and selection](planning/engineering-verification.md#f13-verification-before-selection) | Python library | Eligible candidates | P0 | Next. Verify the actual layout before ranking and prove equivalence of any reuse. |
+| F13 | [Design and selection](planning/engineering-verification.md#f13-verification-before-selection) | Python library | Eligible candidates | P0 | Candidate checks and exhaustive comparisons recorded. Finish optimisation and verify reuse. |
 | F14 | [Delivery and regression](planning/engineering-verification.md#f14-one-answer-across-supported-interfaces) | Python library | Compatibility and use | P0 | Last phase. Reconcile interfaces, saved requests, installed results, remaining files and open evidence. Release needs separate authorisation. |
 | F10 | [Columns](planning/engineering-verification.md#f10-results) | Python library | SE9 and CL01/CL02 | P0 | Verified in source. Preserve both principal minima, 92 C2 disagreements and the independent link checks. |
 | F09 | [Serviceability](planning/engineering-verification.md#f09-results) | Python library | P1 and P3 histories | P0 | Verified in source. Preserve the four creep holds and 24 staged failures. |

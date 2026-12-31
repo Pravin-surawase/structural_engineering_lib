@@ -345,15 +345,9 @@ def _maximum_utilization(result: BeamCandidateEvaluationResultV2) -> float | Non
     physical = checks.get("physical_flexure")
     if not physical or physical.get("utilization") is None:
         return None
-    ratios = [float(shear), float(physical["utilization"])]
-    for name in ("tension_area", "compression_area"):
-        required = float(checks[name]["required_mm2"])
-        provided = float(checks[name]["provided_mm2"])
-        if provided > 0:
-            ratios.append(required / provided)
-        elif required > 0:
-            return None
-    return max(ratios)
+    # Sizing areas are one possible design, not utilization of the
+    # independently checked two-face arrangement.
+    return max(float(shear), float(physical["utilization"]))
 
 
 def _projection(

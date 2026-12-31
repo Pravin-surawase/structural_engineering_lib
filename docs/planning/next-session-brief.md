@@ -6,7 +6,7 @@
 |---|---|
 | **Current** | [StructLib 0.35.0 is published and verified](../getting-started/releases.md#v0350-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.35.0/public-install-verification.json) |
 | **Source** | [F12 joint continuity](engineering-verification.md#f12-joint-continuity-results), [load transfer](engineering-verification.md#f12-load-transfer-results), [F11 member decisions](engineering-verification.md#f11-member-decision-results), [SL01](engineering-verification.md#f11-slab-placement-results), ST1/2, combined and isolated footing updates follow 0.35.0. Recompute saved requests. |
-| **Next** | [F13 · verification before selection](engineering-verification.md#f13-verification-before-selection). D13D stays paused. The synthetic building remains on HOLD. |
+| **Next** | [F13 candidate results](engineering-verification.md#f13-candidate-results) recorded. Continue [F13 · verification before selection](engineering-verification.md#f13-verification-before-selection). D13D stays paused. The synthetic building remains on HOLD. |
 | **Dependency follow-up** | The [Pillow decision](../verification/library-0350-pillow-risk.json) covers the exact lock and four profiles for 0.35.0 only and expires on 5 January 2027 at 00:00 UTC. When a fix appears or the evidence changes, prepare 0.35.1 for a compatible fix or a new release for broader changes. Repeat affected installations, both audits and release checks. No daily automation. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
@@ -16,35 +16,20 @@
 
 ## Next work
 
-**Start [F13 · Verification before selection](engineering-verification.md#f13-verification-before-selection).**
-Use the [responsibility boundaries](../architecture/unified-architecture-v1.md#where-engineering-decisions-belong)
+**Continue [F13](engineering-verification.md#f13-verification-before-selection).**
+Use the [exhaustive baselines](engineering-verification.md#f13-candidate-results)
 and [review method](engineering-verification.md#one-review-per-engineering-decision).
-The [remaining programme](engineering-verification.md#remaining-work-through-f14)
-ends at F14. Keep one package and recompute from saved requests.
+Finish the optimisation and member-selection routes, repeated versus unique
+trials, measurement, exact reuse and invalidation. Check the same evidence,
+ranks, ties and prices with direct and grouped evaluation. Preserve F11
+failures and the [F12 load path](engineering-verification.md#f12-load-transfer-results)
+and [joint controls](engineering-verification.md#f12-joint-continuity-results).
+Keep unsupported connections and long-term checks visible.
 
-1. **Start with the actual candidate.** Read `services/beam_candidate_sources.py`
-   and `services/beam_candidate_search.py` with the proposal, member,
-   connection and schedule owners. Freeze expected decisions before edits.
-   Preserve the [F11 failure controls](engineering-verification.md#f11-member-decision-results),
-   [F12 load path](engineering-verification.md#f12-load-transfer-results) and
-   [joint evidence](engineering-verification.md#f12-joint-continuity-results).
-   Keep the failed hooks at B2, the short C2 return, the missing opposite
-   schedule and the revised stair loads. Recheck actual placement, strength,
-   serviceability and connections before accepting a schedule or cost.
-2. **Prove the search.** Compare the three 100-option studies and all
-   22 saved requests with exhaustive checks. Revisit the 270 historically
-   lost pairs. Preserve ties, exclusions, no eligible answer and price
-   sensitivity. Recheck a changed layout and analysis revision. Keep
-   exploratory quantities separate from approval.
-3. **Measure before reuse.** Compare repeated and distinct inputs, time,
-   peak memory and solver calls. Reuse requires exact mathematical,
-   material, method and history identity. Preserve the decision on every
-   row. F14 owns cross-interface and installed-package verification.
-
-The [register](../verification/python-file-review.csv) has 143 pending
-first reads after the review at `7c41a733`, including 28 assigned to F13.
-All 106 F11 and 48 F12 files have first reads. Reread changed owners and
-update the register and handoff. D13D remains paused. G+1 stays on HOLD.
+The [register](../verification/python-file-review.csv) has 135 pending
+first reads at `6ba48f2e` after review, including 20 assigned to F13.
+Update the handoff for F14 after the remaining work. D13D stays paused.
+G+1 stays on HOLD.
 
 The saved shortlist was checked on [0.34.0](pre-release-checklist.md#0340-prepared-candidate).
 The [seismic correction](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1234)
