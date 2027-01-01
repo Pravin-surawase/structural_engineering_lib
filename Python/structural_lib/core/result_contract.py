@@ -287,16 +287,41 @@ def adapt_legacy_result_status(
         engineering = EngineeringStatus.HOLD
         axes_complete = False
 
-    issues: tuple[StructuralIssueV1, ...] = ()
+    issues: list[StructuralIssueV1] = []
+    raw_issues = payload.get("issues", ())
+    if isinstance(raw_issues, (list, tuple)):
+        for item in raw_issues:
+            if isinstance(item, Mapping) and all(
+                isinstance(item.get(key), str) for key in ("code", "path", "message")
+            ):
+                issues.append(
+                    StructuralIssueV1(item["code"], item["path"], item["message"])
+                )
+            else:
+                axes_complete = False
+    else:
+        axes_complete = False
+    try:
+        review = ReviewStatus(
+            payload.get("review_status", ReviewStatus.QUALIFIED_REVIEW_REQUIRED)
+        )
+    except ValueError:
+        review = ReviewStatus.QUALIFIED_REVIEW_REQUIRED
+        axes_complete = False
+    escalation = payload.get("serviceability_escalation")
+    if escalation is not None and not isinstance(escalation, str):
+        escalation = None
+        axes_complete = False
     if not axes_complete and intake is not IntakeStatus.BLOCKED:
         intake = IntakeStatus.PARTIAL
-        engineering = EngineeringStatus.HOLD
-        issues = (
+        if engineering is not EngineeringStatus.FAIL:
+            engineering = EngineeringStatus.HOLD
+        issues.append(
             StructuralIssueV1(
                 code="CANONICAL_STATUS_INCOMPLETE",
                 path="$",
-                message="Legacy result omitted one or more canonical status axes.",
-            ),
+                message="Legacy result has incomplete status or issue evidence.",
+            )
         )
     # Bare legacy status axes are still supported. A saved envelope cannot
     # shed its stale flag or missing producer by passing through this adapter.
@@ -308,6 +333,8 @@ def adapt_legacy_result_status(
     if isinstance(saved, Mapping):
         try:
             identity = ResultIdentityV1(**saved)
+            if not identity.input_hash or not identity.calculation_identity:
+                freshness = FreshnessStatus.STALE
         except TypeError:
             freshness = FreshnessStatus.STALE
     elif (
@@ -321,5 +348,7 @@ def adapt_legacy_result_status(
         intake_status=intake,
         calculation_status=calculation,
         engineering_status=engineering,
-        issues=issues,
+        issues=tuple(issues),
+        review_status=review,
+        serviceability_escalation=escalation,
     )

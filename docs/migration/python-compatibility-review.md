@@ -114,6 +114,26 @@ target need not be a direct runtime delegate.
 
 ## Saved input and result compatibility
 
+### Working with source after 0.35.0
+
+Keep the original request before saving through an older writer. For
+continuous beams, that writer can expand an omitted torque into an explicit
+zero. Recover the original action from the analysis record if the distinction
+matters. Do not infer which zeros were assumed.
+
+For legacy `BeamInput`, supply each group once, either nested or flat.
+Keep one value per field and use one spelling for an action. If a moment
+appears as both `mu_knm=80` and `Mu=600`, reconcile the source first.
+Supply torsion, axial force and service checks through a workflow that
+supports the actual combination. Do not delete actions to pass validation.
+
+Save the request separately from the checked result. Rebuild batches from
+the saved members when the producer, a member or the summary has changed.
+Use `to_transport_value` for typed requests and results. Geometry reloads
+without computed fields and checked beam exports can now refuse edited
+results. [The installed comparison](../planning/engineering-verification.md#f14-saved-input-results)
+covers both directions.
+
 ### Upgrading from 0.34.0 to 0.35.0
 
 Keep the release, original input, output and drawing revision together.

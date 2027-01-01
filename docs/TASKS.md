@@ -2,7 +2,7 @@
 
 > **Single source of truth for active work.** Keep it short and current.
 
-**Updated 2026-12-30.** [0.35.0 is published and verified](getting-started/releases.md#v0350-published-and-verified).
+**Updated 2027-01-01.** [0.35.0 is published and verified](getting-started/releases.md#v0350-published-and-verified).
 F11 now covers [four-corner columns](planning/engineering-verification.md#f11-four-corner-results),
 [supplied beams](planning/engineering-verification.md#f11-supplied-beam-results) and
 [tied and positioned rectangles](planning/engineering-verification.md#f11-rectangular-column-results) in source.
@@ -17,7 +17,7 @@ F11 now covers [four-corner columns](planning/engineering-verification.md#f11-fo
 [Shared decisions](planning/engineering-verification.md#f11-shared-decision-results) checked across signed beams and slab cuts.
 [ST1 and ST2 strap footings](planning/engineering-verification.md#f11-strap-footing-results) checked together across 613 evaluations.
 [SL01 placement](planning/engineering-verification.md#f11-slab-placement-results) checked on 180 schedules.
-[F11 member decisions](planning/engineering-verification.md#f11-member-decision-results) checked. [F12 load transfer](planning/engineering-verification.md#f12-load-transfer-results) checked. [L1-B2](planning/engineering-verification.md#f12-joint-continuity-results) checked. [F13 optimisation](planning/engineering-verification.md#f13-optimisation-results) checked. Next is [F14](planning/engineering-verification.md#f14-one-answer-across-supported-interfaces).
+[F11 member decisions](planning/engineering-verification.md#f11-member-decision-results) checked. [F12 load transfer](planning/engineering-verification.md#f12-load-transfer-results) checked. [L1-B2](planning/engineering-verification.md#f12-joint-continuity-results) checked. [F13 optimisation](planning/engineering-verification.md#f13-optimisation-results) checked. [F14 saved inputs](planning/engineering-verification.md#f14-saved-input-results) checked. Continue through supported interfaces and installed adapters.
 Use the [remaining roadmap through F14](planning/engineering-verification.md#remaining-work-through-f14).
 D13D remains paused. The building stays on HOLD. [Session 5](cookbook/python/column-four-corner-member-check.md#reading-simultaneous-strength-and-restraint-results)
 preserves column strength failures alongside tie issues.

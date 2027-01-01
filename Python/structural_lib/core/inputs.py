@@ -23,7 +23,7 @@ Features:
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +50,16 @@ __all__ = [
 _MISSING = object()
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous actions before JSON keeps only the last value."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON field: {key}")
+        result[key] = value
+    return result
+
+
 def _require_strength_only(data: dict[str, Any]) -> None:
     """This magnitude-only input cannot represent service checks or torsion."""
     if (
@@ -69,17 +79,24 @@ def _require_strength_only(data: dict[str, Any]) -> None:
         raise ValueError(
             "BeamInput cannot drop service checks. Use check_beam_is456 or the typed beam service."
         )
-    if data.get("tu_knm", 0) != 0:
-        raise ValueError("BeamInput cannot drop torsion. Use design_beam_is456.")
+    for name in ("tu_knm", "Tu", "tu", "torsion_knm", "pu_kn", "Pu", "pu", "axial_kn"):
+        if name in data and (isinstance(data[name], bool) or data[name] != 0):
+            raise ValueError(f"BeamInput cannot drop torsion or axial force ({name}).")
 
 
 def _first_present(
     data: dict[str, Any], *keys: str, default: object = _MISSING
 ) -> object:
-    """Return the first present alias without treating explicit zero as absent."""
-    for key in keys:
-        if key in data:
-            return data[key]
+    """Resolve equivalent spellings without silently dropping a demand."""
+    present = [data[key] for key in keys if key in data]
+    if present:
+        first = present[0]
+        if any(
+            value != first or isinstance(value, bool) != isinstance(first, bool)
+            for value in present[1:]
+        ):
+            raise ValueError(f"Conflicting aliases for {keys[0]}")
+        return first
     if default is not _MISSING:
         return default
     aliases = " or ".join(keys)
@@ -669,23 +686,37 @@ class BeamInput:
         Handles nested structures and various key formats.
         """
         _require_strength_only(data)
-        geometry = BeamGeometryInput.from_dict(data.get("geometry", data))
-        materials = MaterialsInput.from_dict(data.get("materials", data))
 
+        def group(name: str, model: type[Any], *aliases: str) -> dict[str, Any]:
+            if name not in data:
+                return data
+            nested = data[name]
+            if not isinstance(nested, dict):
+                raise ValueError(f"{name} must be an object.")
+            if any(key in data for key in (*aliases, *(f.name for f in fields(model)))):
+                raise ValueError(f"Supply {name} either nested or flat.")
+            return nested
+
+        geometry = BeamGeometryInput.from_dict(
+            group("geometry", BeamGeometryInput, "b", "D", "d", "cover", "span")
+        )
+        materials = MaterialsInput.from_dict(
+            group("materials", MaterialsInput, "fck", "fy", "Es")
+        )
         loads = None
-        if "loads" in data:
-            loads = LoadsInput.from_dict(data["loads"])
-        elif any(key in data for key in ("mu_knm", "Mu", "mu")):
-            # Flat format with loads at top level
-            loads = LoadsInput.from_dict(data)
+        action_keys = ("Mu", "mu", "Vu", "vu")
+        if "loads" in data or any(k in data for k in (*action_keys, "mu_knm", "vu_kn")):
+            loads = LoadsInput.from_dict(group("loads", LoadsInput, *action_keys))
 
-        load_cases: list[LoadCaseInput] = []
-        if "load_cases" in data:
-            load_cases = [LoadCaseInput.from_dict(c) for c in data["load_cases"]]
-        elif "cases" in data:
-            load_cases = [LoadCaseInput.from_dict(c) for c in data["cases"]]
-
-        config = data.get("detailing_config", data.get("detailing", {}))
+        cases = _first_present(data, "load_cases", "cases", default=[])
+        if not isinstance(cases, (list, tuple)) or not all(
+            isinstance(c, dict) for c in cases
+        ):
+            raise ValueError("load_cases must be a sequence of objects.")
+        load_cases = [LoadCaseInput.from_dict(c) for c in cases]
+        config = _first_present(data, "detailing_config", "detailing", default={})
+        if not isinstance(config, dict):
+            raise ValueError("detailing_config must be an object.")
         detailing_config = DetailingConfigInput.from_dict(
             {"stirrup_dia_mm": geometry.stirrup_dia_mm, **config}
         )
@@ -704,7 +735,9 @@ class BeamInput:
     @classmethod
     def from_json(cls, json_string: str) -> BeamInput:
         """Create from JSON string."""
-        return cls.from_dict(json.loads(json_string))
+        return cls.from_dict(
+            json.loads(json_string, object_pairs_hook=_unique_json_object)
+        )
 
     @classmethod
     def from_json_file(cls, path: str | Path) -> BeamInput:
