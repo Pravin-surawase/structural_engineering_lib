@@ -1,6 +1,6 @@
 first_review,path,lines,definitions,read_at,reading,focus,decision,evidence
-F01,adapters.py,16,0,,queued,,,
-F01,analysis_snapshot.py,33,0,,queued,,,
+F01,adapters.py,16,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F01,analysis_snapshot.py,33,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F01,api_results.py,17,0,0386cb74,full_text,"F13 scope, evidence and downstream candidate assumptions",keep,../planning/engineering-verification.md#f13-optimisation-results
 F01,beam/semantics.py,459,16,44eaac36,full_text,identity and engineering on partial results | source and result identities for beam line and section operations | scope of numerical and engineering responses,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-shared-decision-results
 F01,codes/is456/__init__.py,168,9,758af7e8,full_text,public aliases and design strengths | material exports and lazy imports,keep,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f02-results
@@ -14,37 +14,37 @@ F01,constants.py,15,0,758af7e8,full_text,compatibility export | compatibility ex
 F01,core/__init__.py,190,0,758af7e8,full_text,core material exports,keep,../planning/engineering-verification.md#f02-results
 F01,core/analysis_contracts.py,750,13,,queued,,,
 F01,core/analysis_snapshot.py,777,14,,queued,,,
-F01,core/base.py,138,13,,queued,,,
+F01,core/base.py,138,13,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F01,core/constants.py,19,0,963fdfd1,full_text,"factors and units | partial safety factors and units | column material and geometry constants | partial steel factor for the positive tie | ST1/2 units, validation and method references",keep,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-deep-beam-results | ../planning/engineering-verification.md#f11-strap-footing-results
 F01,core/data_types.py,2402,94,e59d1b3b,full_text,meaning of FlexureResult and required areas | typed axial and uniaxial capacities and report fields,keep,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f11-four-corner-results
-F01,core/deprecation.py,190,6,,queued,,,
+F01,core/deprecation.py,190,6,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F01,core/error_messages.py,501,16,ad1e7bf4,full_text,dimension and grade errors,keep,../planning/engineering-verification.md#f01-results
 F01,core/errors.py,1009,7,ad1e7bf4,full_text,minimum sizing guidance and tension limit errors,correct,../planning/engineering-verification.md#f01-results
 F01,core/freshness.py,14,0,ad1e7bf4,full_text,freshness boundaries,keep,../planning/engineering-verification.md#f01-results
-F01,core/inputs.py,733,41,,queued,,,
-F01,core/models.py,635,18,,queued,,,
+F01,core/inputs.py,733,41,4f7dafd4,full_text,"Saved case groups, aliases, concurrent loads and repeated keys",correct,../planning/engineering-verification.md#f14-saved-input-results
+F01,core/models.py,635,18,4f7dafd4,full_text,"Beam geometry, derived fields and reload constraints",keep,../planning/engineering-verification.md#f14-saved-input-results
 F01,core/numerics.py,77,3,ad1e7bf4,full_text,numeric utility assumptions,keep,../planning/engineering-verification.md#f01-results
-F01,core/registry.py,102,7,,queued,,,
-F01,core/result_base.py,190,7,,queued,,,
-F01,core/result_contract.py,325,10,44eaac36,full_text,envelope decision and legacy freshness | calculation and engineering status through a stale result | separate freshness engineering and incomplete intake | freshness before overall decision and output | wall decisions with failed checks and stale calculations | independent failure and incomplete coverage,keep,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-braced-wall-results | ../planning/engineering-verification.md#f11-shared-decision-results
-F01,core/source_identity.py,12,0,,queued,,,
-F01,core/types.py,50,0,,queued,,,
+F01,core/registry.py,102,7,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F01,core/result_base.py,190,7,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F01,core/result_contract.py,325,10,4f7dafd4,full_text,"envelope decision and legacy freshness | calculation and engineering status through a stale result | separate freshness engineering and incomplete intake | freshness before overall decision and output | wall decisions with failed checks and stale calculations | independent failure and incomplete coverage | Restore review, failure and freshness axes",mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-braced-wall-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f14-saved-input-results
+F01,core/source_identity.py,12,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F01,core/types.py,50,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F01,core/utilities.py,69,4,963fdfd1,full_text,"interpolation and conversion helpers | ST1/2 units, validation and method references",keep,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f11-strap-footing-results
 F01,core/validation.py,812,21,963fdfd1,full_text,"finite real and material domains | physical input validation and copied values | typed strength and finite value limits | finite and positive scalar limits along the wall route | finite values and unit boundary on pad inputs | ST1/2 units, validation and method references",keep,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-braced-wall-results | ../planning/engineering-verification.md#f11-isolated-footing-results | ../planning/engineering-verification.md#f11-strap-footing-results
-F01,data_types.py,40,0,,queued,,,
+F01,data_types.py,40,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F01,errors.py,54,0,ad1e7bf4,full_text,sizing error compatibility exports,keep,../planning/engineering-verification.md#f01-results
-F01,imports.py,54,0,,queued,,,
-F01,insights/data_types.py,27,0,,queued,,,
-F01,serialization.py,20,0,,queued,,,
+F01,imports.py,54,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F01,insights/data_types.py,27,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F01,serialization.py,20,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F01,services/adapters.py,2190,34,,queued,,,
 F01,services/analysis_snapshot.py,1425,43,,queued,,,
-F01,services/api_results.py,522,14,0386cb74,full_text,"F13 scope, evidence and downstream candidate assumptions",mixed,../planning/engineering-verification.md#f13-optimisation-results
-F01,services/canonical_family.py,329,17,868adde9,full_text,bound request calculation and verdict across member exports | existing service calculation and decision binding | current bound station request output and disposition | replay validation and nested stale decisions | original build and result binding | request and calculation identity on reload | bind wall calculation and saved request identity | request and build identity on measured pads | bound footing inputs and stale copied fields before pricing | binding and stale strap results | Default verified calculation binding and copied request checks,mixed,../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-slender-column-results | ../planning/engineering-verification.md#f11-circular-column-results | ../planning/engineering-verification.md#f11-supplied-slab-results | ../planning/engineering-verification.md#f11-braced-wall-results | ../planning/engineering-verification.md#f11-isolated-footing-results | ../planning/engineering-verification.md#f11-combined-footing-results | ../planning/engineering-verification.md#f11-strap-footing-results | ../planning/engineering-verification.md#f11-member-decision-results
+F01,services/api_results.py,539,14,4f7dafd4,full_text,"F13 scope, evidence and downstream candidate assumptions | F14 public names, compatibility and ownership",mixed,../planning/engineering-verification.md#f13-optimisation-results | ../planning/engineering-verification.md#f14-saved-input-results
+F01,services/canonical_family.py,331,17,4f7dafd4,full_text,bound request calculation and verdict across member exports | existing service calculation and decision binding | current bound station request output and disposition | replay validation and nested stale decisions | original build and result binding | request and calculation identity on reload | bind wall calculation and saved request identity | request and build identity on measured pads | bound footing inputs and stale copied fields before pricing | binding and stale strap results | Default verified calculation binding and copied request checks | Saved family request identity and stale results,mixed,../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-slender-column-results | ../planning/engineering-verification.md#f11-circular-column-results | ../planning/engineering-verification.md#f11-supplied-slab-results | ../planning/engineering-verification.md#f11-braced-wall-results | ../planning/engineering-verification.md#f11-isolated-footing-results | ../planning/engineering-verification.md#f11-combined-footing-results | ../planning/engineering-verification.md#f11-strap-footing-results | ../planning/engineering-verification.md#f11-member-decision-results | ../planning/engineering-verification.md#f14-saved-input-results
 F01,services/import_ledger.py,187,2,,queued,,,
 F01,services/imports.py,1348,23,,queued,,,
-F01,services/serialization.py,553,16,e59d1b3b,full_text,JSON projection of checked request and strength records,keep,../planning/engineering-verification.md#f11-four-corner-results
-F01,services/source_identity.py,78,2,,queued,,,
-F01,traceability.py,14,0,,queued,,,
+F01,services/serialization.py,553,16,4f7dafd4,full_text,"JSON projection of checked request and strength records | Input-only fields, checked projections and cache readers",mixed,../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f14-saved-input-results
+F01,services/source_identity.py,78,2,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F01,traceability.py,14,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F01,validation.py,25,0,758af7e8,full_text,validation compatibility exports | compatibility exports,keep,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f02-results
 F02,codes/is456/common/reinforcement.py,90,5,0386cb74,full_text,"force and group limits | rounded nominal reinforcement coefficients | tension minimum and separate web area caps | directional clearance for ordinary parallel bars | longitudinal and tie diameter conventions | ordinary horizontal and vertical clearance limits for the wall grid | clear gap for both stair rows with and without a declared aggregate size | DB01 minimum and maximum steel, hand stress and ordinary clear gaps | covered spans and counts for CF1 mats | strap area bounds on both primary rows | F13 effective and gross area limits",mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-braced-wall-results | ../planning/engineering-verification.md#f11-staircase-results | ../planning/engineering-verification.md#f11-deep-beam-results | ../planning/engineering-verification.md#f11-combined-footing-results | ../planning/engineering-verification.md#f11-strap-footing-results | ../planning/engineering-verification.md#f13-optimisation-results
 F02,codes/is456/materials.py,79,4,963fdfd1,full_text,material wrapper and limiting ratios | delegated steel response and retained neutral axis limits | rounded sizing block and steel profile | rounded depth as one bound on sizing | stair grade bound versus the unrounded strain limit | bond and design grade wrappers on the pad route | tabulated hand limits versus strap strain,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f11-staircase-results | ../planning/engineering-verification.md#f11-isolated-footing-results | ../planning/engineering-verification.md#f11-strap-footing-results
@@ -221,20 +221,20 @@ F11,design/is456/slab.py,777,13,156b8738,full_text,"bind request placement to ma
 F11,design/is456/staircase.py,267,4,4d0280fd,full_text,revalidate nested stair inputs and bind the calculation to its saved request,correct,../planning/engineering-verification.md#f11-staircase-results
 F11,design/is456/strap_footing.py,309,4,963fdfd1,full_text,copied actions and binding strap decisions to the checked request,correct,../planning/engineering-verification.md#f11-strap-footing-results
 F11,design/is456/wall.py,259,4,b2eddfb8,full_text,validate and bind wall design across mapping and saved inputs,correct,../planning/engineering-verification.md#f11-braced-wall-results
-F11,services/_beam_result.py,54,6,44eaac36,full_text,bind supplied beam checks to requests rows and exported decisions | checked input identity and saved outputs,correct,../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-shared-decision-results
+F11,services/_beam_result.py,54,6,4f7dafd4,full_text,bind supplied beam checks to requests rows and exported decisions | checked input identity and saved outputs | Binding checked records and rejecting changes,mixed,../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f14-saved-input-results
 F11,services/api.py,637,0,868adde9,full_text,"Beam entry points, exports and aliases",keep,../planning/engineering-verification.md#f11-member-decision-results
 F11,services/api_hub.py,237,0,868adde9,full_text,Compatibility routing to maintained owners,keep,../planning/engineering-verification.md#f11-member-decision-results
 F11,services/audit.py,581,20,868adde9,full_text,"Diagnostics, recorded identity and decision boundary",keep,../planning/engineering-verification.md#f11-member-decision-results
-F11,services/batch.py,620,21,868adde9,full_text,Project intake and partial or rejected beam decisions,keep,../planning/engineering-verification.md#f11-member-decision-results
+F11,services/batch.py,620,21,4f7dafd4,full_text,"Project intake and partial or rejected beam decisions | Batch identity, summary and per-member outcome",mixed,../planning/engineering-verification.md#f11-member-decision-results | ../planning/engineering-verification.md#f14-saved-input-results
 F11,services/beam_api.py,3266,38,0386cb74,full_text,"Shared compliance intake, one-row assumptions and generated details | F13 cost ledger and public sizing assumptions",mixed,../planning/engineering-verification.md#f11-member-decision-results | ../planning/engineering-verification.md#f13-optimisation-results
 F11,services/beam_audit.py,954,14,868adde9,full_text,"Signed face, service source, missing ratios and common row projection",mixed,../planning/engineering-verification.md#f11-member-decision-results
-F11,services/beam_continuous.py,1213,31,44eaac36,full_text,station shape and signed row decisions | geometry failures through signed flexure shear and output | independent M and V failures with held torque and web side inventory | simultaneous row issues and governing face selection,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-shared-decision-results
+F11,services/beam_continuous.py,1275,34,4f7dafd4,full_text,station shape and signed row decisions | geometry failures through signed flexure shear and output | independent M and V failures with held torque and web side inventory | simultaneous row issues and governing face selection | Shear row and missing versus supplied torsion,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f14-saved-input-results
 F11,services/beam_layered_edit_checks.py,284,5,44eaac36,full_text,active failure by face after a bar edit,correct,../planning/engineering-verification.md#f11-shared-decision-results
 F11,services/beam_physical_flange_strip.py,366,7,44eaac36,full_text,flange evidence and credited bars,keep,../planning/engineering-verification.md#f11-shared-decision-results
 F11,services/beam_pipeline.py,1227,23,868adde9,full_text,"Complete batch rows, service checks and accepted saved beam replay",mixed,../planning/engineering-verification.md#f11-member-decision-results
 F11,services/beam_project_contracts.py,523,19,2f44917e,full_text,prevent overlapping permitted stock and zone pitches before selection,correct,../planning/engineering-verification.md#f11-supplied-beam-results
 F11,services/beam_readiness.py,142,5,868adde9,full_text,Readiness scope and unresolved prerequisites,keep,../planning/engineering-verification.md#f11-member-decision-results
-F11,services/canonical_beam.py,1084,44,868adde9,full_text,"Design, checked layout, composition, stale results, review and BBS",mixed,../planning/engineering-verification.md#f11-member-decision-results
+F11,services/canonical_beam.py,1140,48,4f7dafd4,full_text,"Design, checked layout, composition, stale results, review and BBS | F14 public names, compatibility and ownership",mixed,../planning/engineering-verification.md#f11-member-decision-results | ../planning/engineering-verification.md#f14-saved-input-results
 F11,services/capabilities.py,2358,5,c9d3e59f,full_text,"deep beam support evidence, optional layout and public HOLD semantics",correct,../planning/engineering-verification.md#f11-deep-beam-results
 F11,services/column_api.py,1816,15,8a28955f,full_text,column material acceptance and warnings | transport of capacities and failed checks | require signed end pairs and propagate confinement evidence,correct,../planning/engineering-verification.md#f02-results | ../planning/engineering-verification.md#f03-results | ../planning/engineering-verification.md#f10-results
 F11,services/column_circular_detailing.py,1218,19,732cfd57,full_text,actual ring grid and schedule eligibility,correct,../planning/engineering-verification.md#f11-circular-column-results
@@ -252,12 +252,12 @@ F11,services/contracts/column_circular.py,157,3,79757531,full_text,physical spir
 F11,services/contracts/column_member.py,251,7,2812b4d5,full_text,recheck copied and nested four-corner inputs | retain four-corner validation through shared input check | signed actions and independent tied or positioned placement inputs | retain signed member request and geometry boundary,mixed,../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-slender-column-results
 F11,services/contracts/column_member_detailing.py,248,8,79757531,full_text,member zones and identity with physical splice criteria | axis inputs and contact lap station inventory | end clearances and cut revision evidence,keep,../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-slender-column-results | ../planning/engineering-verification.md#f11-circular-column-results
 F11,services/contracts/column_section.py,224,8,4a5511bd,full_text,signed prescribed response and applicability,keep,../planning/engineering-verification.md#f03-results
-F11,services/contracts/common.py,590,22,963fdfd1,full_text,typed input and request hashes | strict input decoding and error translation for physical columns | strict copied mappings and arrays with legacy absence preserved | nested typed edits preserve complete validated inputs | validation of copied nested slab data | revalidate copied wall inputs before design | revalidate copied nested pad inputs | nested omission and supplied zero in typed JSON | strict nested copies on the strap route,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-supplied-slab-results | ../planning/engineering-verification.md#f11-braced-wall-results | ../planning/engineering-verification.md#f11-isolated-footing-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f11-strap-footing-results
+F11,services/contracts/common.py,590,22,4f7dafd4,full_text,typed input and request hashes | strict input decoding and error translation for physical columns | strict copied mappings and arrays with legacy absence preserved | nested typed edits preserve complete validated inputs | validation of copied nested slab data | revalidate copied wall inputs before design | revalidate copied nested pad inputs | nested omission and supplied zero in typed JSON | strict nested copies on the strap route | Request coercion and persistence,mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-supplied-slab-results | ../planning/engineering-verification.md#f11-braced-wall-results | ../planning/engineering-verification.md#f11-isolated-footing-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f11-strap-footing-results | ../planning/engineering-verification.md#f14-saved-input-results
 F11,services/contracts/family_f1.py,351,4,156b8738,full_text,"concrete and steel grades accepted at intake | column input strength domain versus method scope | ordinary slab geometry and layout alternatives | SL01 declared versus positioned spacing, cover and layer order",keep,../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-supplied-slab-results | ../planning/engineering-verification.md#f11-slab-placement-results
 F11,services/contracts/family_f2.py,331,4,c9d3e59f,full_text,"regular flat slab input and evidence scope | grouped wall rotation and optional fit evidence with v1 omissions | v1 stair schedules, optional placement evidence and saved omission | canonical immutable bar centres and deep beam v1 omission",mixed,../planning/engineering-verification.md#f11-supplied-slab-results | ../planning/engineering-verification.md#f11-braced-wall-results | ../planning/engineering-verification.md#f11-staircase-results | ../planning/engineering-verification.md#f11-deep-beam-results
 F11,services/contracts/family_f3.py,370,3,963fdfd1,full_text,"distinguish missing transverse allowance and explicit zero | isolated axial actions and saved cage fields | copied requests and missing placement groups | strap terms, absence and three-coordinate contract",mixed,../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f11-isolated-footing-results | ../planning/engineering-verification.md#f11-combined-footing-results | ../planning/engineering-verification.md#f11-strap-footing-results
 F11,services/deep_beam_api.py,246,4,c9d3e59f,full_text,deep tie layout translation and provenance of external prerequisites,correct,../planning/engineering-verification.md#f11-deep-beam-results
-F11,services/evidence.py,400,8,868adde9,full_text,"Input, calculation and build identity versus provenance",keep,../planning/engineering-verification.md#f11-member-decision-results
+F11,services/evidence.py,400,8,4f7dafd4,full_text,"Input, calculation and build identity versus provenance | Producer evidence and explicit units",keep,../planning/engineering-verification.md#f11-member-decision-results | ../planning/engineering-verification.md#f14-saved-input-results
 F11,services/family_facade_registry.py,191,4,db2d4225,full_text,"deep beam journey, canonical result and compatibility owner",keep,../planning/engineering-verification.md#f11-deep-beam-results
 F11,services/fixed_pad.py,170,1,3a2be9f3,full_text,propagate cut eligibility and scope in connected results,correct,../planning/engineering-verification.md#f08-results
 F11,services/flat_slab_api.py,362,6,156b8738,full_text,"regular interior strip and punching dispositions | SL01 declared versus positioned spacing, cover and layer order",mixed,../planning/engineering-verification.md#f11-supplied-slab-results | ../planning/engineering-verification.md#f11-slab-placement-results
@@ -266,7 +266,7 @@ F11,services/intelligence.py,35,0,868adde9,full_text,Compatibility imports and a
 F11,services/slab_api.py,1039,12,156b8738,full_text,"share reinforcement and final section checks | shared continuous workflow and physical width on failure | SL01 declared versus positioned spacing, cover and layer order",mixed,../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-slab-results | ../planning/engineering-verification.md#f11-slab-placement-results
 F11,services/staircase_api.py,232,4,4d0280fd,full_text,"explicit supported case, local schedules, assigned loads and provenance",correct,../planning/engineering-verification.md#f11-staircase-results
 F11,services/strap_footing_api.py,280,6,963fdfd1,full_text,"strap status, transport layer evidence and external limits",mixed,../planning/engineering-verification.md#f11-strap-footing-results
-F11,services/supplied_beam_check.py,567,8,6ba48f2e,full_text,"composed physical decision with gaps | sizing and real row verdicts under a changed diameter | calculation identity and incomplete anchorage decisions | V2 physical face and magnitude with copied input and report binding | support holds alongside known failures | physical strain, minimums and equilibrium before sizing comparisons",mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f13-candidate-results
+F11,services/supplied_beam_check.py,545,8,4f7dafd4,full_text,"composed physical decision with gaps | sizing and real row verdicts under a changed diameter | calculation identity and incomplete anchorage decisions | V2 physical face and magnitude with copied input and report binding | support holds alongside known failures | physical strain, minimums and equilibrium before sizing comparisons | F14 public names, compatibility and ownership",mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f04-results | ../planning/engineering-verification.md#f05-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f13-candidate-results | ../planning/engineering-verification.md#f14-saved-input-results
 F11,services/testing_strategies.py,710,22,868adde9,full_text,"Diagnostic comparisons, tolerances and limits of test helpers",keep,../planning/engineering-verification.md#f11-member-decision-results
 F11,services/tool_manifest.py,162,7,db2d4225,full_text,deep beam capability changes the catalogue digest without exposing an executable tool,keep,../planning/engineering-verification.md#f11-deep-beam-results
 F11,services/wall_api.py,226,3,b2eddfb8,full_text,"explicit bracing, supplied material category and fit limitations",correct,../planning/engineering-verification.md#f11-braced-wall-results
@@ -348,7 +348,7 @@ F13,services/beam_catalogue.py,379,9,0386cb74,full_text,"excluded capacity for i
 F13,services/beam_composition.py,326,3,6ba48f2e,full_text,straight-cut quantities and unresolved connection | trace failed connections to exploratory measurement,keep,../planning/engineering-verification.md#f12-joint-continuity-results | ../planning/engineering-verification.md#f13-candidate-results
 F13,services/beam_takeoff.py,299,4,0386cb74,full_text,"declared radius and inclusive decimal pitch through loop mass and price | F13 scope, evidence and downstream candidate assumptions",correct,../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f13-optimisation-results
 F13,services/boq.py,271,3,0386cb74,full_text,"F13 schedule count, identification and measured concrete",mixed,../planning/engineering-verification.md#f13-optimisation-results
-F13,services/column_candidate_search.py,383,9,0386cb74,full_text,"tied station status through selection only, catalogue qualification remains F13 | F13 stale envelope for complete and partial COL06",mixed,../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f13-optimisation-results
+F13,services/column_candidate_search.py,412,9,4f7dafd4,full_text,"tied station status through selection only, catalogue qualification remains F13 | F13 stale envelope for complete and partial COL06 | Obsolete analysis on the V100 catalogue control",mixed,../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f13-optimisation-results | ../planning/engineering-verification.md#f14-saved-input-results
 F13,services/contracts/column_catalogue.py,144,3,0386cb74,full_text,"F13 scope, evidence and downstream candidate assumptions",keep,../planning/engineering-verification.md#f13-optimisation-results
 F13,services/costing.py,375,10,0386cb74,full_text,candidate costs and public aliases | F13 grade coverage and finite rate validation,mixed,../planning/engineering-verification.md#f13-candidate-results | ../planning/engineering-verification.md#f13-optimisation-results
 F13,services/etabs_catalogue_bridge.py,396,9,0386cb74,full_text,"F13 scope, evidence and downstream candidate assumptions",keep,../planning/engineering-verification.md#f13-optimisation-results
@@ -358,66 +358,66 @@ F13,services/multi_objective_optimizer.py,798,12,0386cb74,full_text,minimum area
 F13,services/optimization.py,486,9,0386cb74,full_text,"F13 exhaustion, section sizing and complete cost ledger",mixed,../planning/engineering-verification.md#f13-optimisation-results
 F13,services/pad_candidate_search.py,384,9,0386cb74,full_text,track rejected meshes through cost and eligibility | F13 exhaustive F2 ranking with holds and price controls,keep,../planning/engineering-verification.md#f08-results | ../planning/engineering-verification.md#f13-optimisation-results
 F13,services/rebar_optimizer.py,286,3,0386cb74,full_text,"exhaustive comparison for stock, layer count, gap and area | F13 scope, evidence and downstream candidate assumptions",mixed,../planning/engineering-verification.md#f13-candidate-results | ../planning/engineering-verification.md#f13-optimisation-results
-F14,__init__.py,1367,2,,queued,,,
+F14,__init__.py,1367,2,4f7dafd4,full_text,Lazy API ownership and optional entry points,keep,../planning/engineering-verification.md#f14-saved-input-results
 F14,__main__.py,1907,26,,queued,,,
-F14,_migration_fixtures/__init__.py,1,0,,queued,,,
-F14,_migration_fixtures/sample_module.py,7,1,,queued,,,
-F14,api.py,10,0,,queued,,,
-F14,audit.py,16,0,,queued,,,
-F14,batch.py,12,0,,queued,,,
-F14,bbs.py,50,0,,queued,,,
+F14,_migration_fixtures/__init__.py,1,0,4f7dafd4,full_text,Offline migration fixture only,keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,_migration_fixtures/sample_module.py,7,1,4f7dafd4,full_text,Offline migration fixture only,keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,api.py,10,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,audit.py,16,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,batch.py,12,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,bbs.py,50,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F14,beam/__init__.py,366,0,ad1e7bf4,full_text,direct capacity and demand exports,keep,../planning/engineering-verification.md#f01-results
-F14,beam_pipeline.py,25,0,,queued,,,
-F14,beam_readiness.py,25,0,,queued,,,
-F14,calculation_report.py,25,0,,queued,,,
-F14,cli/__init__.py,0,0,,queued,,,
+F14,beam_pipeline.py,25,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,beam_readiness.py,25,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,calculation_report.py,25,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,cli/__init__.py,0,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F14,cli/clause_cli.py,282,7,,queued,,,
-F14,codes/__init__.py,21,0,,queued,,,
-F14,codes/aci318/__init__.py,37,0,,queued,,,
-F14,codes/common/__init__.py,8,0,,queued,,,
-F14,codes/ec2/__init__.py,37,0,,queued,,,
-F14,codes/is456/column/__init__.py,52,0,,queued,,,
+F14,codes/__init__.py,21,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,codes/aci318/__init__.py,37,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,codes/common/__init__.py,8,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,codes/ec2/__init__.py,37,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,codes/is456/column/__init__.py,52,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F14,codes/is456/combined_footing/__init__.py,69,0,8ebe1168,full_text,public geometry and strength exports,keep,../planning/engineering-verification.md#f11-combined-footing-results
 F14,codes/is456/deep_beam/__init__.py,43,0,c9d3e59f,full_text,deep beam calculation and supplied layout exports,correct,../planning/engineering-verification.md#f11-deep-beam-results
-F14,codes/is456/flat_slab/__init__.py,67,0,,queued,,,
+F14,codes/is456/flat_slab/__init__.py,67,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F14,codes/is456/footing/__init__.py,48,0,60e58617,full_text,exports and boundary between scalar transfer and design,keep,../planning/engineering-verification.md#f11-isolated-footing-results
-F14,codes/is456/slab/__init__.py,173,0,,queued,,,
+F14,codes/is456/slab/__init__.py,173,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F14,codes/is456/staircase/__init__.py,53,0,ae3f4861,full_text,"stair loads, support and design exports",keep,../planning/engineering-verification.md#f11-staircase-results
 F14,codes/is456/strap_footing/__init__.py,67,0,963fdfd1,full_text,"exports of strap actions, placement and strength",keep,../planning/engineering-verification.md#f11-strap-footing-results
 F14,codes/is456/wall/__init__.py,41,0,be42eecf,full_text,wall calculation entry points and exported result types,keep,../planning/engineering-verification.md#f11-braced-wall-results
-F14,compliance.py,30,0,,queued,,,
+F14,compliance.py,30,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F14,construction/__init__.py,69,0,99327ed2,full_text,public schedule quantity and price exports,keep,../planning/engineering-verification.md#f11-supplied-beam-results
 F14,construction/bbs.py,574,8,99327ed2,full_text,link station ownership and stock cut reconciliation,keep,../planning/engineering-verification.md#f11-supplied-beam-results
 F14,core/beam_readiness.py,213,0,,queued,,,
 F14,core/calculation_dossier.py,278,8,,queued,,,
 F14,core/excel_workbook.py,300,1,,queued,,,
-F14,core/logging_config.py,67,2,,queued,,,
-F14,core/version.py,188,9,e59d1b3b,full_text,comparison of build content identities | build identity in a bound member report,keep,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f11-four-corner-results
-F14,dashboard.py,17,0,,queued,,,
-F14,design/__init__.py,71,3,,queued,,,
-F14,design/is13920/__init__.py,5,0,,queued,,,
-F14,design/is456/__init__.py,32,2,,queued,,,
-F14,detailing.py,20,0,,queued,,,
-F14,dxf_export.py,53,0,,queued,,,
-F14,error_messages.py,25,0,,queued,,,
-F14,etabs_import.py,25,0,,queued,,,
-F14,excel_bridge.py,27,0,,queued,,,
-F14,excel_integration.py,34,0,,queued,,,
-F14,inputs.py,19,0,,queued,,,
-F14,intelligence.py,20,0,,queued,,,
-F14,job_cli.py,26,0,,queued,,,
-F14,job_runner.py,24,0,,queued,,,
-F14,models.py,21,0,,queued,,,
-F14,release_uat.py,9,0,,queued,,,
-F14,report.py,38,0,,queued,,,
-F14,report_svg.py,22,0,,queued,,,
-F14,reporting/__init__.py,37,0,,queued,,,
+F14,core/logging_config.py,67,2,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,core/version.py,188,9,4f7dafd4,full_text,comparison of build content identities | build identity in a bound member report | Installed content identity with a shared distribution version,keep,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f11-four-corner-results | ../planning/engineering-verification.md#f14-saved-input-results
+F14,dashboard.py,17,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,design/__init__.py,71,3,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,design/is13920/__init__.py,5,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,design/is456/__init__.py,32,2,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,detailing.py,20,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,dxf_export.py,53,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,error_messages.py,25,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,etabs_import.py,25,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,excel_bridge.py,27,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,excel_integration.py,34,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,inputs.py,19,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,intelligence.py,20,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,job_cli.py,26,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,job_runner.py,24,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,models.py,21,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,release_uat.py,9,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,report.py,38,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,report_svg.py,22,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,reporting/__init__.py,37,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F14,reporting/calculation_package.py,724,9,,queued,,,
-F14,reports/__init__.py,46,0,,queued,,,
+F14,reports/__init__.py,46,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F14,reports/generator.py,461,13,,queued,,,
-F14,research/__init__.py,7,0,,queued,,,
-F14,result_base.py,13,0,,queued,,,
-F14,services/__init__.py,109,2,,queued,,,
+F14,research/__init__.py,7,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,result_base.py,13,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,services/__init__.py,109,2,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F14,services/_physical_dxf.py,379,8,,queued,,,
 F14,services/_report_projection.py,524,6,,queued,,,
 F14,services/bbs.py,1453,30,671013e3,full_text,round estimated cuts upwards after development and tail allowances | theoretical mass on exact scheduled lengths,mixed,../planning/engineering-verification.md#f07-results | ../planning/engineering-verification.md#f11-rectangular-column-results
@@ -429,10 +429,10 @@ F14,services/calculation_report.py,866,18,,queued,,,
 F14,services/cli_design.py,627,11,,queued,,,
 F14,services/cli_install.py,34,2,,queued,,,
 F14,services/column_member_outputs.py,645,10,7653a777,full_text,station governor and declared bar centres on diagnostic and issued outputs | common signed station report with controlling check and schedule eligibility,correct,../planning/engineering-verification.md#f11-rectangular-column-results | ../planning/engineering-verification.md#f11-slender-column-results
-F14,services/contracts/__init__.py,39,0,,queued,,,
+F14,services/contracts/__init__.py,39,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F14,services/contracts/etabs_w3.py,1935,42,,queued,,,
 F14,services/dashboard.py,555,8,0386cb74,full_text,"F13 actual area, signed strain and layout trial scope",mixed,../planning/engineering-verification.md#f13-optimisation-results
-F14,services/design_summary.py,1609,20,868adde9,full_text,"sizing eligibility and stale or incomplete results | expose nominal and placement outcomes separately | stale evidence and separate instantaneous service and action rows | signed overloads and actual width plus flat extension and service | simultaneous wall axial, directional and placement failures | distinct stair section failures, evidence holds and basic span screen | distinct DB01 force, layout, anchorage and side grid reasons | soil and physical cut results through paired transfer | CF1 pressure and seven shear checks plus holds and supporting area | failure evidence and held interaction in summaries | signed strap faces, usable ratios and governing checks | SL01 clearance shortfalls in mm | Scoped verdict, independent failure, open checks and stale compositions",mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-supplied-slab-results | ../planning/engineering-verification.md#f11-braced-wall-results | ../planning/engineering-verification.md#f11-staircase-results | ../planning/engineering-verification.md#f11-deep-beam-results | ../planning/engineering-verification.md#f11-isolated-footing-results | ../planning/engineering-verification.md#f11-combined-footing-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f11-strap-footing-results | ../planning/engineering-verification.md#f11-slab-placement-results | ../planning/engineering-verification.md#f11-member-decision-results
+F14,services/design_summary.py,1614,20,4f7dafd4,full_text,"sizing eligibility and stale or incomplete results | expose nominal and placement outcomes separately | stale evidence and separate instantaneous service and action rows | signed overloads and actual width plus flat extension and service | simultaneous wall axial, directional and placement failures | distinct stair section failures, evidence holds and basic span screen | distinct DB01 force, layout, anchorage and side grid reasons | soil and physical cut results through paired transfer | CF1 pressure and seven shear checks plus holds and supporting area | failure evidence and held interaction in summaries | signed strap faces, usable ratios and governing checks | SL01 clearance shortfalls in mm | Scoped verdict, independent failure, open checks and stale compositions | Eligibility and freshness on 346 calculations",mixed,../planning/engineering-verification.md#f01-results | ../planning/engineering-verification.md#f06-results | ../planning/engineering-verification.md#f11-supplied-beam-results | ../planning/engineering-verification.md#f11-supplied-slab-results | ../planning/engineering-verification.md#f11-braced-wall-results | ../planning/engineering-verification.md#f11-staircase-results | ../planning/engineering-verification.md#f11-deep-beam-results | ../planning/engineering-verification.md#f11-isolated-footing-results | ../planning/engineering-verification.md#f11-combined-footing-results | ../planning/engineering-verification.md#f11-shared-decision-results | ../planning/engineering-verification.md#f11-strap-footing-results | ../planning/engineering-verification.md#f11-slab-placement-results | ../planning/engineering-verification.md#f11-member-decision-results | ../planning/engineering-verification.md#f14-saved-input-results
 F14,services/ductile_exterior_joint_outputs.py,326,8,,queued,,,
 F14,services/ductile_frame_outputs.py,395,8,,queued,,,
 F14,services/ductile_joint_outputs.py,487,8,,queued,,,
@@ -455,12 +455,12 @@ F14,services/floor_etabs.py,478,8,,queued,,,
 F14,services/floor_etabs_excel.py,83,1,,queued,,,
 F14,services/job_cli.py,212,2,,queued,,,
 F14,services/job_runner.py,485,12,868adde9,full_text,"CLI case intake, fresh and retained report identity, JSON and CSV",mixed,../planning/engineering-verification.md#f11-member-decision-results
-F14,services/project_beam.py,750,21,,queued,,,
+F14,services/project_beam.py,750,21,4f7dafd4,full_text,Recomputable requests and identity-bound project results,mixed,../planning/engineering-verification.md#f14-saved-input-results
 F14,services/release_uat.py,822,42,,queued,,,
 F14,services/report.py,2231,43,,queued,,,
 F14,services/report_svg.py,282,6,,queued,,,
-F14,testing_strategies.py,27,0,,queued,,,
-F14,types.py,27,0,,queued,,,
-F14,utilities.py,16,0,,queued,,,
-F14,visualization/__init__.py,44,0,,queued,,,
+F14,testing_strategies.py,27,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,types.py,27,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,utilities.py,16,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
+F14,visualization/__init__.py,44,0,4f7dafd4,full_text,"F14 public names, compatibility and ownership",keep,../planning/engineering-verification.md#f14-saved-input-results
 F14,visualization/geometry_3d.py,1007,27,,queued,,,

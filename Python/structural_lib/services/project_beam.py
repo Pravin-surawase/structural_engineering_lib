@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Mapping
 from copy import deepcopy
@@ -22,6 +23,7 @@ from structural_lib.core.result_contract import (
     StructuralResultEnvelopeV1,
 )
 from structural_lib.core.validation import require_finite_real, validate_finite_real
+from structural_lib.services._beam_result import _CheckedBeamResult
 
 __all__ = [
     "PROJECT_BEAM_RESULT_SCHEMA_VERSION",
@@ -262,7 +264,7 @@ class ProjectBeamInputValidationV1:
 
 
 @dataclass(frozen=True)
-class ProjectBeamMemberResultV1:
+class ProjectBeamMemberResultV1(_CheckedBeamResult):
     """One member's orthogonal intake, calculation, and engineering state."""
 
     index: int
@@ -287,7 +289,7 @@ class ProjectBeamMemberResultV1:
         if self.review_status != QUALIFIED_REVIEW_REQUIRED:
             raise ValueError("qualified structural review is always required")
 
-    def to_dict(self) -> dict[str, Any]:
+    def _payload(self) -> dict[str, Any]:
         evidence = (
             self.calculation.get("evidence")
             if isinstance(self.calculation, Mapping)
@@ -331,6 +333,11 @@ class ProjectBeamMemberResultV1:
             ),
             result_identity=result_identity,
         )
+        if self.calculation_status is CalculationStatus.COMPLETED and (
+            result_identity is None
+            or result_envelope.overall_status != self.overall_status
+        ):
+            raise ValueError("Recalculate the project beam from its original inputs.")
         return {
             "schema_version": PROJECT_BEAM_RESULT_SCHEMA_VERSION,
             "index": self.index,
@@ -344,11 +351,7 @@ class ProjectBeamMemberResultV1:
             "result_envelope": result_envelope.to_dict(),
             "issues": [issue.to_dict() for issue in self.issues],
             "input": self.input.to_dict() if self.input is not None else None,
-            "calculation": (
-                deepcopy(dict(self.calculation))
-                if self.calculation is not None
-                else None
-            ),
+            "calculation": self.calculation,
         }
 
 
@@ -401,13 +404,13 @@ class ProjectBeamBatchSummaryV1:
 
 
 @dataclass(frozen=True)
-class ProjectBeamBatchResultV1:
+class ProjectBeamBatchResultV1(_CheckedBeamResult):
     """Versioned strict project batch result."""
 
     members: tuple[ProjectBeamMemberResultV1, ...]
     summary: ProjectBeamBatchSummaryV1
 
-    def to_dict(self) -> dict[str, Any]:
+    def _payload(self) -> dict[str, Any]:
         return {
             "schema_version": PROJECT_BEAM_RESULT_SCHEMA_VERSION,
             "members": [member.to_dict() for member in self.members],
@@ -723,6 +726,16 @@ def validate_project_beam_design_input_v1(
             )
         else:
             source_metadata = deepcopy(dict(raw_metadata))
+            try:
+                json.dumps(source_metadata, sort_keys=True, allow_nan=False)
+            except (TypeError, ValueError):
+                issues.append(
+                    _issue(
+                        "PROJECT_BEAM_INVALID_SOURCE_METADATA",
+                        "source_metadata",
+                        "Source metadata must contain finite JSON data.",
+                    )
+                )
 
     if issues:
         return ProjectBeamInputValidationV1(

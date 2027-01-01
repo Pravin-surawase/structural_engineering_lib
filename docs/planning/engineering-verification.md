@@ -5,11 +5,12 @@
 **Status:** Active
 **Importance:** High
 **Created:** 2026-12-21
-**Last Updated:** 2026-12-31
+**Last Updated:** 2027-01-01
 
 ## Start here
 
-**Next is [F14 · Delivery and regression](#f14-one-answer-across-supported-interfaces).**
+**[F14 · Delivery and regression](#f14-one-answer-across-supported-interfaces) is in progress.**
+[Saved inputs](#f14-saved-input-results) checked. Continue with outputs and HTTP, then adapters and final installed checks.
 F13 source checks cover [candidate eligibility](#f13-candidate-results)
 and [optimisation and repeated work](#f13-optimisation-results).
 Preserve the [F11 member decisions](#f11-member-decision-results),
@@ -203,25 +204,84 @@ the existing evidence records. Keep source verification, installed
 verification, release authorisation and engineering sign-off separate.
 F14 ends this review. It does not authorise publication or restart D13D.
 
+### F14 saved input results
+
+**Reference before edits.** The archived 0.35.0 input set has SHA-256
+`91d234c16f61927255c591286ca6568b9c7dba2b9326194ddc70e87763e5fe51`.
+Map the 338 controls to 45 reference files by path and case, then add the
+13 family requests. Freeze the input digests, expected dispositions, issue
+paths and family metrics separately from the installed code (reference
+`8ec30311de70ffea9f0c9c6a9fca5d0d5268fefb56f33387a0e89eb275cf6c8c`).
+Use the tolerance on each independent metric, 110 at the release and 113
+now, including [revised strap checks](#f11-strap-footing-results).
+The other controls check earlier studies and preservation of decisions.
+This exercise does not provide a second structural derivation for every case.
+
+**Reproduction.** Use separate base environments outside the source tree.
+Check package origin, installed requirements and content independently.
+The published wheel (`3e513b15…`) reproduced every archived record. The
+first local wheel (`f5cb8617…`, content `b59a0762…`) has the same version
+string. Never use that string alone to identify reusable results.
+
+| Overall decision | 0.35.0 | Saved input correction |
+|---|---:|---:|
+| PASS | 95 | 95 |
+| FAIL | 106 | 106 |
+| HOLD | 111 | 110 |
+| STALE | 27 | 28 |
+| NOT_EVALUATED | 7 | 7 |
+| Request rejected | 5 | 5 |
+
+- V100 has different analysis and current revisions. F13 now shows STALE
+  over its existing engineering HOLD. Neither build selects it.
+- V009, V018, V024, V062 and V072 remain rejected at the same issue codes
+  and paths for duplicate stations, flange inconsistency, contradictory
+  moments or double magnification. Correct the input before calculation.
+- Recalculate from each writer on the other installation. All 346 requests
+  saved locally reproduced the published reader's own results. In reverse,
+  300 matched exactly. In 46 cases the old writer materialised zero torque
+  where the original omitted it. Keep the explicit zero and its distinct
+  identity. Repeating with that saved input reproduced the whole result.
+- Keep the seven original D1 column requests V160–166. The revised D2 cuts
+  are different inputs. Both builds also matched the D2 references. The
+  six flange records V233–238 reproduce their archived inputs exactly
+  through the physical flange example converter.
+
+**Where information was lost.** Reconstructing only status axes discarded
+issues on 248 results. Generic dataclass export bypassed 21 checked beam
+projections, including torsion provenance and the check against edited rows.
+It also exported derived geometry that the input reader rejects. Use each
+owner's input or result representation. Preserve failure, review and
+serviceability evidence. Refuse ambiguous loads and bind the project
+members and summary to the full calculated data. Changing required steel
+to zero or replacing a governing row could previously leave a visible PASS.
+
+Across the 346 calculations, substituting the previous build or removing
+its identity made summaries ineligible. Direct results, summaries, JSON,
+applicable checked exports and restored status envelopes agreed on the
+candidate. [Recovery steps](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
+and the delivery round-trip tests cover the corrections. Retain wrappers
+while the remaining consumers are checked. No publication or project approval.
+
 ### Scope of the remaining reads
 
-The [register](../verification/python-file-review.csv) records 353 full
-reads and 112 pending out of 465 files. All 106 routed to F11, all
-48 routed to F12 and all 37 routed to F13 have full reads. F13 covered
-28 first reads and nine rereads in its own group. Of the 353 files,
-288 matched the recorded Git content at `0386cb74` after rereading.
-After 14 library edits, 274 match and 79 differ.
+The [register](../verification/python-file-review.csv) records 418 full
+reads and 47 pending out of 465 files. All 106 routed to F11, 48 routed
+to F12 and 37 routed to F13 have full reads. F14 started at `4f7dafd4`
+with 353 reads and 79 changed files. The first batch covered 65 first reads
+and 14 rereads. After updating the recorded revisions, 346 matched that base.
+After six library edits, 340 match and 78 differ.
 Reconcile each changed file with its evidence and reread it fully when
 its decision is in scope. Unchanged files can have different callers.
 
 | Initial routing | First reads pending | Where to finish them |
 |---|---:|---|
-| F01 | 22 | Follow foundational contracts, validation and source identity. Close remaining import and compatibility paths in F14. |
+| F01 | 6 | Trace analysis snapshots, import accounting and adapter decisions. |
 | F02–F10 | 0 | Reopen a calculation when its callers, inputs, evidence or assumptions change. Preserve the independent studies. |
 | F11 | 0 | [Member decisions](#f11-member-decision-results) checked. Preserve affected controls. |
 | F12 | 0 | [Load transfer](#f12-load-transfer-results) and [joint continuity](#f12-joint-continuity-results) checked. Preserve the failed cage. |
 | F13 | 0 | [Candidate checks](#f13-candidate-results) and [optimisation](#f13-optimisation-results) checked. |
-| F14 | 90 | Public exports, adapters, optional integrations, saved inputs, schedules and reporting. Pull forward affected consumers with each fix. |
+| F14 | 41 | Reports, schedules, drawings, CLI and integration boundaries. |
 
 Prioritise shared rules and high-consequence consumers before wrappers.
 All [24 service modules](../architecture/unified-architecture-v1.md#shared-decisions-to-trace-first)

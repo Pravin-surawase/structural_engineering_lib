@@ -46,6 +46,7 @@ from structural_lib.core.data_types import (
     LongColumnResult,
 )
 from structural_lib.core.errors import InputIssueV1
+from structural_lib.core.inputs import BeamInput, _unique_json_object
 from structural_lib.core.models import (
     BeamBatchInput,
     BeamBatchResult,
@@ -53,12 +54,18 @@ from structural_lib.core.models import (
     BeamForces,
     BeamGeometry,
     DesignDefaults,
+    SectionProperties,
 )
 from structural_lib.core.result_contract import StructuralResultEnvelopeV2
 from structural_lib.core.version import (
     get_library_content_identity,
     get_runtime_version,
     matches_current_build,
+)
+from structural_lib.services._beam_result import _CheckedBeamResult
+from structural_lib.services.project_beam import (
+    ProjectBeamBatchSummaryV1,
+    ProjectBeamDesignInputV1,
 )
 
 __all__ = [
@@ -116,15 +123,22 @@ def to_transport_value(value: Any) -> Any:
 
     if isinstance(value, Enum):
         return to_transport_value(value.value)
+    if isinstance(value, (BeamBatchInput, BeamGeometry, SectionProperties)):
+        # Derived lengths and depths are outputs. Input models reject them on reload.
+        return to_transport_value(value.model_dump(round_trip=True))
     if isinstance(value, BaseModel):
         return to_transport_value(value.model_dump())
     if isinstance(
         value,
         (
+            BeamInput,
             ComplianceCaseResult,
             ComplianceReport,
             InputIssueV1,
             StructuralResultEnvelopeV2,
+            _CheckedBeamResult,
+            ProjectBeamDesignInputV1,
+            ProjectBeamBatchSummaryV1,
         ),
     ):
         return to_transport_value(value.to_dict())
@@ -223,16 +237,9 @@ def save_geometry(
     path = Path(filepath)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Exclude computed fields to avoid rejection on load (extra="forbid")
-    # Use dict format for nested exclusions
-    exclude_fields = {
-        "length_m": True,
-        "is_vertical": True,
-        "section": {"effective_depth_mm"},
-    }
     data = {
         "metadata": _create_metadata("BeamGeometry", len(beams)),
-        "beams": [b.model_dump(mode="json", exclude=exclude_fields) for b in beams],
+        "beams": to_transport_value(beams),
     }
 
     with open(path, "w", encoding="utf-8") as f:
@@ -257,7 +264,7 @@ def load_geometry(filepath: Path | str) -> list[BeamGeometry]:
         raise FileNotFoundError(f"File not found: {path}")
 
     with open(path, encoding="utf-8") as f:
-        data = json.load(f)
+        data = json.load(f, object_pairs_hook=_unique_json_object)
 
     _validate_metadata(data, "BeamGeometry", path)
 
@@ -312,7 +319,7 @@ def load_forces(filepath: Path | str) -> list[BeamForces]:
         raise FileNotFoundError(f"File not found: {path}")
 
     with open(path, encoding="utf-8") as f:
-        data = json.load(f)
+        data = json.load(f, object_pairs_hook=_unique_json_object)
 
     _validate_metadata(data, "BeamForces", path)
 
@@ -340,27 +347,9 @@ def save_batch_input(
     path = Path(filepath)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Manually build beams list to exclude computed fields
-    exclude_fields = {
-        "length_m": True,
-        "is_vertical": True,
-        "section": {"effective_depth_mm"},
-    }
-    beams_data = [
-        b.model_dump(mode="json", exclude=exclude_fields) for b in batch.beams
-    ]
-
-    forces_data = [f.model_dump(mode="json") for f in batch.forces]
-    defaults_data = batch.defaults.model_dump(mode="json") if batch.defaults else None
-
     data = {
         "metadata": _create_metadata("BeamBatchInput", len(batch.beams)),
-        "batch": {
-            "beams": beams_data,
-            "forces": forces_data,
-            "defaults": defaults_data,
-            "metadata": batch.metadata,
-        },
+        "batch": to_transport_value(batch),
     }
 
     with open(path, "w", encoding="utf-8") as f:
@@ -385,7 +374,7 @@ def load_batch_input(filepath: Path | str) -> BeamBatchInput:
         raise FileNotFoundError(f"File not found: {path}")
 
     with open(path, encoding="utf-8") as f:
-        data = json.load(f)
+        data = json.load(f, object_pairs_hook=_unique_json_object)
 
     _validate_metadata(data, "BeamBatchInput", path)
 
@@ -450,7 +439,7 @@ def load_batch_result(filepath: Path | str) -> BeamBatchResult:
         raise FileNotFoundError(f"File not found: {path}")
 
     with open(path, encoding="utf-8") as f:
-        data = json.load(f)
+        data = json.load(f, object_pairs_hook=_unique_json_object)
 
     _validate_metadata(data, "BeamBatchResult", path)
     metadata = data["metadata"]
@@ -548,6 +537,6 @@ def get_cache_metadata(filepath: Path | str) -> dict | None:
         return None
 
     with open(path, encoding="utf-8") as f:
-        data = json.load(f)
+        data = json.load(f, object_pairs_hook=_unique_json_object)
 
     return data.get("metadata")

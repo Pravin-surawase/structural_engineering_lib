@@ -7,7 +7,7 @@
     "new_or_changed_deviations": "FAIL_UNLESS_EXPLICITLY_REVIEWED"
   },
   "claim_surface_matrix_schema_version": "claim-surface-matrix/v1",
-  "generated": "2026-12-31",
+  "generated": "2027-01-01",
   "package_version": "0.35.0",
   "release_channel": "normal",
   "classifications": {

@@ -465,11 +465,12 @@ def _iter_validated_members(
     """Calculate accepted members only as their result is requested."""
 
     for index, validation in enumerate(validations):
-        yield (
+        member = (
             _blocked_member(validation, index)
             if validation.value is None
             else _calculated_member(validation.value, index, units=units)
         )
+        yield member._bind()
 
 
 def _design_project_batch(
@@ -484,7 +485,9 @@ def _design_project_batch(
         additional_issues=additional_issues,
     )
     members = tuple(_iter_validated_members(validations, units=units))
-    return ProjectBeamBatchResultV1(members=members, summary=_summarize(members))
+    return ProjectBeamBatchResultV1(
+        members=members, summary=_summarize(members)
+    )._bind()
 
 
 def design_project_beams_v1(
@@ -546,7 +549,7 @@ def _design_legacy_batch(
     return ProjectBeamBatchResultV1(
         members=members,
         summary=_summarize(members),
-    )
+    )._bind()
 
 
 def _legacy_outcome(member: ProjectBeamMemberResultV1) -> dict[str, Any]:
