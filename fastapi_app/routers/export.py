@@ -961,7 +961,7 @@ async def export_building_summary(
             if b.stirrup_diameter and b.stirrup_spacing
             else "-"
         )
-        sts_cls = {"Pass": "pass", "Fail": "fail"}.get(sts_txt, "warn")
+        sts_cls = sts_txt.lower() if sts_txt in {"Pass", "Fail"} else "warn"
         util_cls = (
             "warn"
             if b.utilization is None
