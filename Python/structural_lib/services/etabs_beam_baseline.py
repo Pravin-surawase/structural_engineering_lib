@@ -12,8 +12,7 @@ from __future__ import annotations
 import json
 import math
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -29,7 +28,7 @@ from structural_lib.services.etabs_live_bridge import (
     ETABSResultSelectionKind,
     ETABSResultSelectionV1,
     _decode_com_outputs,
-    _require_zero_return,
+    _normalized_units,
 )
 
 __all__ = [
@@ -622,33 +621,6 @@ def _nonblank(operation: str, name: str, value: object) -> str:
             "ETABS_VALUE_INVALID", f"{operation} returned a blank {name}."
         )
     return result
-
-
-@contextmanager
-def _normalized_units(sap_model: Any) -> Iterator[int]:
-    original = sap_model.GetPresentUnits()
-    if isinstance(original, bool) or not isinstance(original, int) or original <= 0:
-        raise ETABSDataError(
-            "ETABS_PRESENT_UNITS_INVALID",
-            "SapModel.GetPresentUnits did not return a valid eUnits integer.",
-        )
-    try:
-        _require_zero_return(
-            "SapModel.SetPresentUnits(kN_mm_C)",
-            sap_model.SetPresentUnits(ETABS_KN_MM_C_UNITS),
-        )
-    except ETABSDataError:
-        _require_zero_return(
-            "SapModel.SetPresentUnits(restore after normalization failure)",
-            sap_model.SetPresentUnits(original),
-        )
-        raise
-    try:
-        yield original
-    finally:
-        _require_zero_return(
-            "SapModel.SetPresentUnits(restore)", sap_model.SetPresentUnits(original)
-        )
 
 
 def _disposition(
@@ -1567,6 +1539,10 @@ def extract_etabs_beam_baseline_v1(
             "The current model file identity does not match the authorized path, hash, size, and timestamp.",
         )
     model = _read_model_identity(sap_model, before_read)
+    if not model.model_locked:
+        raise ETABSDataError(
+            "ETABS_MODEL_NOT_LOCKED", "W2 results require a locked model."
+        )
     dispositions: list[ETABSBaselineDispositionV1] = []
     with _normalized_units(sap_model) as original_units:
         stories, story_dispositions = _read_stories(sap_model)
@@ -1605,6 +1581,11 @@ def extract_etabs_beam_baseline_v1(
             else _read_results(sap_model, frames, selection_evidence, dispositions)
         )
 
+    if _read_model_identity(sap_model, before_read) != model:
+        raise ETABSDataError(
+            "ETABS_MODEL_FRESHNESS_FAILED",
+            "The open model identity or lock changed during extraction.",
+        )
     after_read = observe_model_file(authorized.model_path)
     if not isinstance(after_read, ETABSModelFileSnapshotV1):
         raise ETABSDataError(

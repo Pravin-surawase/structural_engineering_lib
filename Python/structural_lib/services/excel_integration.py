@@ -17,14 +17,17 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import math
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 from structural_lib.codes.is456.beam.detailing import (
     BeamDetailingResult,
     create_beam_detailing,
 )
+from structural_lib.core.inputs import _unique_json_object
 
 from .dxf_export import EZDXF_AVAILABLE, generate_beam_dxf
 
@@ -43,7 +46,7 @@ class BeamDesignData:
     story: str
     b: float  # mm
     D: float  # mm
-    d: float  # mm (effective depth)
+    d: float | None  # explicit analysis depth only (mm)
     span: float  # mm
     cover: float  # mm
     fck: float  # N/mm²
@@ -60,7 +63,7 @@ class BeamDesignData:
     def from_dict(cls, data: dict) -> BeamDesignData:
         """Create from dictionary (flexible key matching)."""
         # Normalize keys (handle both camelCase and snake_case)
-        normalized = {}
+        normalized: dict[str, Any] = {}
         key_map = {
             "beamid": "beam_id",
             "beam_id": "beam_id",
@@ -103,39 +106,64 @@ class BeamDesignData:
         }
 
         for key, value in data.items():
+            if not isinstance(key, str):
+                raise ValueError("Each schedule cell requires a named column.")
             mapped_key = key_map.get(key, key.lower())
-
-            # Deterministic conflict handling:
-            # - Lowercase 'd' is treated as an alias for overall depth 'D' (legacy input),
-            #   but should not overwrite an explicitly provided 'D'.
-            if key == "d" and mapped_key == "D" and "D" in normalized:
-                continue
-
+            if key == "d" and ("D" in data or "depth" in data):
+                mapped_key = "d"
+            if mapped_key in normalized:
+                # Previously exported JSON contains both d and eff_d.
+                if mapped_key == "d" and value == normalized[mapped_key]:
+                    continue
+                raise ValueError(f"Conflicting schedule fields for {mapped_key}.")
             normalized[mapped_key] = value
 
-        # Apply defaults
-        defaults = {
-            "cover": 40,
-            "Asc_req": 0,
-            "status": "OK",
-        }
-
-        for key, default in defaults.items():
-            if key not in normalized or normalized[key] in (None, ""):
+        for key, default in (
+            ("cover", 40),
+            ("Asc_req", 0),
+            ("status", "UNREVIEWED"),
+            ("d", None),
+        ):
+            if normalized.get(key) in (None, ""):
                 normalized[key] = default
-
-        # Calculate effective depth after cover is set
-        cover_val = float(normalized.get("cover", 40))
-        D_val = float(normalized.get("D", 500))
-        if "d" not in normalized or normalized["d"] in (None, "", 0):
-            normalized["d"] = D_val - cover_val
-
+        for key in ("beam_id", "story"):
+            if not isinstance(normalized.get(key), str) or not normalized[key].strip():
+                raise ValueError(f"Missing schedule {key}.")
+            normalized[key] = normalized[key].strip()
+        for key in (
+            "b",
+            "D",
+            "d",
+            "span",
+            "cover",
+            "fck",
+            "fy",
+            "Mu",
+            "Vu",
+            "Ast_req",
+            "Asc_req",
+            "stirrup_dia",
+            "stirrup_spacing",
+        ):
+            value = normalized[key]
+            if key == "d" and value is None:
+                continue
+            if (
+                isinstance(value, bool)
+                or value is None
+                or not math.isfinite(float(value))
+            ):
+                raise ValueError(f"Expected a finite number for {key}.")
+        if normalized["d"] is not None and not 0 < float(normalized["d"]) < float(
+            normalized["D"]
+        ):
+            raise ValueError("Explicit effective depth must lie inside the section.")
         return cls(
             beam_id=str(normalized["beam_id"]),
             story=str(normalized["story"]),
             b=float(normalized["b"]),
             D=float(normalized["D"]),
-            d=float(normalized["d"]),
+            d=float(normalized["d"]) if normalized["d"] is not None else None,
             span=float(normalized["span"]),
             cover=float(normalized["cover"]),
             fck=float(normalized["fck"]),
@@ -146,7 +174,7 @@ class BeamDesignData:
             Asc_req=float(normalized.get("Asc_req", 0)),
             stirrup_dia=float(normalized["stirrup_dia"]),
             stirrup_spacing=float(normalized["stirrup_spacing"]),
-            status=str(normalized.get("status", "OK")),
+            status=str(normalized["status"]),
         )
 
 
@@ -176,17 +204,18 @@ def load_beam_data_from_csv(filepath: str) -> list[BeamDesignData]:
         Ast_req, Asc_req, Stirrup_Dia, Stirrup_Spacing
     """
     beams = []
-
-    with open(filepath, encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
+    with open(filepath, encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f, strict=True)
+        headers = reader.fieldnames or []
+        if len(set(headers)) != len(headers):
+            raise ValueError("Duplicate schedule header.")
         for row in reader:
             try:
-                beam = BeamDesignData.from_dict(row)
-                beams.append(beam)
-            except (KeyError, ValueError) as e:
-                print(f"Warning: Skipping row due to error: {e}")
-                continue
-
+                beams.append(BeamDesignData.from_dict(row))
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Invalid beam schedule at CSV row {reader.line_num}: {exc}"
+                ) from exc
     return beams
 
 
@@ -200,7 +229,7 @@ def load_beam_data_from_json(filepath: str) -> list[BeamDesignData]:
         [{"beam_id": "B1", ...}, ...]
     """
     with open(filepath, encoding="utf-8") as f:
-        data = json.load(f)
+        data = json.load(f, object_pairs_hook=_unique_json_object)
 
     # Handle both formats
     if isinstance(data, dict) and "beams" in data:
@@ -221,7 +250,7 @@ def export_beam_data_to_json(beams: list[BeamDesignData], filepath: str) -> None
     """
     data = {"beams": [{**asdict(b), "eff_d": b.d} for b in beams]}
     with open(filepath, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+        json.dump(data, f, indent=2, allow_nan=False)
 
 
 # =============================================================================
@@ -248,6 +277,10 @@ def process_single_beam(
         ProcessingResult with success status and paths
     """
     try:
+        if beam.status.strip().upper() not in {"OK", "PASS", "UNREVIEWED"}:
+            raise ValueError(
+                f"Source design is {beam.status}. Resolve it before drafting."
+            )
         # 1. Create detailing
         # Note: create_beam_detailing expects ast/asc for start/mid/end zones
         # For simplified input with single Ast_req, use same value for all zones
@@ -268,7 +301,7 @@ def process_single_beam(
             asc_end=beam.Asc_req,
             stirrup_dia=beam.stirrup_dia,
             stirrup_spacing_start=beam.stirrup_spacing,
-            stirrup_spacing_mid=beam.stirrup_spacing * 1.33,  # ~200mm for 150mm input
+            stirrup_spacing_mid=beam.stirrup_spacing,
             stirrup_spacing_end=beam.stirrup_spacing,
             is_seismic=is_seismic,
         )
@@ -283,7 +316,7 @@ def process_single_beam(
                 return ProcessingResult(
                     beam_id=beam.beam_id,
                     story=beam.story,
-                    success=True,
+                    success=False,
                     dxf_path=None,
                     detailing=detailing,
                     error="ezdxf not installed - DXF generation skipped",
@@ -343,6 +376,9 @@ def batch_generate_dxf(
     else:
         raise ValueError(f"Unsupported file format: {ext}")
 
+    names = [f"{beam.story}_{beam.beam_id}_detail.dxf".casefold() for beam in beams]
+    if len(set(names)) != len(names):
+        raise ValueError("Duplicate schedule identities would overwrite drawings.")
     # Process each beam
     results = []
     for beam in beams:
@@ -370,6 +406,7 @@ def generate_summary_report(results: list[ProcessingResult]) -> str:
     lines = [
         "=" * 60,
         "BEAM DETAILING - BATCH PROCESSING SUMMARY",
+        "Drafts for review. Strength and serviceability are unverified.",
         "=" * 60,
         f"Total Beams:     {total}",
         f"Successful:      {success}",
@@ -429,7 +466,7 @@ def generate_detailing_schedule(results: list[ProcessingResult]) -> list[dict]:
             "Stirrups_Mid": stirrups_mid.callout() if stirrups_mid else "-",
             "Ld_Tension": int(d.ld_tension),
             "Lap_Length": int(d.lap_length),
-            "Status": "OK" if d.is_valid else "CHECK",
+            "Status": "REVIEW" if d.is_valid else "CHECK",
         }
         schedule.append(row)
 
@@ -484,6 +521,8 @@ def main() -> None:
     print()
     print(generate_summary_report(results))
 
+    if any(not result.success for result in results):
+        raise SystemExit(1)
     if args.schedule:
         schedule = generate_detailing_schedule(results)
         export_schedule_to_csv(schedule, args.schedule)

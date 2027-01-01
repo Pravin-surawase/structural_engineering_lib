@@ -8,6 +8,7 @@ etabs_import workflow and the new Pydantic canonical data models.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,7 @@ from structural_lib.services.etabs_import import (
     to_beam_forces,
     to_beam_geometry,
 )
+from structural_lib.services.serialization import to_transport_value
 
 # =============================================================================
 # Test Fixtures
@@ -86,16 +88,9 @@ def sample_envelope() -> ETABSEnvelopeResult:
 
 
 @pytest.fixture
-def real_etabs_data_dir() -> Path | None:
-    """Path to real ETABS test data, or None if not available."""
-    data_dir = Path("VBA/ETABS_Export_v2/Etabs_output/2026-01-17_222801")
-    if data_dir.exists():
-        return data_dir
-    # Try relative to structural_engineering_lib
-    alt_dir = Path(__file__).parents[3] / data_dir
-    if alt_dir.exists():
-        return alt_dir
-    return None
+def real_etabs_data_dir() -> Path:
+    """The retained VBA export is tracked at the repository root."""
+    return Path(__file__).resolve().parents[2] / "Etabs_CSV"
 
 
 # =============================================================================
@@ -263,16 +258,13 @@ class TestBatchConversion:
 class TestRealETABSData:
     """Integration tests with real ETABS export data."""
 
-    def test_load_and_convert_frames(self, real_etabs_data_dir: Path | None) -> None:
+    def test_load_and_convert_frames(self, real_etabs_data_dir: Path) -> None:
         """Test loading and converting real frame geometry."""
-        if real_etabs_data_dir is None:
-            pytest.skip("Real ETABS data not available")
-
         frames_file = real_etabs_data_dir / "frames_geometry.csv"
         frames = load_frames_geometry(frames_file)
         beams = frames_to_beam_geometries(frames, beam_only=True)
 
-        assert len(beams) > 0, "Should convert at least one beam"
+        assert len(beams) == 153
 
         # Verify all beams have valid properties
         for beam in beams:
@@ -280,7 +272,7 @@ class TestRealETABSData:
             assert beam.section.width_mm > 0
             assert beam.section.depth_mm > 0
 
-    def test_load_and_convert_forces(self, real_etabs_data_dir: Path | None) -> None:
+    def test_load_and_convert_forces(self, real_etabs_data_dir: Path) -> None:
         """Test loading and converting real force data.
 
         Note: The VBA export format uses pre-normalized envelope data
@@ -288,9 +280,6 @@ class TestRealETABSData:
         This test uses the new adapter from adapters.py which handles
         the VBA export format.
         """
-        if real_etabs_data_dir is None:
-            pytest.skip("Real ETABS data not available")
-
         # The VBA export file has different column names than raw ETABS
         # Use the ETABSAdapter from adapters.py which handles this format
         from structural_lib.services.adapters import ETABSAdapter
@@ -301,7 +290,13 @@ class TestRealETABSData:
         # Load using the adapter which handles VBA export format
         forces = adapter.load_forces(forces_file)
 
-        assert len(forces) > 0, "Should convert at least one force record"
+        assert len(forces) == 153
+        governing = next(force for force in forces if force.id == "B15_1")
+        assert governing.mu_knm == 178.912
+        assert governing.moment_signed_knm == -178.912
+        assert governing.vu_kn == 186.183
+        assert governing.shear_at_moment_station_kn is None
+        assert governing.moment_at_shear_station_knm is None
 
         # Verify all forces have valid properties
         for force in forces:
@@ -309,21 +304,20 @@ class TestRealETABSData:
             assert force.vu_kn >= 0, f"Force {force.id} has negative shear"
             assert force.station_count >= 1
 
-    def test_round_trip_serialization(self, real_etabs_data_dir: Path | None) -> None:
+    def test_round_trip_serialization(self, real_etabs_data_dir: Path) -> None:
         """Test that converted models can serialize/deserialize."""
-        if real_etabs_data_dir is None:
-            pytest.skip("Real ETABS data not available")
-
         frames_file = real_etabs_data_dir / "frames_geometry.csv"
         frames = load_frames_geometry(frames_file)
-        beams = frames_to_beam_geometries(frames[:3], beam_only=True)
-
-        if not beams:
-            pytest.skip("No beams in test data")
+        beams = frames_to_beam_geometries(frames, beam_only=True)
+        assert len(beams) == 153
 
         # Serialize and deserialize
         for beam in beams:
-            json_str = beam.model_dump_json()
+            json_str = beam.model_dump_json(round_trip=True)
+            assert json.loads(json_str) == to_transport_value(beam)
             restored = BeamGeometry.model_validate_json(json_str)
-            assert restored.id == beam.id
+            assert restored == beam
+            assert (
+                restored.section.effective_depth_mm == beam.section.effective_depth_mm
+            )
             assert restored.length_m == beam.length_m

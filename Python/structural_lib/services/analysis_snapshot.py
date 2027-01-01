@@ -18,12 +18,15 @@ from typing import Any, Literal
 from pydantic import ValidationError
 
 from structural_lib.core.analysis_snapshot import (
+    ActionBasis,
     AnalysisCaseStatus,
     AnalysisSnapshotV1,
     CallEffect,
     CallStage,
+    CombinationKind,
     EtabsImportRequestV1,
     EtabsSnapshotResultV1,
+    LoadCaseKind,
     RawModelRecordKind,
     RawModelRecordV1,
     ResultSelectionKind,
@@ -305,13 +308,18 @@ def _rejected(
 
 
 def _blocked(
-    code: str, path: str, message: str, remediation: str
+    code: str,
+    path: str,
+    message: str,
+    remediation: str,
+    *,
+    freshness: Literal["current", "stale", "unbound"] = "current",
 ) -> EtabsSnapshotResultV1:
     return _result(
         state=SnapshotOperationState.FENCED,
         execution="completed",
         completeness="partial",
-        freshness="current",
+        freshness=freshness,
         diagnostic=_diagnostic(code, path, message, remediation),
     )
 
@@ -587,6 +595,7 @@ def _validate_source(snapshot: AnalysisSnapshotV1) -> EtabsSnapshotResultV1 | No
                 f"source_identity.{name}",
                 "Source and raw-capture identities disagree.",
                 "Reacquire one internally consistent source artifact.",
+                freshness="unbound",
             )
     if (
         source.raw_capture_id != raw.raw_capture_id
@@ -597,6 +606,7 @@ def _validate_source(snapshot: AnalysisSnapshotV1) -> EtabsSnapshotResultV1 | No
             "source_identity.raw_capture_id",
             "The snapshot does not bind its embedded raw capture.",
             "Bind the exact raw artifact id and digest.",
+            freshness="unbound",
         )
     freshness = snapshot.freshness
     if freshness.state != "current" or any(
@@ -608,6 +618,7 @@ def _validate_source(snapshot: AnalysisSnapshotV1) -> EtabsSnapshotResultV1 | No
             "freshness",
             "The normalized snapshot is stale or bound to another analysis/result epoch.",
             "Acquire current completed results and rebuild the snapshot.",
+            freshness="unbound" if freshness.state == "unbound" else "stale",
         )
     if snapshot.metadata.analysis_status is not AnalysisCaseStatus.FINISHED:
         return _blocked(
@@ -640,6 +651,7 @@ def _validate_source(snapshot: AnalysisSnapshotV1) -> EtabsSnapshotResultV1 | No
             "result_selections",
             "A selected result belongs to another result epoch.",
             "Reacquire selections and results under one epoch.",
+            freshness="stale",
         )
     return None
 
@@ -1342,8 +1354,8 @@ def _validate_row_ledger(snapshot: AnalysisSnapshotV1) -> EtabsSnapshotResultV1 
                     "Bind each accepted raw force row to its action-row identity.",
                 )
         elif (
-            disposition.record_kind == "force_row"
-            and disposition.disposition is RowDisposition.ACCEPTED
+            disposition.record_kind != "force_row"
+            or disposition.disposition is not RowDisposition.APPROVED_EXCLUSION
         ):
             return _blocked(
                 "ETABS.ROW_ACCOUNTING",
@@ -1351,6 +1363,332 @@ def _validate_row_ledger(snapshot: AnalysisSnapshotV1) -> EtabsSnapshotResultV1 
                 "An accepted raw force row has no canonical action row.",
                 "Normalize or explicitly exclude every force row.",
             )
+    return None
+
+
+def _source_demands_match(
+    snapshot: AnalysisSnapshotV1, raw: dict[str, RawModelRecordV1]
+) -> bool:
+    """Check selection definitions and the closure of each selected static case."""
+    cases = {case.case_id: case for case in snapshot.load_cases}
+    combos = {combo.combination_id: combo for combo in snapshot.load_combinations}
+    sources: Mapping[str, Any]
+    for case in cases.values():
+        record = raw[case.evidence_reference]
+        fields = _raw_fields(record)
+        structured = "data" in record.fields
+        if (
+            fields.get("name") != case.source_name
+            or fields.get("kind" if structured else "type") != case.case_kind.value
+            or fields.get("status") != case.status.value
+            or (structured and fields.get("id") != case.case_id)
+        ):
+            return False
+    for combo in combos.values():
+        record = raw[combo.evidence_reference]
+        fields = _raw_fields(record)
+        structured = "data" in record.fields
+        if (
+            fields.get("name") != combo.source_name
+            or fields.get("kind" if structured else "type")
+            != combo.combination_kind.value
+        ):
+            return False
+        if structured:
+            if fields.get(
+                "id"
+            ) != combo.combination_id or canonical_snapshot_json_bytes(
+                fields.get("factors")
+            ) != canonical_snapshot_json_bytes(
+                combo.factors
+            ):
+                return False
+        else:
+            # The original portable vector has a single literal factor*name.
+            # Never evaluate an expression from a source file.
+            formula = fields.get("factors")
+            if not isinstance(formula, str) or len(combo.factors) != 1:
+                return False
+            factor = combo.factors[0]
+            sources = (
+                cases if factor.source_kind is ResultSelectionKind.LOAD_CASE else combos
+            )
+            multiplier, _, name = formula.partition("*")
+            try:
+                scale = float(multiplier)
+            except ValueError:
+                return False
+            if (
+                scale != factor.scale_factor
+                or name != sources[factor.source_id].source_name
+            ):
+                return False
+
+    visited: set[tuple[ResultSelectionKind, str, bool]] = set()
+    for selection in snapshot.result_selections:
+        sources = cases if selection.kind is ResultSelectionKind.LOAD_CASE else combos
+        if sources[selection.source_id].source_name != selection.source_name:
+            return False
+        concurrent = selection.action_basis is ActionBasis.STATIC_CONCURRENT
+        pending = [(selection.kind, selection.source_id, concurrent)]
+        while pending:
+            key = pending.pop()
+            if key in visited:
+                continue
+            visited.add(key)
+            kind, identifier, static = key
+            if kind is ResultSelectionKind.LOAD_CASE:
+                case = cases[identifier]
+                record = raw[case.evidence_reference]
+                if (
+                    static
+                    and "data" in record.fields
+                    and _raw_fields(record).get("initial_case") not in ("", "None")
+                ):
+                    return False
+                if case.status is not AnalysisCaseStatus.FINISHED or (
+                    static and case.case_kind is not LoadCaseKind.LINEAR_STATIC
+                ):
+                    return False
+            else:
+                combo = combos[identifier]
+                if static and combo.combination_kind is not CombinationKind.LINEAR_ADD:
+                    return False
+                pending.extend(
+                    (f.source_kind, f.source_id, static) for f in combo.factors
+                )
+    return True
+
+
+def _source_member_matches(
+    member: SnapshotMemberV1,
+    axis: SnapshotAxisV1,
+    record: RawModelRecordV1,
+    points: dict[str, SnapshotPointV1],
+    section_name: str,
+) -> bool:
+    data = _raw_fields(record)
+    i, j = points[member.point_i_id], points[member.point_j_id]
+    delta = (j.x_mm - i.x_mm, j.y_mm - i.y_mm, j.z_mm - i.z_mm)
+    length = math.hypot(*delta)
+    if (
+        not 0 < length < math.inf
+        or data.get("label") != member.source_label
+        or axis.evidence_reference != member.evidence_reference
+        or any(
+            abs(d / length - component) > 1e-8
+            for d, component in zip(delta, _vector(axis.e1), strict=True)
+        )
+        or abs(abs(axis.e2.z) - 1) > 1e-8
+        or (axis.e2.z > 0) != (axis.physical_top_face == "positive_local_2")
+    ):
+        return False
+    if "data" not in record.fields:
+        # The compact WP10 fixture records the angle, but has no element matrices.
+        return (
+            data.get("object") == member.object_id
+            and data.get("section") == section_name
+            and _raw_number(data.get("axis_rotation_deg")) == 0
+            and axis.e2.z > 0
+        )
+    if (
+        data.get("story") != member.story_id
+        or data.get("point_i_id") != member.point_i_id
+        or data.get("point_j_id") != member.point_j_id
+        or data.get("section_id") != member.section_id
+        or data.get("auto_select_list_id") != member.auto_select_list_id
+        or data.get("automatic_offsets") is not member.offsets.automatic
+        or data.get("rigid_zone_factor") != member.offsets.rigid_zone_factor
+        or data.get("modifiers") != list(member.modifiers.model_dump().values())
+        or data.get("releases_i") != list(member.releases.end_i.model_dump().values())
+        or data.get("releases_j") != list(member.releases.end_j.model_dump().values())
+    ):
+        return False
+    # WP10-04 horizontal frames use matrix columns as local axes in global coordinates.
+    left = _cross((0.0, 0.0, 1.0), _vector(axis.e1))
+    if (_dot(left, _vector(axis.e3)) > 0) != (
+        axis.physical_left_face == "positive_local_3"
+    ):
+        return False
+    matrix = axis.source_to_common
+    values = (*matrix.row_1, *matrix.row_2, *matrix.row_3)
+    expected = (
+        axis.e1.x,
+        axis.e2.x,
+        axis.e3.x,
+        axis.e1.y,
+        axis.e2.y,
+        axis.e3.y,
+        axis.e1.z,
+        axis.e2.z,
+        axis.e3.z,
+    )
+    if any(abs(a - b) > 1e-8 for a, b in zip(values, expected, strict=True)):
+        return False
+    elements = data.get("elements")
+    if not isinstance(elements, list) or not all(isinstance(e, dict) for e in elements):
+        return False
+    if sorted(str(e.get("id")) for e in elements) != sorted(
+        member.analysis_element_ids
+    ):
+        return False
+    end = 0.0
+    for element in sorted(elements, key=lambda e: _raw_number(e.get("relative_i"))):
+        start = _raw_number(element.get("relative_i"))
+        if not math.isclose(end, start, rel_tol=0, abs_tol=1e-8):
+            return False
+        end = _raw_number(element.get("relative_j"))
+        transform = element.get("local_to_global")
+        if (
+            not 0 <= start < end <= 1
+            or element.get("object_id") != member.object_id
+            or not isinstance(transform, list)
+            or len(transform) != 9
+            or not all(
+                math.isclose(_raw_number(a), b, rel_tol=0, abs_tol=1e-8)
+                for a, b in zip(transform, values, strict=True)
+            )
+        ):
+            return False
+    return math.isclose(end, 1, rel_tol=0, abs_tol=1e-8)
+
+
+def _capture_projection_matches(
+    snapshot: AnalysisSnapshotV1, metadata: RawModelRecordV1
+) -> bool:
+    """Reconcile normalized forces with the retained getter, when present."""
+    fields = _raw_fields(metadata)
+    model = snapshot.metadata
+    if fields.get("analysis_status") != model.analysis_status.value:
+        return False
+    if "data" not in metadata.fields:
+        return (
+            fields.get("name") == model.model_name
+            and fields.get("locked") is model.model_locked
+        )
+    context, projection = fields.get("context"), fields.get("projection")
+    if not isinstance(context, dict) or not isinstance(projection, dict):
+        return False
+    if (
+        context.get("model_name") != model.model_name
+        or context.get("project_id") != model.project_id
+        or fields.get("model_locked") is not model.model_locked
+    ):
+        return False
+    source = snapshot.source_identity.model_dump(mode="json")
+    if any(
+        context.get(key) != source[key]
+        for key in (
+            "adapter_build_id",
+            "source_version",
+            "model_file_sha256",
+            "process_identity",
+            "runtime_fingerprint",
+        )
+    ):
+        return False
+    materials = context.get("material_classifications")
+    if not isinstance(materials, dict) or not all(
+        isinstance(materials.get(m.source_name), dict)
+        and materials[m.source_name].get("material_kind") == m.material_kind
+        for m in snapshot.materials
+    ):
+        return False
+    evidence = projection.get("getter_evidence")
+    if not isinstance(evidence, list):
+        return False
+    getters: dict[str, list[Any]] = {}
+    for getter in evidence:
+        if not isinstance(getter, dict):
+            return False
+        if getter.get("operation") != "Results.FrameForce":
+            continue
+        call_id, columns = getter.get("call_id"), getter.get("outputs")
+        if (
+            not isinstance(call_id, str)
+            or call_id in getters
+            or getter.get("csi_return_code") != 0
+            or not isinstance(columns, list)
+            or len(columns) != 14
+            or type(columns[0]) is not int
+            or any(not isinstance(c, list) or len(c) != columns[0] for c in columns[1:])
+        ):
+            return False
+        getters[call_id] = columns
+    visited: set[tuple[str, int]] = set()
+    raw = {r.source_row_id: r for r in snapshot.raw_capture.force_rows}
+    for action in snapshot.action_rows:
+        row = raw[action.source_row_id]
+        key = (action.provenance.call_id, row.source_row_index)
+        columns = getters.get(key[0])
+        if (
+            columns is None
+            or key in visited
+            or key[1] >= columns[0]
+            or action.action_basis is not ActionBasis.STATIC_CONCURRENT
+            or row.step_type != "Single Value"
+            or row.step_number is not None
+        ):
+            return False
+        visited.add(key)
+        if [c[key[1]] for c in columns[1:]] != [
+            row.object_id,
+            row.object_station,
+            row.analysis_element_id,
+            row.element_station,
+            row.output_case_name,
+            row.step_type,
+            0,
+            row.p,
+            row.v2,
+            row.v3,
+            row.t,
+            row.m2,
+            row.m3,
+        ]:
+            return False
+    return True
+
+
+def _validate_retained_source(
+    snapshot: AnalysisSnapshotV1,
+) -> EtabsSnapshotResultV1 | None:
+    raw = {
+        record.source_record_id: record for record in snapshot.raw_capture.model_records
+    }
+    if not _source_demands_match(snapshot, raw):
+        return _blocked(
+            "ETABS.SELECTION_UNPROVED",
+            "result_selections",
+            "Selection, dependency, factor or analysis status conflicts with the retained load source.",
+            "Restore the original completed case or combination with its dependencies.",
+        )
+    points = {p.point_id: p for p in snapshot.points}
+    axes = {a.axis_id: a for a in snapshot.axes}
+    sections = {s.section_id: s.source_name for s in snapshot.sections}
+    for member in snapshot.members:
+        if not _source_member_matches(
+            member,
+            axes[member.axis_id],
+            raw[member.evidence_reference],
+            points,
+            sections[member.section_id],
+        ):
+            return _blocked(
+                "ETABS.MAPPING_UNRESOLVED",
+                f"members[{member.member_id}]",
+                "Member, assignments or local axes disagree with source evidence.",
+                "Restore connectivity, releases and physical faces from the retained member.",
+            )
+    if not _capture_projection_matches(
+        snapshot, raw[snapshot.metadata.evidence_reference]
+    ):
+        return _blocked(
+            "ETABS.MAPPING_UNRESOLVED",
+            "raw_capture.model_records",
+            "The model or force projection differs from its retained acquisition.",
+            "Rebuild from the original getter evidence for this project.",
+        )
     return None
 
 
@@ -1393,6 +1731,9 @@ def validate_analysis_snapshot(snapshot: AnalysisSnapshotV1) -> EtabsSnapshotRes
             "The snapshot identity or digest does not match its canonical hash basis.",
             "Reject the payload and replay from the intact raw capture.",
         )
+    source_issue = _validate_retained_source(snapshot)
+    if source_issue is not None:
+        return source_issue
     if snapshot.diagnostics:
         return _blocked(
             "SNAPSHOT.DIAGNOSTIC_BLOCK",

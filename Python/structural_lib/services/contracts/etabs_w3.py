@@ -23,6 +23,7 @@ from structural_lib.core.analysis_contracts import (
     BeamActionRowV1,
     BeamDemandEnvelopeModeV1,
     BeamDemandEnvelopeRuleV1,
+    BeamDemandPurposeV1,
     BeamDemandScenarioV1,
     BeamDemandSnapshotV1,
     BeamGoverningReferenceV1,
@@ -331,6 +332,14 @@ def _combination_cycles(
     return tuple(sorted(cycles))
 
 
+def _finished(status: AnalysisStatusIdentityV1 | None) -> bool:
+    return (
+        status is not None
+        and status.raw_status_code == 4
+        and status.state is AnalysisStateV1.FINISHED
+    )
+
+
 def build_etabs_result_catalogue_v1(
     request: ETABSResultCatalogueBuildRequestV1, /
 ) -> ETABSResultCatalogueBuildResultV1:
@@ -518,7 +527,7 @@ def build_etabs_result_catalogue_v1(
                         "selected case does not link to its exact definition and status",
                     )
                 )
-            elif status.state is not AnalysisStateV1.FINISHED:
+            elif not _finished(status):
                 issues.append(
                     _issue(
                         "SELECTED_CASE_NOT_FINISHED",
@@ -956,10 +965,11 @@ def _governing_references(
     return tuple(references)
 
 
-def _selected_case_ids(
+def _selected_sources(
     selection: ResultSelectionIdentityV1,
     catalogue: ETABSResultCatalogueV1,
-) -> set[str]:
+) -> tuple[set[str], bool]:
+    """Expand nested factors and prove additivity at every level."""
     if selection.kind is ResultSelectionKindV1.CASE:
         status_id = selection.case_status_id.value
         status = next(
@@ -970,7 +980,7 @@ def _selected_case_ids(
             ),
             None,
         )
-        return {status.case_id} if status is not None else set()
+        return ({status.case_id}, True) if status is not None else (set(), False)
     root = selection.combination_definition_id.value
     combinations = {
         item.combination_id: item for item in catalogue.response_combinations
@@ -978,6 +988,7 @@ def _selected_case_ids(
     result: set[str] = set()
     pending = [root] if isinstance(root, str) else []
     visited: set[str] = set()
+    additive = True
     while pending:
         combination_id = pending.pop()
         if combination_id in visited:
@@ -985,13 +996,18 @@ def _selected_case_ids(
         visited.add(combination_id)
         combination = combinations.get(combination_id)
         if combination is None:
-            continue
+            return set(), False
+        if (combination.raw_type, combination.normalized_type) not in {
+            ("Linear Add", "LINEAR_ADDITIVE"),
+            ("eComboType:0", "ECOMBOTYPE_0"),
+        }:
+            additive = False
         for factor in combination.factors:
             if factor.source_kind is ResponseCombinationSourceKindV1.CASE:
                 result.add(factor.source_id)
             else:
                 pending.append(factor.source_id)
-    return result
+    return result, additive
 
 
 def derive_beam_demand_snapshot_v1(
@@ -1052,6 +1068,13 @@ def derive_beam_demand_snapshot_v1(
         )
 
     selection_by_id = {item.selection_id: item for item in catalogue.result_selections}
+    cases = {item.case_id: item for item in catalogue.load_cases}
+    statuses = {item.case_id: item for item in catalogue.analysis_statuses}
+    screening_only = scenario.purpose is BeamDemandPurposeV1.COMPARISON and all(
+        rule.mode is BeamDemandEnvelopeModeV1.INDEPENDENT_ABSOLUTE_COMPONENTS
+        for rule in request.envelope_rules
+        if rule.rule_id in scenario.envelope_rule_ids
+    )
     for selection_id in scenario.included_selection_ids:
         selection = selection_by_id.get(selection_id)
         if selection is None:
@@ -1063,10 +1086,25 @@ def derive_beam_demand_snapshot_v1(
                 )
             )
             continue
-        for case_id in sorted(_selected_case_ids(selection, catalogue)):
-            case = next(
-                (item for item in catalogue.load_cases if item.case_id == case_id), None
+        case_ids, additive = _selected_sources(selection, catalogue)
+        if not case_ids or not all(_finished(statuses.get(key)) for key in case_ids):
+            issues.append(
+                _issue(
+                    "SCENARIO_CASE_NOT_FINISHED",
+                    f"scenario.included_selection_ids:{selection_id}",
+                    "A result requires finished analysis evidence for every constituent case.",
+                )
             )
+        if not additive and not screening_only:
+            issues.append(
+                _issue(
+                    "SCENARIO_COMBINATION_NOT_CONCURRENT",
+                    f"scenario.included_selection_ids:{selection_id}",
+                    "A non-additive or unknown combination supports independent comparison only.",
+                )
+            )
+        for case_id in sorted(case_ids):
+            case = cases.get(case_id)
             if case is None or isinstance(case.parameters, UnsupportedCaseParametersV1):
                 issues.append(
                     _issue(
@@ -1824,11 +1862,9 @@ def _joint_rows_issues(
     for selection_id in request.selection_ids:
         selection = selection_by_id.get(selection_id)
         if selection is not None:
-            needed_cases = _selected_case_ids(selection, request.catalogue)
-            if not needed_cases or any(
-                case_id not in statuses
-                or statuses[case_id].state is not AnalysisStateV1.FINISHED
-                for case_id in needed_cases
+            needed_cases, _ = _selected_sources(selection, request.catalogue)
+            if not needed_cases or not all(
+                _finished(statuses.get(case_id)) for case_id in needed_cases
             ):
                 issues.append(
                     _issue(

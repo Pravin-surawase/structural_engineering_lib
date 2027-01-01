@@ -430,22 +430,38 @@ class _ComtypesETABSSession:
 
     @contextmanager
     def normalized_kn_mm_units(self) -> Iterator[None]:
-        original_units = self.sap_model.GetPresentUnits()
-        if isinstance(original_units, bool) or not isinstance(original_units, int):
-            raise ETABSDataError(
-                "ETABS_PRESENT_UNITS_INVALID",
-                "ETABS did not return a valid present-unit enumeration.",
-            )
+        with _normalized_units(self.sap_model):
+            yield
+
+
+@contextmanager
+def _normalized_units(sap_model: Any) -> Iterator[int]:
+    """Read back the actual length basis before extracting and after restoring."""
+    original = sap_model.GetPresentUnits()
+    if type(original) is not int or original <= 0:
+        raise ETABSDataError(
+            "ETABS_PRESENT_UNITS_INVALID",
+            "SapModel.GetPresentUnits did not return a valid eUnits integer.",
+        )
+    try:
         _require_zero_return(
             "SapModel.SetPresentUnits(kN_mm_C)",
-            self.sap_model.SetPresentUnits(ETABS_KN_MM_C_UNITS),
+            sap_model.SetPresentUnits(ETABS_KN_MM_C_UNITS),
         )
-        try:
-            yield
-        finally:
-            _require_zero_return(
-                "SapModel.SetPresentUnits(restore)",
-                self.sap_model.SetPresentUnits(original_units),
+        if sap_model.GetPresentUnits() != ETABS_KN_MM_C_UNITS:
+            raise ETABSDataError(
+                "ETABS_UNIT_NORMALIZATION_FAILED",
+                "ETABS did not confirm kN and mm for the extraction.",
+            )
+        yield original
+    finally:
+        _require_zero_return(
+            "SapModel.SetPresentUnits(restore)", sap_model.SetPresentUnits(original)
+        )
+        if sap_model.GetPresentUnits() != original:
+            raise ETABSDataError(
+                "ETABS_UNIT_RESTORATION_FAILED",
+                "ETABS did not confirm the original present units after extraction.",
             )
 
 
@@ -493,6 +509,15 @@ def connect_etabs_v1(
     )
 
 
+def _row_count(operation: str, count: Any) -> int:
+    if type(count) is not int:
+        raise ETABSDataError(
+            "ETABS_RESULT_ARRAY_MISMATCH",
+            f"{operation} reported a non-integer row count.",
+        )
+    return count
+
+
 def _checked_sequence(
     operation: str, name: str, value: object, *, expected_count: int
 ) -> Sequence[Any]:
@@ -501,7 +526,7 @@ def _checked_sequence(
             "ETABS_COM_SIGNATURE_MISMATCH",
             f"{operation} did not return the expected {name} array.",
         )
-    if len(value) < expected_count:
+    if len(value) != expected_count:
         raise ETABSDataError(
             "ETABS_RESULT_ARRAY_MISMATCH",
             f"{operation} returned {len(value)} {name} values for {expected_count} rows.",
@@ -515,7 +540,7 @@ def _frame_inventory(sap_model: Any) -> list[dict[str, Any]]:
         sap_model.FrameObj.GetAllFrames(),
         output_count=20,
     )
-    number = int(outputs[0])
+    number = _row_count("FrameObj.GetAllFrames", outputs[0])
     if number <= 0:
         raise ETABSDataError(
             "ETABS_FRAME_INVENTORY_EMPTY",
@@ -600,20 +625,23 @@ def _rectangular_geometry(
     )
 
 
-def _select_results(sap_model: Any, selection: ETABSResultSelectionV1) -> None:
+def _require_selected_result(sap_model: Any, selection: ETABSResultSelectionV1) -> None:
+    """Check the operator's selection without clearing other output settings."""
     setup = sap_model.Results.Setup
-    _require_zero_return(
-        "Results.Setup.DeselectAllCasesAndCombosForOutput",
-        setup.DeselectAllCasesAndCombosForOutput(),
+    getter = (
+        "GetCaseSelectedForOutput"
+        if selection.kind is ETABSResultSelectionKind.CASE
+        else "GetComboSelectedForOutput"
     )
-    if selection.kind is ETABSResultSelectionKind.CASE:
-        result = setup.SetCaseSelectedForOutput(selection.name, True)
-    else:
-        result = setup.SetComboSelectedForOutput(selection.name, True)
-    if isinstance(result, bool) or not isinstance(result, int) or result != 0:
+    (selected,) = _decode_com_outputs(
+        f"Results.Setup.{getter}",
+        getattr(setup, getter)(selection.name),
+        output_count=1,
+    )
+    if selected is not True:
         raise ETABSDataError(
             "ETABS_RESULT_SELECTION_NOT_FOUND",
-            f"ETABS did not accept {selection.kind.value} {selection.name!r} for output.",
+            f"Select only {selection.kind.value} {selection.name!r} for output before running the pilot.",
         )
 
 
@@ -647,7 +675,7 @@ def _frame_forces(
         sap_model.Results.FrameForce(frame_name, ETABS_OBJECT_ITEM_TYPE),
         output_count=14,
     )
-    count = int(outputs[0])
+    count = _row_count("Results.FrameForce", outputs[0])
     if count <= 0:
         raise ETABSDataError(
             "ETABS_FRAME_RESULTS_EMPTY",
@@ -698,10 +726,13 @@ def _frame_forces(
         )
         for index in range(count)
     )
-    if selection.name not in {station.load_case for station in stations}:
+    if any(
+        station.load_case != selection.name or station.object_name != frame_name
+        for station in stations
+    ):
         raise ETABSDataError(
             "ETABS_RESULT_IDENTITY_MISMATCH",
-            f"Frame {frame_name} results do not identify the selected result {selection.name!r}.",
+            f"Every row must identify frame {frame_name!r} and the selected result {selection.name!r}.",
         )
     return ETABSFrameForcesV1(
         selection=selection,
@@ -947,7 +978,7 @@ def run_etabs_beam_pilot_v1(
             model = _model_identity(session.sap_model)
             with session.normalized_kn_mm_units():
                 inventory = _frame_inventory(session.sap_model)
-                _select_results(session.sap_model, request.result_selection)
+                _require_selected_result(session.sap_model, request.result_selection)
                 results: list[ETABSPilotBeamResultV1] = []
                 for frame in inventory[: request.limit]:
                     geometry = _rectangular_geometry(session.sap_model, frame)

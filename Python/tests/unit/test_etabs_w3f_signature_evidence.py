@@ -27,9 +27,18 @@ def test_exact_accepted_contracts_and_installed_sources() -> None:
         ROOT / "docs/verification/etabs-w3-demand-coverage-evidence.json"
     ).read_bytes()
     demand_coverage = json.loads(demand_coverage_bytes)
-    action_rows = json.loads(
-        (ROOT / "docs/verification/etabs-w3-action-row-evidence.json").read_bytes()
+    action_bytes = (
+        ROOT / "docs/verification/etabs-w3-action-row-evidence.json"
+    ).read_bytes()
+    action_rows = json.loads(action_bytes)
+    demand_sources = json.loads(
+        (ROOT / "docs/verification/etabs-w3-demand-sources.json").read_bytes()
     )
+    assert (
+        hashlib.sha256(action_bytes).hexdigest()
+        == demand_sources["predecessor_receipt_sha256"]
+    )
+    assert demand_sources["live_etabs_replayed"] is False
     assert (
         hashlib.sha256(repair_bytes).hexdigest()
         == demand_coverage["predecessor_receipt_sha256"]
@@ -71,7 +80,13 @@ def test_exact_accepted_contracts_and_installed_sources() -> None:
         expected = binding["current_sha256"]
         if path == coverage_path:
             assert coverage_source["predecessor_sha256"] == expected
-            expected = action_row_source["current_sha256"]
+            current_source = demand_sources["source"]
+            assert current_source["path"] == coverage_path
+            assert (
+                current_source["predecessor_sha256"]
+                == action_row_source["current_sha256"]
+            )
+            expected = current_source["current_sha256"]
         assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == expected
     assert evidence["host"]["etabs_executable_version"] == "23.3.1.4563"
     assert evidence["host"]["comtypes"] == "1.4.16"

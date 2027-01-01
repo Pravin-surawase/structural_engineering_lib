@@ -655,3 +655,34 @@ def test_overlong_identifier_blocks_only_its_workbook_row(header, field):
         issue.code == "E_EXCEL_IDENTIFIER_TOO_LONG" and issue.path.endswith(f".{field}")
         for issue in blocked.issues
     )
+
+
+@pytest.mark.parametrize(
+    "header", ["T (kNm)", "Axial (kN)", "P", "M2", "pu_kn", "M3_kNm", "deflection_mm"]
+)
+def test_excel_excluded_actions_cannot_receive_a_pass(header):
+    result = run_excel_workbook_v1(
+        _run_request((_derived_row() + (25.0,),), HEADERS + (header,))
+    )
+    (row,) = result.row_ledger
+    assert row.result_envelope["overall_status"] == "HOLD"
+    assert row.result is row.passport is None
+
+
+def test_excel_retention_and_rendering_recheck_the_bound_result():
+    request = _export_request((_derived_row(),))
+    bad = request.previous_evidence.model_copy(update={"bundle_hash": "f" * 64})
+    check = check_excel_workbook_freshness_v1(
+        ExcelFreshnessRequestV1(
+            previous_evidence=bad, current_request=request.current_request
+        )
+    )
+    assert check.freshness_status == "STALE" and check.reasons == ("RESULT_CHANGED",)
+    bundle = build_excel_review_bundle_v1(request)
+    bundle.result.row_ledger[0].result_envelope["overall_status"] = "FAIL"
+    with pytest.raises(ExcelReviewBundleConflictError):
+        retain_excel_workbook_evidence_v1(bundle.result)
+    with pytest.raises(ExcelReviewBundleConflictError):
+        render_excel_review_bundle_markdown_v1(bundle.result)
+    with pytest.raises(ExcelReviewBundleConflictError):
+        serialize_excel_review_bundle_v1(bundle)

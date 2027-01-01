@@ -275,7 +275,7 @@ class _FakeSapModel:
         return True
 
     def GetPresentUnits(self):
-        return 6
+        return self.unit_calls[-1] if self.unit_calls else 6
 
     def SetPresentUnits(self, units):
         self.unit_calls.append(units)
@@ -804,3 +804,45 @@ def test_w2b_capacity_failure_returns_no_partial_baseline(monkeypatch) -> None:
         beam_bridge._enforce_capacity(build_result)
 
     assert exc_info.value.code == "ETABS_BASELINE_ROW_LIMIT_EXCEEDED"
+
+
+def test_readback_required_for_units_and_model_lock():
+    model = _FakeSapModel()
+    model.GetPresentUnits = lambda: 6
+    with pytest.raises(ETABSDataError) as issue:
+        _extract(model)
+    assert issue.value.code == "ETABS_UNIT_NORMALIZATION_FAILED"
+    assert model.unit_calls == [5, 6]
+    assert not model.Results.frame_force_calls
+    model = _FakeSapModel()
+    model.GetModelIsLocked = lambda: False
+    with pytest.raises(ETABSDataError) as issue:
+        _extract(model)
+    assert issue.value.code == "ETABS_MODEL_NOT_LOCKED"
+    assert not model.unit_calls
+
+
+def test_transport_replays_actual_rows_counts_and_decisions():
+    result = _extract(_FakeSapModel())
+    counts, basis, size = beam_bridge._enforce_capacity(result)
+    cls = beam_bridge.ETABSBeamBaselineTransportV1
+    receipt = cls(
+        build_result=result,
+        counts=counts,
+        capacity=beam_bridge.ETABSBeamBaselineCapacityV1(),
+        baseline_hash_basis_json=basis,
+        baseline_hash_basis_utf8_bytes=size,
+    )
+    assert cls.model_validate_json(receipt.model_dump_json(), strict=False) == receipt
+    for change in ("force", "count", "dispositions"):
+        payload = receipt.model_dump(mode="python")
+        if change == "force":
+            payload["build_result"]["baseline"]["results"][0]["stations"][0][
+                "m3_knm"
+            ] += 500
+        elif change == "count":
+            payload["counts"]["result_station_rows"] = 1
+        else:
+            payload["build_result"]["dispositions"] = ()
+        with pytest.raises(ValidationError):
+            cls.model_validate(payload)

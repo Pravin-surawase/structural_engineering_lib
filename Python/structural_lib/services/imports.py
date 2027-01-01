@@ -162,7 +162,7 @@ _UNITS = {
 
 _CALCULATION_HEADER = re.compile(
     r"(?:moment|shear|axial|force|mu|vu|pu|width|depth|cover|fck|fy|"
-    r"span|length|diameter|load|torsion)|^(?:v3|m2|t)(?:\b|_)",
+    r"span|length|diameter|load|torsion)|^(?:[mvpft](?:[123xyz])?)(?:\b|_)",
     re.IGNORECASE,
 )
 
@@ -171,29 +171,6 @@ _CALCULATION_HEADER = re.compile(
 # geometry artifact, so the ledger records them as metadata rather than
 # silently treating them as force inputs.
 _EXPLICIT_METADATA_HEADERS = {"width_mm", "depth_mm", "span_m", "span_mm"}
-
-_GENERIC_CLI_GEOMETRY_COLUMNS: dict[str, list[str]] = {
-    "eff_depth_mm": ["eff_d", "effective_depth_mm"],
-    "stirrup_diameter_mm": [
-        "stirrup_diameter_mm",
-        "stirrup_dia_mm",
-        "stirrup_dia",
-        "Stirrup_Dia",
-        "Stirrup Diameter",
-    ],
-    "stirrup_spacing_mm": [
-        "stirrup_spacing_mm",
-        "stirrup_spacing",
-        "Stirrup_Spacing",
-        "Stirrup Spacing",
-    ],
-    "tension_bar_diameter_mm": [
-        "tension_bar_diameter_mm",
-        "main_bar_dia_mm",
-        "bar_dia_mm",
-        "Tension Bar Diameter",
-    ],
-}
 
 
 def _build_adapters() -> list[InputAdapter]:
@@ -327,11 +304,6 @@ def _column_spec(
         if isinstance(value, dict)
         else {}
     )
-    if isinstance(adapter, GenericCSVAdapter) and role == "geometry":
-        for field, aliases in _GENERIC_CLI_GEOMETRY_COLUMNS.items():
-            result.setdefault(field, []).extend(
-                alias for alias in aliases if alias not in result.get(field, [])
-            )
     return result
 
 
@@ -428,7 +400,7 @@ def _required_fields(
             required |= {"point1_z", "point2_z"}
         return required | (available & {"fck_mpa", "fy_mpa"})
     if isinstance(adapter, GenericCSVAdapter):
-        return {"beam_id", "mu_knm", "vu_kn"} | (available & {"load_case"})
+        return {"beam_id", "mu_knm", "vu_kn"} | (available & {"load_case", "pu_kn"})
     required = {"beam_id"}
     if isinstance(adapter, SAFEAdapter):
         required.add("story")
@@ -436,7 +408,10 @@ def _required_fields(
     if envelope:
         moment = envelope & {"mu_max", "mu_min"}
         return (
-            required | {"vu_max"} | (moment or {"mu_max"}) | (available & {"case_id"})
+            required
+            | {"vu_max"}
+            | (moment or {"mu_max"})
+            | (available & {"case_id", "p"})
         )
     return required | {"case_id", "station", "m3", "v2"} | (available & {"p"})
 
@@ -488,10 +463,10 @@ def _row_member_identity(row: ImportRowLedgerV1) -> tuple[str, str]:
     return values.get("beam_id") or values.get("label", ""), values.get("story", "")
 
 
-def _etabs_station_identity(
+def _station_identity(
     row: ImportRowLedgerV1,
 ) -> tuple[str, str, str, float] | None:
-    """Compare the same finite station consumed by the raw ETABS adapter."""
+    """Compare numeric station identities before reducing raw source rows."""
     values = {
         field.canonical_field: field.raw_value.strip()
         for field in row.fields
@@ -773,23 +748,12 @@ def _artifact_ledger(
             )
         )
 
-    raw_etabs_forces = (
-        role == "forces"
-        and isinstance(adapter, ETABSAdapter)
-        and adapter.classify_force_columns(
-            {
-                field: header
-                for field, header in zip(canonical, headers, strict=True)
-                if field
-            }
-        )
-        == "raw"
-    )
+    raw_forces = role == "forces" and {"m3", "v2"} <= available
     identities: dict[str | tuple[str, str, str, float], list[int]] = defaultdict(list)
     for index, row in enumerate(rows):
         if row.exclusion_reason is None:
             identity = (
-                _etabs_station_identity(row) if raw_etabs_forces else None
+                _station_identity(row) if raw_forces else None
             ) or row.source_record_id
             identities[identity].append(index)
     duplicate_messages: dict[int, str] = {}
@@ -807,7 +771,7 @@ def _artifact_ledger(
             }
             kind = "Ambiguous" if len(payloads) > 1 else "Duplicate"
             message = (
-                f"{kind} ETABS force rows share member {identity[0]!r}, story {identity[1]!r}, "
+                f"{kind} {adapter.name} force rows share member {identity[0]!r}, story {identity[1]!r}, "
                 f"exact output case {identity[2]!r} and numeric station {identity[3]!r}; "
                 "all colliding rows are blocked before force reduction"
             )
@@ -866,7 +830,26 @@ def _check_dual_source_ids(
             ),
             None,
         )
-        if force_id and geometry_id and force_id != geometry_id:
+        compared = {"width_mm", "depth_mm", "fck_mpa", "fy_mpa", "cover_mm"}
+        geometry_values = {
+            f.canonical_field: f.parsed_value
+            for f in geometry_row.fields
+            if f.canonical_field in compared
+        }
+        conflict = next(
+            (
+                f.canonical_field
+                for f in row.fields
+                if f.canonical_field in geometry_values
+                and f.parsed_value is not None
+                and f.parsed_value != geometry_values[f.canonical_field]
+            ),
+            None,
+        )
+        if conflict:
+            field_name = conflict
+            message = f"Conflicting {conflict!r} in geometry and forces for member {member_id!r}"
+        elif force_id and geometry_id and force_id != geometry_id:
             field_name = "unique_name"
             message = (
                 f"Force source ID {force_id!r} conflicts with geometry "

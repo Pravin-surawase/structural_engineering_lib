@@ -1,0 +1,13 @@
+{
+  "schema_version": "etabs-w3-demand-sources/v1",
+  "review_base": "3837efcf057b89f82c1d072858855dec2392ef5b",
+  "predecessor_receipt_sha256": "8c15a4832040189fb850c5b3aa73db12065517d8d1aefc03ab8ca699e01c8510",
+  "source": {
+    "path": "Python/structural_lib/services/contracts/etabs_w3.py",
+    "predecessor_sha256": "a39fd5cbaf76c999982bb3ee8eb1573bb50769b0c40cb72067a7d7d2c0a98379",
+    "current_sha256": "71ac5d10b230479624e444be6af9d60d71e5031bab36ed86ecc7ab495a79e156"
+  },
+  "scope": "Check every nested case status and combination type before using concurrent beam actions. Keep independent comparison available. Earlier installed evidence remains bound to its original sources.",
+  "paired_test": "Python/tests/unit/test_etabs_w3_contracts.py::test_nested_demand_requires_finished_additive_sources",
+  "live_etabs_replayed": false
+}

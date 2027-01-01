@@ -156,7 +156,7 @@ class TestBeamDesignData:
 
         assert beam.cover == 40  # Default cover
         assert beam.Asc_req == 0  # Default compression steel
-        assert beam.d == 460  # Calculated effective depth
+        assert beam.d is None  # No bar centroid was supplied
 
 
 # =============================================================================
@@ -389,3 +389,21 @@ class TestEdgeCases:
 
         beams = load_beam_data_from_csv(csv_path)
         assert len(beams) == 0
+
+
+@pytest.mark.parametrize("source", ["REVISE", "FAIL", "HOLD", "STALE"])
+def test_drawing_preview_preserves_depth_pitch_and_refuses_failed_rows(
+    tmp_path, sample_beam_dict, source
+):
+    data = BeamDesignData.from_dict({**sample_beam_dict, "d": 444})
+    assert data.d == 444 and data.D == 500
+    preview = process_single_beam(data, str(tmp_path), generate_dxf=False)
+    assert [item.spacing for item in preview.detailing.stirrups] == [150] * 3
+    assert generate_detailing_schedule([preview])[0]["Status"] == "REVIEW"
+    data.status = source
+    blocked = process_single_beam(data, str(tmp_path))
+    assert (
+        not blocked.success
+        and blocked.detailing is None
+        and not list(tmp_path.iterdir())
+    )
