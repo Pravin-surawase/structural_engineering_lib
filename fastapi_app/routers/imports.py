@@ -166,7 +166,8 @@ def _lossless_import_response(
     import_result: Any,
     stirrup_diameter_mm: float,
     tension_bar_diameter_mm: float,
-) -> APIResponse[CSVImportResponse]:
+    dual: bool = False,
+) -> APIResponse[CSVImportResponse] | APIResponse[DualCSVImportResponse]:
     """Map one accepted lossless import into the public preview model."""
 
     if import_result.batch is None:
@@ -194,40 +195,92 @@ def _lossless_import_response(
         import_result.ledger.adapter_selection.selected_format or "BLOCKED"
     ).upper()
     forces_by_id = {force.id: force for force in import_result.batch.forces}
-    beams = [
-        BeamRow(
+    source_hashes = (
+        {
+            "geometry_artifact_sha256": import_result.ledger.geometry_artifact.sha256,
+            "forces_artifact_sha256": import_result.ledger.forces_artifact.sha256,
+        }
+        if dual
+        else {"artifact_sha256": import_result.ledger.geometry_artifact.sha256}
+    )
+    beams = []
+    for beam in import_result.batch.beams:
+        force = forces_by_id[beam.id]
+        section = beam.section
+        problem = None
+        if force.pu_kn != 0:
+            problem = "The beam design preview cannot discard axial force."
+        elif section.stirrup_dia_mm != stirrup_diameter_mm or (
+            "bar_dia_mm" in section.model_fields_set
+            and section.bar_dia_mm != tension_bar_diameter_mm
+        ):
+            problem = "The submitted diameters conflict with the reinforcement recorded in the file."
+        if problem:
+            raise HTTPException(
+                422,
+                detail={
+                    "status": "BLOCKED",
+                    "issues": [
+                        {
+                            "code": "import.preview_basis_conflict",
+                            "path": beam.id,
+                            "message": problem,
+                        }
+                    ],
+                    "normalization_ledger": ledger_payload,
+                },
+            )
+        basis = (
+            {"d_mm": section.d_mm}
+            if section.d_mm is not None
+            else {
+                "effective_depth_basis": {
+                    "clear_cover_mm": section.cover_mm,
+                    "stirrup_diameter_mm": section.stirrup_dia_mm,
+                    "tension_bar_diameter_mm": tension_bar_diameter_mm,
+                }
+            }
+        )
+        row = BeamRow(
             id=beam.id,
             source_id=beam.source_id or beam.id,
             story=beam.story,
-            width_mm=beam.section.width_mm,
-            depth_mm=beam.section.depth_mm,
-            d_mm=beam.section.d_mm,
+            width_mm=section.width_mm,
+            depth_mm=section.depth_mm,
+            d_mm=section.d_mm,
             span_mm=beam.length_m * 1000.0,
-            mu_knm=forces_by_id[beam.id].mu_knm,
-            vu_kn=forces_by_id[beam.id].vu_kn,
-            fck_mpa=beam.section.fck_mpa,
-            fy_mpa=beam.section.fy_mpa,
-            cover_mm=beam.section.cover_mm,
+            mu_knm=force.mu_knm,
+            vu_kn=force.vu_kn,
+            fck_mpa=section.fck_mpa,
+            fy_mpa=section.fy_mpa,
+            cover_mm=section.cover_mm,
             source_metadata={
                 "source_record_identity": beam.source_id or beam.id,
-                "artifact_sha256": import_result.ledger.geometry_artifact.sha256,
+                **source_hashes,
                 "normalization_ledger_hash": ledger_hash,
                 "adapter": detected,
-                **(
-                    {"d_mm": beam.section.d_mm}
-                    if beam.section.d_mm is not None
-                    else {
-                        "effective_depth_basis": {
-                            "clear_cover_mm": beam.section.cover_mm,
-                            "stirrup_diameter_mm": stirrup_diameter_mm,
-                            "tension_bar_diameter_mm": tension_bar_diameter_mm,
-                        }
-                    }
-                ),
+                "force_envelope": force.model_dump(mode="json"),
+                **basis,
             },
         )
-        for beam in import_result.batch.beams
-    ]
+        if dual:
+            row = BeamWith3D(
+                **row.model_dump(),
+                point1=Point3D(x=beam.point1.x, y=beam.point1.y, z=beam.point1.z),
+                point2=Point3D(x=beam.point2.x, y=beam.point2.y, z=beam.point2.z),
+            )
+        beams.append(row)
+    if dual:
+        return success_response(
+            DualCSVImportResponse(
+                success=True,
+                message=f"Imported {len(beams)} beams from dual CSV files",
+                beam_count=len(beams),
+                beams=beams,
+                format_detected=detected,
+                normalization_ledger=ledger_payload,
+            )
+        )
     return success_response(
         CSVImportResponse(
             success=True,
@@ -387,7 +440,11 @@ async def import_csv(
 
     except HTTPException:
         raise
-    except (IOError, ValueError, KeyError, csv.Error):
+    except ValueError as exc:
+        raise HTTPException(
+            422, detail="CSV input or project defaults are invalid."
+        ) from exc
+    except (IOError, KeyError, csv.Error):
         logger.exception("CSV import failed")
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -514,102 +571,11 @@ async def import_dual_csv(
                 geometry_artifact_name=geometry_file.filename,
                 forces_artifact_name=forces_file.filename,
             )
-            if import_result.batch is None:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail={
-                        "schema_version": import_result.schema_version,
-                        "status": import_result.status.value,
-                        "issues": [
-                            issue.model_dump(mode="json")
-                            for issue in import_result.issues
-                        ],
-                        "normalization_ledger": import_result.ledger.model_dump(
-                            mode="json"
-                        ),
-                    },
-                )
-            batch = import_result.batch
-            ledger_payload = import_result.ledger.model_dump(mode="json")
-            normalization_ledger_hash = hashlib.sha256(
-                json.dumps(
-                    ledger_payload,
-                    allow_nan=False,
-                    separators=(",", ":"),
-                    sort_keys=True,
-                ).encode("utf-8")
-            ).hexdigest()
-            detected = (
-                import_result.ledger.adapter_selection.selected_format or "BLOCKED"
-            ).upper()
-
-            forces_by_id = {f.id: f for f in batch.forces}
-            beams_out: list[BeamWith3D] = []
-
-            for beam in batch.beams:
-                forces = forces_by_id[beam.id]
-                beams_out.append(
-                    BeamWith3D(
-                        id=beam.id,
-                        source_id=beam.source_id or beam.id,
-                        story=beam.story,
-                        width_mm=beam.section.width_mm,
-                        depth_mm=beam.section.depth_mm,
-                        d_mm=beam.section.d_mm,
-                        span_mm=beam.length_m * 1000.0,
-                        mu_knm=forces.mu_knm,
-                        vu_kn=forces.vu_kn,
-                        fck_mpa=beam.section.fck_mpa,
-                        fy_mpa=beam.section.fy_mpa,
-                        cover_mm=beam.section.cover_mm,
-                        source_metadata={
-                            "source_record_identity": beam.source_id or beam.id,
-                            "geometry_artifact_sha256": (
-                                import_result.ledger.geometry_artifact.sha256
-                            ),
-                            "forces_artifact_sha256": (
-                                import_result.ledger.forces_artifact.sha256
-                            ),
-                            "normalization_ledger_hash": normalization_ledger_hash,
-                            "adapter": detected,
-                            **(
-                                {"d_mm": beam.section.d_mm}
-                                if beam.section.d_mm is not None
-                                else {
-                                    "effective_depth_basis": {
-                                        "clear_cover_mm": beam.section.cover_mm,
-                                        "stirrup_diameter_mm": stirrup_diameter_mm,
-                                        "tension_bar_diameter_mm": tension_bar_diameter_mm,
-                                    }
-                                }
-                            ),
-                        },
-                        point1=Point3D(
-                            x=beam.point1.x,
-                            y=beam.point1.y,
-                            z=beam.point1.z,
-                        ),
-                        point2=Point3D(
-                            x=beam.point2.x,
-                            y=beam.point2.y,
-                            z=beam.point2.z,
-                        ),
-                    )
-                )
-
-            return success_response(
-                DualCSVImportResponse(
-                    success=True,
-                    message=f"Imported {len(beams_out)} beams from dual CSV files",
-                    beam_count=len(beams_out),
-                    beams=beams_out,
-                    format_detected=detected,
-                    warnings=[],
-                    unmatched_beams=[],
-                    unmatched_forces=[],
-                    normalization_ledger=ledger_payload,
-                    issues=[],
-                )
+            return _lossless_import_response(
+                import_result=import_result,
+                stirrup_diameter_mm=stirrup_diameter_mm,
+                tension_bar_diameter_mm=tension_bar_diameter_mm,
+                dual=True,
             )
         finally:
             import os

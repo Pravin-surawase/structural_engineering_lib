@@ -9,14 +9,16 @@
 
 ## Start here
 
-**[F14 · Delivery and regression](#f14-one-answer-across-supported-interfaces) is in progress.**
-[Saved inputs](#f14-saved-input-results) and [output checks](#f14-output-results) recorded. Continue with adapters and final installed checks.
+**[F14 · Delivery and regression](#f14-installed-results) completes the source and local installation review.**
+See [saved inputs](#f14-saved-input-results), [outputs](#f14-output-results)
+and [file coverage](#file-coverage-and-retention). Live Windows ETABS and
+office workbook verification remain open.
 F13 source checks cover [candidate eligibility](#f13-candidate-results)
 and [optimisation and repeated work](#f13-optimisation-results).
 Preserve the [F11 member decisions](#f11-member-decision-results),
 [F12 load path](#f12-load-transfer-results) and [L1-B2 failures](#f12-joint-continuity-results).
 
-- [Remaining work and exit criteria](#remaining-work-through-f14)
+- [Review sequence and exit criteria](#remaining-work-through-f14)
 - [What to check in each full read](#one-review-per-engineering-decision)
 - [Responsibility boundaries](../architecture/unified-architecture-v1.md#where-engineering-decisions-belong)
   and [file register](../verification/python-file-review.csv)
@@ -261,7 +263,7 @@ its identity made summaries ineligible. Direct results, summaries, JSON,
 applicable checked exports and restored status envelopes agreed on the
 candidate. [Recovery steps](../migration/python-compatibility-review.md#saved-input-and-result-compatibility)
 and the delivery round-trip tests cover the corrections. Retain wrappers
-while the remaining consumers are checked. No publication or project approval.
+for existing consumers. No publication or project approval.
 
 ### F14 output results
 
@@ -299,41 +301,119 @@ CSV cells or JSON nulls with reasons. Do not substitute zero or 9999.
   saved cases into invented HTTP requests.
 
 These checks cover software delivery. Reopening a file in a parser does
-not qualify a drawing for construction. Recheck on the final installation.
+not qualify a drawing for construction. See the [final installation](#f14-installed-results).
 
-### Scope of the remaining reads
+### F14 installed results
 
-The [register](../verification/python-file-review.csv) records 439 full
-reads and 26 pending out of 465 files. All 106 routed to F11, 48 routed
-to F12 and 37 routed to F13 have full reads. F14 started at `4f7dafd4`
-with 353 reads and 79 changed files. The first batch covered 65 first reads
-and 14 rereads. After updating the recorded revisions, 346 matched that base.
-After six library edits, 340 matched and 78 differed. The second batch
-covered 21 first reads and 12 rereads. After recording them at `8ad21475`,
-367 matched that base. After 22 edits, 345 match and 94 differ.
-Reconcile each changed file with its evidence and reread it fully when
-its decision is in scope. Unchanged files can have different callers.
+**Recompute across the two actual packages.** On Python 3.11 the final
+local wheel SHA-256 is
+`93d833bd2dcd35713c06a0f44c9808ef37cbd29c04f971718e4432ccc0214cfe`.
+Its Python and JSON identity is
+`ac4fdb99f188fd6cbeb28a68e86c48bd55771acaa66bca86b1bcde5518de9d29`.
+It still reports 0.35.0. This is a local verification artifact.
+The public release is unchanged.
 
-| Initial routing | First reads pending | Where to finish them |
-|---|---:|---|
-| F01 | 6 | Trace analysis snapshots, import accounting and adapter decisions. |
-| F02–F10 | 0 | Reopen a calculation when its callers, inputs, evidence or assumptions change. Preserve the independent studies. |
-| F11 | 0 | [Member decisions](#f11-member-decision-results) checked. Preserve affected controls. |
-| F12 | 0 | [Load transfer](#f12-load-transfer-results) and [joint continuity](#f12-joint-continuity-results) checked. Preserve the failed cage. |
-| F13 | 0 | [Candidate checks](#f13-candidate-results) and [optimisation](#f13-optimisation-results) checked. |
-| F14 | 20 | Adapters, integration boundaries and installed workflows. |
+- Repeated the [saved controls](#f14-saved-input-results) and both writer
+  directions on the final installation. The 338 alone give 87 PASS, 104
+  FAIL, 107 HOLD, 28 STALE, seven NOT_EVALUATED and five rejected requests.
+  The 13 family requests add eight PASS, two FAIL and three HOLD. V100 is
+  the only change of overall disposition since publication. The 21 checked
+  projection differences still reproduce on the old reader with either
+  writer. The new reader has none. Do not reuse the old outputs.
+- Repeated all 802 applicable [output requests](#f14-output-results)
+  including the 272 schedule lines. Repeated the 15 ASGI comparisons with
+  the candidate package loaded ahead of the source tree. The HTTP app
+  itself runs from source. These are scope-specific paths. Most stored
+  section and detailing requests have no equivalent HTTP contract.
+- Exercised 29 installation controls in the base environment and in each
+  separate `report`, `xlsx`, `validation`, `dxf`, `render`, `pdf` and `pmm`
+  environment. Ran the CLI design, detailing and schedule commands,
+  plus DXF where installed. Additional probes covered three HTML templates
+  and stale results, literal worksheet projection and formula rejection,
+  schema validation, PNG and PDF creation, and the four-bar layout.
+  This is a functional sample of the relevant extras. Release-wide
+  dependency and security qualification remains separate.
 
-Prioritise shared rules and high-consequence consumers before wrappers.
-All [24 service modules](../architecture/unified-architecture-v1.md#shared-decisions-to-trace-first)
-selected for ownership review have full reads. Classify by the work a function performs.
-A service path alone does not prove a misplaced equation.
+**Repair the transfer of actions.** The CSV readers collapsed extrema
+independently and could lose the case, axial force or a companion action.
+One reducer now retains signed extrema and their companions. With moment and shear
+pairs (−140 kNm, +35 kN) at station 1 and (+50 kNm, −80 kN) at station 4,
+the largest magnitudes are 140 and 80. Never treat that pair as one
+station. The 27 CSV and 12 legacy controls check generic, ETABS, SAFE
+and STAAD imports, a 215 kN axial extremum, conflicting dimensions,
+duplicate stations, unsupported actions and correction after rejection.
+The strict workflow refuses ambiguous records. A bending-only job or HTTP
+preview refuses a nonzero axial action. Keep permissive standalone previews
+and the legacy geometry filter separate from the checked import ledger.
 
-Reconcile tracked paths, `first_review`, `reading` and the Git blobs at
-`read_at` and the candidate at each handoff. Address a decision-changing
-gap in the current workflow. Otherwise route the remaining read to its
-owner within F14. At F14 report any unread, changed or unverified
-scope explicitly. Avoid repeating unrelated numerical studies to increase
-the count.
+**Verify the evidence behind a snapshot.** A valid document digest could
+coexist with different source rows, local axes, releases, case status or
+combination factors. Reconcile the retained getter, member, case, row
+ledger and normalized values after validating the digests. Preserve stale
+or unbound status on a blocked import. Check the two WP10 reference
+snapshots and 17 contradictions in JSON and both compressed formats.
+All four original rows retain all six signed actions. For example, the
+first becomes (−12, 45, −3) kN and (4, −5, 125) kNm. Thirteen contradictions
+previously completed and four others incorrectly reported current data.
+The compact legacy factor accepts a single literal multiplier and name.
+Use the structured format for multiple terms.
+
+**Check acquisition and demand separately.** In offline W2 and W3 controls
+preserve eight station rows from two members and two selections. Check the
+model lock, [present units](https://docs.csiamerica.com/help-files/etabs-api-2016/html/cff40d28-9b1a-7f00-cfb9-0386da2464cc.htm),
+restoration, active selection, payload, counts and dispositions. Check
+completion of every nested case. For this concurrent beam route require
+additive combinations throughout. Non-additive combinations can support
+independent comparison only. See [CSI combination types](https://docs.csiamerica.com/help-files/etabs-api-2016/html/9b7b8b57-402c-cb56-0579-0f4939f1f19e.htm)
+and the [analysis reference](https://docs.csiamerica.com/manuals/etabs/Analysis%20Reference.pdf#page=374).
+Twelve incorrect acceptances now fail and three positive controls remain.
+The [source receipt](../verification/etabs-w3-demand-sources.json)
+preserves the boundary of the prior Windows evidence. A signed joint
+readback alone does not establish concurrent design demand.
+
+**Check the workbook boundary.** Twenty controls cover unknown action
+columns, harmless notes, edited evidence, CSV row loss and detailing.
+Bind the retained replay to the original bundle again at export. Keep
+the stated 444 mm effective depth and 150 mm pitch throughout the
+example. A legacy schedule is a review preview. Failures and unresolved
+statuses cannot be issued. A requested drawing needs its dependency.
+
+**Still open.** Repeat against an authorised Windows ETABS installation
+and the same model, result revision and office workbook before claiming
+application parity. Check the actual axes, units, stations, source
+selection and restoration. No live application or engineering approval
+is inferred from offline doubles, archived vectors or file parsing.
+G+1 remains on HOLD and D13D remains paused.
+
+### File coverage and retention
+
+Across three batches, 65 + 21 + 26 first reads and 14 + 12 + 1 rereads
+closed the 112-file queue at `4f7dafd4`. All 465 tracked Python paths in
+the [register](../verification/python-file-review.csv) have full reads.
+The last batch covers 23,977 lines and 555 definitions at `3837efcf`.
+The [layer checker](../architecture/unified-architecture-v1.md) covers
+323 of the files. The 140 outside its roots and two explicit exclusions
+also have full reads. Retain separate import and ownership checks.
+
+Compare each file with the Git blob at its recorded `read_at`, preserving
+the actual pre-edit review base. Of 79 changes present at entry, 12
+owners were fully reread and 67 map to earlier F11–F13 corrections.
+Of the final 465, 361 match the last full read. The other 104 comprise
+those 67 earlier changes and 37 changed paths across the three F14
+batches, counting the beam result owner once. Review the intervening
+diff and linked decision when reusing a study. The register distinguishes historical
+reads and subsequent corrections from full reads of unchanged files.
+
+The local wheel contains 457 of those modules and nine data, template
+and typing files, byte-identical to source. The source README, two
+migration fixtures, two other-code placeholders and four research files
+are intentionally outside the wheel. Both base installs loaded the same
+456 modules and 3,751 declared names. The optional P-M-M module required
+its extra on both. All 250 service API names resolve identically through
+the package root and compatibility module within each installation.
+Retain public paths, generated surfaces and wrappers. Consolidate
+equivalent work internally. No external caller migration or safe public
+removal has been demonstrated. See [upgrade and recovery](../migration/python-compatibility-review.md#after-0350).
 
 ## Earlier work and outstanding evidence
 

@@ -480,3 +480,107 @@ def test_raw_model_and_force_rows_cannot_share_one_disposition() -> None:
     result = parse_analysis_snapshot_json(_snapshot_payload(document))
     assert result.snapshot is None
     assert result.diagnostics[0].code == "ETABS.ROW_ACCOUNTING"
+
+
+@pytest.mark.parametrize(
+    "source", ["wp10-vectors.json", "wp10-normalization-vectors.json"]
+)
+@pytest.mark.parametrize(
+    ("path", "change"),
+    [
+        ("/freshness/state", "stale"),
+        ("/freshness/state", "unbound"),
+        ("/members/0/source_label", "other"),
+        ("/axes/0/physical_top_face", "negative_local_2"),
+        ("/load_combinations/0/factors/0/scale_factor", -1.5),
+        ("/load_cases/0/status", "not_finished"),
+        ("/load_combinations/0/combination_kind", "envelope"),
+    ],
+)
+def test_portable_artifact_identity_does_not_replace_its_source_evidence(
+    source, path, change
+):
+    original = json.loads(FIXTURE_PATH.with_name(source).read_bytes())["valid_snapshot"]
+    document = copy.deepcopy(original)
+    _mutate(document, [{"operation": "replace", "path": path, "value": change}])
+    for decoder, content in (
+        (parse_analysis_snapshot_json, _snapshot_payload(document)),
+        (
+            parse_analysis_snapshot_transport,
+            _compact_transport(_compact_rows(document)),
+        ),
+        (
+            parse_analysis_snapshot_transport,
+            b"STRUCTSNAP-GZIP-1\n"
+            + gzip.compress(_snapshot_payload(document), mtime=0),
+        ),
+    ):
+        result = decoder(content)
+        assert result.snapshot is None and result.operation_state == "fenced"
+        assert result.diagnostics[0].code != "SNAPSHOT.HASH_MISMATCH"
+        if path == "/freshness/state":
+            assert result.freshness == change
+    assert (
+        parse_analysis_snapshot_json(_snapshot_payload(original)).snapshot is not None
+    )
+
+
+@pytest.mark.parametrize("edit", ["matrix", "release", "getter", "material"])
+def test_normalized_source_and_physical_assignments_must_agree(edit):
+    document = json.loads(
+        FIXTURE_PATH.with_name("wp10-normalization-vectors.json").read_bytes()
+    )["valid_snapshot"]
+    raw = document["raw_capture"]
+    if edit == "matrix":
+        # A proper rotation, but for a different frame.
+        document["axes"][0]["source_to_common"] = {
+            "row_1": [1, 0, 0],
+            "row_2": [0, 1, 0],
+            "row_3": [0, 0, 1],
+        }
+    elif edit == "release":
+        document["members"][0]["releases"]["end_j"]["r2"] = False
+    elif edit == "material":
+        document["materials"][0]["material_kind"] = "steel"
+    else:
+        meta = next(
+            r["fields"]["data"]
+            for r in raw["model_records"]
+            if r["record_kind"] == "model_metadata"
+        )
+        getter = next(
+            g
+            for g in meta["projection"]["getter_evidence"]
+            if g["operation"] == "Results.FrameForce"
+        )
+        getter["outputs"][-1][1] = 9  # M3 was -9 kNm
+        digest = raw_capture_sha256(raw)
+        for record in (raw, document["source_identity"]):
+            record.update(
+                raw_capture_id=f"raw_capture_id:{CANONICALIZATION_VERSION}:{digest}",
+                raw_capture_sha256=digest,
+            )
+    result = parse_analysis_snapshot_json(_snapshot_payload(document))
+    assert result.snapshot is None
+    assert result.diagnostics[0].code == "ETABS.MAPPING_UNRESOLVED"
+
+
+def test_previously_excluded_force_cannot_be_accepted_as_a_point():
+    document = copy.deepcopy(FIXTURE["valid_snapshot"])
+    ledger = document["row_ledger"]
+    excluded = next(
+        row for row in ledger["rows"] if row["disposition"] == "approved_exclusion"
+    )
+    excluded.update(
+        record_kind="point",
+        canonical_id="unknown",
+        disposition="accepted",
+        reason_code=None,
+        approval_reference=None,
+    )
+    ledger["approved_exclusion_count"] -= 1
+    ledger["accepted_count"] += 1
+    result = parse_analysis_snapshot_json(_snapshot_payload(document))
+    assert (
+        result.snapshot is None and result.diagnostics[0].code == "ETABS.ROW_ACCOUNTING"
+    )

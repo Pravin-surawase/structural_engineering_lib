@@ -816,3 +816,60 @@ def test_caller_defined_demand_blocks_duplicate_contributing_rows() -> None:
         ref.action_row_ids == ("station:1", "station:0")
         for ref in accepted.snapshot.governing_references
     )
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["unfinished", "status conflict", "envelope", "native envelope", "native additive"],
+)
+def test_nested_demand_requires_finished_additive_sources(change):
+    request = _catalogue_request()
+    if change in {"unfinished", "status conflict"}:
+        dead, live = request.analysis_statuses
+        state = (
+            AnalysisStateV1.NOT_FINISHED
+            if change == "unfinished"
+            else AnalysisStateV1.FINISHED
+        )
+        live = live.model_copy(update={"raw_status_code": 3, "state": state})
+        request = request.model_copy(update={"analysis_statuses": (dead, live)})
+    else:
+        raw, label = {
+            "envelope": ("Envelope", "ENVELOPE"),
+            "native envelope": ("eComboType:1", "ECOMBOTYPE_1"),
+            "native additive": ("eComboType:0", "ECOMBOTYPE_0"),
+        }[change]
+        inner, outer = request.response_combinations
+        inner = inner.model_copy(update={"raw_type": raw, "normalized_type": label})
+        inner = inner.model_copy(
+            update={"definition_sha256": etabs_w3._definition_sha(inner)}
+        )
+        request = request.model_copy(update={"response_combinations": (inner, outer)})
+    catalogue = etabs_w3.build_etabs_result_catalogue_v1(request).catalogue
+    assert catalogue is not None
+    baseline = _baseline()
+    scenario, rules = _scenario_and_rules(catalogue, baseline)
+    demand = etabs_w3.BeamDemandDerivationRequestV1(
+        baseline=baseline, catalogue=catalogue, scenario=scenario, envelope_rules=rules
+    )
+    result = etabs_w3.derive_beam_demand_snapshot_v1(demand)
+    if change == "native additive":
+        assert result.snapshot is not None
+        return
+    assert result.snapshot is None
+    if "envelope" not in change:
+        assert result.issues[0].code == "SCENARIO_CASE_NOT_FINISHED"
+        return
+    assert result.issues[0].code == "SCENARIO_COMBINATION_NOT_CONCURRENT"
+    comparison = scenario.model_copy(
+        update={
+            "purpose": BeamDemandPurposeV1.COMPARISON,
+            "required_components": rules[1].components,
+            "envelope_rule_ids": (rules[1].rule_id,),
+        }
+    )
+    check = etabs_w3.derive_beam_demand_snapshot_v1(
+        demand.model_copy(update={"scenario": comparison})
+    )
+    assert check.snapshot is not None
+    assert not any(r.is_concurrent for r in check.snapshot.governing_references)

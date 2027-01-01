@@ -337,3 +337,55 @@ def test_etabs_dual_csv_checks_explicit_source_ids(client, force_id, status):
         (issue,) = body["error"]["details"]["issues"]
         assert issue["code"] == "import.source_id_mismatch"
         assert issue["path"] == "forces.rows[2].unique_name"
+
+
+@pytest.mark.parametrize("dual", [False, True])
+def test_import_preview_rejects_conflicting_bars_or_axial_and_keeps_signs(client, dual):
+    geometry = (
+        "BeamID,Story,b,D,Span_m,fck,fy,Cover,Stirrup_Dia,tension_bar_diameter_mm"
+    )
+    values = "B1,L1,300,500,4.5,25,500,40,12,32"
+
+    def send(axial, link, bar):
+        if dual:
+            files = {
+                "geometry_file": ("g.csv", f"{geometry}\n{values}\n", "text/csv"),
+                "forces_file": (
+                    "f.csv",
+                    f"BeamID,Story,Mu,Vu,Pu\nB1,L1,-115,45,{axial}\n",
+                    "text/csv",
+                ),
+            }
+        else:
+            files = {
+                "file": (
+                    "one.csv",
+                    f"{geometry},Mu,Vu,Pu\n{values},-115,45,{axial}\n",
+                    "text/csv",
+                )
+            }
+        return client.post(
+            "/api/v1/import/" + ("dual-csv" if dual else "csv"),
+            params={"format_hint": "generic"},
+            data={
+                "fck_mpa": 25,
+                "fy_mpa": 500,
+                "cover_mm": 40,
+                "stirrup_diameter_mm": link,
+                "tension_bar_diameter_mm": bar,
+            },
+            files=files,
+        )
+
+    for trial in [(-20, 12, 32), (0, 8, 32), (0, 12, 16)]:
+        response = send(*trial)
+        assert response.status_code == 422
+        assert response.json()["data"] is None
+    (row,) = unwrap(send(0, 12, 32))["beams"]
+    source = row["source_metadata"]
+    assert source["force_envelope"]["moment_signed_knm"] == -115
+    assert source["effective_depth_basis"] == {
+        "clear_cover_mm": 40,
+        "stirrup_diameter_mm": 12,
+        "tension_bar_diameter_mm": 32,
+    }

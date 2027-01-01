@@ -34,6 +34,7 @@ import logging
 import math
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -201,7 +202,7 @@ class ETABSAdapter(InputAdapter):
         # A shared physical alias alone does not introduce a second force basis.
         if raw_columns - precomputed_columns and precomputed_columns:
             return "mixed"
-        if "mu_max" in columns or "vu_max" in columns:
+        if precomputed_columns:
             return "precomputed"
         if "m3" in columns and "v2" in columns:
             return "raw"
@@ -396,7 +397,9 @@ class ETABSAdapter(InputAdapter):
                 input_rows += 1
                 # Skip non-beam elements
                 frame_type_col = column_map.get("frame_type")
-                if frame_type_col and row.get(frame_type_col, "").lower() not in (
+                if frame_type_col and (
+                    row.get(frame_type_col) or ""
+                ).strip().lower() not in (
                     "beam",
                     "",
                 ):
@@ -446,7 +449,7 @@ class ETABSAdapter(InputAdapter):
                 # Extract source ID
                 source_id_col = column_map.get("unique_name")
                 source_id = (
-                    row.get(source_id_col, "").strip() if source_id_col else None
+                    (row.get(source_id_col) or "").strip() if source_id_col else None
                 )
 
                 # Extract angle
@@ -507,200 +510,166 @@ class ETABSAdapter(InputAdapter):
             ValueError: If required columns are missing
             FileNotFoundError: If file doesn't exist
         """
-        path = Path(source)
-        if not path.exists():
-            raise FileNotFoundError(f"File not found: {path}")
-
-        # Collect envelope values per beam/case
-        envelopes: dict[tuple[str, str, str], dict[str, Any]] = {}
-
-        with open(path, encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f)
-            headers = reader.fieldnames or []
-            column_map = self._build_column_map(headers, self.FORCES_COLUMNS)
-
-            force_format = self.classify_force_columns(column_map)
-            if force_format == "mixed":
-                raise ValueError(
-                    "Conflicting ETABS force formats: raw station components and "
-                    "precomputed extrema must be supplied in separate artifacts. "
-                    f"Source headers: {headers}"
-                )
-            is_vba_envelope = force_format == "precomputed"
-
-            if is_vba_envelope:
-                # VBA envelope format - pre-computed envelope values
-                required = ["beam_id"]
-            elif force_format == "raw":
-                # Raw ETABS format with station data
-                required = ["beam_id", "case_id", "station", "m3", "v2"]
-            else:
-                raise ValueError(
-                    "Could not detect format. Need either M3/V2 columns "
-                    "(raw ETABS) or Mu_max_kNm/Vu_max_kN columns (VBA envelope). "
-                    f"Available: {list(column_map.keys())}"
-                )
-
-            missing = [r for r in required if r not in column_map]
-            if missing:
-                raise ValueError(
-                    f"Missing required columns: {missing}. "
-                    f"Available: {list(column_map.keys())}"
-                )
-
-            input_rows = 0
-            for row_number, row in enumerate(reader, start=2):
-                input_rows += 1
-                try:
-                    beam_id = row[column_map["beam_id"]].strip()
-                    story_col = column_map.get("story")
-                    story = row.get(story_col, "").strip() if story_col else ""
-                    if not beam_id:
-                        raise ValueError("beam_id must be non-empty")
-
-                    def finite_value(
-                        column: str | None,
-                        *,
-                        default: float = 0.0,
-                        current_row: Mapping[str, str | None] = row,
-                    ) -> float:
-                        if column is None:
-                            return default
-                        raw = current_row.get(column, "")
-                        if raw is None or not str(raw).strip():
-                            raise ValueError(f"{column} is missing")
-                        value = float(raw)
-                        if not math.isfinite(value):
-                            raise ValueError(f"{column} must be finite")
-                        return value
-
-                    if is_vba_envelope:
-                        # VBA envelope format - values already enveloped
-                        case_id = "Envelope"  # Default case name for envelope data
-
-                        # Get Mu - try mu_max first, then use max of mu_max and mu_min
-                        mu_max_col = column_map.get("mu_max")
-                        mu_min_col = column_map.get("mu_min")
-
-                        mu = 0.0
-                        mu_signed = 0.0
-                        if mu_max_col:
-                            mu_max_signed = finite_value(mu_max_col)
-                            mu = abs(mu_max_signed)
-                            mu_signed = mu_max_signed
-                        if mu_min_col:
-                            mu_min_signed = finite_value(mu_min_col)
-                            if abs(mu_min_signed) > mu:
-                                mu = abs(mu_min_signed)
-                                mu_signed = mu_min_signed
-
-                        # Get Vu
-                        vu_col = column_map.get("vu_max")
-                        vu_signed = finite_value(vu_col) if vu_col else 0.0
-                        vu = abs(vu_signed)
-
-                        key = (beam_id, story, case_id)
-                        envelopes[key] = {
-                            "beam_id": beam_id,
-                            "story": story,
-                            "case_id": case_id,
-                            "mu_max": mu,
-                            "vu_max": vu,
-                            "pu_max": 0.0,
-                            "station_count": 1,
-                            "moment_signed_knm": mu_signed,
-                            "shear_signed_kn": vu_signed,
-                            "envelope_basis": "source_precomputed_extrema_provenance_unavailable",
-                        }
-
-                    else:
-                        # Raw ETABS format - need to compute envelope
-                        case_id = row[column_map["case_id"]].strip()
-                        if not case_id:
-                            raise ValueError("case_id must be non-empty")
-
-                        station = finite_value(column_map["station"])
-                        m3_signed = finite_value(column_map["m3"])
-                        v2_signed = finite_value(column_map["v2"])
-                        m3 = abs(m3_signed)
-                        v2 = abs(v2_signed)
-
-                        p_col = column_map.get("p")
-                        p_signed = finite_value(p_col) if p_col else 0.0
-                        p = abs(p_signed)
-
-                        key = (beam_id, story, case_id)
-
-                        if key not in envelopes:
-                            envelopes[key] = {
-                                "beam_id": beam_id,
-                                "story": story,
-                                "case_id": case_id,
-                                "mu_max": m3,
-                                "vu_max": v2,
-                                "pu_max": p,
-                                "station_count": 1,
-                                "moment_signed_knm": m3_signed,
-                                "moment_station": station,
-                                "shear_signed_kn": v2_signed,
-                                "shear_station": station,
-                                "shear_at_moment_station_kn": v2_signed,
-                                "moment_at_shear_station_knm": m3_signed,
-                                "envelope_basis": "independent_absolute_extrema_with_concurrent_values",
-                            }
-                        else:
-                            env = envelopes[key]
-                            if m3 > env["mu_max"]:
-                                env["mu_max"] = m3
-                                env["moment_signed_knm"] = m3_signed
-                                env["moment_station"] = station
-                                env["shear_at_moment_station_kn"] = v2_signed
-                            if v2 > env["vu_max"]:
-                                env["vu_max"] = v2
-                                env["shear_signed_kn"] = v2_signed
-                                env["shear_station"] = station
-                                env["moment_at_shear_station_knm"] = m3_signed
-                            env["pu_max"] = max(env["pu_max"], p)
-                            env["station_count"] += 1
-
-                except (KeyError, TypeError, ValueError) as exc:
-                    raise ValueError(f"ETABS forces row {row_number}: {exc}") from exc
-
-            if input_rows == 0:
-                raise ValueError("ETABS forces CSV has headers but no data rows")
-
-        # Convert to BeamForces models
-        forces: list[BeamForces] = []
-        for env in envelopes.values():
-            # Build ID matching BeamGeometry format
-            beam_id = env["beam_id"]
-            story = env["story"]
-            full_id = f"{beam_id}_{story}" if story else beam_id
-
-            forces.append(
-                BeamForces(
-                    id=full_id,
-                    load_case=env["case_id"],
-                    mu_knm=env["mu_max"],
-                    vu_kn=env["vu_max"],
-                    pu_kn=env["pu_max"],
-                    station_count=env["station_count"],
-                    moment_signed_knm=env.get("moment_signed_knm"),
-                    moment_station=env.get("moment_station"),
-                    shear_signed_kn=env.get("shear_signed_kn"),
-                    shear_station=env.get("shear_station"),
-                    shear_at_moment_station_kn=env.get("shear_at_moment_station_kn"),
-                    moment_at_shear_station_knm=env.get("moment_at_shear_station_knm"),
-                    envelope_basis=env.get("envelope_basis"),
-                )
-            )
-
-        return forces
+        return _load_envelopes(source, self)
 
 
 # =============================================================================
 # Manual Input Adapter
 # =============================================================================
+
+
+@dataclass
+class _StationEnvelope:
+    count: int = 0
+    axial: float = 0.0
+    moment_row: tuple[float, float, float | None] = (0.0, 0.0, None)
+    shear_row: tuple[float, float, float | None] = (0.0, 0.0, None)
+
+    def include(
+        self, moment: float, shear: float, axial: float, station: float | None
+    ) -> None:
+        row = moment, shear, station
+        if not self.count or abs(moment) > abs(self.moment_row[0]):
+            self.moment_row = row
+        if not self.count or abs(shear) > abs(self.shear_row[1]):
+            self.shear_row = row
+        self.axial = max(self.axial, abs(axial))
+        self.count += 1
+
+    def to_forces(
+        self, label: str, story: str, case: str, *, precomputed: bool
+    ) -> BeamForces:
+        moment, v_at_m, m_station = self.moment_row
+        m_at_v, shear, v_station = self.shear_row
+        return BeamForces(
+            id=f"{label}_{story}" if story else label,
+            load_case=case,
+            station_count=self.count,
+            mu_knm=abs(moment),
+            vu_kn=abs(shear),
+            pu_kn=self.axial,
+            moment_signed_knm=moment,
+            shear_signed_kn=shear,
+            moment_station=m_station,
+            shear_station=v_station,
+            shear_at_moment_station_kn=None if precomputed else v_at_m,
+            moment_at_shear_station_knm=None if precomputed else m_at_v,
+            envelope_basis=(
+                "source_precomputed_extrema_provenance_unavailable"
+                if precomputed
+                else "independent_absolute_extrema_with_concurrent_values"
+            ),
+        )
+
+
+def _load_envelopes(
+    source: Path | str, adapter: ETABSAdapter | SAFEAdapter | STAADAdapter
+) -> list[BeamForces]:
+    """Reduce explicit station rows without combining their signed companions.
+
+    Standalone preview formats retain their historical missing-column rules.
+    Lossless import requires complete rows and unique station identities first.
+    """
+    etabs, safe = isinstance(adapter, ETABSAdapter), isinstance(adapter, SAFEAdapter)
+    groups: dict[tuple[str, str, str], _StationEnvelope] = {}
+    path = Path(source)
+    if not path.exists():
+        raise FileNotFoundError(f"File not found: {path}")
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        headers = reader.fieldnames or []
+        fields = adapter._build_column_map(headers, adapter.FORCES_COLUMNS)
+        kind = ETABSAdapter.classify_force_columns(fields)
+        if kind == "mixed":
+            raise ValueError(
+                f"Conflicting {adapter.name} force formats: raw station components and precomputed extrema must be supplied in separate artifacts. Source headers: {headers}"
+            )
+        envelope = kind == "precomputed"
+        if kind == "unknown":
+            if etabs:
+                raise ValueError(
+                    "Could not detect format. Need either M3/V2 columns (raw ETABS) or Mu_max_kNm/Vu_max_kN columns (VBA envelope)."
+                )
+            raise ValueError(f"Missing force columns. Available: {headers}")
+        required = ["beam_id"]
+        if not envelope:
+            if etabs or safe:
+                required.append("case_id")
+            if etabs:
+                required.append("station")
+            required.extend(["m3", "v2"])
+        missing = [k for k in required if k not in fields]
+        if missing:
+            raise ValueError(
+                f"Missing required columns: {missing}. Available: {headers}"
+            )
+        seen: set[tuple[str, str, str, float]] = set()
+        for line, row in enumerate(reader, start=2):
+
+            def token(key: str, current: Mapping[str, str | None] = row) -> str:
+                return (current.get(fields[key]) or "").strip() if key in fields else ""
+
+            def number(key: str, read: Any = token) -> float:
+                if key not in fields:
+                    return 0.0
+                val = read(key)
+                if not val:
+                    raise ValueError(f"{fields[key]} is missing")
+                value = float(val)
+                if not math.isfinite(value):
+                    raise ValueError(f"{fields[key]} must be finite")
+                return value
+
+            try:
+                label, story = token("beam_id"), token("story")
+                if not label:
+                    raise ValueError("beam_id must be non-empty")
+                case = token("case_id")
+                if envelope and etabs:
+                    case = "Envelope"
+                elif "case_id" in required and not case:
+                    raise ValueError("case_id must be non-empty")
+                elif not case:
+                    case = "Envelope" if safe else "Default"
+                axial = abs(number("p"))
+                if envelope:
+                    moment = max(
+                        (number(k) for k in ("mu_max", "mu_min") if k in fields),
+                        key=abs,
+                        default=0.0,
+                    )
+                    shear = number("vu_max")
+                    station = None
+                else:
+                    moment, shear = number("m3"), number("v2")
+                    station = number("station") if "station" in fields else None
+                    if station is not None and station < 0:
+                        raise ValueError("Station cannot be negative")
+            except (KeyError, TypeError, ValueError) as exc:
+                if not etabs and "station" not in fields and not envelope:
+                    # Preserve the standalone, station-free preview only.
+                    continue
+                raise ValueError(f"{adapter.name} forces row {line}: {exc}") from exc
+            key = (label, story, case)
+            if envelope and key in groups:
+                raise ValueError(
+                    f"{adapter.name} forces row {line}: duplicate envelope for {key}"
+                )
+            if station is not None:
+                record = (*key, station)
+                if record in seen:
+                    raise ValueError(
+                        f"{adapter.name} forces row {line}: duplicate station for {key}"
+                    )
+                seen.add(record)
+            if key not in groups:
+                groups[key] = _StationEnvelope()
+            groups[key].include(moment, shear, axial, station)
+    if etabs and not groups:
+        raise ValueError("ETABS forces CSV has headers but no data rows")
+    return [
+        group.to_forces(*key, precomputed=envelope) for key, group in groups.items()
+    ]
 
 
 class ManualInputAdapter(InputAdapter):
@@ -859,6 +828,7 @@ class SAFEAdapter(InputAdapter):
         "p": ["P", "Axial", "N", "AxialForce"],
         # SAFE envelope format (pre-computed)
         "mu_max": ["Mu_max", "MuMax", "M22_max", "MaxMoment"],
+        "mu_min": ["Mu_min", "MuMin", "M22_min", "MinMoment"],
         "vu_max": ["Vu_max", "VuMax", "V23_max", "MaxShear"],
     }
 
@@ -1056,114 +1026,7 @@ class SAFEAdapter(InputAdapter):
             ValueError: If required columns are missing
             FileNotFoundError: If file doesn't exist
         """
-        path = Path(source)
-        if not path.exists():
-            raise FileNotFoundError(f"File not found: {path}")
-
-        envelopes: dict[tuple[str, str, str], dict[str, Any]] = {}
-
-        with open(path, encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f)
-            headers = reader.fieldnames or []
-            column_map = self._build_column_map(headers, self.FORCES_COLUMNS)
-
-            # Detect format: envelope vs station data
-            is_envelope = "mu_max" in column_map or "vu_max" in column_map
-            is_station_data = "m3" in column_map and "v2" in column_map
-
-            if is_envelope:
-                required = ["beam_id"]
-            elif is_station_data:
-                required = ["beam_id", "case_id", "m3", "v2"]
-            else:
-                raise ValueError(
-                    "Missing force columns. Expected M22/V23 or Mu_max/Vu_max. "
-                    f"Available: {list(column_map.keys())}"
-                )
-
-            missing = [r for r in required if r not in column_map]
-            if missing:
-                raise ValueError(
-                    f"Missing required columns: {missing}. "
-                    f"Available: {list(column_map.keys())}"
-                )
-
-            for row in reader:
-                try:
-                    beam_id = row[column_map["beam_id"]].strip()
-                    story_col = column_map.get("story")
-                    story = row.get(story_col, "").strip() if story_col else ""
-
-                    if is_envelope:
-                        case_col = column_map.get("case_id")
-                        case_id = (row.get(case_col) or "").strip() if case_col else ""
-                        case_id = case_id or "Envelope"
-
-                        mu_col = column_map.get("mu_max")
-                        vu_col = column_map.get("vu_max")
-
-                        mu = abs(float(row.get(mu_col, 0) or 0)) if mu_col else 0.0
-                        vu = abs(float(row.get(vu_col, 0) or 0)) if vu_col else 0.0
-
-                        key = (beam_id, story, case_id)
-                        envelopes[key] = {
-                            "beam_id": beam_id,
-                            "story": story,
-                            "case_id": case_id,
-                            "mu_max": mu,
-                            "vu_max": vu,
-                            "pu_max": 0.0,
-                            "station_count": 1,
-                        }
-                    else:
-                        case_id = row[column_map["case_id"]].strip()
-                        m3 = abs(float(row[column_map["m3"]]))
-                        v2 = abs(float(row[column_map["v2"]]))
-
-                        p_col = column_map.get("p")
-                        p = abs(float(row.get(p_col, 0))) if p_col else 0.0
-
-                        key = (beam_id, story, case_id)
-
-                        if key not in envelopes:
-                            envelopes[key] = {
-                                "beam_id": beam_id,
-                                "story": story,
-                                "case_id": case_id,
-                                "mu_max": m3,
-                                "vu_max": v2,
-                                "pu_max": p,
-                                "station_count": 1,
-                            }
-                        else:
-                            env = envelopes[key]
-                            env["mu_max"] = max(env["mu_max"], m3)
-                            env["vu_max"] = max(env["vu_max"], v2)
-                            env["pu_max"] = max(env["pu_max"], p)
-                            env["station_count"] += 1
-
-                except (KeyError, ValueError):
-                    continue
-
-        # Convert to BeamForces models
-        forces: list[BeamForces] = []
-        for env in envelopes.values():
-            beam_id = env["beam_id"]
-            story = env["story"]
-            full_id = f"{beam_id}_{story}" if story else beam_id
-
-            forces.append(
-                BeamForces(
-                    id=full_id,
-                    load_case=env["case_id"],
-                    mu_knm=env["mu_max"],
-                    vu_kn=env["vu_max"],
-                    pu_kn=env["pu_max"],
-                    station_count=env["station_count"],
-                )
-            )
-
-        return forces
+        return _load_envelopes(source, self)
 
 
 class STAADAdapter(InputAdapter):
@@ -1221,6 +1084,7 @@ class STAADAdapter(InputAdapter):
     # Column mappings for forces
     FORCES_COLUMNS: dict[str, list[str]] = {
         "beam_id": ["Member", "Beam", "Element", "MemberNo", "Memb"],
+        "story": ["Story", "Level", "Floor", "Group"],
         "case_id": [
             "LC",
             "Load",
@@ -1493,118 +1357,35 @@ class STAADAdapter(InputAdapter):
             ValueError: If required columns are missing
             FileNotFoundError: If file doesn't exist
         """
-        path = Path(source)
-        if not path.exists():
-            raise FileNotFoundError(f"File not found: {path}")
-
-        envelopes: dict[tuple[str, str], dict[str, Any]] = {}
-
-        with open(path, encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f)
-            headers = reader.fieldnames or []
-            column_map = self._build_column_map(headers, self.FORCES_COLUMNS)
-
-            # Detect format
-            is_envelope = bool({"mu_max", "mu_min", "vu_max"} & column_map.keys())
-            is_station_data = "m3" in column_map and "v2" in column_map
-
-            if is_envelope:
-                required = ["beam_id"]
-            elif is_station_data:
-                required = ["beam_id", "m3", "v2"]
-            else:
-                raise ValueError(
-                    "Missing force columns. Expected My/Fy or My_max/Fy_max. "
-                    f"Available: {list(column_map.keys())}"
-                )
-
-            missing = [r for r in required if r not in column_map]
-            if missing:
-                raise ValueError(
-                    f"Missing required columns: {missing}. Available: {headers}"
-                )
-
-            for row in reader:
-                try:
-                    beam_id = row[column_map["beam_id"]].strip()
-                    if not beam_id:
-                        continue
-
-                    # Load case (default to "Default" if not provided)
-                    case_col = column_map.get("case_id")
-                    case_id = (
-                        row.get(case_col, "Default").strip() if case_col else "Default"
-                    )
-                    if not case_id:
-                        case_id = "Default"
-
-                    if is_envelope:
-                        # Source extrema can govern in either bending direction.
-                        mu = max(
-                            abs(float(row.get(column_map.get(field, ""), 0) or 0))
-                            for field in ("mu_max", "mu_min")
-                        )
-                        vu_col = column_map.get("vu_max")
-                        vu = abs(float(row.get(vu_col, 0) or 0)) if vu_col else 0.0
-
-                        key = (beam_id, case_id)
-                        envelopes[key] = {
-                            "beam_id": beam_id,
-                            "case_id": case_id,
-                            "mu_max": mu,
-                            "vu_max": vu,
-                            "pu_max": 0.0,
-                            "station_count": 1,
-                        }
-                    else:
-                        # Station data - build envelope
-                        m3 = abs(float(row[column_map["m3"]]))
-                        v2 = abs(float(row[column_map["v2"]]))
-
-                        p_col = column_map.get("p")
-                        p = abs(float(row.get(p_col, 0) or 0)) if p_col else 0.0
-
-                        key = (beam_id, case_id)
-
-                        if key not in envelopes:
-                            envelopes[key] = {
-                                "beam_id": beam_id,
-                                "case_id": case_id,
-                                "mu_max": m3,
-                                "vu_max": v2,
-                                "pu_max": p,
-                                "station_count": 1,
-                            }
-                        else:
-                            env = envelopes[key]
-                            env["mu_max"] = max(env["mu_max"], m3)
-                            env["vu_max"] = max(env["vu_max"], v2)
-                            env["pu_max"] = max(env["pu_max"], p)
-                            env["station_count"] += 1
-
-                except (KeyError, ValueError):
-                    continue
-
-        # Convert to BeamForces models
-        forces: list[BeamForces] = []
-        for env in envelopes.values():
-            forces.append(
-                BeamForces(
-                    id=env["beam_id"],
-                    load_case=env["case_id"],
-                    mu_knm=env["mu_max"],
-                    vu_kn=env["vu_max"],
-                    pu_kn=env["pu_max"],
-                    station_count=env["station_count"],
-                )
-            )
-
-        return forces
+        return _load_envelopes(source, self)
 
 
 # =============================================================================
 # Generic CSV Adapter (Excel/Manual Entry)
 # =============================================================================
+
+
+_GENERIC_REINFORCEMENT: dict[str, list[str]] = {
+    "stirrup_diameter_mm": [
+        "stirrup_diameter_mm",
+        "stirrup_dia_mm",
+        "stirrup_dia",
+        "Stirrup_Dia",
+        "Stirrup Diameter",
+    ],
+    "stirrup_spacing_mm": [
+        "stirrup_spacing_mm",
+        "stirrup_spacing",
+        "Stirrup_Spacing",
+        "Stirrup Spacing",
+    ],
+    "tension_bar_diameter_mm": [
+        "tension_bar_diameter_mm",
+        "main_bar_dia_mm",
+        "bar_dia_mm",
+        "Tension Bar Diameter",
+    ],
+}
 
 
 class GenericCSVAdapter(InputAdapter):
@@ -1697,6 +1478,7 @@ class GenericCSVAdapter(InputAdapter):
         "fck_mpa": ["fck", "fck_nmm2", "Fck", "fck (N/mm2)", "Concrete Grade"],
         "fy_mpa": ["fy", "fy_nmm2", "Fy", "fy (N/mm2)", "Steel Grade"],
         "cover_mm": ["Cover (mm)", "cover_mm", "Cover", "c"],
+        **_GENERIC_REINFORCEMENT,
     }
 
     # Column mappings for forces
@@ -1884,7 +1666,7 @@ class GenericCSVAdapter(InputAdapter):
                 f"Invalid {field_name} value at CSV row {row_number}: "
                 f"{text!r} is not finite"
             )
-        return abs(value)
+        return value
 
     def load_geometry(
         self,
@@ -2010,7 +1792,20 @@ class GenericCSVAdapter(InputAdapter):
                             if cover_col
                             else defaults.cover_mm
                         ),
-                        stirrup_dia_mm=defaults.stirrup_dia_mm,
+                        stirrup_dia_mm=(
+                            float(row[column_map["stirrup_diameter_mm"]])
+                            if "stirrup_diameter_mm" in column_map
+                            else defaults.stirrup_dia_mm
+                        ),
+                        **(
+                            {
+                                "bar_dia_mm": float(
+                                    row[column_map["tension_bar_diameter_mm"]]
+                                )
+                            }
+                            if "tension_bar_diameter_mm" in column_map
+                            else {}
+                        ),
                     )
 
                     # Build full ID
@@ -2035,7 +1830,7 @@ class GenericCSVAdapter(InputAdapter):
                         )
                         continue
 
-                except (KeyError, ValueError) as exc:
+                except (KeyError, TypeError, ValueError) as exc:
                     raise ValueError(
                         f"Invalid generic geometry at CSV row {row_number}: {exc}"
                     ) from exc
@@ -2141,9 +1936,16 @@ class GenericCSVAdapter(InputAdapter):
                     force = BeamForces(
                         id=full_id,
                         load_case=load_case,
-                        mu_knm=mu,
-                        vu_kn=vu,
-                        pu_kn=pu,
+                        mu_knm=abs(mu),
+                        vu_kn=abs(vu),
+                        pu_kn=abs(pu),
+                        moment_signed_knm=(
+                            mu if mu_col and (row.get(mu_col) or "").strip() else None
+                        ),
+                        shear_signed_kn=(
+                            vu if vu_col and (row.get(vu_col) or "").strip() else None
+                        ),
+                        envelope_basis="source_precomputed_extrema_provenance_unavailable",
                         station_count=1,  # Single row = 1 station
                     )
                     forces.append(force)

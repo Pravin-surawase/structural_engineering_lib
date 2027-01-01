@@ -45,6 +45,9 @@ from structural_lib.core.models import (
     SectionProperties,
 )
 
+from .adapters import _StationEnvelope
+from .imports import _CALCULATION_HEADER, _canonical_headers
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -184,6 +187,8 @@ class ETABSEnvelopeResult:
     shear_at_moment_station_kn: float | None = None
     moment_at_shear_station_knm: float | None = None
     envelope_basis: str = "independent_absolute_extrema_with_concurrent_values"
+    pu_kn: float = 0.0  # Independent absolute axial extremum in this envelope.
+    unique_name: str = ""
 
 
 # =============================================================================
@@ -270,32 +275,6 @@ _COLUMN_MAPPINGS: dict[str, list[str]] = {
 }
 
 
-def _find_column(headers: Sequence[str], field: str) -> str | None:
-    """Find the actual column name for a field.
-
-    Args:
-        headers: List of column headers from CSV
-        field: Internal field name to find
-
-    Returns:
-        Actual column name if found, None otherwise
-    """
-    possible_names = _COLUMN_MAPPINGS.get(field, [])
-    headers_lower = {h.lower().strip(): h for h in headers}
-
-    for name in possible_names:
-        name_lower = name.lower()
-        if name_lower in headers_lower:
-            return headers_lower[name_lower]
-
-    return None
-
-
-# =============================================================================
-# CSV Loading and Validation
-# =============================================================================
-
-
 def validate_etabs_csv(
     csv_path: str | Path,
 ) -> tuple[bool, list[str], dict[str, str]]:
@@ -325,32 +304,25 @@ def validate_etabs_csv(
         return False, [f"File not found: {csv_path}"], {}
 
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
             if reader.fieldnames is None:
                 return False, ["CSV file is empty or has no headers"], {}
 
             headers = list(reader.fieldnames)
 
-            # Required columns
-            required = ["story", "beam_id", "case_id", "station", "m3", "v2"]
-            optional = ["unique_name", "p"]
-
-            for field in required:
-                col_name = _find_column(headers, field)
-                if col_name:
-                    column_map[field] = col_name
-                else:
+            canonical, conflicts = _canonical_headers(headers, _COLUMN_MAPPINGS)
+            issues.extend(detail for _, _, detail in conflicts)
+            for header, key in zip(headers, canonical, strict=True):
+                if key:
+                    column_map[key] = header
+                elif _CALCULATION_HEADER.search(header.strip()):
+                    issues.append(f"Unsupported force input {header!r}")
+            for field in ("story", "beam_id", "case_id", "station", "m3", "v2"):
+                if field not in column_map:
                     issues.append(
-                        f"Required column '{field}' not found. "
-                        f"Expected one of: {_COLUMN_MAPPINGS[field]}"
+                        f"Required column '{field}' not found. Expected one of: {_COLUMN_MAPPINGS[field]}"
                     )
-
-            for field in optional:
-                col_name = _find_column(headers, field)
-                if col_name:
-                    column_map[field] = col_name
-
             # Check for at least one data row
             try:
                 next(reader)
@@ -397,35 +369,50 @@ def load_etabs_csv(
     if not is_valid:
         raise ValueError(f"Invalid ETABS CSV: {'; '.join(issues)}")
 
+    if not math.isfinite(station_multiplier) or station_multiplier <= 0:
+        raise ValueError("station_multiplier must be positive and finite")
     rows: list[ETABSForceRow] = []
+    names: dict[tuple[str, str], str] = {}
+    seen: set[tuple[str, str, str, float]] = set()
 
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
         for row_number, row in enumerate(reader, start=2):
             try:
-                # Extract values using column map
-                story = row.get(column_map.get("story", ""), "").strip()
-                beam_id = row.get(column_map.get("beam_id", ""), "").strip()
-                case_id = row.get(column_map.get("case_id", ""), "").strip()
-
-                # Parse numeric values with defaults
-                station_str = row.get(column_map.get("station", ""), "0")
-                m3_str = row.get(column_map.get("m3", ""), "0")
-                v2_str = row.get(column_map.get("v2", ""), "0")
-                p_str = row.get(column_map.get("p", ""), "0")
-
+                if None in row or any(value is None for value in row.values()):
+                    raise ValueError("Row width differs from the header")
+                story, beam_id, case_id = (
+                    row[column_map[key]].strip()
+                    for key in ("story", "beam_id", "case_id")
+                )
                 if not story or not beam_id or not case_id:
                     raise ValueError("story, beam_id, and case_id must be non-empty")
-
                 station = (
-                    _parse_float(station_str, field="station") * station_multiplier
+                    _parse_float(row[column_map["station"]], field="station")
+                    * station_multiplier
                 )
-                m3 = _parse_float(m3_str, field="m3")
-                v2 = _parse_float(v2_str, field="v2")
-                p = _parse_float(p_str, field="p", allow_missing=True)
-
-                unique_name = row.get(column_map.get("unique_name", ""), "").strip()
-
+                if not math.isfinite(station) or station < 0:
+                    raise ValueError("Expected a finite nonnegative station")
+                m3 = _parse_float(row[column_map["m3"]], field="m3")
+                v2 = _parse_float(row[column_map["v2"]], field="v2")
+                p = (
+                    _parse_float(row[column_map["p"]], field="p")
+                    if "p" in column_map
+                    else 0.0
+                )
+                unique_name = (
+                    row[column_map["unique_name"]].strip()
+                    if "unique_name" in column_map
+                    else ""
+                )
+                if names.setdefault((story, beam_id), unique_name) != unique_name:
+                    raise ValueError(
+                        "Conflicting Unique Name for the same story and beam"
+                    )
+                key = (story, beam_id, case_id, station)
+                if key in seen:
+                    raise ValueError("Duplicate station within a load case")
+                seen.add(key)
                 rows.append(
                     ETABSForceRow(
                         story=story,
@@ -448,12 +435,9 @@ def _parse_float(
     value: str,
     *,
     field: str,
-    allow_missing: bool = False,
 ) -> float:
     """Parse a finite numeric cell without converting invalid data to zero."""
     if not value or value.strip() in ("", "-", "N/A", "NA"):
-        if allow_missing:
-            return 0.0
         raise ValueError(f"{field} is missing")
     try:
         numeric = float(value.strip())
@@ -495,36 +479,28 @@ def normalize_etabs_forces(
     """
     rows = load_etabs_csv(csv_path, station_multiplier=station_multiplier)
 
-    # Group by (story, beam_id, case_id)
-    grouped: dict[tuple[str, str, str], list[ETABSForceRow]] = defaultdict(list)
-    for r in rows:
-        key = (r.story, r.beam_id, r.case_id)
-        grouped[key].append(r)
+    grouped: dict[tuple[str, str, str], _StationEnvelope] = defaultdict(
+        _StationEnvelope
+    )
+    names = {}
+    for row in rows:
+        key = row.story, row.beam_id, row.case_id
+        names[key] = row.unique_name
+        grouped[key].include(row.m3, row.v2, row.p, row.station)
 
-    # Calculate envelopes
-    envelopes: list[ETABSEnvelopeResult] = []
-    for (story, beam_id, case_id), stations in grouped.items():
-        moment_row = max(stations, key=lambda station: abs(station.m3))
-        shear_row = max(stations, key=lambda station: abs(station.v2))
+    envelopes = []
+    for key, stations in sorted(grouped.items()):
+        story, beam_id, case_id = key
+        forces = stations.to_forces(beam_id, story, case_id, precomputed=False)
         envelopes.append(
             ETABSEnvelopeResult(
-                story=story,
-                beam_id=beam_id,
-                case_id=case_id,
-                mu_knm=abs(moment_row.m3),
-                vu_kn=abs(shear_row.v2),
-                station_count=len(stations),
-                moment_signed_knm=moment_row.m3,
-                moment_station=moment_row.station,
-                shear_signed_kn=shear_row.v2,
-                shear_station=shear_row.station,
-                shear_at_moment_station_kn=moment_row.v2,
-                moment_at_shear_station_knm=shear_row.m3,
+                story,
+                beam_id,
+                case_id,
+                unique_name=names[key],
+                **forces.model_dump(exclude={"id", "load_case"}),
             )
         )
-
-    # Sort by story, beam_id, case_id for consistent output
-    envelopes.sort(key=lambda e: (e.story, e.beam_id, e.case_id))
 
     # Export if requested
     if output_path:
@@ -543,6 +519,11 @@ def export_normalized_csv(
         envelopes: List of envelope results
         output_path: Path for output CSV file
     """
+
+    def magnitude(value: float) -> str:
+        rounded = f"{value:.3f}"
+        return rounded if float(rounded) == value else str(value)
+
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -563,6 +544,8 @@ def export_normalized_csv(
                 "shear_at_moment_station_kn",
                 "moment_at_shear_station_knm",
                 "envelope_basis",
+                "pu_kn",
+                "unique_name",
             ]
         )
         for env in envelopes:
@@ -571,8 +554,8 @@ def export_normalized_csv(
                     env.story,
                     env.beam_id,
                     env.case_id,
-                    f"{env.mu_knm:.3f}",
-                    f"{env.vu_kn:.3f}",
+                    magnitude(env.mu_knm),
+                    magnitude(env.vu_kn),
                     env.station_count,
                     env.moment_signed_knm,
                     env.moment_station,
@@ -581,6 +564,8 @@ def export_normalized_csv(
                     env.shear_at_moment_station_kn,
                     env.moment_at_shear_station_knm,
                     env.envelope_basis,
+                    env.pu_kn,
+                    env.unique_name,
                 ]
             )
 
@@ -647,6 +632,15 @@ def create_job_from_etabs(
     ):
         raise ValueError("A job requires envelopes from the same story and beam")
 
+    if any(env.unique_name != first.unique_name for env in envelopes):
+        raise ValueError("Conflicting ETABS object identities in the same job")
+    if len({env.case_id for env in envelopes}) != len(envelopes):
+        raise ValueError("Duplicate ETABS job case")
+    if any(env.pu_kn != 0 for env in envelopes):
+        raise ValueError(
+            "JobSpec cannot represent axial force. Use a concurrent action check."
+        )
+
     # Calculate effective depth if not provided
     if d_mm is None:
         d_mm = D_mm - cover_mm - stirrup_dia_mm - bar_dia_mm / 2
@@ -700,7 +694,8 @@ def create_jobs_from_etabs_csv(
         csv_path: Path to ETABS CSV file
         geometry: Dict mapping beam_id to geometry dict.
             Required keys per beam: 'b_mm', 'D_mm'
-            Optional: 'fck_nmm2', 'fy_nmm2', 'd_mm', 'cover_mm'
+            Optional: fck_nmm2, fy_nmm2, d_mm, d_dash_mm, cover_mm,
+            stirrup_dia_mm, bar_dia_mm, asv_mm2
         output_dir: Optional directory to save job.json files
         default_fck: Default concrete strength if not in geometry
         default_fy: Default steel strength if not in geometry
@@ -741,11 +736,16 @@ def create_jobs_from_etabs_csv(
             fy_nmm2=geom.get("fy_nmm2", default_fy),
             d_mm=geom.get("d_mm"),
             cover_mm=geom.get("cover_mm", 40.0),
+            stirrup_dia_mm=geom.get("stirrup_dia_mm", 8.0),
+            bar_dia_mm=geom.get("bar_dia_mm", 20.0),
+            d_dash_mm=geom.get("d_dash_mm", 50.0),
+            asv_mm2=geom.get("asv_mm2", 100.0),
         )
         jobs.append(job)
 
-        # Save to file if output_dir provided
-        if output_dir:
+    # Validate all selected jobs before writing any of the batch.
+    if output_dir:
+        for job in jobs:
             out_path = Path(output_dir) / f"{job['job_id']}.json"
             out_path.parent.mkdir(parents=True, exist_ok=True)
             with open(out_path, "w", encoding="utf-8") as f:
@@ -806,7 +806,7 @@ def load_frames_geometry(
 
     frames: list[FrameGeometry] = []
 
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
         header = set(reader.fieldnames or [])
 
@@ -897,7 +897,10 @@ def merge_forces_and_geometry(
                 f"Multiple envelopes share key {key!r}; select one case per member "
                 "and use unambiguous story/beam names"
             )
-        merged[key] = (env, geom_by_key.get((env.story, env.beam_id)))
+        geometry = geom_by_key.get((env.story, env.beam_id))
+        if geometry and env.unique_name and geometry.unique_name != env.unique_name:
+            raise ValueError(f"Conflicting ETABS Unique Name for {key}")
+        merged[key] = (env, geometry)
 
     return merged
 
@@ -988,7 +991,7 @@ def to_beam_forces(envelope: ETABSEnvelopeResult) -> BeamForces:
         load_case=envelope.case_id,
         mu_knm=envelope.mu_knm,
         vu_kn=envelope.vu_kn,
-        pu_kn=0.0,  # Axial not in envelope
+        pu_kn=envelope.pu_kn,
         station_count=envelope.station_count,
         moment_signed_knm=envelope.moment_signed_knm,
         moment_station=envelope.moment_station,

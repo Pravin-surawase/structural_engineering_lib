@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-30",
+  "generated": "2027-01-01",
   "module": "structural_lib.api",
   "python": "3.11.15",
   "count": 250,
@@ -192,7 +192,7 @@
     {
       "name": "ETABSEnvelopeResult",
       "kind": "class",
-      "signature": "(story: 'str', beam_id: 'str', case_id: 'str', mu_knm: 'float', vu_kn: 'float', station_count: 'int' = 1, moment_signed_knm: 'float | None' = None, moment_station: 'float | None' = None, shear_signed_kn: 'float | None' = None, shear_station: 'float | None' = None, shear_at_moment_station_kn: 'float | None' = None, moment_at_shear_station_knm: 'float | None' = None, envelope_basis: 'str' = 'independent_absolute_extrema_with_concurrent_values') -> None"
+      "signature": "(story: 'str', beam_id: 'str', case_id: 'str', mu_knm: 'float', vu_kn: 'float', station_count: 'int' = 1, moment_signed_knm: 'float | None' = None, moment_station: 'float | None' = None, shear_signed_kn: 'float | None' = None, shear_station: 'float | None' = None, shear_at_moment_station_kn: 'float | None' = None, moment_at_shear_station_knm: 'float | None' = None, envelope_basis: 'str' = 'independent_absolute_extrema_with_concurrent_values', pu_kn: 'float' = 0.0, unique_name: 'str' = '') -> None"
     },
     {
       "name": "ETABSForceRow",

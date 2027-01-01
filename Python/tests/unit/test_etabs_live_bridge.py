@@ -73,17 +73,9 @@ class _FakeSetup:
     def __init__(self) -> None:
         self.calls: list[tuple[object, ...]] = []
 
-    def DeselectAllCasesAndCombosForOutput(self):
-        self.calls.append(("deselect",))
-        return 0
-
-    def SetComboSelectedForOutput(self, name, selected):
-        self.calls.append(("combo", name, selected))
-        return 0
-
-    def SetCaseSelectedForOutput(self, name, selected):
-        self.calls.append(("case", name, selected))
-        return 0
+    def GetComboSelectedForOutput(self, name):
+        self.calls.append(("read combo", name))
+        return (True, 0)
 
 
 class _FakeResults:
@@ -186,7 +178,7 @@ class _FakeSapModel:
         return self.output_container(("ETABS 23.3.1", 23.31, 0))
 
     def GetPresentUnits(self):
-        return 6
+        return self.unit_calls[-1] if self.unit_calls else 6
 
     def SetPresentUnits(self, units):
         self.unit_calls.append(units)
@@ -258,8 +250,7 @@ def test_zero_torsion_pilot_preserves_sorted_beams_stations_and_units(
     assert result.calculation_owner == "beam-audit-row/v1"
     assert sap_model.unit_calls == [5, 6]
     assert sap_model.Results.Setup.calls == [
-        ("deselect",),
-        ("combo", "117.(1.5DL+1.5LL)", True),
+        ("read combo", "117.(1.5DL+1.5LL)"),
     ]
     assert sap_model.model_filename_calls == [True]
     assert sap_model.model_filepath_calls == 0
@@ -402,3 +393,23 @@ def test_real_session_unit_context_restores_units_after_extraction_failure():
             raise RuntimeError("simulated extraction failure")
 
     assert sap_model.unit_calls == [5, 6]
+
+
+@pytest.mark.parametrize("index,other", [(1, "B2"), (5, "DEAD")])
+def test_pilot_blocks_mixed_stations(index, other):
+    model = _FakeSapModel()
+    read = model.Results.FrameForce
+
+    def mixed(*args):
+        data = list(read(*args))
+        data[index] = list(data[index])
+        data[index][1] = other
+        return data
+
+    model.Results.FrameForce = mixed
+    with pytest.raises(bridge.ETABSDataError) as issue:
+        bridge.run_etabs_beam_pilot_v1(
+            _request(limit=1), session_factory=lambda: _FakeSession(model)
+        )
+    assert issue.value.code == "ETABS_RESULT_IDENTITY_MISMATCH"
+    assert model.unit_calls == [5, 6]

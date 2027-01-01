@@ -1,7 +1,7 @@
 ---
 owner: Main Agent
 status: active
-last_updated: 2026-12-30
+last_updated: 2027-01-01
 doc_type: guide
 complexity: intermediate
 tags: [python, compatibility, migration]
@@ -309,14 +309,36 @@ evidence. A saved result dictionary has no supported generic conversion
 to a fresh design. Avoid rebuilding result classes from old fields.
 Do not drop unrecognized fields to make a request load in an older build.
 
+## After 0.35.0
+
+The [F14 installation replay](../planning/engineering-verification.md#f14-installed-results)
+compares the published release to local source with the same version
+string. Preserve the original request, source files and build identity.
+Recalculate before reuse. Read-only comparisons with previous reports
+must preserve their original date, scope and limitations.
+
+| If the workflow previously did this | Recovery on the corrected source |
+|---|---|
+| Passed both a legacy and current name for one load, or repeated a JSON key | Resolve the source value, keep one supported field with explicit units and retry. Preserve the distinction between omission, null and an explicit zero. |
+| Stored a geometry display dump | Use `save_geometry` or `beam.model_dump_json(round_trip=True)` for geometry inputs. Recompute the length, vertical flag and effective depth. The display JSON includes derived outputs that the strict input rejects. |
+| Passed a saved result or changed a calculated row | Reload the input with the matching family loader. Recalculate, summarise with the current request and check review status. Keep the five invalid controls as errors. |
+| Imported independent maxima as one simultaneous load | Return to the signed station records and original case. Use the strict import ledger. Use a suitable concurrent method when other actions are present. Never erase axial force to make a bending-only job load. |
+| Relied on old ETABS envelope output | The legacy result appends optional `pu_kn` and `unique_name` fields. Read CSV by header. Zero in an old file cannot prove that axial load was measured. Check the model and original station rows again. |
+| Restored a snapshot without the underlying case, row, units or member match | Recreate the capture on the same locked model. Select the intended output first for the legacy pilot. Preserve finished dependencies, source axes and releases. Keep non-additive extrema for separate comparison only. |
+| Used a prior workbook, report, drawing or schedule | Reimport the original data and regenerate. Correct ambiguous columns or malformed rows. Keep unavailable ratios blank or null. Use checked station positions when supplied. The single-pitch workflow no longer increases midspan spacing. |
+
+Legacy previews, checked results and office approval have different
+scopes. The public wrappers remain supported. Keep prior files for
+reproduction and use an isolated 0.35.0 installation to investigate a
+difference. A historical PASS cannot override a current failure or HOLD.
+
 ## Recommended order
 
 1. Completed the caller migration. Keep the new destinations and the
    existing external routes covered when changing the ledger.
-2. Completed the two-way saved-input checks above. Next demonstrate a
-   small Python caller that reloads a shortlist, rechecks actual reinforcement
-   and reconciles the selected schedule, quantities, costs and connected
-   checks. Compare each choice with a fresh run. Retain failures and holds.
+2. Retain the [shortlist and search controls](../planning/engineering-verification.md#f13-optimisation-results)
+   alongside the two-way saved checks. Recheck actual reinforcement,
+   connections, schedules, quantities and costs before ranking.
 3. When those workflows need edits, consolidate the repeated argument resolver in beam and column
    services, then the CLI and job CSV cell formatter. Check keyword spelling,
    warning locations and output bytes. Both argument resolvers still mention a

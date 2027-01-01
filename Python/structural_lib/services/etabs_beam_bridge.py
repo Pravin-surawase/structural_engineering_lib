@@ -23,7 +23,6 @@ from pydantic import Field, model_validator
 from structural_lib.services.contracts.common import StrictPublicModel
 from structural_lib.services.etabs_beam_baseline import (
     ETABSBaselineBuildResultV1,
-    ETABSBaselineBuildStatus,
     ETABSBeamBaselineRequestV1,
     ETABSModelFileSnapshotV1,
     ETABSRuntimeProvenanceV1,
@@ -157,24 +156,26 @@ class ETABSBeamBaselineTransportV1(StrictPublicModel):
 
     @model_validator(mode="after")
     def _accepted_payload_is_complete(self) -> ETABSBeamBaselineTransportV1:
-        baseline = self.build_result.baseline
-        if self.build_result.status is ETABSBaselineBuildStatus.ACCEPTED:
-            if baseline is None or self.baseline_hash_basis_json is None:
-                raise ValueError(
-                    "accepted transport requires the complete baseline hash basis"
-                )
-            encoded = self.baseline_hash_basis_json.encode("utf-8")
-            if len(encoded) != self.baseline_hash_basis_utf8_bytes:
-                raise ValueError("baseline hash-basis byte count does not match")
-            if sha256(encoded).hexdigest() != baseline.baseline_sha256:
-                raise ValueError("baseline hash-basis digest does not match W2A")
-        elif (
-            self.baseline_hash_basis_json is not None
-            or self.baseline_hash_basis_utf8_bytes
+        expected_counts, expected_json, expected_bytes = _enforce_capacity(
+            self.build_result
+        )
+        if self.counts != expected_counts:
+            raise ValueError("Transport counts do not match retained rows")
+        if (
+            self.baseline_hash_basis_json != expected_json
+            or self.baseline_hash_basis_utf8_bytes != expected_bytes
         ):
             raise ValueError(
-                "blocked transport must not expose a partial baseline hash basis"
+                "Transport must carry the exact canonical basis of the retained baseline"
             )
+        baseline = self.build_result.baseline
+        if baseline is not None and (
+            self.build_result.dispositions != baseline.dispositions
+            or expected_json is None
+            or sha256(expected_json.encode("utf-8")).hexdigest()
+            != baseline.baseline_sha256
+        ):
+            raise ValueError("Retained evidence and digest must match the W2 baseline")
         return self
 
 

@@ -191,7 +191,9 @@ the scan boundary. They do not identify 142 defects.
 The same inventory comparison now includes 34 core, 115 IS 456 and
 174 service files. That is 323 of 465 library files. Of the remaining
 142, 140 fall outside the configured roots and two match exclusions.
-Of those 142 files, 89 still await a first full read. Review the existing
+At that revision, 89 of the 142 awaited a first full read.
+[F14 reconciled all 142 paths](../planning/engineering-verification.md#file-coverage-and-retention)
+without expanding the automated scan. Review the existing
 dependency direction for each affected path even when the check is green.
 For example, public facades and the per-bar operations need different
 rules. Classify by responsibility before extending the scanner.

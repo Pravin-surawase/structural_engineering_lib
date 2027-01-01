@@ -115,7 +115,7 @@ def test_process_single_beam_reports_missing_ezdxf(monkeypatch, tmp_path):
     )
 
     res = process_single_beam(beam, str(tmp_path / "out"), generate_dxf=True)
-    assert res.success is True
+    assert res.success is False
     assert res.dxf_path is None
     assert res.detailing is not None
     assert res.error is not None
@@ -232,17 +232,17 @@ def test_beam_design_data_from_dict_applies_defaults_and_computes_d():
             "Asc_req": "",  # should default to 0
             "Stirrup_Dia": 8,
             "Stirrup_Spacing": 150,
-            "Status": "",  # should default to OK
+            "Status": "",  # no evidence of a reviewed design
         }
     )
 
     assert beam.cover == 40.0
-    assert beam.d == pytest.approx(500.0 - 40.0)
+    assert beam.d is None
     assert beam.Asc_req == 0.0
-    assert beam.status == "OK"
+    assert beam.status == "UNREVIEWED"
 
 
-def test_load_beam_data_from_csv_skips_invalid_rows_and_warns(tmp_path, capsys):
+def test_load_beam_data_from_csv_blocks_before_losing_a_row(tmp_path):
     p = tmp_path / "beams.csv"
     p.write_text(
         "BeamID,Story,b,D,Span,Cover,fck,fy,Mu,Vu,Ast_req,Asc_req,Stirrup_Dia,Stirrup_Spacing\n"
@@ -251,12 +251,8 @@ def test_load_beam_data_from_csv_skips_invalid_rows_and_warns(tmp_path, capsys):
         encoding="utf-8",
     )
 
-    beams = load_beam_data_from_csv(str(p))
-    assert len(beams) == 1
-    assert beams[0].beam_id == "B1"
-
-    out = capsys.readouterr().out
-    assert "Warning: Skipping row" in out
+    with pytest.raises(ValueError, match="CSV row 3"):
+        load_beam_data_from_csv(str(p))
 
 
 def test_batch_generate_dxf_logs_progress(monkeypatch, tmp_path, capsys):

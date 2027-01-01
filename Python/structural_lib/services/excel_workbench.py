@@ -151,7 +151,9 @@ _KNOWN_HELD_HEADERS = {
     "flange width",
     "flange depth",
 }
-_UNIT_LABELLED_TORSION = re.compile(r"(?:torsion|tu)\s*\(\s*kn\s*[·⋅*.-]?\s*m\s*\)")
+_HELD_COLUMN = re.compile(
+    r"(?:[pmvtf](?:[xyz123]|u[xy]?)?|axial(?: force)?|moment|shear|torsion|deflection|serviceability|crack[ _]width|flange[ _](?:width|depth))(?:[ _(].*)?"
+)
 _WORKBOOK_ARTIFACT_NAME = "structural-lib-rectangular-beam-workbench-v1.xlsx"
 _WORKBOOK_RESOURCE_DIR = "data/excel/outputs/e1-excel-routine-workbench"
 
@@ -438,7 +440,7 @@ def _nonblank_held_headers(
         key = _header_key(header)
         if (
             key in excluded_keys
-            and (key in _KNOWN_HELD_HEADERS or _UNIT_LABELLED_TORSION.fullmatch(key))
+            and (key in _KNOWN_HELD_HEADERS or _HELD_COLUMN.fullmatch(key))
             and index < len(raw)
             and not _is_blank(raw[index])
         ):
@@ -834,9 +836,29 @@ def run_excel_workbook_v1(
     )
 
 
+def _check_result_binding(result: ExcelWorkbookRunResultV1) -> None:
+    # A frozen record can still contain edited dictionaries.
+    if (
+        result.library_content_identity != get_library_content_identity()
+        or _canonical_json_hash(
+            result.model_dump(mode="json", exclude={"schema_version", "bundle_hash"})
+        )
+        != result.bundle_hash
+    ):
+        raise ExcelReviewBundleConflictError(
+            "Workbook evidence changed or is from another build. Rerun the original rows."
+        )
+
+
 def check_excel_workbook_freshness_v1(
     request: ExcelFreshnessRequestV1,
 ) -> ExcelFreshnessCheckV1:
+    return _checked_replay(request)[0]
+
+
+def _checked_replay(
+    request: ExcelFreshnessRequestV1,
+) -> tuple[ExcelFreshnessCheckV1, ExcelWorkbookRunResultV1 | None]:
     preview = build_excel_mapping_preview_v1(request.current_request)
     current_source_hash = _source_table_hash(request.current_request)
     current_library_identity = get_library_content_identity()
@@ -847,19 +869,38 @@ def check_excel_workbook_freshness_v1(
         reasons.append("MAPPING_CHANGED")
     if request.previous_evidence.library_content_identity != current_library_identity:
         reasons.append("ENGINE_CHANGED")
-    return ExcelFreshnessCheckV1(
-        freshness_status="STALE" if reasons else "CURRENT",
-        reasons=tuple(reasons),
-        previous_bundle_hash=request.previous_evidence.bundle_hash,
-        current_source_table_hash=current_source_hash,
-        current_mapping_hash=preview.mapping_hash,
-        current_library_content_identity=current_library_identity,
+    result = None
+    if preview.is_blocked:
+        reasons.append("MAPPING_BLOCKED")
+    if not reasons:
+        current = request.current_request
+        result = run_excel_workbook_v1(
+            ExcelWorkbookRunRequestV1(
+                selection=current.selection,
+                headers=current.headers,
+                rows=current.rows,
+                confirmed_mapping_hash=preview.mapping_hash,
+            )
+        )
+        if result.bundle_hash != request.previous_evidence.bundle_hash:
+            reasons.append("RESULT_CHANGED")
+    return (
+        ExcelFreshnessCheckV1(
+            freshness_status="STALE" if reasons else "CURRENT",
+            reasons=tuple(reasons),
+            previous_bundle_hash=request.previous_evidence.bundle_hash,
+            current_source_table_hash=current_source_hash,
+            current_mapping_hash=preview.mapping_hash,
+            current_library_content_identity=current_library_identity,
+        ),
+        result,
     )
 
 
 def retain_excel_workbook_evidence_v1(
     result: ExcelWorkbookRunResultV1,
 ) -> ExcelRetainedEvidenceV1:
+    _check_result_binding(result)
     return ExcelRetainedEvidenceV1(
         bundle_hash=result.bundle_hash,
         source_table_hash=result.source_table_hash,
@@ -885,30 +926,20 @@ def build_excel_review_bundle_v1(
             "Retained mapping identity does not match the confirmed mapping."
         )
 
-    freshness = check_excel_workbook_freshness_v1(
+    freshness, result = _checked_replay(
         ExcelFreshnessRequestV1(
             previous_evidence=request.previous_evidence,
             current_request=request.current_request,
         )
     )
-    if freshness.freshness_status != "CURRENT":
-        raise ExcelReviewBundleConflictError(
-            "Retained Excel result is stale: " + ", ".join(freshness.reasons)
-        )
-
-    result = run_excel_workbook_v1(
-        ExcelWorkbookRunRequestV1(
-            selection=request.current_request.selection,
-            headers=request.current_request.headers,
-            rows=request.current_request.rows,
-            confirmed_mapping_hash=request.confirmed_mapping_hash,
-        )
-    )
-    if result.bundle_hash != request.previous_evidence.bundle_hash:
+    if "RESULT_CHANGED" in freshness.reasons:
         raise ExcelReviewBundleConflictError(
             "Regenerated result identity does not match the retained result."
         )
-
+    if freshness.freshness_status != "CURRENT" or result is None:
+        raise ExcelReviewBundleConflictError(
+            "Retained Excel result is stale: " + ", ".join(freshness.reasons)
+        )
     payload = {
         "schema_version": "excel-review-bundle/v1",
         "export_disposition": "EVIDENCE_FOR_QUALIFIED_REVIEW",
@@ -925,12 +956,25 @@ def build_excel_review_bundle_v1(
 def serialize_excel_review_bundle_v1(bundle: ExcelReviewBundleV1) -> bytes:
     """Return deterministic complete review evidence as UTF-8 JSON plus one LF."""
 
+    _check_result_binding(bundle.result)
+    if (
+        bundle.freshness_check.freshness_status != "CURRENT"
+        or bundle.freshness_check.previous_bundle_hash != bundle.result.bundle_hash
+        or _canonical_json_hash(
+            bundle.model_dump(mode="json", exclude={"review_bundle_hash"})
+        )
+        != bundle.review_bundle_hash
+    ):
+        raise ExcelReviewBundleConflictError(
+            "Review bundle identity changed. Rebuild the bundle."
+        )
     return _canonical_json_bytes(bundle.model_dump(mode="json"))
 
 
 def render_excel_review_bundle_markdown_v1(
     result: ExcelWorkbookRunResultV1,
 ) -> str:
+    _check_result_binding(result)
     calculation_errors = sum(
         item.disposition is ExcelRowDispositionV1.BLOCKED
         and (item.result_envelope or {}).get("calculation_status")
