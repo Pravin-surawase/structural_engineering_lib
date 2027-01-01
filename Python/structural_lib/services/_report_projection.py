@@ -12,9 +12,16 @@ from typing import Any, Protocol, runtime_checkable
 
 from structural_lib.codes.is456.beam.shear import shear_reinforcement_component_kn
 from structural_lib.core.data_types import ComplianceCaseResult
+from structural_lib.core.result_contract import adapt_legacy_result_status
 from structural_lib.services.api_results import DesignAndDetailResult
-from structural_lib.services.beam_api import _detailing_result_to_dict
-from structural_lib.services.beam_detailing_binding import _layout_hash
+from structural_lib.services.beam_api import (
+    _detailing_result_to_dict,
+    build_detailing_input,
+)
+from structural_lib.services.beam_detailing_binding import (
+    _layout_hash,
+    _replay_accepted_beam,
+)
 
 
 @runtime_checkable
@@ -70,7 +77,7 @@ def project_beam_report(result: Any) -> dict[str, Any]:
             "schema_version": result.schema_version,
             "request": request,
             "identity": identity,
-            "envelope": result.envelope.to_dict(),
+            "envelope": result.to_dict()["envelope"],
             "limitations": list(design.limitations),
             "assumptions": list(design.assumptions),
             "provenance": list(design.provenance),
@@ -116,6 +123,58 @@ def project_beam_report(result: Any) -> dict[str, Any]:
             "identity": identity,
             "envelope": dict(getattr(calculation, "result_envelope", None) or {}),
         }
+    evidence = source["envelope"]
+    if evidence:
+        current = adapt_legacy_result_status(evidence)
+        if (
+            current.overall_status == "STALE"
+            or evidence.get("overall_status") == "STALE"
+            or current.review_status == "REVIEWED_REJECTED"
+            or (
+                evidence.get("engineering_status") == "PASS"
+                and (
+                    current.overall_status != "PASS"
+                    or evidence.get("overall_status") != "PASS"
+                    or (canonical and not result.is_ok)
+                )
+            )
+        ):
+            raise ValueError(
+                "Reinforcement changed after verification or the decision is no longer current. "
+                "Rerun design before reporting."
+            )
+        if (
+            not canonical
+            and current.overall_status == "PASS"
+            and isinstance(calculation, ComplianceCaseResult)
+            and "member_case_ids" not in retained
+        ):
+            # Legacy standalone results are mutable. Use the same input replay
+            # as detailing before presenting a previously accepted calculation.
+            original = build_detailing_input(
+                calculation,
+                b_mm=retained["b_mm"],
+                D_mm=retained["D_mm"],
+                d_mm=retained["d_mm"],
+                fck_nmm2=retained["fck_nmm2"],
+                fy_nmm2=retained["fy_nmm2"],
+                span_mm=(retained.get("deflection_params") or {}).get("span_mm", 4000),
+            )["beams"][0]
+            replay = _replay_accepted_beam(original)
+            actual = calculation.to_dict()
+            if any(
+                actual[key] != value
+                for key, value in replay.to_dict().items()
+                if key
+                not in {
+                    "result_envelope",
+                    "design_inputs",
+                    "effective_depth_resolution",
+                }
+            ):
+                raise ValueError(
+                    "Beam results changed after verification. Rerun design before reporting."
+                )
     source["effective_depth_resolution"] = getattr(
         calculation, "effective_depth_resolution", None
     )
@@ -224,10 +283,6 @@ def project_beam_report(result: Any) -> dict[str, Any]:
     # A rejected draft remains reportable for diagnosis. Never attach an
     # earlier pass to changed bars, stations or calculation inputs.
     if (
-        isinstance(result, BeamDesignAndDetailResultV1)
-        and result.envelope.engineering_status.value == "PASS"
-        and not result.is_ok
-    ) or (
         isinstance(result, DesignAndDetailResult)
         and result.is_ok
         and detail is not None

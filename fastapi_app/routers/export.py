@@ -119,6 +119,8 @@ class ExportBeamRequest(BaseModel):
 class ExportReportRequest(BaseModel):
     """Design results for report generation."""
 
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
     beam_id: str = Field(
         default="BEAM-1", max_length=50, pattern=r"^[A-Za-z0-9_\-\.]{1,50}$"
     )
@@ -572,6 +574,8 @@ async def export_report(
             "asv_total_mm2_per_mm": torsion.Asv_total,
             "stirrup_spacing_mm": torsion.stirrup_spacing,
             "al_torsion_mm2": torsion.Al_torsion,
+            "me_opposite_knm": torsion.Me_opposite_knm,
+            "ast_opposite_mm2": torsion.Ast_opposite_mm2,
             "requires_closed_stirrups": torsion.requires_closed_stirrups,
             "errors": [error.to_dict() for error in torsion.errors],
             "clause_refs": torsion.clause_refs,
@@ -592,11 +596,17 @@ async def export_report(
             "remarks": design_result.crack_width.remarks,
         }
 
+    projected = design_result.to_dict()
+    markers = projected.get("unavailable_utilizations", {})
     results = {
+        "unavailable_utilizations": markers,
         "cases": [
             {
                 **factored_actions,
-                "utilization": governing_utilization,
+                "utilization": projected["governing_utilization"],
+                "utilizations": projected["utilizations"],
+                **({"unavailable_utilizations": markers} if markers else {}),
+                "failed_checks": design_result.failed_checks,
                 "is_ok": design_result.is_ok,
             }
         ],
@@ -630,7 +640,8 @@ async def export_report(
         results=results,
         is_ok=design_result.is_ok,
         governing_case_id=design_result.case_id,
-        governing_utilization=governing_utilization,
+        governing_utilization=projected["governing_utilization"],
+        result_envelope=design_result.result_envelope,
         evidence=evidence,
     )
 
@@ -683,6 +694,8 @@ async def export_report(
 class BatchBeamRow(BaseModel):
     """One beam in a building-level export."""
 
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
     beam_id: str = Field(
         default="BEAM-1", max_length=50, pattern=r"^[A-Za-z0-9_\-\.]{1,50}$"
     )
@@ -701,13 +714,30 @@ class BatchBeamRow(BaseModel):
     bar_diameter: Optional[float] = None
     stirrup_diameter: Optional[float] = None
     stirrup_spacing: Optional[float] = None
-    utilization: float = Field(default=0, ge=0)
-    is_safe: bool = True
+    utilization: float | None = Field(default=None, ge=0)
+    is_safe: bool | None = None
     status: str = "pending"
+
+    def disposition(self, *, checked: bool) -> str:
+        """Only a successfully replayed member contributes to the pass count."""
+        if checked:
+            return "Pass"
+        state = self.status.strip().upper()
+        if state in {"STALE", "HOLD", "ERROR", "NOT_EVALUATED", "BLOCKED"}:
+            return state
+        if (
+            self.is_safe is False
+            or state in {"FAILED", "FAIL", "UNSAFE"}
+            or (self.utilization is not None and self.utilization > 1)
+        ):
+            return "Fail"
+        return "Pending" if state == "PENDING" else "Unverified"
 
 
 class BatchExportRequest(BaseModel):
     """Request for building-level export."""
+
+    model_config = ConfigDict(extra="forbid")
 
     project_name: str = Field(default="Building Project", max_length=200)
     beams: list[BatchBeamRow]
@@ -735,7 +765,11 @@ def _checked_summary_row(checked: WorkbenchBeamExportRequest) -> BatchBeamRow:
     layout = result.detailing.detailing
     request = result.request
     calculation = result.design.calculation
-    mid = layout.bottom_bars[1]
+    mid = (
+        layout.top_bars
+        if request.actions.primary_tension_face == "TOP"
+        else layout.bottom_bars
+    )[1]
     ties = layout.stirrups[1]
     # The checked request already validated member identity and physical fields.
     return BatchBeamRow.model_construct(
@@ -790,23 +824,26 @@ async def export_building_summary(
 
     # Aggregate stats
     stories = sorted(set(b.story for b in beams if b.story))
-    designed = [b for b in beams if b.ast_required > 0]
-    passed = [b for b in designed if b.is_safe]
-    failed = [b for b in designed if not b.is_safe]
-    pending = [b for b in beams if b.ast_required <= 0]
-
-    # Steel quantities (approximate using provided rebar)
-    total_ast = sum(b.ast_provided for b in designed if b.ast_provided > 0)
-    total_concrete_vol = sum(
-        (b.width / 1000)
-        * (b.depth / 1000)
-        * (b.span_length / 1000 if b.span_length > 0 else b.depth * 12 / 1000)
-        for b in beams
+    checked = bool(checked_ids)
+    states = [b.disposition(checked=checked) for b in beams]
+    passed = states.count("Pass")
+    failed = states.count("Fail")
+    unresolved = len(beams) - passed - failed
+    basis = (
+        "Checked layout - review only"
+        if checked
+        else "Unchecked preview - no verified passes"
+    )
+    total_ast = sum(b.ast_provided for b in beams)
+    volume = (
+        f"{sum(b.width*b.depth*b.span_length for b in beams)/1e9:.1f}"
+        if all(b.span_length > 0 for b in beams)
+        else "Unavailable"
     )
 
     # Per-story breakdown
     story_data: dict[str, dict] = {}
-    for b in beams:
+    for b, decision in zip(beams, states, strict=True):
         key = b.story or "Unknown"
         if key not in story_data:
             story_data[key] = {
@@ -819,14 +856,18 @@ async def export_building_summary(
             }
         sd = story_data[key]
         sd["beams"] += 1
-        if b.ast_required <= 0:
-            sd["pending"] += 1
-        elif b.is_safe:
+        if decision == "Pass":
             sd["pass"] += 1
-        else:
+        elif decision == "Fail":
             sd["fail"] += 1
+        else:
+            sd["pending"] += 1
         sd["ast_total"] += b.ast_provided
-        sd["max_util"] = max(sd["max_util"], b.utilization)
+        sd["max_util"] = (
+            max(sd["max_util"], b.utilization)
+            if b.utilization is not None and sd["max_util"] is not None
+            else None
+        )
 
     if request.format == "csv":
         buf = io.StringIO()
@@ -838,21 +879,16 @@ async def export_building_summary(
             else []
         )
         writer.writerow([*header.split(","), *columns])
-        for b in beams:
+        for b, sts in zip(beams, states, strict=True):
             bars = (
                 f"{b.bar_count}-T{b.bar_diameter}"
                 if b.bar_count and b.bar_diameter
                 else "-"
             )
             stirrup = (
-                f"{b.stirrup_diameter or 8}@{b.stirrup_spacing}"
-                if b.stirrup_spacing
+                f"{b.stirrup_diameter}@{b.stirrup_spacing}"
+                if b.stirrup_diameter and b.stirrup_spacing
                 else "-"
-            )
-            sts = (
-                "Pass"
-                if b.is_safe and b.ast_required > 0
-                else ("Fail" if b.ast_required > 0 else "Pending")
             )
             evidence = ["PASS", "PASS", checked_ids[b.beam_id]] if checked_ids else []
             writer.writerow(
@@ -870,17 +906,17 @@ async def export_building_summary(
                     f"{b.ast_provided:.0f}",
                     bars,
                     stirrup,
-                    f"{b.utilization:.2f}",
+                    str(b.utilization) if b.utilization is not None else "",
                     sts,
                     *evidence,
                 ]
             )
         buf.write("\nSummary\n")
         buf.write(f"Total Beams,{len(beams)}\n")
-        buf.write(f"Designed,{len(designed)}\n")
-        buf.write(f"Pass,{len(passed)}\n")
-        buf.write(f"Fail,{len(failed)}\n")
-        buf.write(f"Pending,{len(pending)}\n")
+        buf.write(f"Basis,{basis}\n")
+        buf.write(f"Pass,{passed}\n")
+        buf.write(f"Fail,{failed}\n")
+        buf.write(f"Unresolved,{unresolved}\n")
         buf.seek(0)
         return StreamingResponse(
             buf,
@@ -896,13 +932,16 @@ async def export_building_summary(
     story_rows = ""
     for sname in sorted(story_data.keys()):
         sd = story_data[sname]
+        max_util = (
+            f"{sd['max_util']:.2%}" if sd["max_util"] is not None else "Unavailable"
+        )
         story_rows += (
             f"<tr><td>{esc(sname)}</td><td>{sd['beams']}</td>"
             f"<td class='pass'>{sd['pass']}</td>"
             f"<td class='fail'>{sd['fail']}</td>"
             f"<td>{sd['pending']}</td>"
             f"<td>{sd['ast_total']:.0f}</td>"
-            f"<td>{sd['max_util']:.0%}</td></tr>\n"
+            f"<td>{max_util}</td></tr>\n"
         )
 
     checked_header = (
@@ -911,30 +950,28 @@ async def export_building_summary(
         else ""
     )
     beam_rows = ""
-    for b in beams:
+    for b, sts_txt in zip(beams, states, strict=True):
         bars = (
             f"{b.bar_count}-T{int(b.bar_diameter)}"
             if b.bar_count and b.bar_diameter
             else "-"
         )
         stirrup = (
-            f"{int(b.stirrup_diameter or 8)}\u00d8@{int(b.stirrup_spacing)}"
-            if b.stirrup_spacing
+            f"{b.stirrup_diameter:g}\u00d8@{b.stirrup_spacing:g}"
+            if b.stirrup_diameter and b.stirrup_spacing
             else "-"
         )
-        sts_cls = (
-            "pass"
-            if b.is_safe and b.ast_required > 0
-            else ("fail" if b.ast_required > 0 else "")
-        )
-        sts_txt = (
-            "Pass"
-            if b.is_safe and b.ast_required > 0
-            else ("Fail" if b.ast_required > 0 else "Pending")
-        )
+        sts_cls = sts_txt.lower() if sts_txt in {"Pass", "Fail"} else "warn"
         util_cls = (
-            "fail" if b.utilization > 1 else ("warn" if b.utilization > 0.9 else "pass")
+            "warn"
+            if b.utilization is None
+            else (
+                "fail"
+                if b.utilization > 1
+                else ("warn" if b.utilization > 0.9 else "pass")
+            )
         )
+        ratio = f"{b.utilization:.2%}" if b.utilization is not None else "Unavailable"
         evidence = (
             f"<td>{b.ast_provided:.0f}</td><td>PASS</td><td>PASS</td>"
             f"<td class='mono'>{checked_ids[b.beam_id]}</td>"
@@ -948,7 +985,7 @@ async def export_building_summary(
             f"<td class='num'>{b.moment:.1f}</td><td class='num'>{b.shear:.1f}</td>"
             f"<td class='num'>{b.ast_required:.0f}</td><td class='mono'>{bars}</td>"
             f"<td class='mono'>{stirrup}</td>"
-            f"<td class='num {util_cls}'>{b.utilization:.0%}</td>"
+            f"<td class='num {util_cls}'>{ratio}</td>"
             f"<td class='{sts_cls}'>{sts_txt}</td>{evidence}</tr>\n"
         )
 
@@ -984,7 +1021,7 @@ footer {{ margin-top: 24px; font-size: 11px; color: #a0aec0; border-top: 1px sol
 </style>
 </head>
 <body>
-<h1>Building Summary Report</h1>
+<h1>Building Summary Report</h1><p>{basis}</p>
 <p><strong>Project:</strong> {esc(request.project_name)} &nbsp;|&nbsp;
 <strong>Code:</strong> IS 456:2000 &nbsp;|&nbsp;
 <strong>Total Beams:</strong> {len(beams)} &nbsp;|&nbsp;
@@ -992,16 +1029,16 @@ footer {{ margin-top: 24px; font-size: 11px; color: #a0aec0; border-top: 1px sol
 
 <div class="summary-grid">
   <div class="stat"><div class="value">{len(beams)}</div><div class="label">Total Beams</div></div>
-  <div class="stat pass"><div class="value">{len(passed)}</div><div class="label">Pass</div></div>
-  <div class="stat fail"><div class="value">{len(failed)}</div><div class="label">Fail</div></div>
-  <div class="stat"><div class="value">{len(pending)}</div><div class="label">Pending</div></div>
+  <div class="stat pass"><div class="value">{passed}</div><div class="label">Pass</div></div>
+  <div class="stat fail"><div class="value">{failed}</div><div class="label">Fail</div></div>
+  <div class="stat"><div class="value">{unresolved}</div><div class="label">Unresolved</div></div>
   <div class="stat"><div class="value">{total_ast:.0f}</div><div class="label">Total Ast (mm\u00b2)</div></div>
-  <div class="stat"><div class="value">{total_concrete_vol:.1f}</div><div class="label">Conc. Vol (m\u00b3)</div></div>
+  <div class="stat"><div class="value">{volume}</div><div class="label">Conc. Vol (m\u00b3)</div></div>
 </div>
 
 <h2>Per-Story Summary</h2>
 <table>
-<tr><th>Story</th><th>Beams</th><th>Pass</th><th>Fail</th><th>Pending</th><th>Ast Total (mm\u00b2)</th><th>Max Util.</th></tr>
+<tr><th>Story</th><th>Beams</th><th>Pass</th><th>Fail</th><th>Unresolved</th><th>Ast Total (mm\u00b2)</th><th>Max Util.</th></tr>
 {story_rows}
 </table>
 

@@ -871,6 +871,17 @@ def beam_to_3d_geometry(
         - Zone bars deduplicated (mid zone treated as full-length)
         - One two-leg stirrup loop per station, using explicit stations when supplied
     """
+    from structural_lib.services.bbs import (
+        _layout_links,
+        _require_zone_output_geometry,
+        _side_face_centres,
+    )
+
+    if (
+        detailing.design_accepted is True
+        or detailing.verified_layout_sha256 is not None
+    ):
+        _require_zone_output_geometry(detailing)
     b = detailing.b
     D = detailing.D
     span = detailing.span
@@ -943,31 +954,19 @@ def beam_to_3d_geometry(
     add_zone_rebars(detailing.bottom_bars, bar_type="bottom", is_top=False)
     add_zone_rebars(detailing.top_bars, bar_type="top", is_top=True)
 
+    for x, height, diameter in _side_face_centres(detailing):
+        y = x - b / 2
+        segment = RebarSegment(
+            Point3D(0, y, height), Point3D(span, y, height), diameter
+        )
+        bar_id_counter += 1
+        rebars.append(RebarPath(f"S{bar_id_counter}", [segment], diameter, "side"))
+
     # A seismic layout already specifies its hook type.
     is_seismic = is_seismic or isinstance(detailing, SeismicBeamDetailing)
-    # Generate stirrups
-    if isinstance(detailing, BeamDetailingWithStirrupStations):
-        stirrup_positions = [
-            (position, stirrup)
-            for stirrup, stations in zip(
-                detailing.stirrups, detailing.stirrup_stations_by_zone_mm, strict=True
-            )
-            for position in stations
-        ]
-    else:
-        stirrup_positions = [
-            (position, detailing.stirrups[zone_index])
-            for position, zone_index in _zoned_stirrup_positions(
-                span=span,
-                spacing_start=detailing.stirrups[0].spacing,
-                spacing_mid=detailing.stirrups[1].spacing,
-                spacing_end=detailing.stirrups[2].spacing,
-                zone_length=detailing.stirrups[0].zone_length,
-            )
-        ]
-
     stirrups: list[StirrupLoop] = []
-    for x_pos, stirrup_info in stirrup_positions:
+    for x_pos, zone_index in _layout_links(detailing):
+        stirrup_info = detailing.stirrups[zone_index]
         path = compute_stirrup_path(
             beam_width=b,
             beam_depth=D,
@@ -992,6 +991,11 @@ def beam_to_3d_geometry(
         "ldCompression": detailing.ld_compression,
         "lapLength": detailing.lap_length,
         "isSeismic": is_seismic,
+        "stationBasis": (
+            "explicit"
+            if isinstance(detailing, BeamDetailingWithStirrupStations)
+            else "zone_estimate"
+        ),
         "isValid": detailing.is_valid and detailing.design_accepted is not False,
         "remarks": detailing.remarks,
     }

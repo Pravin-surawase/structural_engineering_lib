@@ -844,6 +844,8 @@ class BeamDetailingResponse(BaseModel):
 class TorsionDesignRequest(BaseModel):
     """Request model for torsion design per IS 456 Cl 41."""
 
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
     # Section dimensions
     width: float = Field(
         gt=0,

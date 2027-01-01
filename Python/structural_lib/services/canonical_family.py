@@ -276,6 +276,7 @@ def _require_bound_family_artifact(result: CanonicalFamilyResultV1[Any]) -> str:
         identity is None
         or identity.input_hash is None
         or result._artifact_basis is None
+        or result.envelope.review_status is ReviewStatus.REVIEWED_REJECTED
         or not result._matches_source()
     ):
         raise InputContractError(
@@ -283,7 +284,7 @@ def _require_bound_family_artifact(result: CanonicalFamilyResultV1[Any]) -> str:
                 InputIssueV1(
                     code="CONSUMER_RESULT_NOT_ACCEPTED",
                     path="result",
-                    message="The artifact requires the original checked request, calculation and decision.",
+                    message="The artifact requires the original checked request, calculation and decision without a rejected review.",
                 ),
             )
         )

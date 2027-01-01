@@ -29,6 +29,7 @@ from typing import Any
 from structural_lib.beam.semantics import semantic_hash
 from structural_lib.codes.is456 import compliance
 from structural_lib.core.data_types import BeamGeometry, JobSpec
+from structural_lib.core.inputs import _unique_json_object
 
 from . import beam_pipeline
 
@@ -45,7 +46,9 @@ def load_job_json(path: str | Path) -> JobSpec:
     """Load a job file (JSON)."""
 
     p = Path(path)
-    data = json.loads(p.read_text(encoding="utf-8"))
+    data = json.loads(
+        p.read_text(encoding="utf-8"), object_pairs_hook=_unique_json_object
+    )
     if not isinstance(data, dict):
         raise ValueError("job.json must contain a JSON object at top level")
     return data  # type: ignore[return-value]

@@ -21,6 +21,7 @@ class EffectiveLengthRequest(BaseModel):
     """Request model for effective length calculation per IS 456 Cl 25.2, Table 28."""
 
     model_config = ConfigDict(
+        extra="forbid",
         strict=True,
         allow_inf_nan=False,
         json_schema_extra={
@@ -83,6 +84,8 @@ class EffectiveLengthResponse(BaseModel):
 class ColumnClassifyRequest(BaseModel):
     """Request model for column classification (short vs slender)."""
 
+    model_config = ConfigDict(extra="forbid")
+
     le_mm: float = Field(
         ...,
         gt=0,
@@ -101,6 +104,8 @@ class ColumnClassifyRequest(BaseModel):
 
 class ColumnEccentricityRequest(BaseModel):
     """Request model for minimum eccentricity calculation."""
+
+    model_config = ConfigDict(extra="forbid")
 
     l_unsupported_mm: float = Field(
         ...,
@@ -122,6 +127,7 @@ class ColumnAxialRequest(BaseModel):
     """Request model for short column axial capacity calculation."""
 
     model_config = ConfigDict(
+        extra="forbid",
         populate_by_name=True,
         strict=True,
         allow_inf_nan=False,
@@ -243,7 +249,9 @@ class ColumnAxialResponse(BaseModel):
 class ColumnUniaxialRequest(BaseModel):
     """Request model for short column uniaxial bending design per IS 456 Cl 39.5."""
 
-    model_config = ConfigDict(populate_by_name=True, strict=True, allow_inf_nan=False)
+    model_config = ConfigDict(
+        extra="forbid", populate_by_name=True, strict=True, allow_inf_nan=False
+    )
 
     Pu_kN: float = Field(
         ...,
@@ -372,7 +380,9 @@ class ColumnUniaxialResponse(BaseModel):
 class PMInteractionRequest(BaseModel):
     """Request model for P-M interaction curve generation."""
 
-    model_config = ConfigDict(populate_by_name=True, strict=True, allow_inf_nan=False)
+    model_config = ConfigDict(
+        extra="forbid", populate_by_name=True, strict=True, allow_inf_nan=False
+    )
 
     b_mm: float = Field(
         ...,
@@ -473,7 +483,9 @@ class PMInteractionResponse(BaseModel):
 class BiaxialCheckRequest(BaseModel):
     """Request model for biaxial bending check per IS 456 Cl 39.6 (Bresler load contour)."""
 
-    model_config = ConfigDict(populate_by_name=True, strict=True, allow_inf_nan=False)
+    model_config = ConfigDict(
+        extra="forbid", populate_by_name=True, strict=True, allow_inf_nan=False
+    )
 
     Pu_kN: float = Field(
         ...,
@@ -602,7 +614,7 @@ class BiaxialCheckResponse(BaseModel):
 class AdditionalMomentRequest(BaseModel):
     """Request for additional moment calculation per IS 456 Cl 39.7.1."""
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     Pu_kN: float = Field(
         ..., ge=0, description="Factored axial load (kN)", examples=[1500.0]
@@ -723,7 +735,9 @@ class AdditionalMomentResponse(BaseModel):
 class LongColumnRequest(BaseModel):
     """Request for long (slender) column design per IS 456 Cl 39.7."""
 
-    model_config = ConfigDict(populate_by_name=True, strict=True, allow_inf_nan=False)
+    model_config = ConfigDict(
+        extra="forbid", populate_by_name=True, strict=True, allow_inf_nan=False
+    )
 
     Pu_kN: float = Field(
         ..., ge=0, description="Factored axial load (kN)", examples=[1500.0]
@@ -860,7 +874,7 @@ class LongColumnResponse(BaseModel):
 class HelicalCheckRequest(BaseModel):
     """Request for helical reinforcement check per IS 456 Cl 39.4."""
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     D_mm: float = Field(
         ..., gt=0, description="Column outer diameter (mm)", examples=[450.0]
@@ -931,7 +945,9 @@ class HelicalCheckResponse(BaseModel):
 class ColumnDesignRequest(BaseModel):
     """Request for unified column design per IS 456."""
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(
+        extra="forbid", populate_by_name=True, strict=True, allow_inf_nan=False
+    )
 
     Pu_kN: float = Field(
         ..., ge=0, description="Factored axial load (kN)", examples=[1500.0]
@@ -1059,7 +1075,9 @@ class ColumnDesignResponse(BaseModel):
 class ColumnDetailingRequest(BaseModel):
     """Request for column detailing check per IS 456 Cl 26.5.3."""
 
-    model_config = ConfigDict(populate_by_name=True, strict=True, allow_inf_nan=False)
+    model_config = ConfigDict(
+        extra="forbid", populate_by_name=True, strict=True, allow_inf_nan=False
+    )
 
     b_mm: float = Field(
         ...,
@@ -1183,7 +1201,7 @@ class RectangularLinkLayoutRequest(BaseModel):
 class ColumnDuctileDetailingRequest(BaseModel):
     """Explicit rectangular-column special-confinement check request."""
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     b_mm: float = Field(
         ...,

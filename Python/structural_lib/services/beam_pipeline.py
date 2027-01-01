@@ -40,6 +40,7 @@ from structural_lib.core.result_contract import (
     IntakeStatus,
     OverallStatus,
     StructuralIssueV1,
+    adapt_legacy_result_status,
 )
 from structural_lib.core.validation import UnitsValidationError as UnitsValidationError
 from structural_lib.core.validation import (
@@ -338,10 +339,7 @@ class BeamDesignOutput:
                 from .beam_api import compute_detailing
 
                 fresh = compute_detailing({"beams": [dict(restored_payload)]})[0]
-                if (
-                    not fresh.design_accepted
-                    or asdict(_pipeline_detailing_output(fresh)) != detailing_payload
-                ):
+                if not fresh.design_accepted:
                     raise ValueError(
                         "Saved reinforcement differs from the verified beam layout."
                     )
@@ -598,6 +596,17 @@ def _current_effective_depth_resolution(
     return dict(resolution)
 
 
+def _check_pipeline_metadata(data: Mapping[str, Any]) -> None:
+    """Old unversioned drafting records may omit metadata but cannot override it."""
+    if "units" in data:
+        validate_units(data["units"])
+    if data.get("code", "IS456") != "IS456":
+        raise ValueError("Expected IS456 beam results.")
+    version = data.get("schema_version", SCHEMA_VERSION)
+    if type(version) is not int or version != SCHEMA_VERSION:
+        raise ValueError("Unsupported beam schema_version.")
+
+
 def _current_result_envelope(payload: Mapping[str, Any]) -> dict[str, Any] | None:
     """Do not present a retained stale result to smart analysis as current."""
     envelope = payload.get("result_envelope")
@@ -605,7 +614,10 @@ def _current_result_envelope(payload: Mapping[str, Any]) -> dict[str, Any] | Non
         return None
     if not isinstance(envelope, Mapping):
         raise ValueError("Pipeline result result_envelope must be an object or null.")
-    if envelope.get("freshness_status") != "CURRENT":
+    if (
+        envelope.get("freshness_status") != "CURRENT"
+        or adapt_legacy_result_status(envelope).freshness_status != "CURRENT"
+    ):
         raise ValueError(
             "Pipeline result is not current and cannot be used for smart analysis."
         )
@@ -1124,9 +1136,6 @@ def design_multiple_beams(
     validated_units = validate_units(units)
 
     results = []
-    pass_count = 0
-    fail_count = 0
-    held_count = 0
     supported = signature(design_single_beam).parameters.keys()
 
     for beam_params in beams:
@@ -1169,26 +1178,32 @@ def design_multiple_beams(
         )
         results.append(result)
 
-        if result.is_ok:
-            pass_count += 1
-        elif (result.result_envelope or {}).get("overall_status") == OverallStatus.HOLD:
-            held_count += 1
-        else:
-            fail_count += 1
-
     return MultiBeamOutput(
         schema_version=SCHEMA_VERSION,
         code="IS456",
         units=validated_units,
         beams=results,
-        summary={
-            "total_beams": len(results),
-            "passed": pass_count,
-            "failed": fail_count,
-            **({"held": held_count} if held_count else {}),
-            "pass_rate": pass_count / len(results) if results else 0.0,
-        },
+        summary=_beam_counts(results, include_rate=True),
     )
+
+
+def _beam_counts(
+    results: Sequence[BeamDesignOutput], *, include_rate: bool = False
+) -> dict[str, Any]:
+    """Keep unresolved designs separate from failed checks across batch callers."""
+    passed = sum(result.is_ok for result in results)
+    held = sum(
+        (result.result_envelope or {}).get("overall_status") == OverallStatus.HOLD
+        for result in results
+    )
+    total = len(results)
+    return {
+        "total_beams": total,
+        "passed": passed,
+        "failed": total - passed - held,
+        **({"held": held} if held else {}),
+        **({"pass_rate": passed / total if total else 0.0} if include_rate else {}),
+    }
 
 
 def _section_type_str(section_type: object) -> str:

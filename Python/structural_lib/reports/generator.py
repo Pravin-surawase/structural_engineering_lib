@@ -150,8 +150,22 @@ def _section_status(section: Mapping[str, Any]) -> bool | None:
     return None
 
 
+def _require_report_context(context: dict[str, Any]) -> None:
+    # A serialized calculation is not a template context. Flattening it
+    # would drop the binding to the checked request, build and decision.
+    if (
+        str(context.get("schema_version", "")).startswith("beam-")
+        or "result_envelope" in context
+        or "envelope" in context
+    ):
+        raise TypeError(
+            "Use the typed canonical beam result for HTML; serialized result schemas are not report-context schemas."
+        )
+
+
 def _normalize_report_context(context: dict[str, Any]) -> dict[str, Any]:
     """Build the versioned, safety-aware context consumed by all templates."""
+    _require_report_context(context)
     normalized = deepcopy(context)
     raw_results = normalized.get("results", {})
     results = dict(raw_results) if isinstance(raw_results, Mapping) else {}
@@ -170,28 +184,29 @@ def _normalize_report_context(context: dict[str, Any]) -> dict[str, Any]:
         results[name] = section
         section_statuses.append(status)
 
-    explicit_status = normalized.get("is_ok")
-    if type(explicit_status) is not bool:
-        nested_status = results.get("is_ok")
-        explicit_status = nested_status if type(nested_status) is bool else None
-
-    if any(status is False for status in section_statuses):
+    summary = results.get("summary")
+    if not isinstance(summary, Mapping):
+        summary = {}
+    aggregate = (normalized.get("is_ok"), results.get("is_ok"), summary.get("is_ok"))
+    engineering = summary.get("engineering_status")
+    if (
+        any(status is False for status in (*aggregate, *section_statuses))
+        or engineering == "FAIL"
+    ):
         overall_status: bool | None = False
-    elif any(status is None for status in section_statuses):
+    elif any(status is None for status in section_statuses) or engineering in {
+        "HOLD",
+        "NOT_EVALUATED",
+    }:
         overall_status = None
-    elif section_statuses:
-        overall_status = explicit_status if type(explicit_status) is bool else True
     else:
-        overall_status = explicit_status if type(explicit_status) is bool else None
+        # Individual checks do not certify the whole member.
+        overall_status = True if any(status is True for status in aggregate) else None
 
     normalized["results"] = results
     normalized.update(_status_fields(overall_status))
-    projection = normalized.get("report_projection")
-    if isinstance(projection, dict):
-        engineering = projection["results"]["summary"]["engineering_status"]
-        if engineering in {"HOLD", "NOT_EVALUATED"} and overall_status is not False:
-            normalized.update(_status_fields(None))
-            normalized["status_text"] = engineering
+    if engineering in {"HOLD", "NOT_EVALUATED"} and overall_status is not False:
+        normalized["status_text"] = engineering
     normalized["report_context_version"] = "1.0"
     return normalized
 
@@ -266,10 +281,6 @@ def generate_html_report(
     """
     projection = None
     if isinstance(design_result, dict):
-        if str(design_result.get("schema_version", "")).startswith("beam-"):
-            raise TypeError(
-                "Use the typed canonical beam result for HTML; serialized result schemas are not report-context schemas."
-            )
         result_dict = design_result
     else:
         try:
@@ -294,6 +305,7 @@ def generate_html_report(
             if beam_id == "B1":
                 beam_id = identity.get("member_id", beam_id)
 
+    _require_report_context(result_dict)
     proj = project_info or {}
     context = ReportContext(
         beam_id=beam_id,

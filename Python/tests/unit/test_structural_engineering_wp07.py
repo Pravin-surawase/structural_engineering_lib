@@ -1117,3 +1117,34 @@ def test_approval_uses_absolute_time_and_requires_passing_bindings() -> None:
     assert current.outputs["calculation_package"]["active_approval"] is True
     assert failed_dependency.outputs["calculation_package"]["issue_state"] == "draft"
     assert failed_dependency.outputs["calculation_package"]["active_approval"] is False
+
+
+def test_rejection_must_be_resolved_for_the_same_result_after_the_decision():
+    request = _package_request()
+    denial = replace(
+        request.human_actions[0], action_id="A", action=HumanActionKind.REJECTED
+    )
+    approval = replace(
+        denial,
+        action_id="Z",
+        action=HumanActionKind.APPROVED,
+        recorded_at_utc="2026-09-04T05:00:00Z",
+    )
+    later = replace(approval, recorded_at_utc="2026-09-04T05:00:01Z")
+    for actions in (
+        (denial,),
+        (denial, approval),
+        (approval, denial),
+        (denial, replace(later, scope_id="B2")),
+        (replace(denial, bound_result_id=request.bbs_binding.result_id), later),
+    ):
+        blocked = create_calculation_package(replace(request, human_actions=actions))
+        output = blocked.outputs["calculation_package"]
+        assert output["issue_state"] == "draft"
+        assert not output["active_approval"]
+        assert len(output["human_actions"]) == len(actions)
+        assert blocked.diagnostics[0].code == "PACKAGE.REVIEW_REJECTED"
+    resolved = create_calculation_package(
+        replace(request, human_actions=(later, denial))
+    )
+    assert resolved.outputs["calculation_package"]["active_approval"] is True

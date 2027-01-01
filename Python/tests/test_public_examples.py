@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import re
 import shlex
 import subprocess
@@ -175,7 +176,34 @@ def test_shipped_starter_completes_with_actual_bar_centroid_depths(
         rows = list(csv.DictReader(handle))
     members = {r["member_id"] for r in rows if r["member_id"]}
     assert members == set(expected)
-    assert sum(int(r["no_of_bars"]) for r in rows if r["member_id"] in expected) == 271
+    # Independent zone estimates using the one pitch on each input line.
+    with source.open(encoding="utf-8", newline="") as handle:
+        for entry in csv.DictReader(handle):
+            length, pitch = int(entry["Span"]), int(entry["Stirrup_Spacing"])
+            links = {
+                r["zone"]: int(r["no_of_bars"])
+                for r in rows
+                if r["member_id"] == entry["BeamID"] and r["location"] == "stirrup"
+            }
+            assert links == {
+                "start": length // (4 * pitch) + 1,
+                "mid": length // (2 * pitch) + 1,
+                "end": length // (4 * pitch) + 1,
+            }
+    mass = sum(
+        math.pi
+        / 4
+        * float(r["diameter_mm"]) ** 2
+        * int(r["cut_length_mm"])
+        * int(r["no_of_bars"])
+        * 7850
+        / 1e9
+        for r in rows
+        if r["member_id"] in expected
+    )
+    assert rows[-1]["bar_mark"] == "TOTAL"
+    assert int(rows[-1]["no_of_bars"]) == 293
+    assert float(rows[-1]["total_weight_kg"]) == pytest.approx(mass, abs=0.005)
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     for beam in report["beams"]:
         asv = next(x for x in beam["input_sanity"] if x["field"] == "asv_mm2")

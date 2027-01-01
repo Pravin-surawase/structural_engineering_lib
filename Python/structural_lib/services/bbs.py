@@ -21,6 +21,7 @@ import json
 import math
 import re
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -701,6 +702,50 @@ def assign_bar_marks(items: list[BBSLineItem]) -> list[BBSLineItem]:
     return items
 
 
+def _zone_link_count(detailing: BeamDetailingResult, index: int) -> int:
+    if isinstance(detailing, BeamDetailingWithStirrupStations):
+        return len(detailing.stirrup_stations_by_zone_mm[index])
+    zone = detailing.stirrups[index]
+    return (
+        int(
+            require_positive_real(zone.zone_length, "zone_length")
+            / require_positive_real(zone.spacing, "spacing")
+        )
+        + 1
+    )
+
+
+def _layout_links(detailing: BeamDetailingResult) -> Iterator[tuple[float, int]]:
+    """Keep checked stations exact. Centre estimated counts within each zone."""
+    offset = 0.0
+    for i, zone in enumerate(detailing.stirrups):
+        if isinstance(detailing, BeamDetailingWithStirrupStations):
+            for station in detailing.stirrup_stations_by_zone_mm[i]:
+                yield station, i
+        else:
+            count = _zone_link_count(detailing, i)
+            for index in range(count):
+                yield offset + (index + 0.5) * zone.zone_length / count, i
+            offset += zone.zone_length
+
+
+def _side_face_centres(
+    detailing: BeamDetailingResult,
+) -> Iterator[tuple[float, float, float]]:
+    """Nominal x from left, height above soffit and diameter in mm, both faces."""
+    side = detailing.torsion.side_face_bars if detailing.torsion else None
+    if side is None:
+        return
+    inset = detailing.cover + detailing.stirrups[0].diameter
+    edge = inset + side.diameter / 2
+    bottom = inset + detailing.bottom_bars[0].diameter / 2
+    top = detailing.D - inset - detailing.top_bars[0].diameter / 2
+    for i in range(1, side.count_each_face + 1):
+        height = bottom + (top - bottom) * i / (side.count_each_face + 1)
+        for x in (edge, detailing.b - edge):
+            yield x, height, side.diameter
+
+
 def generate_bbs_from_detailing(
     detailing: BeamDetailingResult,
 ) -> list[BBSLineItem]:
@@ -840,12 +885,7 @@ def generate_bbs_from_detailing(
     # Process stirrups
     for i, (stirrup, zone) in enumerate(zip(detailing.stirrups, zones, strict=False)):
         if stirrup.spacing > 0 and stirrup.zone_length > 0:
-            no_of_stirrups = (
-                len(detailing.stirrup_stations_by_zone_mm[i])
-                if isinstance(detailing, BeamDetailingWithStirrupStations)
-                else int(stirrup.zone_length / stirrup.spacing) + 1
-            )
-
+            no_of_stirrups = _zone_link_count(detailing, i)
             if not no_of_stirrups:
                 continue
             cut_length = calculate_stirrup_cut_length(
@@ -1256,6 +1296,8 @@ def export_bbs_to_json(
                 "total_weight_kg": item.total_weight_kg,
                 "a_mm": item.a_mm,
                 "b_mm": item.b_mm,
+                "bend_angle": item.bend_angle,
+                "hook_length_mm": item.hook_length_mm,
                 "remarks": item.remarks,
             }
             for item in document.items

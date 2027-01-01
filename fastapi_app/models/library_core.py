@@ -23,6 +23,8 @@ _SlabFalse = Annotated[Literal[False], BeforeValidator(_StrictBoolean.validate_p
 class FootingLoadTransferRequest(BaseModel):
     """Explicit inputs for the bounded concentric isolated-footing transfer check."""
 
+    model_config = ConfigDict(extra="forbid")
+
     Pu_kN: float = Field(gt=0)
     loaded_area_A2_mm2: float = Field(gt=0)
     effective_supporting_area_A1_mm2: float = Field(gt=0)
@@ -42,6 +44,8 @@ class FootingLoadTransferRequest(BaseModel):
 class OneWaySlabDesignRequest(BaseModel):
     """Explicit inputs for the supported simply supported one-way slab strip."""
 
+    model_config = ConfigDict(extra="forbid")
+
     short_effective_span_mm: _SlabNumber = Field(gt=0)
     long_effective_span_mm: _SlabNumber = Field(gt=0)
     thickness_mm: _SlabNumber = Field(gt=0)
@@ -58,6 +62,8 @@ class OneWaySlabDesignRequest(BaseModel):
 
 class SlabServiceabilityCarrierRequest(BaseModel):
     """Reviewed external serviceability-limit carrier; no silent defaults."""
+
+    model_config = ConfigDict(extra="forbid")
 
     reviewed_base_span_depth_limit: _SlabNumber = Field(gt=0)
     reviewed_aggregate_modification_factor: _SlabNumber = Field(gt=0)

@@ -21,13 +21,14 @@ import traceback
 import uuid
 
 import jwt
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse as StarletteJSONResponse
 
 from fastapi_app import __version__
@@ -215,7 +216,31 @@ API_TAGS_METADATA = [
 # FastAPI Application Instance
 # =============================================================================
 
+
+async def _require_unambiguous_json(connection: HTTPConnection) -> None:
+    """Check the original JSON before a mapping can hide duplicate actions."""
+    if not isinstance(connection, Request) or connection.method not in {
+        "POST",
+        "PUT",
+        "PATCH",
+    }:
+        return
+    media = (
+        connection.headers.get("content-type", "application/json")
+        .partition(";")[0]
+        .strip()
+        .lower()
+    )
+    if media == "application/json" or media.endswith("+json"):
+        from structural_lib.services.contracts.common import parse_json_or_error
+
+        body = await connection.body()
+        if body:
+            parse_json_or_error(body)
+
+
 app = FastAPI(
+    dependencies=[Depends(_require_unambiguous_json)],
     title=API_TITLE,
     description=API_DESCRIPTION,
     version=__version__,

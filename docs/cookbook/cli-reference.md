@@ -234,7 +234,7 @@ B2,Story1,300,450,400,3000,40,25,500,100,80,8,175
 | `Mu` | kN·m | Factored moment |
 | `Vu` | kN | Factored shear |
 | `Stirrup_Dia` | mm | Stirrup diameter |
-| `Stirrup_Spacing` | mm | Stirrup spacing |
+| `Stirrup_Spacing` | mm | Same pitch at both ends and midspan |
 
 Notes:
 - `Ast_req`, `Asc_req`, and `Status` are outputs, not accepted design inputs.
@@ -364,8 +364,11 @@ illustrative JSON above is not a complete replay artifact: retain the actual
 producer's `design_inputs`, depth and status metadata.
 
 Incomplete, unsupported, contradictory or stale serialized results fail before
-analysis; they do not receive default geometry/materials. Raw flat parameter
-input retains its existing behavior. A valid engineering FAIL remains a result.
+analysis; they do not receive default geometry/materials. Flat input requires **b_mm**, **D_mm**, **d_mm**, **cover_mm**, **fck_nmm2**,
+**fy_nmm2**, **mu_knm**, **vu_kn** and **span_mm** (or **--span**).
+Optional fields are **units**, **beam_id**, **story**, **case_id**, **d_dash_mm**,
+**asv_mm2** and **stirrup_dia_mm**. Repeated JSON keys are rejected.
+Summary CSV preserves the overall decision and leaves unavailable ratios blank. A valid engineering FAIL remains a result.
 Unavailable utilization fields serialize as `null` with per-path
 `unavailable_utilizations` code/reason records. When sensitivity cannot evaluate
 a finite baseline or perturbed ratio, the dashboard records its unavailable

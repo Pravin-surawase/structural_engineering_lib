@@ -172,17 +172,32 @@ def _extract_beam_params_from_schema(beam: dict[str, Any]) -> dict[str, Any]:
     flex = beam.get("flexure") or {}
     det = beam.get("detailing") or {}  # Guard against explicit null
 
-    b = geom.get("b_mm") or geom.get("b", 300)
-    D = geom.get("D_mm") or geom.get("D", 500)
-    d = geom.get("d_mm") or geom.get("d", 450)
-    span = geom.get("span_mm") or geom.get("span", 4000)
-    cover = geom.get("cover_mm") or geom.get("cover", 40)
+    source = beam.get("reinforcement")
+    if source is not None:
+        if (
+            not isinstance(source, dict)
+            or flex
+            or source.keys() - {"ast_mm2", "asc_mm2"}
+        ):
+            raise ValueError("Use one supported reinforcement specification.")
+        flex = {"ast_req": source.get("ast_mm2"), "asc_req": source.get("asc_mm2", 0)}
 
-    fck = mat.get("fck_nmm2") or mat.get("fck", 25)
-    fy = mat.get("fy_nmm2") or mat.get("fy", 500)
+    def read(fields: dict[str, Any], current: str, old: str, default: float) -> float:
+        if current in fields and old in fields:
+            raise ValueError(f"Ambiguous beam fields {current} and {old}.")
+        return require_nonnegative_real(
+            fields.get(current, fields.get(old, default)), current
+        )
 
-    ast = flex.get("ast_required_mm2", flex.get("ast_req", 0))
-    asc = flex.get("asc_required_mm2", flex.get("asc_req", 0))
+    b = read(geom, "b_mm", "b", 300)
+    D = read(geom, "D_mm", "D", 500)
+    d = read(geom, "d_mm", "d", 450)
+    span = read(geom, "span_mm", "span", 4000)
+    cover = read(geom, "cover_mm", "cover", 40)
+    fck = read(mat, "fck_nmm2", "fck", 25)
+    fy = read(mat, "fy_nmm2", "fy", 500)
+    ast = read(flex, "ast_required_mm2", "ast_req", 0)
+    asc = read(flex, "asc_required_mm2", "asc_req", 0)
 
     ld_tension = None
     lap_length = None
@@ -491,25 +506,65 @@ def compute_detailing(
     if not isinstance(design_results, dict):
         raise TypeError("design_results must be a dict")
 
-    units = design_results.get("units")
-    if units:
-        _require_is456_units(units)
+    from .beam_pipeline import _check_pipeline_metadata, _pipeline_detailing_output
+
+    _check_pipeline_metadata(design_results)
 
     beams = design_results.get("beams", [])
     if not isinstance(beams, list) or not beams:
         raise ValueError("No beams found in design results.")
 
     cfg = config or {}
+    unknown = cfg.keys() - {
+        "stirrup_legs",
+        "stirrup_dia_mm",
+        "is_seismic",
+        "stirrup_spacing_mm",
+        "stirrup_spacing_start_mm",
+        "stirrup_spacing_mid_mm",
+        "stirrup_spacing_end_mm",
+    }
+    if unknown:
+        raise ValueError(f"Unsupported detailing settings {sorted(unknown)}.")
+    for field, value in cfg.items():
+        if field not in {"stirrup_legs", "is_seismic"}:
+            require_positive_real(value, field)
     is_seismic = require_strict_bool(cfg.get("is_seismic", False), "is_seismic")
     spacing_default = cfg.get("stirrup_spacing_mm")
 
     detailing_list: list[detailing.BeamDetailingResult] = []
 
     for beam in beams:
+        if not isinstance(beam, dict):
+            raise ValueError("Each beam must be a JSON object.")
+        _check_pipeline_metadata(beam)
         params = _extract_beam_params_from_schema(beam)
         basis = _serialized_detailing_basis(beam, params)
+        # Do not let the compatibility display defaults become drafting inputs.
+        for group, keys in (
+            ("geometry", ("b", "D", "span", "cover")),
+            ("materials", ("fck", "fy")),
+        ):
+            fields = beam.get(group) or {}
+            suffix = "_mm" if group == "geometry" else "_nmm2"
+            for key in keys:
+                if key not in fields and key + suffix not in fields:
+                    raise ValueError(f"Missing {group}.{key}{suffix} for detailing.")
+        if "reinforcement" not in beam and not {
+            "ast_req",
+            "ast_required_mm2",
+        }.intersection(beam.get("flexure") or {}):
+            raise ValueError("Missing tension steel for detailing.")
         det = params["detailing"] or {}
 
+        saved_layout = (
+            basis is not None
+            and bool(det)
+            and ("schema_version" in beam or "bottom_bars" in det or "top_bars" in det)
+        )
+        if saved_layout and cfg:
+            # Recheck the original before applying any explicit new preferences.
+            compute_detailing({"beams": [beam]})
         stirrups = det.get("stirrups") if isinstance(det, dict) else []
 
         stirrup_legs = cfg.get("stirrup_legs")
@@ -610,6 +665,14 @@ def compute_detailing(
                 pt_percent=inputs.get("pt_percent"),
                 ast_mm2_for_shear=inputs.get("ast_mm2_for_shear"),
             ).detailing
+            if (
+                saved_layout
+                and not cfg
+                and asdict(_pipeline_detailing_output(detailing_result)) != det
+            ):
+                raise ValueError(
+                    "Saved reinforcement differs from the verified beam layout."
+                )
         detailing_list.append(detailing_result)
 
     return detailing_list

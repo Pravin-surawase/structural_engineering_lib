@@ -3649,6 +3649,7 @@
         "type": "object"
       },
       "AdditionalMomentRequest": {
+        "additionalProperties": false,
         "description": "Request for additional moment calculation per IS 456 Cl 39.7.1.",
         "properties": {
           "Asc_mm2": {
@@ -4257,6 +4258,7 @@
         "type": "object"
       },
       "BatchBeamRow": {
+        "additionalProperties": false,
         "description": "One beam in a building-level export.",
         "properties": {
           "asc_required": {
@@ -4324,9 +4326,15 @@
             "type": "number"
           },
           "is_safe": {
-            "default": true,
-            "title": "Is Safe",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Safe"
           },
           "moment": {
             "default": 0,
@@ -4380,10 +4388,16 @@
             "type": "string"
           },
           "utilization": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Utilization",
-            "type": "number"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utilization"
           },
           "width": {
             "exclusiveMinimum": 0.0,
@@ -4399,6 +4413,7 @@
         "type": "object"
       },
       "BatchExportRequest": {
+        "additionalProperties": false,
         "description": "Request for building-level export.",
         "properties": {
           "beams": {
@@ -7787,6 +7802,7 @@
         "type": "object"
       },
       "BiaxialCheckRequest": {
+        "additionalProperties": false,
         "description": "Request model for biaxial bending check per IS 456 Cl 39.6 (Bresler load contour).",
         "properties": {
           "Asc_mm2": {
@@ -9135,6 +9151,7 @@
         "type": "object"
       },
       "BuiltinContinuousOneWaySlabDesignRequest": {
+        "additionalProperties": false,
         "description": "Continuous one-way request resolved from built-in Tables 12 and 13.",
         "properties": {
           "d_mm": {
@@ -9333,6 +9350,7 @@
         "type": "object"
       },
       "BuiltinTwoWaySlabPanelDesignRequest": {
+        "additionalProperties": false,
         "description": "Two-way request resolved from built-in Table 26 or 27.",
         "properties": {
           "corner_lift_condition": {
@@ -10118,6 +10136,7 @@
         "type": "object"
       },
       "ColumnAxialRequest": {
+        "additionalProperties": false,
         "description": "Request model for short column axial capacity calculation.",
         "examples": [
           {
@@ -10252,6 +10271,7 @@
         "type": "object"
       },
       "ColumnClassifyRequest": {
+        "additionalProperties": false,
         "description": "Request model for column classification (short vs slender).",
         "properties": {
           "D_mm": {
@@ -10316,6 +10336,7 @@
         "type": "object"
       },
       "ColumnDesignRequest": {
+        "additionalProperties": false,
         "description": "Request for unified column design per IS 456.",
         "properties": {
           "Asc_mm2": {
@@ -10707,6 +10728,7 @@
         "type": "object"
       },
       "ColumnDetailingRequest": {
+        "additionalProperties": false,
         "description": "Request for column detailing check per IS 456 Cl 26.5.3.",
         "properties": {
           "D_mm": {
@@ -11036,6 +11058,7 @@
         "type": "object"
       },
       "ColumnDuctileDetailingRequest": {
+        "additionalProperties": false,
         "description": "Explicit rectangular-column special-confinement check request.",
         "properties": {
           "Ag_mm2": {
@@ -11432,6 +11455,7 @@
         "type": "object"
       },
       "ColumnEccentricityRequest": {
+        "additionalProperties": false,
         "description": "Request model for minimum eccentricity calculation.",
         "properties": {
           "D_mm": {
@@ -11486,6 +11510,7 @@
         "type": "object"
       },
       "ColumnUniaxialRequest": {
+        "additionalProperties": false,
         "description": "Request model for short column uniaxial bending design per IS 456 Cl 39.5.",
         "properties": {
           "Asc_mm2": {
@@ -13477,6 +13502,7 @@
         "type": "object"
       },
       "CompleteOneWaySlabDesignRequest": {
+        "additionalProperties": false,
         "description": "Simply supported one-way flexure/detailing plus shear/serviceability.",
         "properties": {
           "d_mm": {
@@ -13782,9 +13808,16 @@
             "type": "array"
           },
           "governing_utilization": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "Governing utilization ratio",
-            "title": "Governing Utilization",
-            "type": "number"
+            "title": "Governing Utilization"
           },
           "is_ok": {
             "description": "Overall pass/fail",
@@ -13802,9 +13835,23 @@
             "title": "Remarks",
             "type": "string"
           },
+          "unavailable_utilizations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/UnavailableUtilization"
+            },
+            "title": "Unavailable Utilizations",
+            "type": "object"
+          },
           "utilizations": {
             "additionalProperties": {
-              "type": "number"
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "description": "Per-check utilization ratios",
             "title": "Utilizations",
@@ -13953,9 +14000,16 @@
             "type": "string"
           },
           "governing_utilization": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "Utilization ratio of governing case",
-            "title": "Governing Utilization",
-            "type": "number"
+            "title": "Governing Utilization"
           },
           "is_ok": {
             "description": "True if all cases pass",
@@ -13966,6 +14020,13 @@
             "additionalProperties": true,
             "description": "Summary statistics",
             "title": "Summary",
+            "type": "object"
+          },
+          "unavailable_utilizations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/UnavailableUtilization"
+            },
+            "title": "Unavailable Utilizations",
             "type": "object"
           }
         },
@@ -14829,6 +14890,7 @@
         "type": "object"
       },
       "ContinuousOneWaySlabDesignRequest": {
+        "additionalProperties": false,
         "description": "Explicit continuous one-way coefficient-method request.",
         "properties": {
           "coefficient_source_is_approved": {
@@ -17960,6 +18022,7 @@
         "type": "object"
       },
       "EffectiveLengthRequest": {
+        "additionalProperties": false,
         "description": "Request model for effective length calculation per IS 456 Cl 25.2, Table 28.",
         "examples": [
           {
@@ -19615,6 +19678,7 @@
         "type": "object"
       },
       "ExportReportRequest": {
+        "additionalProperties": false,
         "description": "Design results for report generation.",
         "properties": {
           "ast_provided": {
@@ -22201,6 +22265,7 @@
         "type": "object"
       },
       "FootingLoadTransferRequest": {
+        "additionalProperties": false,
         "description": "Explicit inputs for the bounded concentric isolated-footing transfer check.",
         "properties": {
           "Pu_kN": {
@@ -25855,6 +25920,7 @@
         "type": "object"
       },
       "HelicalCheckRequest": {
+        "additionalProperties": false,
         "description": "Request for helical reinforcement check per IS 456 Cl 39.4.",
         "properties": {
           "D_core_mm": {
@@ -26860,6 +26926,7 @@
         "type": "object"
       },
       "LongColumnRequest": {
+        "additionalProperties": false,
         "description": "Request for long (slender) column design per IS 456 Cl 39.7.",
         "properties": {
           "Asc_mm2": {
@@ -27385,6 +27452,7 @@
         "type": "object"
       },
       "OneWaySlabDesignRequest": {
+        "additionalProperties": false,
         "description": "Explicit inputs for the supported simply supported one-way slab strip.",
         "properties": {
           "d_mm": {
@@ -27985,6 +28053,7 @@
         "type": "object"
       },
       "PMInteractionRequest": {
+        "additionalProperties": false,
         "description": "Request model for P-M interaction curve generation.",
         "properties": {
           "Asc_mm2": {
@@ -35606,6 +35675,7 @@
         "type": "object"
       },
       "TorsionDesignRequest": {
+        "additionalProperties": false,
         "description": "Request model for torsion design per IS 456 Cl 41.",
         "properties": {
           "clear_cover": {
@@ -35887,6 +35957,7 @@
         "type": "object"
       },
       "TwoWaySlabPanelDesignRequest": {
+        "additionalProperties": false,
         "description": "Common oriented two-way panel with reviewed external coefficients.",
         "properties": {
           "alpha_x_negative": {

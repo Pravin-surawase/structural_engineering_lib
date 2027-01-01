@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import cast
 
 from .core.data_types import CrackWidthParams, ValidationReport
+from .core.inputs import _unique_json_object
 from .services import api, beam_pipeline, cli_design, job_runner, report
 from .services.cli_install import (
     format_install_command as _format_preflight_repair_command,
@@ -61,6 +62,13 @@ def _write_csv(path: Path, rows: list[dict], fieldnames: list[str]) -> None:
         writer.writeheader()
         for row in rows:
             writer.writerow({k: _fmt_cell(row.get(k)) for k in fieldnames})
+
+
+def _checked_json_text(path: Path) -> str:
+    """Check duplicate keys before strict JSON-mode typed validation."""
+    raw = path.read_text(encoding="utf-8")
+    json.loads(raw, object_pairs_hook=_unique_json_object)
+    return raw
 
 
 def _print_error(message: str, hint: str | None = None) -> None:
@@ -123,7 +131,7 @@ def cmd_gravity_v1(args: argparse.Namespace) -> int:
             )
 
             request = GravityWorkflowRequestV1.model_validate_json(
-                input_path.read_text(encoding="utf-8")
+                _checked_json_text(input_path)
             )
             bundle = run_gravity_workflow_with_book_v1(request)
             output = (
@@ -259,7 +267,7 @@ def cmd_excel_v1(args: argparse.Namespace) -> int:
             if not input_path.is_file():
                 raise ValueError(f"Input file not found: {input_path}")
             preview_request = ExcelWorkbookPreviewRequestV1.model_validate_json(
-                input_path.read_text(encoding="utf-8")
+                _checked_json_text(input_path)
             )
 
         if args.phase == "preview":
@@ -410,7 +418,7 @@ def cmd_design(args: argparse.Namespace) -> int:
                 _print_error(f"Crack width params file not found: {params_path}")
                 return 1
             with params_path.open("r", encoding="utf-8") as f:
-                loaded_params = json.load(f)
+                loaded_params = json.load(f, object_pairs_hook=_unique_json_object)
             if not isinstance(loaded_params, dict):
                 _print_error(
                     "Crack width params must be a JSON object.",
@@ -545,17 +553,25 @@ def cmd_design(args: argparse.Namespace) -> int:
         if summary_path is not None:
             rows = []
             for res in results:
+                item = res.to_dict()
                 rows.append(
                     {
                         "beam_id": res.beam_id,
                         "story": res.story,
                         "is_ok": res.is_ok,
-                        "governing_utilization": res.governing_utilization,
+                        "overall_status": (res.result_envelope or {}).get(
+                            "overall_status", "HOLD"
+                        ),
+                        "governing_utilization": item["governing_utilization"],
                         "governing_check": res.governing_check,
-                        "util_flexure": res.flexure.utilization,
-                        "util_shear": res.shear.utilization,
-                        "util_deflection": res.serviceability.deflection_utilization,
-                        "util_crack_width": res.serviceability.crack_width_utilization,
+                        "util_flexure": item["flexure"]["utilization"],
+                        "util_shear": item["shear"]["utilization"],
+                        "util_deflection": item["serviceability"][
+                            "deflection_utilization"
+                        ],
+                        "util_crack_width": item["serviceability"][
+                            "crack_width_utilization"
+                        ],
                         "mu_knm": res.loads.mu_knm,
                         "vu_kn": res.loads.vu_kn,
                         "ast_required_mm2": res.flexure.ast_required_mm2,
@@ -567,6 +583,7 @@ def cmd_design(args: argparse.Namespace) -> int:
                 "beam_id",
                 "story",
                 "is_ok",
+                "overall_status",
                 "governing_utilization",
                 "governing_check",
                 "util_flexure",
@@ -617,7 +634,7 @@ def cmd_bbs(args: argparse.Namespace) -> int:
         print(f"Loading design results from {input_path}...", file=sys.stderr)
 
         with input_path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
+            data = json.load(f, object_pairs_hook=_unique_json_object)
 
         beams = data.get("beams", [])
         if not beams:
@@ -716,7 +733,7 @@ def cmd_detail(args: argparse.Namespace) -> int:
     try:
         print(f"Loading design results from {input_path}...", file=sys.stderr)
         with input_path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
+            data = json.load(f, object_pairs_hook=_unique_json_object)
 
         detailing_list = api.compute_detailing(data)
 
@@ -785,7 +802,7 @@ def cmd_dxf(args: argparse.Namespace) -> int:
         print(f"Loading design results from {input_path}...", file=sys.stderr)
 
         with input_path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
+            data = json.load(f, object_pairs_hook=_unique_json_object)
 
         beams = data.get("beams", [])
         if not beams:
@@ -891,7 +908,7 @@ def cmd_smart(args: argparse.Namespace) -> int:
     try:
         # Load design result
         with input_path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
+            data = json.load(f, object_pairs_hook=_unique_json_object)
 
         # Check if it is a retained pipeline result or needs a fresh design.
         if "beams" in data:
@@ -904,11 +921,18 @@ def cmd_smart(args: argparse.Namespace) -> int:
             # its nested inputs and silently substitute defaults: smart analysis
             # must describe the exact result that was supplied.
             beam = data["beams"][0]
-            from .services.beam_pipeline import BeamDesignOutput
+            from .services.beam_pipeline import (
+                BeamDesignOutput,
+                _check_pipeline_metadata,
+            )
+
+            _check_pipeline_metadata(data)
 
             design_result = BeamDesignOutput.from_dict(beam)
 
-            span_mm = args.span or design_result.geometry.span_mm
+            span_mm = (
+                args.span if args.span is not None else design_result.geometry.span_mm
+            )
             mu_knm = design_result.loads.mu_knm
             vu_kn = design_result.loads.vu_kn
         elif any(
@@ -929,31 +953,47 @@ def cmd_smart(args: argparse.Namespace) -> int:
             from .services.beam_pipeline import BeamDesignOutput
 
             design_result = BeamDesignOutput.from_dict(data)
-            span_mm = args.span or design_result.geometry.span_mm
+            span_mm = (
+                args.span if args.span is not None else design_result.geometry.span_mm
+            )
             mu_knm = design_result.loads.mu_knm
             vu_kn = design_result.loads.vu_kn
         else:
             # Raw parameters - design via pipeline for correct BeamDesignOutput type
             from .services.beam_pipeline import design_single_beam
 
-            span_mm = args.span or data.get("span_mm", 5000.0)
-            mu_knm = data.get("mu_knm", 120.0)
-            vu_kn = data.get("vu_kn", 80.0)
-
-            design_result = design_single_beam(
-                units="IS456",
-                beam_id=data.get("beam_id", "B1"),
-                story=data.get("story", "Story1"),
-                b_mm=data.get("b_mm", 300.0),
-                D_mm=data.get("D_mm", 500.0),
-                d_mm=data.get("d_mm", 450.0),
-                span_mm=span_mm,
-                cover_mm=data.get("cover_mm", 30.0),
-                fck_nmm2=data.get("fck_nmm2", 25.0),
-                fy_nmm2=data.get("fy_nmm2", 500.0),
-                mu_knm=mu_knm,
-                vu_kn=vu_kn,
-            )
+            required = {
+                "b_mm",
+                "D_mm",
+                "d_mm",
+                "cover_mm",
+                "fck_nmm2",
+                "fy_nmm2",
+                "mu_knm",
+                "vu_kn",
+            }
+            allowed = required | {
+                "units",
+                "beam_id",
+                "story",
+                "span_mm",
+                "case_id",
+                "d_dash_mm",
+                "asv_mm2",
+                "stirrup_dia_mm",
+            }
+            if not isinstance(data, dict) or not required <= data.keys() <= allowed:
+                raise ValueError(
+                    "Supply complete flat beam parameters using explicit units and supported fields."
+                )
+            parameters = {"units": "IS456", "beam_id": "B1", "story": "Story1", **data}
+            if args.span is not None:
+                parameters["span_mm"] = args.span
+            if "span_mm" not in parameters:
+                raise ValueError("Supply span_mm or --span.")
+            design_result = design_single_beam(**parameters)
+            span_mm = design_result.geometry.span_mm
+            mu_knm, vu_kn = design_result.loads.mu_knm, design_result.loads.vu_kn
 
         # Import SmartDesigner
         from .insights import SmartDesigner
@@ -1021,7 +1061,10 @@ def cmd_validate(args: argparse.Namespace) -> int:
     mode = args.type
     if mode == "auto":
         try:
-            data = json.loads(input_path.read_text(encoding="utf-8"))
+            data = json.loads(
+                input_path.read_text(encoding="utf-8"),
+                object_pairs_hook=_unique_json_object,
+            )
         except Exception as exc:
             _print_error(str(exc))
             return 1

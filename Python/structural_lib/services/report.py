@@ -45,7 +45,11 @@ from typing import Any
 from structural_lib.beam.semantics import semantic_hash
 from structural_lib.codes.is13920 import beam as ductile
 from structural_lib.core.data_types import BeamGeometry, DesignSectionType, LoadCase
-from structural_lib.core.result_contract import OverallStatus
+from structural_lib.core.inputs import _unique_json_object
+from structural_lib.core.result_contract import (
+    OverallStatus,
+    adapt_legacy_result_status,
+)
 
 from . import report_svg
 from .job_runner import _assert_job_output_available, _calculate_job_report
@@ -312,7 +316,7 @@ class ReportData:
     # Computed fields
     is_ok: bool = False
     governing_case_id: str = ""
-    governing_utilization: float | None = 0.0
+    governing_utilization: float | None = None
     evidence: dict[str, Any] | None = None
     steel_zones: tuple[ReportSteelZone, ...] = ()
     result_envelope: dict[str, Any] | None = None
@@ -411,7 +415,7 @@ def load_report_data(
 
     try:
         job_text = job_file.read_text(encoding="utf-8")
-        job = json.loads(job_text)
+        job = json.loads(job_text, object_pairs_hook=_unique_json_object)
     except json.JSONDecodeError as e:
         raise ValueError(f"Invalid JSON in job file: {e}") from e
 
@@ -433,7 +437,7 @@ def load_report_data(
 
     try:
         results_text = results_file.read_text(encoding="utf-8")
-        results = json.loads(results_text)
+        results = json.loads(results_text, object_pairs_hook=_unique_json_object)
     except json.JSONDecodeError as e:
         raise ValueError(f"Invalid JSON in results file: {e}") from e
 
@@ -480,11 +484,9 @@ def load_report_data(
         beam=beam,  # type: ignore[arg-type]  # Loaded from JSON, structurally compatible
         cases=cases,
         results=results,
-        is_ok=bool(results.get("is_ok", False)),
+        is_ok=results.get("is_ok") is True,
         governing_case_id=str(results.get("governing_case_id", "")),
-        governing_utilization=_report_utilization(
-            results.get("governing_utilization", 0.0)
-        ),
+        governing_utilization=_report_utilization(results.get("governing_utilization")),
         evidence={"job_input_id": job_input_id} if job_input_id is not None else None,
     )
 
@@ -502,7 +504,7 @@ def _safe_dict(value: Any) -> dict[str, Any]:
 
 def _report_utilization(value: Any) -> float | None:
     """Keep unavailable ratios out of numeric report displays and rankings."""
-    number = _safe_float(value)
+    number = None if isinstance(value, bool) else _safe_float(value)
     return number if number is not None and math.isfinite(number) else None
 
 
@@ -822,7 +824,7 @@ def _case_utilization(case: dict[str, Any]) -> float | None:
         if any(value is None for value in values):
             return None
         return max(value for value in values if value is not None)
-    return 0.0
+    return None
 
 
 def _select_governing_case(data: ReportData) -> tuple[dict[str, Any] | None, int]:
@@ -1006,12 +1008,9 @@ def get_stability_scorecard(data: ReportData) -> list[ScorecardItem]:
 
     shear_path = f"cases[{case_idx}].shear.is_safe"
     shear_safe = shear.get("is_safe")
-    shear_util = 0.0
-    utils = case.get("utilizations", {})
-    if isinstance(utils, dict):
-        shear_util = _safe_float(utils.get("shear")) or 0.0
+    shear_util = _report_utilization(_safe_dict(case.get("utilizations")).get("shear"))
 
-    if shear_safe is None:
+    if type(shear_safe) is not bool:
         items.append(
             ScorecardItem(
                 "shear_margin",
@@ -1027,6 +1026,15 @@ def get_stability_scorecard(data: ReportData) -> list[ScorecardItem]:
                 "WARN",
                 "shear check failed",
                 shear_path,
+            )
+        )
+    elif shear_util is None:
+        items.append(
+            ScorecardItem(
+                "shear_margin",
+                "INFO",
+                "shear utilization unavailable",
+                f"cases[{case_idx}].utilizations.shear",
             )
         )
     elif shear_util >= UTILIZATION_WARNING_THRESHOLD:
@@ -1188,7 +1196,8 @@ def export_json(data: ReportData, *, indent: int = 2) -> str:
         "job_id": data.job_id,
         "code": data.code,
         "units": data.units,
-        "is_ok": data.is_ok,
+        "is_ok": _report_overall_status(data.is_ok, data.result_envelope)
+        is OverallStatus.PASS,
         "governing_case_id": data.governing_case_id,
         "governing_utilization": data.governing_utilization,
         "beam": data.beam,
@@ -1209,7 +1218,9 @@ def export_json(data: ReportData, *, indent: int = 2) -> str:
             output["detailing_remarks"] = data.detailing_remarks
     if data.results.get("unavailable_utilizations"):
         output["unavailable_utilizations"] = data.results["unavailable_utilizations"]
-    return json.dumps(output, indent=indent, sort_keys=True, ensure_ascii=False)
+    return json.dumps(
+        output, indent=indent, sort_keys=True, ensure_ascii=False, allow_nan=False
+    )
 
 
 def _format_sanity_value(item: SanityCheck) -> str:
@@ -1421,7 +1432,14 @@ def _report_overall_status(
     if not isinstance(supplied_status, str):
         return OverallStatus.HOLD
     try:
-        return OverallStatus(supplied_status)
+        status = OverallStatus(supplied_status)
+        if status is OverallStatus.PASS:
+            current = adapt_legacy_result_status(envelope)
+            if current.overall_status is not OverallStatus.PASS:
+                return current.overall_status
+            if not is_ok or current.review_status == "REVIEWED_REJECTED":
+                return OverallStatus.HOLD
+        return status
     except ValueError:
         return OverallStatus.HOLD
 
@@ -1543,7 +1561,9 @@ def load_design_results(path: str | Path) -> dict[str, Any]:
         raise FileNotFoundError(f"Design results file not found: {p}")
 
     try:
-        payload = json.loads(p.read_text(encoding="utf-8"))
+        payload = json.loads(
+            p.read_text(encoding="utf-8"), object_pairs_hook=_unique_json_object
+        )
     except json.JSONDecodeError as e:
         raise ValueError(f"Invalid JSON in design results: {e}") from e
 
@@ -1611,7 +1631,10 @@ def _provided_steel_mm2(bars: Any, zone: int) -> float | None:
 def _beam_report_data_from_design(
     beam: dict[str, Any], *, code: str, units: str
 ) -> ReportData:
-    if _design_report_beam_status(beam) == OverallStatus.PASS and (
+    passed = _design_report_beam_status(beam) is OverallStatus.PASS
+    # Preserve the original restore gate even for a forged or superseded PASS.
+    reported = _safe_dict(beam.get("result_envelope")).get("overall_status")
+    if (reported == "PASS" or passed) and (
         "design_inputs" in beam
         or beam.get("result_envelope")
         or "schema_version" in beam
@@ -1686,7 +1709,7 @@ def _beam_report_data_from_design(
             detailing_status = "REJECTED"
         elif (
             validity is True
-            and beam.get("is_ok") is True
+            and passed
             and envelope
             and envelope.get("engineering_status") == "PASS"
             and envelope.get("freshness_status") == "CURRENT"
@@ -1744,7 +1767,7 @@ def _beam_report_data_from_design(
         "case_id": case_id,
         "mu_knm": loads.get("mu_knm"),
         "vu_kn": loads.get("vu_kn"),
-        "is_ok": beam.get("is_ok", False),
+        "is_ok": passed,
         "governing_utilization": governing_util,
         "utilizations": utilizations,
         "flexure": {
@@ -1755,7 +1778,7 @@ def _beam_report_data_from_design(
     }
 
     results = {
-        "is_ok": beam.get("is_ok", False),
+        "is_ok": passed,
         "governing_case_id": case_id,
         "governing_utilization": governing_util,
         "cases": [case],
@@ -1775,7 +1798,7 @@ def _beam_report_data_from_design(
         beam=beam_info,  # type: ignore[arg-type]  # Constructed from beam dict, structurally compatible
         cases=[case],  # type: ignore[list-item]  # Constructed case dict, structurally compatible
         results=results,
-        is_ok=bool(beam.get("is_ok", False)),
+        is_ok=passed,
         governing_case_id=case_id,
         governing_utilization=governing_util,
         steel_zones=steel_zones,
@@ -1797,6 +1820,10 @@ def _design_report_summary(
         "passed": passed,
         "failed": failed,
     }
+    if "held" in summary:
+        summary["held"] = statuses.count(OverallStatus.HOLD)
+    if "pass_rate" in summary:
+        summary["pass_rate"] = passed / len(beams) if beams else 0.0
     other = len(beams) - passed - failed
     summary.pop("other", None)
     if other:
@@ -1807,7 +1834,7 @@ def _design_report_summary(
 def _design_report_beam_status(beam: dict[str, Any]) -> OverallStatus:
     envelope = beam.get("result_envelope")
     return _report_overall_status(
-        bool(beam.get("is_ok", False)),
+        beam.get("is_ok") is True,
         envelope if isinstance(envelope, Mapping) and envelope else None,
     )
 
@@ -1825,6 +1852,9 @@ def _render_design_report_counts(summary: dict[str, Any]) -> str:
 
 def export_design_json(design_results: dict[str, Any], *, indent: int = 2) -> str:
     """Export report JSON for multi-beam design results."""
+    from .beam_pipeline import _check_pipeline_metadata
+
+    _check_pipeline_metadata(design_results)
     beams = design_results.get("beams", [])
     code = str(design_results.get("code", "") or "")
     units = str(design_results.get("units", "") or "")
@@ -1841,7 +1871,9 @@ def export_design_json(design_results: dict[str, Any], *, indent: int = 2) -> st
         "summary": summary,
         "beams": beam_reports,
     }
-    return json.dumps(output, indent=indent, sort_keys=True, ensure_ascii=False)
+    return json.dumps(
+        output, indent=indent, sort_keys=True, ensure_ascii=False, allow_nan=False
+    )
 
 
 def _render_batch_index_table(
@@ -1857,7 +1889,7 @@ def _render_batch_index_table(
         slug = item["slug"]
         util = html.escape(
             _utilization_text(
-                _report_utilization(beam.get("governing_utilization", 0.0)),
+                _report_utilization(beam.get("governing_utilization")),
                 _safe_dict(beam.get("unavailable_utilizations")).get(
                     "governing_utilization"
                 ),
@@ -1896,6 +1928,9 @@ def render_design_report_single(
     batch_threshold: int = 80,
 ) -> str:
     """Render a single HTML report for multi-beam results."""
+    from .beam_pipeline import _check_pipeline_metadata
+
+    _check_pipeline_metadata(design_results)
     beams = design_results.get("beams", [])
     code = str(design_results.get("code", "") or "")
     units = str(design_results.get("units", "") or "")
@@ -1940,6 +1975,9 @@ def write_design_report_package(
     batch_threshold: int = 80,
 ) -> list[Path]:
     """Write HTML report package for multi-beam results."""
+    from .beam_pipeline import _check_pipeline_metadata
+
+    _check_pipeline_metadata(design_results)
     beams = design_results.get("beams", [])
     indexed = _build_beam_index(beams)
     code = str(design_results.get("code", "") or "")
@@ -2042,11 +2080,11 @@ def get_critical_set(
             utils = {}
 
         # Governing utilization (max of flexure and shear)
-        flexure_util = _report_utilization(utils.get("flexure", 0.0))
-        shear_util = _report_utilization(utils.get("shear", 0.0))
+        flexure_util = _report_utilization(utils.get("flexure"))
+        shear_util = _report_utilization(utils.get("shear"))
         governing_util = _case_utilization(case)
 
-        is_ok = bool(case.get("is_ok", False))
+        is_ok = _design_report_beam_status(case) is OverallStatus.PASS
         json_path = f"cases[{idx}]"
 
         critical_cases.append(
