@@ -6,7 +6,7 @@
 |---|---|
 | **Current** | [StructLib 0.35.0 is published and verified](../getting-started/releases.md#v0350-published-and-verified) · [Release PR](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1256) · [Public install verification](https://github.com/Pravin-surawase/structural_engineering_lib/releases/download/v0.35.0/public-install-verification.json) |
 | **Source** | [F12 joint continuity](engineering-verification.md#f12-joint-continuity-results), [load transfer](engineering-verification.md#f12-load-transfer-results), [F11 member decisions](engineering-verification.md#f11-member-decision-results), [SL01](engineering-verification.md#f11-slab-placement-results), ST1/2, combined and isolated footing updates follow 0.35.0. Recompute saved requests. |
-| **Next** | [F13 source verification](engineering-verification.md#f13-optimisation-results) recorded. [F14 saved inputs](engineering-verification.md#f14-saved-input-results) checked. Continue with outputs and adapters. D13D stays paused. The synthetic building remains on HOLD. |
+| **Next** | [F13 source verification](engineering-verification.md#f13-optimisation-results) recorded. [F14 saved inputs](engineering-verification.md#f14-saved-input-results) and [outputs](engineering-verification.md#f14-output-results) checked. Verify adapters and installations. D13D stays paused. The synthetic building remains on HOLD. |
 | **Dependency follow-up** | The [Pillow decision](../verification/library-0350-pillow-risk.json) covers the exact lock and four profiles for 0.35.0 only and expires on 5 January 2027 at 00:00 UTC. When a fix appears or the evidence changes, prepare 0.35.1 for a compatible fix or a new release for broader changes. Repeat affected installations, both audits and release checks. No daily automation. |
 | **First-use evidence** | The [0.32.0 exercises](../guides/first-use-trial.md) were rehearsed. Independent trials are unscheduled and four outcomes remain unrecorded. |
 | **Merged after the 0.32.0 freeze** | [#1145](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1145) aligns tested FastAPI dependencies with the audited versions. [#1146](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1146) verifies named ETABS worksheets and invalid inputs from both 0.32.0 archives. [#1147](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1147) confines the floor workbench to local single-operator use by default and provides a status-only summary. [#1148](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1148) refuses empty HTML and JSON reports. [#1149](https://github.com/Pravin-surawase/structural_engineering_lib/pull/1149) verifies existing draft assets before recovery uploads. |
@@ -18,10 +18,11 @@
 
 **Continue [F14](engineering-verification.md#f14-one-answer-across-supported-interfaces).**
 The [first batch](engineering-verification.md#f14-saved-input-results) compared
-351 archived requests in both directions. Trace supported HTTP, reports,
-schedules and drawings next, then verify imports, CLI, optional profiles
-and final installs. Keep the same original requests and replay the revised
-D2 cases separately. Finish six F01 and 41 F14 [reads](../verification/python-file-review.csv)
+351 archived requests in both directions. Repeat the
+[output checks](engineering-verification.md#f14-output-results) on the
+final installation. Verify adapters, CLI and optional profiles. Keep
+the same requests and replay the revised D2 cases separately.
+Finish six F01 and 20 F14 [reads](../verification/python-file-review.csv)
 and reconcile changed sources before deciding on any retirement.
 
 Preserve F11 failures, [F12 joint controls](engineering-verification.md#f12-joint-continuity-results),

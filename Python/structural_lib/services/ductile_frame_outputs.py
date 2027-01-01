@@ -41,6 +41,7 @@ def render_frame_html(result: DuctileFrameResultV1) -> str:
     ----------
     PROJECT03 DUCT01 and DUCT02 plus the common member checks.
     """
+    result._require_report()
     req, data = result.request, result.calculation
     name = _text(req.project_id)
     errors = "".join(

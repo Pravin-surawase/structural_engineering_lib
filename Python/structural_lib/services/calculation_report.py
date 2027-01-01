@@ -30,6 +30,7 @@ from __future__ import annotations
 import html
 import json
 import logging
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -196,40 +197,42 @@ class CalculationReport:
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize report to dictionary."""
-        return {
-            "report_id": self.report_id,
-            "generated_at": self.generated_at,
-            "project_info": {
-                "project_name": self.project_info.project_name,
-                "project_number": self.project_info.project_number,
-                "client_name": self.project_info.client_name,
-                "engineer_name": self.project_info.engineer_name,
-                "checker_name": self.project_info.checker_name,
-                "revision": self.project_info.revision,
-                "date": self.project_info.date,
-            },
-            "beam_id": self.beam_id,
-            "story": self.story,
-            "inputs": {
-                "geometry": self.inputs.geometry,
-                "materials": self.inputs.materials,
-                "loads": self.inputs.loads,
-                "detailing": self.inputs.detailing,
-            },
-            "results": {
-                "flexure": self.results.flexure,
-                "shear": self.results.shear,
-                "serviceability": self.results.serviceability,
-                "detailing": self.results.detailing,
-                "summary": self.results.summary,
-                "torsion": self.results.torsion,
-            },
-            "source": self.source,
-            "result_envelope": self.source.get("envelope", {}),
-            "code_references": self.code_references,
-            "notes": self.notes,
-            "verification_hash": self.verification_hash,
-        }
+        return deepcopy(
+            {
+                "report_id": self.report_id,
+                "generated_at": self.generated_at,
+                "project_info": {
+                    "project_name": self.project_info.project_name,
+                    "project_number": self.project_info.project_number,
+                    "client_name": self.project_info.client_name,
+                    "engineer_name": self.project_info.engineer_name,
+                    "checker_name": self.project_info.checker_name,
+                    "revision": self.project_info.revision,
+                    "date": self.project_info.date,
+                },
+                "beam_id": self.beam_id,
+                "story": self.story,
+                "inputs": {
+                    "geometry": self.inputs.geometry,
+                    "materials": self.inputs.materials,
+                    "loads": self.inputs.loads,
+                    "detailing": self.inputs.detailing,
+                },
+                "results": {
+                    "flexure": self.results.flexure,
+                    "shear": self.results.shear,
+                    "serviceability": self.results.serviceability,
+                    "detailing": self.results.detailing,
+                    "summary": self.results.summary,
+                    "torsion": self.results.torsion,
+                },
+                "source": self.source,
+                "result_envelope": self.source.get("envelope", {}),
+                "code_references": self.code_references,
+                "notes": self.notes,
+                "verification_hash": self.verification_hash,
+            }
+        )
 
     def to_json(self, indent: int = 2) -> str:
         """Serialize to JSON string.
@@ -352,7 +355,7 @@ class CalculationReport:
         is_ok = raw_is_ok if type(raw_is_ok) is bool else None
         if shear_status is False:
             is_ok = False
-        elif shear_status is None:
+        elif shear_status is None and is_ok is not False:
             is_ok = None
         status_class = "status-pass" if is_ok is True else "status-fail"
         status_text = (
@@ -608,7 +611,7 @@ class CalculationReport:
         shear_status = raw_shear_status if type(raw_shear_status) is bool else None
         if shear_status is False:
             is_ok = False
-        elif shear_status is None:
+        elif shear_status is None and is_ok is not False:
             is_ok = None
         status = (
             "✅ PASS"

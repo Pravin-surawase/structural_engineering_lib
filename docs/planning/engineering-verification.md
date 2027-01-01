@@ -10,7 +10,7 @@
 ## Start here
 
 **[F14 · Delivery and regression](#f14-one-answer-across-supported-interfaces) is in progress.**
-[Saved inputs](#f14-saved-input-results) checked. Continue with outputs and HTTP, then adapters and final installed checks.
+[Saved inputs](#f14-saved-input-results) and [output checks](#f14-output-results) recorded. Continue with adapters and final installed checks.
 F13 source checks cover [candidate eligibility](#f13-candidate-results)
 and [optimisation and repeated work](#f13-optimisation-results).
 Preserve the [F11 member decisions](#f11-member-decision-results),
@@ -263,14 +263,54 @@ candidate. [Recovery steps](../migration/python-compatibility-review.md#saved-in
 and the delivery round-trip tests cover the corrections. Retain wrappers
 while the remaining consumers are checked. No publication or project approval.
 
+### F14 output results
+
+**Trace the decision to the last consumer.** A summary counted a held,
+failed, pending and stale beam as four passes because steel area was
+present. The same four now give zero passes, one failure and three
+unresolved rows. Carry the decision, governing failure, issue paths and
+unavailable ratios into each supported output. A section result alone
+cannot establish overall acceptance. Preserve missing ratios as blank
+CSV cells or JSON nulls with reasons. Do not substitute zero or 9999.
+
+- Across the saved set, exercise 802 applicable output requests. Check
+  325 HTML results and one template, 264 diagram attempts and 212 schedule
+  attempts. Of 137 returned diagrams, 53 are explicitly labelled diagnostics
+  for non-passing cases. The 35 eligible schedules contain 272 lines.
+  Independently recompute mass from lengths, diameters and density.
+  Rejected review previously still allowed 14 column schedules. Check
+  current results, the request and review before generating issue outputs.
+  Reject edited evidence for joints, frame cuts and beam detailing.
+  A partial dossier or a conflicting review cannot establish approval.
+- For the five-beam [starter](../cookbook/cli-reference.md) use the supplied
+  pitch in all zones. The old implicit midspan multiplier of 1.33 omitted
+  22 links. The zone estimates give 49, 37, 64, 53 and 90 pieces including
+  longitudinal bars, 877.64 kg from the scheduled cut lengths. Regenerate
+  schedules from input. For explicit stations, measure the reopened DXF.
+  Match 11, 24 and 11 links and all five marks per beam, including two
+  beams in one sheet. Keep estimated locations distinct from checked ones.
+- Map 13 family examples and two other directly compatible saved controls
+  through the local ASGI app. All 4,189 shared values matched within
+  declared precision. All 15 duplicate-key submissions and 15 unexpected
+  fields returned 422. Resubmitting valid input returned 200 for each.
+  Only the beam v2 route here carries the full canonical response. Legacy
+  flat routes expose subsets and cannot restore missing identity. Retain
+  the original request and checked result. Do not convert unsupported
+  saved cases into invented HTTP requests.
+
+These checks cover software delivery. Reopening a file in a parser does
+not qualify a drawing for construction. Recheck on the final installation.
+
 ### Scope of the remaining reads
 
-The [register](../verification/python-file-review.csv) records 418 full
-reads and 47 pending out of 465 files. All 106 routed to F11, 48 routed
+The [register](../verification/python-file-review.csv) records 439 full
+reads and 26 pending out of 465 files. All 106 routed to F11, 48 routed
 to F12 and 37 routed to F13 have full reads. F14 started at `4f7dafd4`
 with 353 reads and 79 changed files. The first batch covered 65 first reads
 and 14 rereads. After updating the recorded revisions, 346 matched that base.
-After six library edits, 340 match and 78 differ.
+After six library edits, 340 matched and 78 differed. The second batch
+covered 21 first reads and 12 rereads. After recording them at `8ad21475`,
+367 matched that base. After 22 edits, 345 match and 94 differ.
 Reconcile each changed file with its evidence and reread it fully when
 its decision is in scope. Unchanged files can have different callers.
 
@@ -281,7 +321,7 @@ its decision is in scope. Unchanged files can have different callers.
 | F11 | 0 | [Member decisions](#f11-member-decision-results) checked. Preserve affected controls. |
 | F12 | 0 | [Load transfer](#f12-load-transfer-results) and [joint continuity](#f12-joint-continuity-results) checked. Preserve the failed cage. |
 | F13 | 0 | [Candidate checks](#f13-candidate-results) and [optimisation](#f13-optimisation-results) checked. |
-| F14 | 41 | Reports, schedules, drawings, CLI and integration boundaries. |
+| F14 | 20 | Adapters, integration boundaries and installed workflows. |
 
 Prioritise shared rules and high-consequence consumers before wrappers.
 All [24 service modules](../architecture/unified-architecture-v1.md#shared-decisions-to-trace-first)

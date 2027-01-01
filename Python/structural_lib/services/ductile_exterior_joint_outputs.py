@@ -30,6 +30,7 @@ def _polyline(points: list[list[float]]) -> str:
 
 def _request(result: DuctileJointResultV1) -> Mapping[str, Any]:
     """Use the detached checked request, never a duplicated calculation field."""
+    result._require_bound()
     return result.request.model_dump(mode="json")
 
 

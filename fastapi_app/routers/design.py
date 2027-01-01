@@ -18,7 +18,6 @@ from fastapi_app.beam_projection import project_beam_design_result
 from fastapi_app.error_utils import (
     sanitize_error,
     sanitize_error_string,
-    sanitize_float,
 )
 from fastapi_app.models.beam import (
     BeamDesignRequest,
@@ -50,10 +49,6 @@ from fastapi_app.models.response import (
 from fastapi_app.models.metadata import DesignLimitsResponse
 
 logger = logging.getLogger(__name__)
-
-
-# _sanitize_float moved to error_utils.sanitize_float
-_sanitize_float = sanitize_float
 
 
 router = APIRouter(
@@ -784,21 +779,24 @@ async def compliance_report(
             crack_width_defaults=crack_width_defaults,
         )
 
+        projection = result.to_dict()
         return success_response(
             ComplianceReportResponse(
                 is_ok=result.is_ok,
                 governing_case_id=result.governing_case_id,
-                governing_utilization=_sanitize_float(result.governing_utilization),
+                governing_utilization=projection["governing_utilization"],
+                unavailable_utilizations=projection.get("unavailable_utilizations", {}),
                 cases=[
                     ComplianceCaseOutput(
                         case_id=c.case_id,
                         mu_knm=c.Mu_knm,
                         vu_kn=c.Vu_kn,
                         is_ok=c.is_ok,
-                        governing_utilization=_sanitize_float(c.governing_utilization),
-                        utilizations={
-                            k: _sanitize_float(v) for k, v in c.utilizations.items()
-                        },
+                        governing_utilization=row["governing_utilization"],
+                        utilizations=row["utilizations"],
+                        unavailable_utilizations=row.get(
+                            "unavailable_utilizations", {}
+                        ),
                         deflection=(
                             {
                                 "inputs": c.deflection.inputs,
@@ -822,9 +820,9 @@ async def compliance_report(
                         failed_checks=c.failed_checks,
                         remarks=c.remarks,
                     )
-                    for c in result.cases
+                    for c, row in zip(result.cases, projection["cases"], strict=True)
                 ],
-                summary=result.summary,
+                summary=projection["summary"],
             )
         )
 

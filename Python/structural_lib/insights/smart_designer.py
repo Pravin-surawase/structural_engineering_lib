@@ -192,7 +192,7 @@ class DashboardReport:
         lines.append(f"   • Constructability: {s.constructability:.1%}")
         lines.append(f"   • Robustness:     {s.robustness:.1%}")
         lines.append("")
-        lines.append(f"✅ Status: {s.design_status}")
+        lines.append(f"Status: {s.design_status}")
         lines.append("")
 
         if s.key_issues:
@@ -443,6 +443,24 @@ class SmartDesigner:
 
         start_time = time.perf_counter()
         analysis_warnings: list[str] = []
+        # Even without a price comparison, do not publish a pass for an
+        # altered section, a different case or an old calculation.
+        from ..core.errors import InputContractError
+
+        matches = (span_mm, mu_knm, vu_kn) == (
+            design.geometry.span_mm,
+            design.loads.mu_knm,
+            design.loads.vu_kn,
+        )
+        if matches:
+            try:
+                BeamDesignOutput.from_dict(design.to_dict())
+            except (InputContractError, KeyError, TypeError, ValueError):
+                matches = False
+        if not matches:
+            analysis_warnings.append(
+                "Recalculate the original beam at these actions and span before relying on a decision."
+            )
 
         # Cost optimization analysis
         cost_analysis = None
@@ -668,7 +686,10 @@ class SmartDesigner:
             key_issues.append("Constructability concerns - congestion risk")
 
         # Design status
-        if (design.result_envelope or {}).get("engineering_status") == "HOLD" or (
+        if design.is_ok and not matches:
+            status = "HOLD"
+            key_issues.append(analysis_warnings[0])
+        elif (design.result_envelope or {}).get("engineering_status") == "HOLD" or (
             design.is_ok
             and (design.result_envelope or {}).get("overall_status") != "PASS"
         ):

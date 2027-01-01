@@ -30,7 +30,7 @@ from structural_lib.construction.contracts import (
 )
 
 CREATE_CALCULATION_PACKAGE_OPERATION = "structural.calculation_package.create/v1"
-CALCULATION_PACKAGE_METHOD_REVISION = "structural-calculation-package-wp07-v2"
+CALCULATION_PACKAGE_METHOD_REVISION = "structural-calculation-package-wp07-v3"
 
 
 class HumanActionKind(StrEnum):
@@ -605,25 +605,34 @@ def create_calculation_package(request: CalculationPackageRequest) -> OperationR
         and all(_binding_current(item) for item in bindings)
         and all(item.qualified for item in leaves)
     )
-    current = engineering_evidence_current and not missing_required_cost
-    member_actions = sorted(
-        (
-            item
-            for item in request.human_actions
-            if item.scope_id == metadata.member_id
-            and item.bound_result_id == request.member_binding.result_id
-        ),
-        key=lambda item: (
-            datetime.fromisoformat(
-                item.recorded_at_utc.replace("Z", "+00:00")
-            ).astimezone(UTC),
-            item.action_id,
-        ),
+    # Compare actual instants. IDs and input order cannot break ties, and
+    # an unrelated approval cannot clear a dependency's rejection.
+    rejected: dict[tuple[str, str], datetime] = {}
+    approved: dict[tuple[str, str], datetime] = {}
+    member_key = (metadata.member_id, request.member_binding.result_id)
+    last_other: datetime | None = None
+    for action in request.human_actions:
+        key = (action.scope_id, action.bound_result_id)
+        when = datetime.fromisoformat(
+            action.recorded_at_utc.replace("Z", "+00:00")
+        ).astimezone(UTC)
+        if action.action is HumanActionKind.APPROVED:
+            approved[key] = max(when, approved.get(key, when))
+        else:
+            if key == member_key:
+                last_other = max(when, last_other or when)
+            if action.action is HumanActionKind.REJECTED:
+                rejected[key] = max(when, rejected.get(key, when))
+    unresolved = any(
+        key not in approved or approved[key] <= when for key, when in rejected.items()
+    )
+    current = (
+        engineering_evidence_current and not missing_required_cost and not unresolved
     )
     active_approval = (
         current
-        and bool(member_actions)
-        and member_actions[-1].action is HumanActionKind.APPROVED
+        and member_key in approved
+        and (last_other is None or approved[member_key] > last_other)
     )
     source_identities = tuple(item.result_id for item in bindings)
     sections = tuple(
@@ -691,6 +700,15 @@ def create_calculation_package(request: CalculationPackageRequest) -> OperationR
             provenance=_provenance(),
         )
     diagnostics: list[Diagnostic] = []
+    if unresolved:
+        diagnostics.append(
+            _error(
+                "PACKAGE.REVIEW_REJECTED",
+                "A rejection remains open for this package or a required result.",
+                "human_actions",
+                "Resolve the review and record a later approval for the same scope and result.",
+            )
+        )
     if missing_required_cost:
         diagnostics.append(
             _error(

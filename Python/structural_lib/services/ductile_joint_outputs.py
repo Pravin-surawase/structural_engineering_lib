@@ -391,6 +391,7 @@ def render_joint_html(
     ----------
     DUCT01 checked result, including the recorded IS 13920 amendment chain.
     """
+    result._require_report(current)
     request, data = _request(result), result.calculation
     if request["schema_version"] == "ductile-exterior-joint/v1":
         return render_exterior_joint_report_html(result)

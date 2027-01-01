@@ -21,6 +21,7 @@ Usage:
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,7 @@ from structural_lib.codes.is456.beam.detailing import (
 
 from . import bbs
 from .api import get_library_version
+from .beam_detailing_binding import _layout_hash
 
 # =============================================================================
 # Constants
@@ -198,38 +200,14 @@ REBAR_UNIT_WEIGHT = {
 
 
 def _get_beam_type_key(detailing: BeamDetailingResult) -> str:
-    """
-    Generate a type key for grouping similar beams.
+    """Group identical physical layouts without combining their result identities."""
+    return _layout_hash(replace(detailing, case_checks=()))
 
-    Beams with same size, span (±100mm), and reinforcement are grouped.
-    """
-    # Round span to nearest 100mm for grouping tolerance
-    span_rounded = round(detailing.span / 100) * 100
 
-    # Get bottom bar summary (primary identifier)
-    if detailing.bottom_bars:
-        mid_idx = len(detailing.bottom_bars) // 2
-        bot = detailing.bottom_bars[mid_idx]
-        bot_str = f"{bot.count}T{int(bot.diameter)}"
-    else:
-        bot_str = "0T0"
-
-    # Get top bar summary
-    if detailing.top_bars:
-        mid_idx = len(detailing.top_bars) // 2
-        top = detailing.top_bars[mid_idx]
-        top_str = f"{top.count}T{int(top.diameter)}"
-    else:
-        top_str = "0T0"
-
-    # Get stirrup summary
-    if detailing.stirrups:
-        stir = detailing.stirrups[0]
-        stir_str = f"{int(stir.diameter)}@{int(stir.spacing)}"
-    else:
-        stir_str = "0@0"
-
-    return f"{int(detailing.b)}x{int(detailing.D)}_{span_rounded}_{bot_str}_{top_str}_{stir_str}"
+def _zone_labels(values: list[str]) -> str:
+    if not values:
+        return "-"
+    return values[0] if len(set(values)) == 1 else " / ".join(values)
 
 
 def group_similar_beams(
@@ -273,6 +251,7 @@ def generate_beam_schedule_table(
     """
     for detailing in detailings:
         bbs._require_zone_output_geometry(detailing)
+    detailings = bbs.qualify_combined_detailing_ids(detailings)
     groups = group_similar_beams(detailings)
     schedule = []
 
@@ -282,33 +261,27 @@ def generate_beam_schedule_table(
         # Collect beam IDs
         beam_ids = [b.beam_id or f"B{i + 1}" for i, b in enumerate(beams)]
 
-        # Format reinforcement
-        if representative.bottom_bars:
-            mid_idx = len(representative.bottom_bars) // 2
-            bot = representative.bottom_bars[mid_idx]
-            bottom_steel = f"{bot.count}-T{int(bot.diameter)}"
-        else:
-            bottom_steel = "-"
-
-        if representative.top_bars:
-            mid_idx = len(representative.top_bars) // 2
-            top = representative.top_bars[mid_idx]
-            top_steel = f"{top.count}-T{int(top.diameter)}"
-        else:
-            top_steel = "-"
-
-        if representative.stirrups:
-            stir = representative.stirrups[0]
-            stirrups = f"{int(stir.diameter)}φ@{int(stir.spacing)} c/c"
-        else:
-            stirrups = "-"
-
+        bottom_steel = _zone_labels(
+            [f"{bars.count}-T{bars.diameter:g}" for bars in representative.bottom_bars]
+        )
+        top_steel = _zone_labels(
+            [f"{bars.count}-T{bars.diameter:g}" for bars in representative.top_bars]
+        )
+        stirrups = (
+            _zone_labels(
+                [
+                    f"{link.diameter:g}φ@{link.spacing:g}"
+                    for link in representative.stirrups
+                ]
+            )
+            + " c/c"
+        )
         schedule.append(
             {
                 "beam_ids": ", ".join(beam_ids),
                 "count": len(beams),
                 "size": f"{int(representative.b)} x {int(representative.D)}",
-                "span": int(representative.span),
+                "span": representative.span,
                 "top_steel": top_steel,
                 "bottom_steel": bottom_steel,
                 "stirrups": stirrups,
@@ -356,6 +329,18 @@ def draw_beam_schedule_table(
         140.0 * scale,  # Bottom Steel - e.g., "4-T20"
         180.0 * scale,  # Stirrups - e.g., "8φ@150 c/c"
     ]
+    keys = (
+        "beam_ids",
+        "count",
+        "size",
+        "span",
+        "top_steel",
+        "bottom_steel",
+        "stirrups",
+    )
+    for i, key in enumerate(keys):
+        longest = max(len(str(row[key])) for row in schedule)
+        col_widths[i] = max(col_widths[i], (longest + 2) * text_height * 0.6)
     total_width = sum(col_widths)
 
     # Headers
@@ -412,15 +397,8 @@ def draw_beam_schedule_table(
         for _col_idx, (value, width) in enumerate(
             zip(values, col_widths, strict=False)
         ):
-            # Smart truncation based on column width
-            # Approx char width ~= text_height * 0.5
-            char_width = text_height * 0.6 * 0.6  # 60% of text height for data
-            max_chars = max(3, int(width / char_width) - 2)  # Leave margin
-            display_value = (
-                value if len(value) <= max_chars else value[: max_chars - 2] + ".."
-            )
             msp.add_text(
-                display_value,
+                value,
                 dxfattribs={
                     "layer": "TEXT",
                     "height": text_height * 0.6,
@@ -499,7 +477,7 @@ def compare_bbs_dxf_marks(
     }
 
     return {
-        "ok": not missing_in_dxf and not extra_in_dxf,
+        "ok": bool(all_beams) and not missing_in_dxf and not extra_in_dxf,
         "missing_in_dxf": missing_in_dxf,
         "extra_in_dxf": extra_in_dxf,
         "summary": summary,
@@ -886,7 +864,7 @@ def draw_annotations(
         ):
             if bar_arr.count <= 0:
                 continue
-            mark = mark_map.get(("bottom", zone), "")
+            mark = mark_map.get(("bottom", zone), mark_map.get(("bottom", "full"), ""))
             mark_text = f"{mark} " if mark else ""
             bot_callout = f"Bottom {_zone_label(zone)}: {mark_text}{bar_arr.callout()}"
             msp.add_text(
@@ -908,7 +886,7 @@ def draw_annotations(
         ):
             if bar_arr.count <= 0:
                 continue
-            mark = mark_map.get(("top", zone), "")
+            mark = mark_map.get(("top", zone), mark_map.get(("top", "full"), ""))
             mark_text = f"{mark} " if mark else ""
             top_callout = f"Top {_zone_label(zone)}: {mark_text}{bar_arr.callout()}"
             msp.add_text(
@@ -945,6 +923,14 @@ def draw_annotations(
                     "height": text_height * 0.8,
                 },
             ).set_placement((x, y0 - stirrup_offset), align=_text_align("TOP_CENTER"))
+
+    if detailing and detailing.torsion and detailing.torsion.side_face_bars:
+        side = detailing.torsion.side_face_bars
+        mark = mark_map[("side-face", "full")]
+        msp.add_text(
+            f"Side faces: {mark} {side.callout()}",
+            dxfattribs={"layer": "TEXT", "height": text_height * 0.8},
+        ).set_placement((x0 + span, y0 - note_offset), align=_text_align("TOP_RIGHT"))
 
     # Development length note
     note_y = y0 - note_offset
@@ -997,12 +983,13 @@ def draw_section_cut(
     # Beam outline
     draw_rectangle(msp, x0, y0, x0 + b_scaled, y0 + D_scaled, "BEAM_OUTLINE")
 
-    # Stirrup (inner rectangle with rounded corners represented as rectangle)
+    # Project the closed loop centreline.
     stirrup_dia = stirrup.diameter * scale
-    inner_x1 = x0 + cover_scaled
-    inner_y1 = y0 + cover_scaled
-    inner_x2 = x0 + b_scaled - cover_scaled
-    inner_y2 = y0 + D_scaled - cover_scaled
+    inset = cover_scaled + stirrup_dia / 2
+    inner_x1 = x0 + inset
+    inner_y1 = y0 + inset
+    inner_x2 = x0 + b_scaled - inset
+    inner_y2 = y0 + D_scaled - inset
 
     msp.add_lwpolyline(
         [
@@ -1203,6 +1190,90 @@ def generate_physical_beam_dxf(
     )
 
 
+def _draw_layout(
+    msp: Any,
+    detailing: BeamDetailingResult,
+    origin: tuple[float, float],
+    dimensions: bool,
+    annotations: bool,
+    sections: bool,
+    *,
+    single: bool,
+) -> None:
+    """Use the same bars, station inventory and marks on every sheet."""
+    x0, y0 = origin
+    top, bottom, links = detailing.top_bars, detailing.bottom_bars, detailing.stirrups
+    b, depth, span = detailing.b, detailing.D, detailing.span
+    draw_beam_elevation(
+        msp,
+        span,
+        depth,
+        b,
+        detailing.cover,
+        top,
+        bottom,
+        links,
+        origin,
+        stirrup_stations_mm=tuple(
+            station for station, _ in bbs._layout_links(detailing)
+        ),
+    )
+    sides = tuple(bbs._side_face_centres(detailing))
+    for height in sorted({h for _, h, _ in sides}):
+        msp.add_line(
+            (x0, y0 + height),
+            (x0 + span, y0 + height),
+            dxfattribs={"layer": "REBAR_MAIN"},
+        )
+    if dimensions:
+        draw_dimensions(msp, span, depth, origin)
+    if annotations:
+        draw_annotations(
+            msp,
+            span,
+            depth,
+            detailing.beam_id,
+            detailing.story,
+            b,
+            top,
+            bottom,
+            links,
+            detailing.ld_tension,
+            detailing.lap_length,
+            detailing,
+            origin,
+        )
+        if not isinstance(detailing, BeamDetailingWithStirrupStations):
+            msp.add_text(
+                "Estimated link positions",
+                dxfattribs={"layer": "TEXT", "height": TEXT_HEIGHT * 0.6},
+            ).set_placement(
+                (x0 + span - 600, y0 + depth + 150 * _annotation_scale(span, depth)),
+                align=_text_align("LEFT"),
+            )
+    if sections:
+        for i, label in enumerate(("A-A", "B-B")):
+            x = x0 + span + 500 + i * (b + 200)
+            suffix = (" (SUPPORT)", " (MIDSPAN)")[i] if single else ""
+            draw_section_cut(
+                msp,
+                b,
+                depth,
+                detailing.cover,
+                top[i],
+                bottom[i],
+                links[i],
+                origin=(x, y0),
+                title=f"SECTION {label}{suffix}",
+            )
+            for across, height, dia in sides:
+                msp.add_circle(
+                    (x + across, y0 + height),
+                    dia / 2,
+                    dxfattribs={"layer": "REBAR_MAIN"},
+                )
+
+
 def generate_beam_dxf(
     detailing: BeamDetailingResult,
     output_path: str,
@@ -1241,7 +1312,7 @@ def generate_beam_dxf(
         ValueError: A multilayer arrangement lacks resolved physical paths.
             Use generate_physical_beam_dxf with a bound path/package result.
     """
-    bbs._require_zone_output_geometry(detailing)
+    bbs._validate_detailing_for_bbs(detailing)
     check_ezdxf()
 
     # Create new DXF document (R2010 for compatibility)
@@ -1262,129 +1333,15 @@ def generate_beam_dxf(
         origin_x = sheet_margin_mm
         origin_y = sheet_margin_mm + title_block_height_mm + below_extent
 
-    # Draw beam elevation
-    draw_beam_elevation(
+    _draw_layout(
         msp,
-        span=detailing.span,
-        D=detailing.D,
-        b=detailing.b,
-        cover=detailing.cover,
-        top_bars=detailing.top_bars,
-        bottom_bars=detailing.bottom_bars,
-        stirrups=detailing.stirrups,
-        origin=(origin_x, origin_y),
-        stirrup_stations_mm=(
-            tuple(
-                station
-                for zone in detailing.stirrup_stations_by_zone_mm
-                for station in zone
-            )
-            if isinstance(detailing, BeamDetailingWithStirrupStations)
-            else None
-        ),
+        detailing,
+        (origin_x, origin_y),
+        include_dimensions,
+        include_annotations,
+        include_section_cuts,
+        single=True,
     )
-
-    # Add dimensions
-    if include_dimensions:
-        draw_dimensions(msp, detailing.span, detailing.D, origin=(origin_x, origin_y))
-
-    # Add annotations
-    if include_annotations:
-        draw_annotations(
-            msp,
-            span=detailing.span,
-            D=detailing.D,
-            beam_id=detailing.beam_id,
-            story=detailing.story,
-            b=detailing.b,
-            top_bars=detailing.top_bars,
-            bottom_bars=detailing.bottom_bars,
-            stirrups=detailing.stirrups,
-            ld=detailing.ld_tension,
-            lap=detailing.lap_length,
-            detailing=detailing,
-            origin=(origin_x, origin_y),
-        )
-
-    # Add section cuts (positioned to the right of elevation)
-    if include_section_cuts:
-        # Section A-A at support (uses first zone bars)
-        section_x_offset = origin_x + detailing.span + 500  # 500mm gap from elevation
-
-        # Get bar arrangements for support (first zone)
-        top_bar_support = (
-            detailing.top_bars[0]
-            if detailing.top_bars
-            else BarArrangement(
-                count=2, diameter=12, area_provided=226, spacing=100, layers=1
-            )
-        )
-        bottom_bar_support = (
-            detailing.bottom_bars[0]
-            if detailing.bottom_bars
-            else BarArrangement(
-                count=2, diameter=12, area_provided=226, spacing=100, layers=1
-            )
-        )
-
-        draw_section_cut(
-            msp,
-            b=detailing.b,
-            D=detailing.D,
-            cover=detailing.cover,
-            top_bars=top_bar_support,
-            bottom_bars=bottom_bar_support,
-            stirrup=(
-                detailing.stirrups[0]
-                if detailing.stirrups
-                else StirrupArrangement(
-                    diameter=8, legs=2, spacing=150, zone_length=1000
-                )
-            ),
-            origin=(section_x_offset, origin_y),
-            scale=1.0,
-            title="SECTION A-A (SUPPORT)",
-        )
-
-        # Section B-B at midspan (uses middle zone bars)
-        section_b_offset = section_x_offset + detailing.b + 200
-
-        # Get bar arrangements for midspan (middle zone)
-        mid_idx = len(detailing.top_bars) // 2 if detailing.top_bars else 0
-        top_bar_mid = (
-            detailing.top_bars[mid_idx]
-            if detailing.top_bars
-            else BarArrangement(
-                count=2, diameter=12, area_provided=226, spacing=100, layers=1
-            )
-        )
-        bottom_bar_mid = (
-            detailing.bottom_bars[mid_idx]
-            if detailing.bottom_bars
-            else BarArrangement(
-                count=2, diameter=12, area_provided=226, spacing=100, layers=1
-            )
-        )
-        stirrup_mid_idx = len(detailing.stirrups) // 2 if detailing.stirrups else 0
-
-        draw_section_cut(
-            msp,
-            b=detailing.b,
-            D=detailing.D,
-            cover=detailing.cover,
-            top_bars=top_bar_mid,
-            bottom_bars=bottom_bar_mid,
-            stirrup=(
-                detailing.stirrups[stirrup_mid_idx]
-                if detailing.stirrups
-                else StirrupArrangement(
-                    diameter=8, legs=2, spacing=200, zone_length=2000
-                )
-            ),
-            origin=(section_b_offset, origin_y),
-            scale=1.0,
-            title="SECTION B-B (MIDSPAN)",
-        )
 
     notice_width, notice_height = _draw_review_notice(
         msp, review_notice, (origin_x, origin_y + detailing.D + above_extent)
@@ -1521,23 +1478,21 @@ def generate_multi_beam_dxf(
         raise ValueError("columns must be >= 1")
 
     for detailing in detailings:
-        bbs._require_zone_output_geometry(detailing)
+        bbs._validate_detailing_for_bbs(detailing)
     detailings = bbs.qualify_combined_detailing_ids(detailings)
 
-    # Group similar beams if requested (industry standard)
+    # Keep the checked member ID on the representative. List the other
+    # members and their distinct marks in a key outside the drawing grid.
+    aliases: list[str] = []
     if group_similar_beams_opt:
         groups = group_similar_beams(detailings)
-        # Use representative beam from each group
         draw_list = [beams[0] for beams in groups.values()]
-        # Update beam_id to show all beams in group
-        for _type_key, beams in groups.items():
-            representative = beams[0]
-            if len(beams) > 1:
-                beam_ids = [b.beam_id or f"B{i + 1}" for i, b in enumerate(beams)]
-                # Create a new beam_id showing all grouped beams
-                representative.beam_id = ", ".join(beam_ids[:3])
-                if len(beam_ids) > 3:
-                    representative.beam_id += f" (+{len(beam_ids) - 3} more)"
+        for beams in groups.values():
+            for member in beams[1:]:
+                label = f"{member.beam_id} ({member.story}) uses {beams[0].beam_id}"
+                if include_annotations:
+                    label += " | " + " ".join(_bar_mark_map(member).values())
+                aliases.append(label)
     else:
         draw_list = detailings
 
@@ -1606,119 +1561,15 @@ def generate_multi_beam_dxf(
         x_origin = base_x + col_x_offsets[col]
         y_origin = base_y + row_y_offsets[row]
 
-        # Draw beam elevation
-        draw_beam_elevation(
+        _draw_layout(
             msp,
-            span=detailing.span,
-            D=detailing.D,
-            b=detailing.b,
-            cover=detailing.cover,
-            top_bars=detailing.top_bars,
-            bottom_bars=detailing.bottom_bars,
-            stirrups=detailing.stirrups,
-            origin=(x_origin, y_origin),
+            detailing,
+            (x_origin, y_origin),
+            include_dimensions,
+            include_annotations,
+            include_section_cuts,
+            single=False,
         )
-
-        # Add dimensions
-        if include_dimensions:
-            draw_dimensions(
-                msp, detailing.span, detailing.D, origin=(x_origin, y_origin)
-            )
-
-        # Add annotations
-        if include_annotations:
-            draw_annotations(
-                msp,
-                span=detailing.span,
-                D=detailing.D,
-                beam_id=detailing.beam_id,
-                story=detailing.story,
-                b=detailing.b,
-                top_bars=detailing.top_bars,
-                bottom_bars=detailing.bottom_bars,
-                stirrups=detailing.stirrups,
-                ld=detailing.ld_tension,
-                lap=detailing.lap_length,
-                detailing=detailing,
-                origin=(x_origin, y_origin),
-            )
-
-        # Add section cuts
-        if include_section_cuts:
-            section_x_offset = x_origin + detailing.span + 500
-
-            # Get bar arrangements for support (first zone)
-            top_bar_support = (
-                detailing.top_bars[0]
-                if detailing.top_bars
-                else BarArrangement(
-                    count=2, diameter=12, area_provided=226, spacing=100, layers=1
-                )
-            )
-            bottom_bar_support = (
-                detailing.bottom_bars[0]
-                if detailing.bottom_bars
-                else BarArrangement(
-                    count=2, diameter=12, area_provided=226, spacing=100, layers=1
-                )
-            )
-
-            draw_section_cut(
-                msp,
-                b=detailing.b,
-                D=detailing.D,
-                cover=detailing.cover,
-                top_bars=top_bar_support,
-                bottom_bars=bottom_bar_support,
-                stirrup=(
-                    detailing.stirrups[0]
-                    if detailing.stirrups
-                    else StirrupArrangement(
-                        diameter=8, legs=2, spacing=150, zone_length=1000
-                    )
-                ),
-                origin=(section_x_offset, y_origin),
-                scale=1.0,
-                title="SECTION A-A",
-            )
-
-            # Section B-B at midspan
-            section_b_offset = section_x_offset + detailing.b + 200
-            mid_idx = len(detailing.top_bars) // 2 if detailing.top_bars else 0
-            top_bar_mid = (
-                detailing.top_bars[mid_idx]
-                if detailing.top_bars
-                else BarArrangement(
-                    count=2, diameter=12, area_provided=226, spacing=100, layers=1
-                )
-            )
-            bottom_bar_mid = (
-                detailing.bottom_bars[mid_idx]
-                if detailing.bottom_bars
-                else BarArrangement(
-                    count=2, diameter=12, area_provided=226, spacing=100, layers=1
-                )
-            )
-            stirrup_mid_idx = len(detailing.stirrups) // 2 if detailing.stirrups else 0
-
-            draw_section_cut(
-                msp,
-                b=detailing.b,
-                D=detailing.D,
-                cover=detailing.cover,
-                top_bars=top_bar_mid,
-                bottom_bars=bottom_bar_mid,
-                stirrup=(
-                    detailing.stirrups[stirrup_mid_idx]
-                    if detailing.stirrups
-                    else StirrupArrangement(
-                        diameter=8, legs=2, spacing=200, zone_length=2000
-                    )
-                ),
-                origin=(section_b_offset, y_origin),
-                scale=1.0,
-                title="SECTION B-B",
-            )
 
     # Add beam schedule table (industry standard)
     schedule_height = 0.0
@@ -1736,6 +1587,19 @@ def generate_multi_beam_dxf(
 
     total_height = row_y_offsets[-1] + row_heights[-1]
     notice_gap = 150.0
+    for index, alias in enumerate(aliases):
+        msp.add_text(
+            alias,
+            dxfattribs={
+                "layer": "TEXT",
+                "height": 40,
+                "insert": (
+                    base_x,
+                    base_y + total_height - base_below_extent + notice_gap + index * 65,
+                ),
+            },
+        )
+    notice_gap += len(aliases) * 65
     notice_width, notice_height = _draw_review_notice(
         msp,
         LAYOUT_REVIEW_NOTICE,
@@ -1745,7 +1609,8 @@ def generate_multi_beam_dxf(
 
     if include_title_block:
         total_width = col_x_offsets[-1] + col_widths[-1]
-        sheet_width = max(total_width, notice_width) + sheet_margin_mm * 2
+        alias_width = max(map(len, aliases), default=0) * 40
+        sheet_width = max(total_width, notice_width, alias_width) + sheet_margin_mm * 2
         sheet_height = (
             total_height
             + sheet_margin_mm * 2
@@ -1972,6 +1837,8 @@ def main() -> None:
     import json
     from pathlib import Path
 
+    from structural_lib.core.inputs import _unique_json_object
+
     parser = argparse.ArgumentParser(description="Generate beam detail DXF")
     parser.add_argument("input", help="JSON file with beam detailing data")
     parser.add_argument(
@@ -1985,24 +1852,31 @@ def main() -> None:
 
     # Load detailing data from JSON
     with open(str(input_path)) as f:
-        data = json.load(f)
+        data = json.load(f, object_pairs_hook=_unique_json_object)
+    required = {
+        "beam_id",
+        "story",
+        "b",
+        "D",
+        "span",
+        "cover",
+        "fck",
+        "fy",
+        "ast_start",
+        "ast_mid",
+        "ast_end",
+    }
+    if not isinstance(data, dict) or set(data) != required:
+        raise ValueError(
+            "A standalone DXF needs the complete drafting input: "
+            + ", ".join(sorted(required))
+        )
 
     # Convert JSON to BeamDetailingResult via create_beam_detailing
-    detailing = create_beam_detailing(
-        beam_id=data.get("beam_id", "B1"),
-        story=data.get("story", "S1"),
-        b=data.get("b", 230),
-        D=data.get("D", 450),
-        span=data.get("span", 4000),
-        cover=data.get("cover", 25),
-        fck=data.get("fck", 25),
-        fy=data.get("fy", 500),
-        ast_start=data.get("ast_start", 800),
-        ast_mid=data.get("ast_mid", 1200),
-        ast_end=data.get("ast_end", 800),
+    detailing = create_beam_detailing(**data)
+    result_path = generate_beam_dxf(
+        detailing, str(output_path), review_notice=LAYOUT_REVIEW_NOTICE
     )
-
-    result_path = generate_beam_dxf(detailing, str(output_path))
     print(f"DXF generated: {result_path}")
 
 

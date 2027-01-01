@@ -312,11 +312,18 @@ def test_http_long_and_additional_moment_use_independent_plane_factors(expected)
     assert data["is_safe"] == expected["is_safe"]
 
 
+# The long-column endpoint consumes signed end pairs and effective lengths.
+LONG_SECTION = {
+    key: BASE_REQUEST[key]
+    for key in ("Pu_kN", "b_mm", "D_mm", "fck", "fy", "Asc_mm2", "d_prime_mm")
+}
+
+
 def test_long_column_http_rejects_reversed_end_moment_pair():
     response = client.post(
         "/api/v1/design/column/long-column",
         json={
-            **BASE_REQUEST,
+            **LONG_SECTION,
             "M1x_kNm": 125,
             "M2x_kNm": 20,
             "M1y_kNm": 0,
@@ -335,7 +342,7 @@ def test_long_column_http_requires_boolean_bracing():
     response = client.post(
         "/api/v1/design/column/long-column",
         json={
-            **BASE_REQUEST,
+            **LONG_SECTION,
             "M1x_kNm": -170,
             "M2x_kNm": 170,
             "lex_mm": 6000,

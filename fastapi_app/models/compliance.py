@@ -14,6 +14,8 @@ All dimensions in mm, forces in kN, moments in kN·m, stresses in N/mm².
 
 from typing import Any
 
+from fastapi_app.models.analysis import UnavailableUtilization
+
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
 # =============================================================================
@@ -333,8 +335,13 @@ class ComplianceCaseOutput(BaseModel):
     mu_knm: float = Field(description="Applied moment (kN·m)")
     vu_kn: float = Field(description="Applied shear (kN)")
     is_ok: bool = Field(description="Overall pass/fail")
-    governing_utilization: float = Field(description="Governing utilization ratio")
-    utilizations: dict[str, float] = Field(
+    unavailable_utilizations: dict[str, UnavailableUtilization] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
+    governing_utilization: float | None = Field(
+        description="Governing utilization ratio"
+    )
+    utilizations: dict[str, float | None] = Field(
         default_factory=dict, description="Per-check utilization ratios"
     )
     deflection: dict[str, Any] | None = None
@@ -350,7 +357,10 @@ class ComplianceReportResponse(BaseModel):
 
     is_ok: bool = Field(description="True if all cases pass")
     governing_case_id: str = Field(description="ID of the governing (worst) case")
-    governing_utilization: float = Field(
+    unavailable_utilizations: dict[str, UnavailableUtilization] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
+    governing_utilization: float | None = Field(
         description="Utilization ratio of governing case"
     )
     cases: list[ComplianceCaseOutput] = Field(description="Per-case results")

@@ -23,6 +23,7 @@ from structural_lib.core.data_types import (
     ValidationReport,
     VersionInfo,
 )
+from structural_lib.core.inputs import _unique_json_object
 from structural_lib.core.validation import require_finite_real, validate_units
 from structural_lib.core.version import get_runtime_version
 
@@ -196,7 +197,10 @@ def validate_design_results(path: str | Path) -> ValidationReport:
     warnings: list[str] = []
 
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        data = json.loads(
+            Path(path).read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_json_object,
+        )
     except Exception as exc:
         return ValidationReport(ok=False, errors=[str(exc)])
 

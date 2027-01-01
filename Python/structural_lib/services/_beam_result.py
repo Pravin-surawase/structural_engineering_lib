@@ -43,7 +43,7 @@ class _CheckedBeamResult(ABC):
                     InputIssueV1(
                         code="CONSUMER_RESULT_NOT_ACCEPTED",
                         path="result",
-                        message="Recheck beam inputs and results before exporting changed or stale data.",
+                        message="Recheck the inputs and results before exporting changed or stale data.",
                     ),
                 )
             )

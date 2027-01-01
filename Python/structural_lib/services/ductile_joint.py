@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Generic, TypeVar
 
 from structural_lib.codes.is456.beam.detailing import (
     calculate_development_length_unrounded,
@@ -22,6 +22,7 @@ from structural_lib.codes.is13920.joint_strength import (
     JointStrengthDomainError,
     check_regular_joint_strength,
 )
+from structural_lib.core.errors import InputContractError, InputIssueV1
 from structural_lib.core.result_contract import (
     CalculationStatus,
     EngineeringStatus,
@@ -32,8 +33,11 @@ from structural_lib.core.result_contract import (
     StructuralIssueV1,
     StructuralResultEnvelopeV2,
 )
+from structural_lib.services._beam_result import _CheckedBeamResult
 from structural_lib.services.canonical_family import _input_hash, require_request_type
 from structural_lib.services.contracts.common import (
+    StrictPublicModel,
+    _validate_copied_input,
     model_validate_or_error,
     parse_json_or_error,
 )
@@ -126,17 +130,20 @@ _CHECK_ISSUES = {
 }
 
 
-@dataclass(frozen=True)
-class DuctileJointResultV1:
-    """Checked local joint result with detached request and calculation views."""
+_Cut = TypeVar("_Cut", bound=StrictPublicModel)
 
-    _request: JointRequest
+
+@dataclass(frozen=True)
+class _CheckedCut(_CheckedBeamResult, Generic[_Cut]):
+    """One signed request, decision and calculation for every cut projection."""
+
+    _request: _Cut
     _calculation_json: str
     envelope: StructuralResultEnvelopeV2
     input_hash: str
 
     @property
-    def request(self) -> JointRequest:
+    def request(self) -> _Cut:
         return self._request.model_copy(deep=True)
 
     @property
@@ -152,19 +159,53 @@ class DuctileJointResultV1:
     def issues(self) -> tuple[StructuralIssueV1, ...]:
         return self.envelope.issues
 
-    def artifacts_match(self, current: JointRequest | None) -> bool:
-        """Require an explicit current request that matches the checked inputs."""
+    def _same_request(self, current: _Cut) -> bool:
+        if type(current) is not type(self._request):
+            return False
+        try:
+            require_request_type(current, type(self._request))
+        except InputContractError:
+            return False
+        return _input_hash(current) == self.input_hash
+
+    def _matches_source(self) -> bool:
+        identity = self.envelope.result_identity
         return (
-            self.envelope.overall_status is OverallStatus.PASS
-            and self.envelope.result_identity is not None
-            and self.envelope.result_identity.input_hash == self.input_hash
-            and current is not None
-            and type(current) is type(self._request)
-            and _input_hash(current) == self.input_hash
+            identity is not None
+            and identity.is_current_build
+            and identity.input_hash == self.input_hash
+            and self._same_request(self._request)
+            and super()._matches_source()
         )
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return the same evidence that is used by all artifact renderers."""
+    def artifacts_match(self, current: _Cut | None) -> bool:
+        """Only the checked, passing cut can supply a drawing or schedule."""
+        return (
+            current is not None
+            and self.envelope.overall_status is OverallStatus.PASS
+            and self._matches_source()
+            and self._same_request(current)
+        )
+
+    def _require_report(self, current: _Cut | None = None) -> None:
+        self._require_bound()
+        if current is not None and not self._same_request(current):
+            raise InputContractError(
+                (
+                    InputIssueV1(
+                        code="CONSUMER_RESULT_NOT_ACCEPTED",
+                        path="current",
+                        message="The current request differs from the checked cut. Recalculate before reporting.",
+                    ),
+                )
+            )
+
+
+@dataclass(frozen=True)
+class DuctileJointResultV1(_CheckedCut[JointRequest]):
+    """Checked local joint result with detached request and calculation views."""
+
+    def _payload(self) -> dict[str, Any]:
         exterior = isinstance(self._request, DuctileExteriorJointRequestV1)
         return {
             "schema_version": (
@@ -209,7 +250,7 @@ def load_joint(
     DUCT01 interior-joint and DUCT02 exterior-joint requests v1.
     """
     if isinstance(value, (DuctileJointRequestV1, DuctileExteriorJointRequestV1)):
-        value = value.model_dump(mode="json")
+        return _validate_copied_input(type(value), value)
     if isinstance(value, (str, bytes)):
         value = parse_json_or_error(value)
     if isinstance(value, Mapping) and value.get("schema_version") == _EXTERIOR_SCHEMA:
@@ -247,7 +288,7 @@ def _result(
     )
     return DuctileJointResultV1(
         request, json.dumps(calculation, allow_nan=False), envelope, digest
-    )
+    )._bind()
 
 
 def _hold(

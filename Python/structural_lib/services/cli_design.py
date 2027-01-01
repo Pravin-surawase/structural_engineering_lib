@@ -596,7 +596,7 @@ def design_cli_project_v1(
                 include_detailing=crack_width_params is None,
                 stirrup_dia_mm=record.stirrup_dia,
                 stirrup_spacing_start_mm=record.stirrup_spacing,
-                stirrup_spacing_mid_mm=record.stirrup_spacing * 1.33,
+                stirrup_spacing_mid_mm=record.stirrup_spacing,
                 stirrup_spacing_end_mm=record.stirrup_spacing,
                 deflection_params=deflection_params,
                 crack_width_params=crack_width_params,
@@ -607,11 +607,7 @@ def design_cli_project_v1(
         code="IS456",
         units="IS456",
         beams=results,
-        summary={
-            "total_beams": len(results),
-            "passed": sum(1 for result in results if result.is_ok),
-            "failed": sum(1 for result in results if not result.is_ok),
-        },
+        summary=beam_pipeline._beam_counts(results),
     )
 
 

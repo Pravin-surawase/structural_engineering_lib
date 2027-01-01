@@ -25,18 +25,18 @@ from structural_lib.core.result_contract import (
     EngineeringStatus,
     FreshnessStatus,
     IntakeStatus,
-    OverallStatus,
     ResultIdentityV1,
     StructuralIssueV1,
     StructuralResultEnvelopeV2,
 )
 from structural_lib.services.canonical_family import _input_hash, require_request_type
 from structural_lib.services.contracts.common import (
+    _validate_copied_input,
     model_validate_or_error,
     parse_json_or_error,
 )
 from structural_lib.services.contracts.ductile_frame import DuctileFrameRequestV1
-from structural_lib.services.ductile_joint import check_joint, load_joint
+from structural_lib.services.ductile_joint import _CheckedCut, check_joint, load_joint
 
 _WORKFLOW = "PROJECT03_DUCTILE_FRAME_CUT"
 _PENDING = "REQUIRES_CONSTRUCTION_SEQUENCE_EVIDENCE"
@@ -102,43 +102,10 @@ _ISSUES = {
 
 
 @dataclass(frozen=True)
-class DuctileFrameResultV1:
+class DuctileFrameResultV1(_CheckedCut[DuctileFrameRequestV1]):
     """Frame calculation and checked-artifact identity for one action revision."""
 
-    _request: DuctileFrameRequestV1
-    _calculation_json: str
-    envelope: StructuralResultEnvelopeV2
-    input_hash: str
-
-    @property
-    def request(self) -> DuctileFrameRequestV1:
-        return self._request.model_copy(deep=True)
-
-    @property
-    def calculation(self) -> dict[str, Any]:
-        payload: dict[str, Any] = json.loads(self._calculation_json)
-        return payload
-
-    @property
-    def status(self) -> str:
-        return self.envelope.engineering_status.value
-
-    @property
-    def issues(self) -> tuple[StructuralIssueV1, ...]:
-        return self.envelope.issues
-
-    def artifacts_match(self, current: DuctileFrameRequestV1 | None) -> bool:
-        """Require an explicit current request with the same checked identity."""
-        return (
-            self.envelope.overall_status is OverallStatus.PASS
-            and self.envelope.result_identity is not None
-            and self.envelope.result_identity.input_hash == self.input_hash
-            and isinstance(current, DuctileFrameRequestV1)
-            and _input_hash(current) == self.input_hash
-        )
-
-    def to_dict(self) -> dict[str, Any]:
-        """Serialize the request and calculation used by every checked output."""
+    def _payload(self) -> dict[str, Any]:
         return {
             "schema_version": "ductile-frame-cut-result/v1",
             "workflow_id": _WORKFLOW,
@@ -181,7 +148,7 @@ def load_frame(
     PROJECT03 supplied-action frame cut v1.
     """
     if isinstance(value, DuctileFrameRequestV1):
-        value = value.model_dump(mode="json")
+        return _validate_copied_input(DuctileFrameRequestV1, value)
     if isinstance(value, (str, bytes)):
         value = parse_json_or_error(value)
     return model_validate_or_error(DuctileFrameRequestV1, value)
@@ -223,7 +190,7 @@ def _result(
     )
     return DuctileFrameResultV1(
         request, json.dumps(evidence, allow_nan=False), envelope, digest
-    )
+    )._bind()
 
 
 def _shared_geometry(
